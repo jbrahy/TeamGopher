@@ -9,7 +9,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="GopherMind"
-BUNDLE_ID="com.gophermind.desktop"
+# com.teamgopher.* matches the signing identity every other GopherMind target uses
+# (com.teamgopher.gophermind.desktop for the Wails app, com.teamgopher.gophermind for
+# iOS). The .osx suffix keeps this distinct from the Wails app, which still
+# ships in releases, so the two can be installed side by side until cutover.
+BUNDLE_ID="com.teamgopher.gophermind.osx"
 VERSION="0.7.1"
 BUILD_DIR="build"
 APP_DIR="${BUILD_DIR}/${APP_NAME}.app"
