@@ -106,6 +106,12 @@ func (e ExecutorConfig) validate() error {
 			return fmt.Errorf("executor.%s must be between 1 and %d", f.key, f.max)
 		}
 	}
+	// Leaf model loops share one working tree (stray-file check, stub swap) and
+	// the server serves one model call at a time: workers stays 1 until leaves
+	// get isolated trees.
+	if e.Workers != 1 {
+		return fmt.Errorf("executor.workers must be 1 until leaf-isolated trees exist")
+	}
 	if e.GoModCache == "" {
 		return fmt.Errorf("executor.go_mod_cache is required")
 	}
