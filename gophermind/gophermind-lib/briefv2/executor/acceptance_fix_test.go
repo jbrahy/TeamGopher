@@ -36,12 +36,15 @@ func TestAcceptanceVacuousRootTests(t *testing.T) {
 		"bracket alone":  `[ -n "$GM_ACCEPTANCE_URL" ]`,
 		"several no-ops": "true; echo hi\nexit 0",
 		"go run":         `go run ./cmd/greeter & curl -sf "$GM_ACCEPTANCE_URL"`,
-		"go build":       `go build -o /tmp/x ./cmd/greeter; curl -sf "$GM_ACCEPTANCE_URL"`,
 		"go install":     `go install ./cmd/greeter && curl -sf "$GM_ACCEPTANCE_URL"`,
-		"go test":        `go test ./... && curl -sf "$GM_ACCEPTANCE_URL"`,
+		"go get":         `go get example.com/x && curl -sf "$GM_ACCEPTANCE_URL"`,
+		"go generate":    `go generate ./... && curl -sf "$GM_ACCEPTANCE_URL"`,
+		"rm the bin dir": `rm -f "$GM_ACCEPTANCE_BIN"/greeter; curl -sf "$GM_ACCEPTANCE_URL"`,
+		"cp over a bin":  `cp /bin/ls "$GM_ACCEPTANCE_BIN/greeter"; curl -sf "$GM_ACCEPTANCE_URL"`,
+		"comments only":  "# nothing here\n",
+		"go build alone": `go build`,
 		"relative path":  `./greeter --addr "$GM_ACCEPTANCE_ADDR" & curl -sf "$GM_ACCEPTANCE_URL"`,
 		"absolute path":  `/tmp/x/greeter --addr "$GM_ACCEPTANCE_ADDR" & curl -sf "$GM_ACCEPTANCE_URL"`,
-		"no server":      `curl -sf https://example.com/`,
 		"no url at all":  `grep -q x README.md`,
 	}
 	for name, cmd := range refused {
@@ -60,6 +63,13 @@ func TestAcceptanceVacuousRootTests(t *testing.T) {
 	accepted := map[string]string{
 		"curl with the base url": `curl -sf "$GM_ACCEPTANCE_URL/hello" | grep -q Hello`,
 		"binary by name":         `greeter --addr "$GM_ACCEPTANCE_ADDR" & pid=$!; curl -sf "$GM_ACCEPTANCE_URL/hello"; kill $pid`,
+		"go build all":           `go build ./...`,
+		"go vet all":             `go vet ./...`,
+		"go test all":            `go test ./...`,
+		"go test tags":           `go test ./... -tags integration`,
+		"go test a path":         `go test ./internal/db`,
+		"curl elsewhere":         `curl -sf https://example.com/`,
+		"go build then curl":     `go build -o /tmp/x ./cmd/greeter; curl -sf "$GM_ACCEPTANCE_URL"`,
 		"echo then curl":         "echo start\ncurl -sf \"$GM_ACCEPTANCE_URL/hello\"",
 		"system curl by path":    `/usr/bin/curl -sf "$GM_ACCEPTANCE_URL/hello"`,
 		"from the bin dir":       `"$GM_ACCEPTANCE_BIN"/greeter --addr "$GM_ACCEPTANCE_ADDR" & curl -sf "$GM_ACCEPTANCE_URL"`,
@@ -79,13 +89,17 @@ func TestAcceptanceVacuousRootTests(t *testing.T) {
 		t.Errorf("a constraint command was refused: %v", err)
 	}
 
-	t.Run("at finish a command must run a built binary or use the base url", func(t *testing.T) {
-		p, err := mapAcceptance(cmdCov(`curl -sf http://127.0.0.1:1/hello`))
-		if err != nil {
-			t.Fatal(err)
+	t.Run("a built binary name is a server reference when the names are known", func(t *testing.T) {
+		cmd := `example-server migrate up && example-server seed-templates`
+		if _, err := mapAcceptance(cmdCov(cmd)); err == nil {
+			t.Error("a bare program was accepted with no built binary named like it")
 		}
-		if got := vacuousBullets(p, []string{"greeter"}); len(got) != 1 || got[0] != "A1" {
-			t.Errorf("vacuousBullets = %v, want A1", got)
+		reqs, cov := cmdCov(cmd)
+		if _, err := mapAcceptance(reqs, cov, "example-server"); err != nil {
+			t.Errorf("the built binary by name was refused: %v", err)
+		}
+		if got := vacuousBullets(mustPlan(t, cmd), []string{"greeter"}); len(got) != 1 {
+			t.Errorf("a program that is not a built binary was accepted at finish: %v", got)
 		}
 	})
 
@@ -234,7 +248,10 @@ func TestAcceptanceEnvironmentPreflight(t *testing.T) {
 		port := strings.TrimPrefix(l.Addr().String(), "127.0.0.1:")
 		l.Close() // nothing listens now
 		setURL(g, "postgres://user:SECRET-PW@127.0.0.1:"+port+"/db")
-		rep, err, _ := g.accRun(t, goodScript(g), g.fastChecker(), nil, nil)
+		needDB := func(rc *runCtx, h *hybridChecker) {
+			bullet(t, rc, "A2").req.Text += " with TEST_DATABASE_URL set"
+		}
+		rep, err, _ := g.accRun(t, goodScript(g), g.fastChecker(), needDB, nil)
 		if err != nil || rep.Status != "failed" || rep.StopReason != "acceptance_environment" {
 			t.Fatalf("run = %s (%s), %v, %v", rep.Status, rep.StopReason, rep.Failures, err)
 		}
@@ -257,7 +274,10 @@ func TestAcceptanceEnvironmentPreflight(t *testing.T) {
 		}
 		defer l.Close()
 		setURL(g, "postgres://user:pw@"+l.Addr().String()+"/db")
-		rep, err, _ := g.accRun(t, goodScript(g), g.fastChecker(), nil, nil)
+		needDB := func(rc *runCtx, h *hybridChecker) {
+			bullet(t, rc, "A2").req.Text += " with TEST_DATABASE_URL set"
+		}
+		rep, err, _ := g.accRun(t, goodScript(g), g.fastChecker(), needDB, nil)
 		if err != nil || rep.Status != "verified" {
 			t.Fatalf("run = %s (%s), %v, %v", rep.Status, rep.StopReason, rep.Failures, err)
 		}
@@ -330,5 +350,130 @@ func TestAcceptanceEndToEndRealChecker(t *testing.T) {
 	}
 	if !strings.Contains(g.gitCmd("log", "-1", "--format=%s", "main"), "Acceptance passed 2 of 2") {
 		t.Error("the final commit does not carry the proof line")
+	}
+}
+
+// aivsBullets are the twelve acceptance commands of the Example Studio
+// brief as the planner would write them.
+var aivsBullets = []string{
+	`go build ./...`,
+	`go vet ./...`,
+	`env -u TEST_DATABASE_URL go test ./...`,
+	`go test ./... -tags integration`,
+	"example-server migrate up && example-server seed-templates && example-server migrate up && example-server seed-templates",
+	"example-server serve & pid=$!\ni=0; until curl -s localhost:8080/healthz | grep -qx ok || [ $i -ge 50 ]; do i=$((i+1)); sleep 0.1; done\ncurl -s localhost:8080/healthz | grep -qx ok; rc=$?; kill $pid; exit $rc",
+	"example-server serve & pid=$!\nsleep 1\ntest \"$(curl -s localhost:8080/v1/openapi.json | jq '.paths | length')\" -ge 90; rc=$?; kill $pid; exit $rc",
+	"example-server fake-llm & llm=$!\nexample-server serve & pid=$!\nsleep 1\ncurl -s -N \"$GM_ACCEPTANCE_URL/v1/companies/1/stream\" > \"$TMPDIR/sse\" &\ncurl -s -X POST \"$GM_ACCEPTANCE_URL/v1/signup\" -d '{}'\nkill $pid $llm",
+	"example-server serve & pid=$!\nsleep 1\ncurl -s -X POST localhost:8080/v1/revenue-streams -d '{}' | jq .id\nkill $pid",
+	"example-server serve & pid=$!\nsleep 1\ncurl -s localhost:8080/ownership?as_of=2020-01-01 | jq .\nkill $pid",
+	"STUDIO_FAKE_NOW=2030-01-01T00:00:00Z example-server serve & pid=$!\nsleep 1\ncurl -s localhost:8080/accountability | jq .\nkill $pid",
+	"example-server serve & pid=$!\nsleep 1\ntest \"$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/v1/examples/other)\" = 404; rc=$?; kill $pid; exit $rc",
+}
+
+func mustPlan(t *testing.T, cmd string) acceptPlan {
+	t.Helper()
+	reqs, cov := cmdCov("curl http://127.0.0.1:1/") // accepted at start
+	cov.RootTests[0].Command = cmd
+	var p acceptPlan
+	for _, rq := range reqs {
+		p.acceptance = append(p.acceptance, planBullet{req: rq, tests: cov.RootTests})
+	}
+	return p
+}
+
+func TestAcceptanceAIVSBulletsAreAccepted(t *testing.T) {
+	t.Parallel()
+	if len(aivsBullets) != 12 {
+		t.Fatalf("%d bullet commands, want 12", len(aivsBullets))
+	}
+	for i, cmd := range aivsBullets {
+		reqs, cov := cmdCov(cmd)
+		if _, err := mapAcceptance(reqs, cov, "example-server"); err != nil {
+			t.Errorf("bullet %d was refused: %v (%q)", i+1, err, cmd)
+		}
+		if got := vacuousBullets(mustPlan(t, cmd), []string{"example-server"}); len(got) != 0 {
+			t.Errorf("bullet %d is vacuous at finish: %q", i+1, cmd)
+		}
+	}
+}
+
+func TestAcceptanceUnsetPhrase(t *testing.T) {
+	t.Parallel()
+	g := newRig(t)
+	rc, _ := g.leafRC(t, goodScript(g), false)
+	plan := oneBullets(`test -z "$GREETER_TOKEN" && go vet ./...`)
+	// without the phrase the declared secret is in the environment and the command fails
+	if _, failed, err := rc.acceptanceRun(context.Background(), plan, 0); err != nil || len(failed) != 1 {
+		t.Fatalf("without the phrase: failed %v, %v", failed, err)
+	}
+	plan.acceptance[0].req.Text = "`go vet ./...` reports nothing with `GREETER_TOKEN` unset"
+	file, failed, err := rc.acceptanceRun(context.Background(), plan, 0)
+	if err != nil || len(failed) != 0 {
+		t.Fatalf("with the phrase: failed %v, %v", failed, err)
+	}
+	if got := file.Bullets[0].Commands[0].Command; got != "root test A1 #1 (unset GREETER_TOKEN)" {
+		t.Errorf("proof id = %q", got)
+	}
+	// conservative: wrong case, an undeclared name, or another wording unset nothing
+	for _, text := range []string{"with greeter_token unset", "with NOT_DECLARED unset", "GREETER_TOKEN unset", "with GREETER_TOKEN removed"} {
+		if got := rc.unsetNames(text); len(got) != 0 {
+			t.Errorf("unsetNames(%q) = %v", text, got)
+		}
+	}
+}
+
+// go build, go vet and go test as acceptance commands, then the final check
+// after them, with the real runner for everything.
+func TestAcceptanceGoCommandsAndFinalCheck(t *testing.T) {
+	t.Parallel()
+	g := newRig(t)
+	g.wire(goodScript(g))
+	hook := func(rc *runCtx) {
+		setCommand(t, rc, "A1", "go build ./... && go vet ./...")
+		setCommand(t, rc, "A2", "go test ./... -count=1")
+	}
+	rep, err := run(context.Background(), g.options(), runFlags{afterStart: hook})
+	if err != nil || rep.Status != "verified" || rep.Acceptance.Passed != 2 {
+		t.Fatalf("run = %s (%s), %v, %v", rep.Status, rep.StopReason, rep.Failures, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(g.runDir, "acceptance.json"))
+	if !strings.Contains(string(raw), `"complete": true`) {
+		t.Error("acceptance.json is not complete")
+	}
+}
+
+// A secret URL is dialled only when a bullet that needs it names it.
+func TestAcceptanceEnvironmentOnlyWhenReferenced(t *testing.T) {
+	t.Parallel()
+	g := newRig(t, func(o *rigOpts) {
+		o.BriefEdit = func(s string) string {
+			return strings.Replace(s, "secrets:\n", "secrets:\n  - name: TEST_DATABASE_URL\n    purpose: \"Postgres\"\n", 1)
+		}
+	})
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := strings.TrimPrefix(l.Addr().String(), "127.0.0.1:")
+	l.Close()
+	if err := g.secrets.(*memSecrets).Set(vault.RunScope(g.id), "TEST_DATABASE_URL", "postgres://u:p@127.0.0.1:"+port+"/db"); err != nil {
+		t.Fatal(err)
+	}
+	// no bullet names it: the unreachable database is not this run's business
+	rep, err, _ := g.accRun(t, goodScript(g), g.fastChecker(), nil, nil)
+	if err != nil || rep.Status != "verified" {
+		t.Fatalf("unreferenced: %s (%s), %v, %v", rep.Status, rep.StopReason, rep.Failures, err)
+	}
+	// a bullet that says "with TEST_DATABASE_URL unset" does not need it either
+	g2 := newRig(t, func(o *rigOpts) {
+		o.BriefEdit = func(s string) string {
+			return strings.Replace(s, "secrets:\n", "secrets:\n  - name: TEST_DATABASE_URL\n    purpose: \"Postgres\"\n", 1)
+		}
+	})
+	if err := g2.secrets.(*memSecrets).Set(vault.RunScope(g2.id), "TEST_DATABASE_URL", "postgres://u:p@127.0.0.1:"+port+"/db"); err != nil {
+		t.Fatal(err)
+	}
+	edit := func(rc *runCtx, h *hybridChecker) {
+		bullet(t, rc, "A1").req.Text = "go test ./... passes with `TEST_DATABASE_URL` unset"
+	}
+	if rep, err, _ := g2.accRun(t, goodScript(g2), g2.fastChecker(), edit, nil); err != nil || rep.Status != "verified" {
+		t.Fatalf("unset: %s (%s), %v, %v", rep.Status, rep.StopReason, rep.Failures, err)
 	}
 }
