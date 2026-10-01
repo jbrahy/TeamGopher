@@ -1,11 +1,11 @@
-# GopherMind v2: brief to build (foundations and planner)
+# GopherMind v2: brief to build (foundations, planner and executor)
 
 v2 turns a written brief (a markdown file with YAML front matter) into a tree of
 task nodes that agents build, wave by wave, against a shared contract. This
 directory documents the foundations (brief loading, the secret vault, the node
-tree with waves, contract slicing, the run directory) and the planner, which
-takes a brief as far as an approved plan with its tests written. Nothing is
-built or executed yet; that is the executor plan.
+tree with waves, contract slicing, the run directory), the planner, which takes
+a brief as far as an approved plan with its tests written, and the executor,
+which builds that plan, proves it and commits it (`gophermind brief run`).
 
 ## Commands
 
@@ -13,6 +13,9 @@ built or executed yet; that is the executor plan.
 gophermind brief validate <brief.md>
 gophermind brief plan <brief.md> [--yes] [--gate terminal|file] [--fake <fixture-dir>] [--allow-public]
 gophermind brief resume <run-id> [--yes] [--gate terminal|file] [--fake <fixture-dir>] [--allow-public]
+gophermind brief run <run-id> [--gate terminal|file] [--repo <path>] [--workers n]
+gophermind brief run <run-id> --check-env      (environment preflight, no model call)
+gophermind brief report <run-id> [--json]
 gophermind brief status <run-id>
 gophermind brief coverage <run-id>
 gophermind brief calls <run-id>
@@ -21,13 +24,16 @@ gophermind brief vault list
 gophermind brief tree check <run-dir>
 ```
 
-Anything else under `gophermind brief` prints this usage and exits 1. The run
-and report subcommands arrive with the executor plan (deviation D1).
+Anything else under `gophermind brief` prints this usage and exits 1.
+`run` builds an approved plan and `report` prints what a run left behind (see
+"Running a plan").
 
-Exit codes: 0 ok, 1 error (usage, unreadable file, failed check, uncovered
-requirements), 2 invalid brief (the message names the offending field), 3
-waiting on a human (`plan` and `resume` with the file gate). Code 4 is reserved
-for an escalated leaf in the executor plan.
+Exit codes: 0 ok (for `run`: verified), 1 error (usage, unreadable file, failed
+check, uncovered requirements, a failed run, a harness fault), 2 invalid brief
+(the message names the offending field), 3 waiting on a human (`plan`, `resume`
+and `run` with the file gate), 4 an escalated leaf or a human stop (`run`), 5
+interrupted by a signal or `max_run_minutes`, resumable (`run`), 6 a failed
+preflight (`run --check-env`; not a run).
 
 `plan` takes a brief through Load, Clarify, Contract, Decompose, Coverage,
 Approve and Test-writer (see "Planning a brief"). `resume` continues a run from
@@ -41,7 +47,8 @@ first one holding a reply wins). `--allow-public` lets public providers see the
 whole brief, and the run's status says so afterwards.
 
 `status` prints each stage, what the run is waiting for, how many requirements
-are covered, and the model calls summed by task type and node class. `coverage`
+are covered, the executor lines (see "Running a plan") and the model calls summed
+by task type and node class. `coverage`
 prints what covers each requirement of the brief and the warnings. `calls`
 prints one line per model call.
 
@@ -54,6 +61,189 @@ a component in the tree. An empty or wrong directory fails with exit 1. Two
 nodes that would be written to the same file are rejected when the tree is
 built. Readiness of a component or the root looks at its children only and
 ignores its own `depends_on` (D2).
+
+## Running a plan
+
+`gophermind brief run <run-id>` builds the plan the planner approved. The run id
+is the brief's `id`; the command finds the run through the run record, like
+`resume`. It is safe to repeat: `_state/executor.json` says whether the run
+starts or resumes, so there is no separate verb for resuming. `gophermind brief
+resume` keeps its planner meaning (it continues planning and approval).
+
+A plan that is not approved (no `approval.json`, or one that no longer matches the
+plan) is refused with a fixed message and no model call. `--gate` is `terminal`
+or `file` (default: `human.mode` of the settings); a person's answer to an
+escalated leaf comes through it, and no answer means the run stops (exit 4 at a
+terminal that ends its input, exit 3 with the file gate, which writes an
+`ESCALATION-<node>.md` file into the run folder and waits). `--repo` runs against
+another clone of the repository than the one the run record names (it must hold a
+`.git`). `--workers` must be 1: leaves share one working tree.
+
+The vault passphrase comes from `GOPHERMIND_VAULT_PASSPHRASE`, or from a prompt
+only when a terminal is attached. A run that needs the vault (the brief declares a
+secret, or a provider names `api_key_secret`) and has neither stops with a fixed
+message; it never waits on input that cannot come. Provider base URLs come from
+the settings.
+
+The order of a run:
+
+1. Approval check: the plan hashes must match `approval.json` and, on a resume,
+   the hashes recorded at the first start.
+2. Preflight: the sandbox, the `go` and `git` binaries, the settings. Nothing in a
+   run calls a model before it passes.
+3. Types and stubs: the contract's type declarations and one stub per leaf are
+   written, so every package builds.
+4. The deps step: the only step that touches the network (see below).
+5. Wave 0 commit: the test files the planner wrote, the types, the stubs, `go.mod`
+   and `go.sum`.
+6. Waves in order. Each leaf is built from its contract alone through the
+   escalation ladder (the same model again with the failure, the next model of the
+   tier, a human); after each wave the harness builds, vets and runs the race
+   tests of the verified leaves, and attributes a failure to a leaf or stops.
+7. Acceptance: the plan's root tests run against the built binaries.
+8. `go mod verify`, a full build, vet and race test, and a scan.
+9. Landing.
+
+`Requirements covered: N of N` and `Acceptance passed: N of N` are the two proof
+lines, and they are the last two lines of every printed summary. The first is the
+planner's coverage of the brief's requirements (features, constraints, acceptance
+bullets). The second is printed only when every acceptance bullet has at least one
+root test and every one of its tests exited 0 against the built binary; N is the
+number of acceptance bullets in `requirements.json`, so a bullet that lost its
+test cannot make N smaller.
+
+Landing modes (`landing` in the brief):
+
+- `commit`: the work happens on the branch `gm/<brief-id>`, one commit per leaf, then
+  an empty final commit carrying the summary, then a fast-forward of the base
+  branch to it. If the base branch moved, the run stops `failed` with
+  `landing_blocked` and the work branch is left intact.
+- `diff_only`: nothing is committed; the files stay in the working tree and
+  `changes.patch` is written to the run folder.
+- `pull_request`: refused at the start with an error naming the field.
+
+GopherMind never pushes, forces, resets or rebases, and never stashes or discards
+work in your tree.
+
+While a run goes, one line per event is printed to stderr (a leaf verified or
+failed, a block, a wave check, an escalation, a resume), made of ids, counts and
+fixed words only, so they are safe to read after a `kill -9`. At the end, on every
+path that produced a report (including a failed or interrupted one), the command
+prints `report: <path>` to stderr and the summary to stdout. `waiting: answer in
+<run folder>, then run gophermind brief run <id>` appears when the file gate is
+waiting. When the sandbox is off, `sandbox: off` is printed at the start and the
+end.
+
+`gophermind brief report <run-id>` prints the summary of `report.json` (readable
+for schema versions 1 and 2). `--json` prints the file unchanged. With no report
+yet it says so and exits 1. `gophermind brief status <run-id>` gains, once the
+executor has started, `executor: <status>` (`in progress` until a report exists),
+the last stop reason, `waves done: <w> of <n>`, `leaves: verified <v> of <t>` with
+the other counts, and one `blocked: <id> (waiting on <dep>)` line for each leaf
+that waits on a failed or escalated leaf. Status reads the run folder and the
+blackboard and takes no claim.
+
+An escalation that needs a person ends the run with exit 4 (or 3 with the file
+gate). A harness error that left no report (the plan changed since the run started,
+a leaf held by a live worker, a refused preflight) prints `error: ...` and exits 1;
+for a live worker, wait up to `executor.stale_claim_seconds` and run again.
+
+### Preflight without a run
+
+`gophermind brief run <run-id> --check-env` checks the environment and calls no
+model. It prints one line per check, `pass: <name>` or `FAIL: <name>: <reason>`,
+then `preflight: N of M passed`, and exits 6 when any check failed and 0 when all
+passed. The checks, by their fixed names: `sandbox` (the setting, and that
+`sandbox-exec` runs when it is on), `go toolchain` (`go` found on the settings
+toolchain PATH), `git repository`, `clean tree` (clean except the test files of the
+plan; a run that has already started is left to the executor), `vault passphrase`,
+`secret <NAME>` for each declared secret (present under the run's scope; names
+only, never values), `secret host <NAME>` for each secret whose value is a URL with
+a loopback host (a 2 second dial), `provider <name>` for each provider of the
+strong tier (an HTTP GET of `/api/version` on the host, then of `<base_url>/models`, 3
+seconds in all; any answer below 500 counts), `approval` (present and valid) and `disk space` (2 GiB free where the
+module cache lives).
+
+A provider may list `base_url_fallbacks` in the settings. When `base_url` does not
+answer within 3 seconds, the fallbacks are tried in order, at preflight and at the
+start of a run, and the first that answers is used for that process only: the
+settings file is never rewritten. The default mini entry lists its VPN address
+(`http://10.20.0.6:11434/v1`). The preflight says which host answered, and the run
+report's environment section records the host (host only, never the URL).
+
+## Sandbox and network
+
+Every child process of a run (builds, vet, tests, acceptance commands and the
+built binaries) runs under `sandbox-exec` on macOS. It may write only the
+repository, a per-run scratch directory and the caches, it cannot write the run
+folder or `.git`, it cannot read the rest of your home directory, and it cannot
+reach any address but loopback. Off macOS the executor refuses to start unless
+`executor.sandbox: off` is set; the setting is recorded in the report and printed
+at the start and end. Only the deps step reaches a module proxy: the harness runs
+a small forward proxy on loopback, with a host allowlist, and fetches modules
+through it (the child itself only ever talks to loopback). Leaf commands run with
+`GOPROXY=off`, so no leaf depends on the network. The proxy is policy and an audit
+log (`proxy.log`); the sandbox is the containment. A run whose
+`dependencies.json` is empty never touches the network.
+
+## Executor settings
+
+The `executor` section of `gophermind.yaml` and its defaults:
+
+```yaml
+executor:
+  workers: 1                    # must be 1
+  fix_attempts: 2
+  repair_rounds: 2
+  acceptance_repair_rounds: 2
+  test_timeout_seconds: 120
+  acceptance_timeout_seconds: 300
+  stale_claim_seconds: 120
+  output_cap_bytes: 65536
+  heartbeat_seconds: 30
+  go_mod_cache: ~/.gophermind/gomodcache
+  max_run_minutes: 720
+  sandbox: on                   # on | off
+  proxy: {listen: "127.0.0.1:0", log: proxy.log}
+toolchain:
+  PATH: /usr/local/go/bin:/usr/bin:/bin
+```
+
+Every number is positive. `toolchain.PATH` is where the executor finds `go`; nothing
+else from your environment reaches a build. A provider entry may carry
+`base_url_fallbacks` (a list of http or https URLs).
+
+## Resume and limits
+
+`max_run_minutes` bounds one invocation: at the limit no new claim is made, in-flight
+calls are cancelled, claims are released, and the run ends `interrupted` with
+`stop_reason: max_run_minutes` (exit 5). SIGINT and SIGTERM end it the same way
+(`signal`, exit 5). Run `gophermind brief run <id>` again to continue: finished
+leaves are not built again (a released leaf's file on disk is checked first and
+committed with no model call when it passes), attempts keep their numbering, each
+leaf is committed once, and the limit restarts from zero. The report of a run that
+ever resumed says `resumed: true`, so a run that was meant to go through without a
+restart can be told apart. A resume refuses to go on when the plan files changed,
+when commits that are not this run's sit on the work branch, or when the base
+branch moved away from it.
+
+## Files the executor writes
+
+In the run folder: `report.json`, `acceptance.json` (the proof of N of N: for each
+requirement the command, exit code, output size and SHA-256), `changes.patch`
+(`diff_only` only), `proxy.log`, `_state/executor.json` (the run's state), and
+`_state/notes.json` (hints a person added on a retry). Prompt text, reply text,
+command output and secret values are never stored, in these files, in the ledger or
+in the blackboard: only ids, counts, sizes, hashes and fixed class words.
+
+## Known limits
+
+- There is no revise stage: a leaf the ladder cannot build is escalated to a person,
+  and a bad test or a wrong contract is fixed by hand and the run continued.
+- `landing: pull_request` and anything that pushes are not supported.
+- The sandbox exists on macOS only; elsewhere the run needs `executor.sandbox: off`.
+- Leaves are built one at a time (`workers` is 1).
+- Adding a dependency after approval needs a new approval.
 
 ## Vault
 
@@ -386,8 +576,16 @@ gophermind-lib/briefv2/
   router/     fallback chains, cooldowns, the privacy rule
   human/      the human gate: terminal, file, programmatic
   planner/    requirements, the stages, coverage, prompts, the offline fixture provider
+  executor/   the plan loader, leaf loop, waves, acceptance, resume, landing
+  report/     report.json and the printed summary
+  gitland/    the work branch, commits and landing
+  sandbox/    the sandbox-exec profile
+  proxy/      the harness module proxy
+  runner/     build, vet, test and acceptance commands
 cmd/gophermind/brief.go        the `gophermind brief ...` command group
 cmd/gophermind/brief_plan.go   plan, resume, status, coverage, calls
+cmd/gophermind/brief_run.go    run, report, the executor status lines, base URL fallbacks
+cmd/gophermind/brief_preflight.go  run --check-env
 docs/briefv2/handoff/     the original handoff, for reference (copied from the zip; the only edits are that
                            interfaces/blackboard.go was gofmt'd and interfaces/ has a go.mod so the repo's
                            Go tooling skips it: it holds two packages, blackboard and provider, meant to be
