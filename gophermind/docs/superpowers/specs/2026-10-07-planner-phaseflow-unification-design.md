@@ -1,12 +1,13 @@
 # One System: Planner, Executor, PhaseFlow and Run State
 
-Status: draft for review. Date: 2026-10-07. Replaces the earlier draft of this file ("Planner and PhaseFlow Bridge"), which was wrong: it proposed building an executor on PhaseFlow's wave loop, but the v2 executor already exists.
-Scope: make GopherMind have exactly one planner, one executor, and one store of run state, and make PhaseFlow a view of that one system instead of a second one.
-Builds on: `docs/superpowers/specs/2026-09-29-v2-planner-core-design.md` (planner), `docs/superpowers/specs/2026-09-30-v2-executor-design.md` (executor; both on branch `feat/briefv2-planner-core`, not yet merged to `main`), `docs/GOAL.md` task 4 (`/project` as the single entry point, plus a ruling on the v1 planner).
+Status: draft for review. Date: 2026-10-07 (updated the same day after John's answers to the review). Replaces the earlier draft of this file ("Planner and PhaseFlow Bridge"), which was wrong: it proposed building an executor on PhaseFlow's wave loop, but the v2 executor already exists.
+Scope: make GopherMind have exactly one planner, one executor, and one store of run state, make every plan node carry everything needed to build, debug and analyse it, and make PhaseFlow a view of that one system instead of a second one.
+Builds on: `docs/superpowers/specs/2026-09-29-v2-planner-core-design.md` (planner), `docs/superpowers/specs/2026-09-30-v2-executor-design.md` (executor), `docs/superpowers/specs/2026-09-30-project-single-entry-design.md` (`/project`, GOAL task 4), all three on branch `feat/briefv2-planner-core`, and `docs/GOAL.md`.
+Evidence: `docs/reviews/2026-10-07-planner-executor-v1-v2-review.md` (what v1 and v2 do, defects, keep/drop verdicts, the new node fields) and `docs/reviews/2026-10-07-grilling-and-the-question-model.md` (the question model).
 
 ## 1. Why this exists
 
-John asked for the planner to be tightly integrated with PhaseFlow, then set two rules: nodes must be written to a browsable filesystem, not an SQL database, and there must be one version, not two.
+John asked for the planner to be tightly integrated with PhaseFlow, then set rules: nodes must be written to a browsable filesystem, not an SQL database; there must be one version, not two; and the best of v1 and v2 must be merged so that a brief is fully decomposed into granular nodes that carry construction, error handling, model-performance tracking, performance options, portability, security, success and failing tests, typed inputs and outputs, alternate approaches, logging, refactoring opportunities and anything else useful for profiling, debugging and analysis.
 
 Today there are two of everything:
 
@@ -14,32 +15,37 @@ Today there are two of everything:
 |---|---|---|
 | Planner | `plantree` (tree in `.planning/plan`), driven by `/project` in the TUI (`gophermind-lib/tui/project.go`) | briefv2 `planner` (`gophermind brief plan`) |
 | Executor | `phaseflow.ExecuteWithReviser`, called only from `gophermind-lib/tui/execute.go` | briefv2 `executor.Run` (`gophermind brief run`) |
-| Run state | `.planning/` Markdown and `assignments.json` | SQLite `~/.gophermind/blackboard.db` (tables `rows`, `events`, `calls`) |
+| Run state | `.planning/` Markdown and `assignments.json` | SQLite `~/.gophermind/blackboard.db` (tables `rows`, `events`, `calls`) plus `_state/*.json` |
 
-The rule "one version" is read here as: each row ends with one entry. That reading is an assumption (section 8, item 1).
+"One version" is read here as: each row ends with one entry. That reading is an assumption (section 10, item 1).
 
 ## 2. Decisions
 
 | # | Question | Decision | Source |
 |---|---|---|---|
-| 1 | Which planner | briefv2 `planner`. `/project` stops using `plantree` | John, "only one version"; GOAL task 4 asks for this ruling |
-| 2 | Which executor | briefv2 `executor.Run`. `/project` stops calling `phaseflow.ExecuteWithReviser` | same |
+| 1 | Which planner | briefv2 `planner`. `/project` becomes v2 | John; GOAL task 4 |
+| 2 | Which executor | briefv2 `executor.Run` | John |
 | 3 | Where run state lives | Files inside the run folder `.gophermind/<run>/`. No SQLite anywhere in briefv2, and no option to switch it back on | John, "browsable filesystem" |
 | 4 | What PhaseFlow becomes | A read-only view generated from the run folder. It has no state of its own for a v2 run | the one-version rule |
 | 5 | Model fallback | The planner's router owns it | John, 2026-10-07 |
-| 6 | Order | Files first, then `/project`, then the PhaseFlow view | section 3 |
+| 6 | Order of work | Files, then node widening with the question model, then `/project` on v2, then the PhaseFlow view, then the planner revise stage, then parallel waves | John, "use your order", 2026-10-07 |
+| 7 | Attempt artifacts | Save them: scrubbed reply and compiler or test output per attempt, in the run folder, with a setting to turn it off | John, "save artifacts" |
+| 8 | Node content | All groups on every node (rationale, construction, errors, tests, security, performance, portability, observability, alternatives, refactoring), not only on some node classes | John, "require all groups everywhere" |
+| 9 | Branch | Merge `feat/briefv2-planner-core` into `main` before the schema changes | John, "merge first". On hold, see section 10, item 2 |
+| 10 | Question model | Proposed, not yet decided: rounds with a dependency tree, fact probe, confirm-understanding gate (the grilling doc, section 7) | open |
 
-## 3. Three sub-projects, in order
+## 3. The work, in order
 
-Each gets its own plan and its own build. All code work happens on `feat/briefv2-planner-core` (worktree `~/Projects/TeamGopher/gophermind-planner-core`), because `main` has neither the planner nor the executor.
+Each item gets its own plan and its own build. All code work happens on `feat/briefv2-planner-core` (worktree `~/Projects/TeamGopher/gophermind-planner-core`), one writer at a time.
 
-| # | Sub-project | Depends on |
-|---|---|---|
-| A | Filesystem run state replaces SQLite | nothing |
-| B | `/project` plans and builds through v2 | A, so that what `/project` shows is the files |
-| C | PhaseFlow view: `.planning/` files and the pipeline endpoints read the run folder | A and B |
-
-This document specifies A in full and B and C in outline. B and C get their own spec sections once A is built and the field mapping is known.
+| # | Sub-project | Depends on | Spec |
+|---|---|---|---|
+| A | Filesystem run state replaces SQLite, with attempt artifacts | nothing | section 4 of this document |
+| B | Node widening and the question model | A (decision records, attempts) | sections 5 and 6 |
+| C | `/project` plans and builds through v2 | A, B | the existing `2026-09-30-project-single-entry-design.md` and plan (14 tasks, not built), amended by section 7 |
+| D | PhaseFlow view: `.planning/` files and the pipeline endpoints read the run folder | A, C | section 8 |
+| E | Planner revise stage: rewrite a node after a failure | B | its own spec; neither v1 nor v2 does this today |
+| F | Parallel waves | A | its own spec; the executor runs one worker today |
 
 ## 4. Sub-project A: filesystem run state
 
@@ -61,6 +67,7 @@ Removed: `briefv2/db`, `briefv2/blackboard/sqlite.go`, and the SQLite implementa
   root.state.json, <component>/component.state.json        NEW: same, for non-function nodes
   _state/events.jsonl                                      NEW: one JSON object per line, append only (replaces table events)
   _state/calls.jsonl                                       NEW: one JSON object per line, append only (replaces table calls)
+  attempts/<node-id>/<n>/                                  NEW: reply.go, check-output.txt, attempt.json (scrubbed; decision 7)
 ```
 
 Run state is never written into the plan node files. The executor hashes the plan files and refuses to resume when they changed ("plan files changed since the run started"), so writing status into them would trip that check.
@@ -74,17 +81,18 @@ Run state is never written into the plan node files. The executor hashes the pla
 5. **Append-only logs.** `events.jsonl` and `calls.jsonl` are opened with `O_APPEND`, one write per line, so concurrent appends do not interleave. Ledger write failures keep the existing rule: the call result is kept, a `ledger_error` event is emitted, and the run is marked incomplete.
 6. **Watch.** The blackboard `Watch` is implemented by following `events.jsonl` (poll for new lines). No file-system notification library is added.
 7. **Path safety.** State paths derive from node IDs, which match `^[a-z0-9][a-z0-9-]*$`, joined through the `pathsafe` rules the executor already uses. A state path that escapes the run folder is refused.
-8. **Prompt text is still never stored**, only hash and size, as the ledger spec requires.
+8. **Attempt artifacts (decision 7).** After each attempt the executor writes the model's reply and the combined compiler, vet and test output under `attempts/<node-id>/<n>/`, passed through the existing scrubbers (`packer` secret scrubbing, which covers raw, `%q`, JSON, URL, base64 and whitespace-split forms of declared vault secrets) before they touch disk. The size of each file is capped by a setting. A setting `artifacts: off` restores today's behaviour (hashes and sizes only). Prompt text is still never stored: the ledger keeps its hash and size, because a prompt carries the brief slice and dependency signatures and adds no debugging value over the reply. This changes executor spec rule R15 and the "Replies are never stored" note in `CONTEXT.md`; it extends the opt-in `GOPHERMIND_DEBUG_DUMP_DIR` dump (`planner/debugdump.go`), which stays developer-only.
+9. **Planner artifacts.** The same rule applies to planner calls: the reply of each stage is saved under `_state/replies/<stage>/` when artifacts are on. Briefs that declare secrets still go through the scrubbers.
 
 ### 4.4 Other code that must learn the new files
 
-- `tree.Store.Load` must skip `*.state.json`, `*.claim`, `*.lock`, and `_state/`. Today it skips a fixed list of named files (`notNodes`) and a state sidecar would otherwise load as a node.
+- `tree.Store.Load` must skip `*.state.json`, `*.claim`, `*.lock`, `attempts/` and `_state/`. Today it skips a fixed list of named files (`notNodes`) and a state sidecar would otherwise load as a node.
 - `report` and `brief status`, `brief calls`, `brief report` read the same interfaces, so they need no change beyond the constructors in `cmd/gophermind/brief_plan.go` and `brief_run.go`, which currently open the database.
 - The executor's own `_state/leaf-results.json` and `_state/executor.json` already live in the run folder and stay as they are.
 
 ### 4.5 Existing data
 
-Runs recorded only in `~/.gophermind/blackboard.db` are not migrated. Whether any such run matters is unverified (section 8, item 3). The planner and executor exist only on the unmerged branch, so no released version wrote that file.
+Runs recorded only in `~/.gophermind/blackboard.db` are not migrated. The rehearsal runs on the real brief (for example `gm-2026-09-29-002`) are recorded there; whether any must survive is open (section 10, item 4). The planner and executor exist only on the unmerged branch, so no released version wrote that file.
 
 ### 4.6 Tests (all offline)
 
@@ -93,31 +101,49 @@ Runs recorded only in `~/.gophermind/blackboard.db` are not migrated. Whether an
 3. A claim with an old heartbeat is reclaimed after `stale_claim_seconds`.
 4. A kill between the temp-file write and the rename leaves the old state intact.
 5. 100 concurrent appends to `events.jsonl` produce 100 intact lines.
-6. `tree.Store.Load` on a run folder full of `.state.json`, `.claim`, and `.lock` files returns only the plan nodes.
+6. `tree.Store.Load` on a run folder full of `.state.json`, `.claim`, `.lock` files and an `attempts/` tree returns only the plan nodes.
 7. The executor end-to-end test (`executor/e2e_test.go`) passes with the filesystem backend and no SQLite file is created anywhere.
 8. A grep gate: no `briefv2` package imports `database/sql` or `modernc.org/sqlite`.
+9. Artifacts: a canary secret in a fake reply and in fake test output never appears in any file under `attempts/` (extends the existing canary-leak tests); `artifacts: off` writes none; the size cap truncates with a marker.
 
-## 5. Sub-project B outline: `/project` through v2
+## 5. Sub-project B, part 1: node widening
 
-`/project <name> <brief>` in `gophermind-lib/tui/project.go` currently builds the v1 `plantree`, asks questions, approves, exports to `.planning/` and runs `phaseflow.ExecuteWithReviser`. After B it runs the v2 flow: load and validate the brief, `planner` stages, the human gates through the `human.Gate` interface (a TUI adapter, so the question round and approval stay in the terminal), then `executor.Run`. GOAL task 4's requirement holds: one command, no second command, no human step beyond the gates.
+The node schema has `additionalProperties: false`, so each new field must be added to `schema/task-node.schema.json`, to the Decompose and Test-writer prompt output lists, and to the leaf-defect checks where code can validate it. The complete field list, with who fills each field and what code validates, is `docs/reviews/2026-10-07-planner-executor-v1-v2-review.md`, section 5. In summary:
 
-The ruling on v1: `/project` no longer calls `plantree` or `phaseflow.Execute*`. Deleting those packages is a separate decision, because other code uses them (section 8, item 2).
+- **Plan fields (planner writes, covered by the plan hash):** `node_class` (moved from `_state/classes.json` onto the node), `requirement_ids[]`, `rationale`, `construction{steps, approach_chosen}`, `alternatives[]`, `contract.inputs[].type_ref`, `contract.errors[].kind` and `.test`, `tests[].polarity` and `.covers`, `portability`, `security`, `performance`, `observability`, `refactor_notes[]`, `profile_hooks[]`, `assumptions[]`, `open_questions[]`, `decision_ids[]`.
+- **Run fields (executor writes to the sidecar state file):** per attempt tokens, provider and model served, ladder position, failure stage (gate, scan, build, vet, test) and failing test names, and a pointer to the saved artifacts; per node final model, attempts used, wall time, first-try pass, files changed.
+- **Decision 8 (all groups on every node)** means the validators treat the groups as required for every function node, with a minimal legal value for a group that truly does not apply (for example `security.threats: []` with a stated `trust_boundary: none`), so a missing group is a defect and a "not applicable" group is an explicit answer. Components and the root get the groups that make sense for them (rationale, requirement ids, assumptions, open questions, decision ids) and the leaf-defect checks now run on them too.
+- **Cost, stated plainly:** a function node becomes several times larger and each Decompose and Test-writer call must write more, on a slow local model (the server serves one request at a time). Batch sizes (8 functions per Decompose call today) will need to shrink, and the planner's wall time on the real brief will grow. This is measured on the csvstat brief before the real brief, and the batch size is a setting.
+- **Other planner fixes that belong in the same change:** route planning calls by `model_tier` or `node_class` instead of the hard-coded strong tier; make coverage map a feature only to nodes that carry its requirement id; fill the dead `assumptions` field; run leaf checks on component and root nodes.
 
-## 6. Sub-project C outline: PhaseFlow as a view
+## 6. Sub-project B, part 2: the question model
 
-For a v2 run, `ROADMAP.md`, `STATE.md`, `assignments.json`, and the pipeline state endpoints (`GET /pipeline/state`, the `run-report` event) are generated from the run folder (nodes, `.state.json` files, `report.json`). They are written by one function and never edited by hand, so there is no second copy of the state to disagree. The mapping needs these decisions, taken when C is specified: how a component maps to a PhaseFlow phase; the wave numbering gap (the v2 tree gives a dependency-free function wave 0, PhaseFlow's `AssignWaves` gives it wave 1); and which PhaseFlow commands (`verify`, `milestone`) still apply to a v2 run.
+The proposal, from `docs/reviews/2026-10-07-grilling-and-the-question-model.md`, is to adopt the `grilling` skill's protocol in Go: a design tree of questions with `depends_on`, asked in rounds by frontier with a recommended answer on each; facts answered by a deterministic fact probe, never asked; decisions saved as `decisions/<id>.md` records; a `ConfirmUnderstanding` gate whose hash goes into `approval.json`; node `decision_ids[]` so changing an answer re-plans only the nodes that cite it (v1's `ChangeAnswer` semantics). It is decision 10 above, open until John answers the four questions in section 7 of that document.
 
-## 7. Not in scope
+Interaction with the single-entry spec: `/project` must reach the end with no human step. In the unattended policy (`project-single-entry` spec, section 8) every question takes its recommendation, marked `Assumed` and recorded on each node it affects, and `ConfirmUnderstanding` is recorded `approved_by: unattended` with the understanding hash. The rounds still run, so dependent questions still appear and are still answered by their recommendations.
 
-- Deleting `plantree`, `orchestrate`, or the PhaseFlow executor code.
-- Any change to the planner's stages or the executor's ladder.
+## 7. Sub-project C: `/project` through v2
+
+Already designed and planned on the branch: `2026-09-30-project-single-entry-design.md` and its plan (14 tasks, one implementer and one reviewer each, first task extracts `briefv2/envcheck`). It makes `/project` take a brief, run the v2 planner and `executor.Run`, take every human decision by a stated unattended rule or check it in a preflight, and ship a final report. Its ruling R2 keeps v1 available as `/plan-v1` and `/plan-v1-execute` until after the perfect release, because the server, the desktop app and `/phase` import `plantree`, `phaseflow` and `orchestrate`.
+
+This document therefore does not specify C again. It amends it in three places once A and B are built: the preflight and state-clearing sections must name the file layout of section 4 (no database to clear); the unattended policy gains `ConfirmUnderstanding`; and the report gains the node-class dimension from the review. The ruling on the v1 planner that GOAL task 4 asks for is R2 as written: `/project` is v2 only, v1 is renamed, and deletion waits for a caller inventory.
+
+## 8. Sub-project D: PhaseFlow as a view
+
+For a v2 run, `ROADMAP.md`, `STATE.md`, `assignments.json`, and the pipeline state endpoints (`GET /pipeline/state`, the `run-report` event) are generated from the run folder (nodes, `.state.json` files, `report.json`). They are written by one function and never edited by hand, so there is no second copy of the state to disagree. Live progress reuses v1's file-watcher to SSE feed (`serve/pipeline_watch.go`), which fits file-based state directly; its non-blocking hub and event names (`task-status`, `task-attempt`, `wave-changed`, `run-report`) are kept so the desktop app's pipeline panel keeps working. The mapping needs these decisions, taken when D is specified: how a component maps to a PhaseFlow phase; the wave numbering gap (the v2 tree gives a dependency-free function wave 0, PhaseFlow's `AssignWaves` gives it wave 1); and which PhaseFlow commands (`verify`, `milestone`) still apply to a v2 run.
+
+## 9. Not in scope
+
+- Deleting `plantree`, `orchestrate`, or the PhaseFlow executor code (needs the caller inventory: TUI, server pipeline, desktop app, `/phase`).
+- Any change to the executor's ladder or sandbox beyond the artifact writes in section 4.3.
 - Git landing, the proxy and the sandbox (already built on the branch).
 - Cross-run queries in SQL. A cross-run report becomes a scan of run folders, added only if asked.
 
-## 8. Open items
+## 10. Open items
 
 1. **Meaning of "one version".** This spec reads it as one planner, one executor, and one state store. If John meant only one of these, sections 2 and 3 shrink to that one.
-2. **Callers of the v1 code.** `phaseflow.ExecuteWithReviser` has one caller outside its package on the branch (`tui/execute.go`). `plantree` has more (the TUI approve and question flow, `plantree/export`, the server pipeline, the desktop app). A full caller inventory is needed before anything is deleted.
-3. **Old database.** Check whether `~/.gophermind/blackboard.db` exists on John's machines or on the server and holds a run that must survive.
-4. **Merge state.** `feat/briefv2-planner-core` is 108 commits ahead of `main`. Decide whether it merges before A starts or A is built on the branch and merged with it. The plan assumes the branch.
-5. **Locking under many workers.** Section 4.3 rule 3 uses lock files. If the executor's worker count grows beyond the current `--workers` limit, measure the contention before trusting it.
+2. **Merge, and the GOAL.md run (needs John).** Decision 9 says merge the branch to `main` first. Two facts found afterwards make that a decision to confirm: `CONTEXT.md` says `main` "holds only docs" by design and all code work happens in the linked worktree with one writer at a time, and the GOAL.md graded run is active on the branch (executor fix waves still open, `/project` not built, 0 graded attempts). The branch tests are being run (they take about 11 minutes for the executor package). Merging does not stop the branch from continuing, but the working tree on `main` also holds uncommitted files that collide with the merge (an untracked copy of the planner-core plan, `planner/testdata/aivs`, and a one-line edit to the planner-core spec; all three are identical to or contained in the branch versions), and the user's git wrapper blocks `checkout`, `stash` and `worktree add` in this checkout. Nothing has been merged.
+3. **Sequencing against GOAL.md.** Sub-projects A and B change the planner, the executor's state, the node schema and the questions that the rehearsals on the real brief exercised. A graded attempt is one clean `/project` run on the final system, so any attempt made before A and B is graded against code that will change. Options: finish the GOAL.md graded run on the current engine first and do this work after (the goal has 0 attempts and open fix waves, so this delays this work by an unknown amount), or do this work first and rehearse again (the saved rehearsal states do not resume across planner stage format changes, per `CONTEXT.md`). John decides.
+4. **Old database.** Check whether `~/.gophermind/blackboard.db` (laptop and the server) holds a run that must survive, in particular the real-brief rehearsal `gm-2026-09-29-002`.
+5. **Locking under many workers.** Section 4.3 rule 3 uses lock files. If sub-project F raises the worker count, measure the contention before trusting it.
+6. **Executor spec changes.** R15 (output never stored) and the executor spec's "Not in scope" line on the planner revise stage change with this work; the executor spec on the branch is edited when A and E are built, not before.
