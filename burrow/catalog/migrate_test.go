@@ -1,0 +1,120 @@
+package catalog
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"os"
+	"sort"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const testSchemaPrefix = "burrow_test_"
+
+// newTestPool returns a pool whose search_path is a fresh throwaway schema
+// (plus public), dropped at cleanup. It skips when BURROW_TEST_DSN is unset.
+func newTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatalf("random schema suffix: %v", err)
+	}
+	schema := testSchemaPrefix + hex.EncodeToString(buf)
+
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		admin.Close()
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+		admin.Close()
+	})
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal("connect test pool failed")
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func TestMigrationFilesSorted(t *testing.T) {
+	names, err := migrationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		t.Fatal("no embedded migrations")
+	}
+	if !sort.StringsAreSorted(names) {
+		t.Fatalf("migrations not sorted: %v", names)
+	}
+}
+
+func TestMigrateFreshSchema(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+
+	n, err := migrate(ctx, pool)
+	if err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if n == 0 {
+		t.Fatal("fresh schema applied zero migrations")
+	}
+
+	cases := []struct {
+		name  string
+		query string
+	}{
+		{"functions table", `select count(*) from pg_tables where schemaname = current_schema() and tablename = 'functions'`},
+		{"schema_migrations table", `select count(*) from pg_tables where schemaname = current_schema() and tablename = 'schema_migrations'`},
+		{"intent_path index", `select count(*) from pg_indexes where schemaname = current_schema() and indexname = 'functions_intent_path_idx'`},
+		{"embedding index", `select count(*) from pg_indexes where schemaname = current_schema() and indexname = 'functions_embedding_idx'`},
+		{"version recorded", `select count(*) from schema_migrations where version = '0001_init.sql'`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got int
+			if err := pool.QueryRow(ctx, c.query).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != 1 {
+				t.Fatalf("count = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestMigrateTwiceIsNoop(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("first migrate: %v", err)
+	}
+	n, err := migrate(ctx, pool)
+	if err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("second run applied %d files, want 0", n)
+	}
+}
