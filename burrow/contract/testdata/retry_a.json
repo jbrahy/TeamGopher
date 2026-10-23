@@ -1,0 +1,12 @@
+{
+  "verb": "Retry",
+  "object": "HTTP.Request",
+  "inputs": [
+    {"name": "req", "type": "record{url:string,method:string,body:bytes}"},
+    {"name": "policy", "type": "record{max_attempts:int64,base_delay_ms:int64}"}
+  ],
+  "outputs": ["record{status:int64,body:bytes}"],
+  "effects": ["network"],
+  "traits": ["Exponential Backoff", "idempotent only"],
+  "failures": ["timeout", "max_attempts_exceeded"]
+}
