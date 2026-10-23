@@ -33,6 +33,31 @@ func TestLoadRetryA(t *testing.T) {
 	}
 }
 
+func TestLoadTrailingData(t *testing.T) {
+	const obj = `{"verb":"A","object":"B"}`
+	tests := []struct {
+		name, json string
+		wantErr    bool
+	}{
+		{"trailing garbage", obj + " garbage", true},
+		{"second object", obj + obj, true},
+		{"second object after newline", obj + "\n" + obj, true},
+		{"trailing newline", obj + "\n", false},
+		{"trailing whitespace", obj + " \t\r\n  ", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(strings.NewReader(tt.json))
+			if tt.wantErr != (err != nil) {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), "unexpected data after json object") {
+				t.Errorf("error %q lacks trailing-data message", err)
+			}
+		})
+	}
+}
+
 func TestLoadRejects(t *testing.T) {
 	tests := []struct {
 		name, json, want string

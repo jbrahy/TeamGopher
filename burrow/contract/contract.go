@@ -37,6 +37,9 @@ func Load(r io.Reader) (Contract, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Contract{}, fmt.Errorf("decode contract: %w", err)
 	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Contract{}, fmt.Errorf("decode contract: unexpected data after json object")
+	}
 	if err := c.Validate(); err != nil {
 		return Contract{}, err
 	}
