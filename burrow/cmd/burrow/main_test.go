@@ -97,11 +97,26 @@ func TestRunDB(t *testing.T) {
 	if err != nil {
 		t.Fatal("connect admin pool failed")
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 		t.Fatal("create test schema failed")
 	}
-	t.Cleanup(func() { admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE") })
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+
+	var publicHas bool
+	var publicBefore int
+	if err := admin.QueryRow(ctx, "select to_regclass('public.functions') is not null").Scan(&publicHas); err != nil {
+		t.Fatal("check public schema failed")
+	}
+	if publicHas {
+		if err := admin.QueryRow(ctx, "select count(*) from public.functions").Scan(&publicBefore); err != nil {
+			t.Fatal("count public rows failed")
+		}
+	}
 
 	t.Setenv("BURROW_DSN", dsn)
 	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
@@ -123,6 +138,20 @@ func TestRunDB(t *testing.T) {
 		}
 		if out.String() != st.want {
 			t.Errorf("%v: stdout = %q, want %q", st.args, out.String(), st.want)
+		}
+	}
+
+	var inTest bool
+	if err := admin.QueryRow(ctx, "select to_regclass($1) is not null", schema+".functions").Scan(&inTest); err != nil || !inTest {
+		t.Errorf("functions table missing from test schema")
+	}
+	if publicHas {
+		var after int
+		if err := admin.QueryRow(ctx, "select count(*) from public.functions").Scan(&after); err != nil {
+			t.Fatal("count public rows failed")
+		}
+		if after != publicBefore {
+			t.Errorf("public.functions rows changed: %d -> %d", publicBefore, after)
 		}
 	}
 }
