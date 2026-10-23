@@ -102,6 +102,9 @@ func TestTraitNormalization(t *testing.T) {
 		{[]string{"  idempotent_only "}, "idempotent-only"},
 		{[]string{"a - _ b"}, "a-b"},
 		{[]string{"a__b--c  d"}, "a-b-c-d"},
+		{[]string{"a\tb", "a b"}, "a-b"},
+		{[]string{"a \t_-b"}, "a-b"},
+		{[]string{"idempotent_", "idempotent", "-idempotent-", "_ idempotent"}, "idempotent"},
 		{[]string{"Pure", "pure", "PURE "}, "pure"},
 		{[]string{"zeta", "alpha"}, "alpha,zeta"},
 	}

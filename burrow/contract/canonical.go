@@ -61,12 +61,11 @@ func canonicalType(s string) (string, error) {
 }
 
 func normalizeTrait(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
 	var b strings.Builder
 	sep := false
-	for _, r := range s {
-		if r == ' ' || r == '_' || r == '-' {
-			sep = true
+	for _, r := range strings.ToLower(s) {
+		if r == ' ' || r == '\t' || r == '_' || r == '-' {
+			sep = b.Len() > 0
 			continue
 		}
 		if sep {
@@ -74,9 +73,6 @@ func normalizeTrait(s string) string {
 			sep = false
 		}
 		b.WriteRune(r)
-	}
-	if sep {
-		b.WriteByte('-')
 	}
 	return b.String()
 }

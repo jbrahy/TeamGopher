@@ -25,7 +25,10 @@ func (c Contract) Key() (IntentKey, error) {
 	return IntentKey{Path: path, Hash: hex.EncodeToString(sum[:])}, nil
 }
 
-// String returns the path and the first 12 hex characters of the hash, joined by "@".
+// String returns the path and the first 12 hex characters of the hash, joined by "@". A hash shorter than 12 characters is used whole.
 func (k IntentKey) String() string {
+	if len(k.Hash) < 12 {
+		return k.Path + "@" + k.Hash
+	}
 	return k.Path + "@" + k.Hash[:12]
 }

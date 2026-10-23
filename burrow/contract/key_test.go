@@ -73,3 +73,24 @@ func TestKeyInvalid(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+func TestIntentKeyStringShortHash(t *testing.T) {
+	tests := []struct {
+		name string
+		key  IntentKey
+		want string
+	}{
+		{"zero value", IntentKey{}, "@"},
+		{"short hash", IntentKey{Path: "a/b", Hash: "abc"}, "a/b@abc"},
+		{"eleven chars", IntentKey{Path: "a/b", Hash: "0123456789a"}, "a/b@0123456789a"},
+		{"twelve chars", IntentKey{Path: "a/b", Hash: "0123456789ab"}, "a/b@0123456789ab"},
+		{"long hash truncated", IntentKey{Path: "a/b", Hash: "0123456789abcdef"}, "a/b@0123456789ab"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.key.String(); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

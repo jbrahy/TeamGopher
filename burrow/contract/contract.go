@@ -51,6 +51,9 @@ func (c Contract) Validate() error {
 	if strings.TrimSpace(c.Verb) == "" {
 		return fmt.Errorf("verb must not be empty")
 	}
+	if !identifier(strings.TrimSpace(c.Verb)) {
+		return fmt.Errorf("verb %q is not a valid identifier", c.Verb)
+	}
 	if c.Object == "" {
 		return fmt.Errorf("object must not be empty")
 	}
@@ -86,6 +89,17 @@ func (c Contract) Validate() error {
 	for i, t := range c.Traits {
 		if strings.TrimSpace(t) == "" {
 			return fmt.Errorf("traits[%d] must not be empty", i)
+		}
+		if strings.Contains(t, ",") {
+			return fmt.Errorf("traits[%d] %q must not contain a comma", i, t)
+		}
+		for _, r := range t {
+			if r < 0x20 && r != '\t' {
+				return fmt.Errorf("traits[%d] %q must not contain control characters", i, t)
+			}
+		}
+		if normalizeTrait(t) == "" {
+			return fmt.Errorf("traits[%d] %q must contain more than separators", i, t)
 		}
 	}
 	for i, f := range c.Failures {
