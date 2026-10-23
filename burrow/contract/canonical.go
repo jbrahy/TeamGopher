@@ -12,10 +12,7 @@ func (c Contract) Canonical() (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
 	}
-	verb := strings.ToLower(strings.TrimSpace(c.Verb))
-	if canon, ok := verbSynonyms[verb]; ok {
-		verb = canon
-	}
+	verb := canonicalVerb(c.Verb)
 	inputs := make([]string, 0, len(c.Inputs))
 	for _, in := range c.Inputs {
 		s, err := canonicalType(in.Type)
@@ -45,6 +42,14 @@ func (c Contract) Canonical() (string, error) {
 		"failures:" + joinSet(c.Failures, func(s string) string { return strings.ToLower(strings.TrimSpace(s)) }),
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+func canonicalVerb(s string) string {
+	v := strings.ToLower(strings.TrimSpace(s))
+	if canon, ok := verbSynonyms[v]; ok {
+		return canon
+	}
+	return v
 }
 
 func canonicalType(s string) (string, error) {
