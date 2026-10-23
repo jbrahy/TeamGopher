@@ -46,7 +46,8 @@ func (o Outcome) String() string {
 
 // Result is the answer to a Lookup. Key is set for OutcomeExact and
 // OutcomeVerified. Considered lists the candidates the Verifier was asked
-// about, in nearest-first order.
+// about, in nearest-first order. Considered is nil when no candidates were
+// checked.
 type Result struct {
 	Outcome    Outcome
 	Key        contract.IntentKey

@@ -31,14 +31,20 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 
 	admin, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		t.Fatal("connect admin pool failed")
+		t.Fatalf("connect admin pool failed: %v", err)
+	}
+	if err := admin.Ping(ctx); err != nil {
+		admin.Close()
+		t.Fatalf("ping admin pool failed: %v", err)
 	}
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 		admin.Close()
-		t.Fatal("create test schema failed")
+		t.Fatalf("create test schema failed: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed: %v", err)
+		}
 		admin.Close()
 	})
 
