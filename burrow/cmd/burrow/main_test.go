@@ -2,8 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestRun(t *testing.T) {
@@ -15,11 +21,15 @@ func TestRun(t *testing.T) {
 		wantErrSub string
 	}{
 		{"success", []string{"key", "../../contract/testdata/retry_a.json"}, 0, "http/request/retry@", ""},
-		{"no args", nil, 2, "", "usage: burrow key <contract.json>"},
-		{"unknown subcommand", []string{"nope", "x"}, 2, "", "usage: burrow key <contract.json>"},
-		{"missing file arg", []string{"key"}, 2, "", "usage: burrow key <contract.json>"},
+		{"no args", nil, 2, "", "usage: burrow <command>"},
+		{"unknown subcommand", []string{"nope", "x"}, 2, "", "usage: burrow <command>"},
+		{"missing file arg", []string{"key"}, 2, "", "usage: burrow <command>"},
 		{"nonexistent file", []string{"key", "does-not-exist.json"}, 1, "", "burrow: "},
 		{"invalid file", []string{"key", "main_test.go"}, 1, "", "burrow: "},
+		{"store missing file arg", []string{"store"}, 2, "", "  store <contract.json>"},
+		{"find missing file arg", []string{"find"}, 2, "", "  find <contract.json>"},
+		{"migrate extra arg", []string{"migrate", "x"}, 2, "", "  migrate"},
+		{"usage lists key", nil, 2, "", "  key <contract.json>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -38,5 +48,81 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr = %q, want substring %q", errb.String(), tt.wantErrSub)
 			}
 		})
+	}
+}
+
+func TestRunDSN(t *testing.T) {
+	tests := []struct {
+		name    string
+		dsn     string
+		args    []string
+		wantErr string
+	}{
+		{"migrate unset", "", []string{"migrate"}, "burrow: BURROW_DSN not set"},
+		{"store unset", "", []string{"store", "does-not-exist.json"}, "burrow: BURROW_DSN not set"},
+		{"find unset", "", []string{"find", "does-not-exist.json"}, "burrow: BURROW_DSN not set"},
+		{"migrate bad dsn", "not-a-dsn", []string{"migrate"}, "burrow: "},
+		{"store bad dsn", "not-a-dsn", []string{"store", "../../contract/testdata/retry_a.json"}, "burrow: "},
+		{"find bad dsn", "not-a-dsn", []string{"find", "../../contract/testdata/retry_a.json"}, "burrow: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("BURROW_DSN", tt.dsn)
+			var out, errb bytes.Buffer
+			if code := run(tt.args, &out, &errb); code != 1 {
+				t.Fatalf("exit code = %d, want 1 (stderr %q)", code, errb.String())
+			}
+			if out.Len() != 0 {
+				t.Errorf("stdout = %q, want empty", out.String())
+			}
+			if !strings.HasPrefix(errb.String(), tt.wantErr) {
+				t.Errorf("stderr = %q, want prefix %q", errb.String(), tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestRunDB(t *testing.T) {
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	defer admin.Close()
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() { admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE") })
+
+	t.Setenv("BURROW_DSN", dsn)
+	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
+
+	steps := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"migrate"}, "migrated\n"},
+		{[]string{"store", "../../contract/testdata/retry_a.json"}, "created http/request/retry@2199fcd9ca20\n"},
+		{[]string{"store", "../../contract/testdata/retry_b.json"}, "exists http/request/retry@2199fcd9ca20\n"},
+		{[]string{"find", "../../contract/testdata/retry_b.json"}, "found http/request/retry@2199fcd9ca20\n"},
+		{[]string{"find", "../../contract/testdata/retry_c.json"}, "not found\n"},
+	}
+	for _, st := range steps {
+		var out, errb bytes.Buffer
+		if code := run(st.args, &out, &errb); code != 0 {
+			t.Fatalf("%v: exit %d, stderr %q", st.args, code, errb.String())
+		}
+		if out.String() != st.want {
+			t.Errorf("%v: stdout = %q, want %q", st.args, out.String(), st.want)
+		}
 	}
 }
