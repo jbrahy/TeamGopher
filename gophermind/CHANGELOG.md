@@ -9,6 +9,7 @@ All notable changes to GopherMind are documented here. The format follows
 ### Added
 
 - **Google sign-in for `gophermind-server`.** Setting `GOPHERMIND_GOOGLE_CLIENT_ID`, `GOPHERMIND_GOOGLE_CLIENT_SECRET`, `GOPHERMIND_SESSION_SECRET` and `GOPHERMIND_PUBLIC_URL` (plus `GOPHERMIND_ALLOWED_DOMAIN`, default `example.org`) adds `/auth/login`, `/auth/callback` and `/auth/logout` and puts every route except the probes, `/auth/*` and `/run` behind a signed session cookie. A signed-in session gets the server bearer token injected; requests that carry their own `Authorization` header are unchanged. A partial set refuses to start.
+- **Browser pages behind the sign-in.** `GET /` is a signed-in home (email from the new `GET /auth/me`, links to chat and runs, Sign out) when sign-in is on, and the plain landing text when it is off. `GET /app/chat` is a chat page over the session API (list, create, SSE stream, history, tool calls, Approve and Deny for gated tools; model text is only ever set as text). `/pipeline` connects by itself when a valid session cookie exists, so no token is typed.
 
 ### Fixed
 
