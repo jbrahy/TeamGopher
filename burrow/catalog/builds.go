@@ -45,9 +45,10 @@ const (
 )
 
 var (
-	buildIDRE     = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	errorClassRE  = regexp.MustCompile(`^[a-z][a-z_]{0,39}$`)
-	correlationRE = regexp.MustCompile(`^[!-~]{1,128}$`)
+	buildIDRE    = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	errorClassRE = regexp.MustCompile(`^[a-z][a-z_]{0,39}$`)
+	// CorrelationRE is the form of a correlation string.
+	CorrelationRE = regexp.MustCompile(`^[!-~]{1,128}$`)
 )
 
 // Build is one recorded attempt to create a rendering in a language.
@@ -168,8 +169,8 @@ func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator
 	if generator == "" {
 		return "", fmt.Errorf("generator must not be empty")
 	}
-	if correlation != "" && !correlationRE.MatchString(correlation) {
-		return "", fmt.Errorf("correlation must match %s", correlationRE)
+	if correlation != "" && !CorrelationRE.MatchString(correlation) {
+		return "", fmt.Errorf("correlation must match %s", CorrelationRE)
 	}
 	id, err := newBuildID()
 	if err != nil {

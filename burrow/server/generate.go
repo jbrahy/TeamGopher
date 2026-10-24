@@ -1,12 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"reflect"
-	"regexp"
 
 	"github.com/TeamGopher/burrow/build"
 	"github.com/TeamGopher/burrow/catalog"
@@ -19,8 +20,6 @@ const (
 	// maxGenerateContractBytes bounds the contract a generate job writes code from.
 	maxGenerateContractBytes = 16 << 10
 )
-
-var correlationRE = regexp.MustCompile(`^[!-~]{1,128}$`)
 
 // errGenerateRunning is returned by StartGenerate when the function has a
 // generate job that has not ended and the request would change its vectors
@@ -90,33 +89,69 @@ func validateGenerate(in GenerateInput) error {
 			return fmt.Errorf("%w: vectors: %w", ErrInvalid, err)
 		}
 	}
-	if in.Correlation != "" && !correlationRE.MatchString(in.Correlation) {
+	if in.Correlation != "" && !catalog.CorrelationRE.MatchString(in.Correlation) {
 		return invalidf("correlation must be 1 to 128 printable ascii characters without spaces")
 	}
 	return nil
 }
 
 // sameSuite reports whether two suites are equal as JSON values, the way the
-// database compares them (key order, whitespace and number spelling ignored).
+// database compares them: key order and whitespace are ignored and numbers are
+// compared by exact value (1 equals 1.0; 9007199254740993 differs from
+// 9007199254740992).
 func sameSuite(a, b vector.Suite) (bool, error) {
-	norm := func(s vector.Suite) (any, error) {
-		raw, err := json.Marshal(s)
-		if err != nil {
-			return nil, err
-		}
-		var v any
-		err = json.Unmarshal(raw, &v)
-		return v, err
-	}
-	x, err := norm(a)
+	x, err := normSuite(a)
 	if err != nil {
 		return false, err
 	}
-	y, err := norm(b)
+	y, err := normSuite(b)
 	if err != nil {
 		return false, err
 	}
 	return reflect.DeepEqual(x, y), nil
+}
+
+func normSuite(s vector.Suite) (any, error) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	return exactNumbers(v)
+}
+
+// exactNumbers replaces every json.Number by its canonical exact rational.
+func exactNumbers(v any) (any, error) {
+	switch t := v.(type) {
+	case json.Number:
+		r, ok := new(big.Rat).SetString(string(t))
+		if !ok {
+			return nil, fmt.Errorf("bad number")
+		}
+		return "n:" + r.String(), nil
+	case []any:
+		for i := range t {
+			x, err := exactNumbers(t[i])
+			if err != nil {
+				return nil, err
+			}
+			t[i] = x
+		}
+	case map[string]any:
+		for k := range t {
+			x, err := exactNumbers(t[k])
+			if err != nil {
+				return nil, err
+			}
+			t[k] = x
+		}
+	}
+	return v, nil
 }
 
 // generateConfigured reports whether the service can run generate jobs.
@@ -163,16 +198,23 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 	id, status, err := s.Catalog.ActiveBuild(ctx, hash, "generate")
 	switch {
 	case err == nil:
-		return s.activeGenerate(ctx, in, hash, id, status, out)
+		orphan, err := s.failOrphan(ctx, slot, id)
+		if err != nil {
+			return GenerateStartInfo{}, err
+		}
+		if !orphan {
+			return s.activeGenerate(ctx, in, hash, id, status, out)
+		}
 	case !errors.Is(err, catalog.ErrNotFound):
 		return GenerateStartInfo{}, fmt.Errorf("find active generate: %w", err)
 	}
 	if id, ok := s.active[slot]; ok {
-		// The row may already be finished while the slot is not yet released:
-		// report its real state.
-		return s.finishedGenerate(ctx, hash, id, out)
+		// The row may already be finished while the slot is not yet released.
+		return s.finishedGenerate(ctx, in, hash, id, out)
 	}
 	if len(s.active) >= maxBuilds {
+		// Only a new job is refused: a served or waiting function is answered
+		// without writing anything.
 		r, err := s.Catalog.VerifiedBody(ctx, hash, "go")
 		if err == nil {
 			out.Status, out.Rendering = "verified", renderingInfo(r)
@@ -180,6 +222,11 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 		}
 		if !errors.Is(err, catalog.ErrNotFound) {
 			return GenerateStartInfo{}, fmt.Errorf("load rendering: %w", err)
+		}
+		if _, err := s.Catalog.PendingBody(ctx, hash, "go"); err == nil {
+			return s.unconfirmed(ctx, hash, "", out)
+		} else if !errors.Is(err, catalog.ErrNotFound) {
+			return GenerateStartInfo{}, fmt.Errorf("load pending: %w", err)
 		}
 		return GenerateStartInfo{}, errBuildsBusy
 	}
@@ -195,18 +242,76 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 	switch {
 	case start.Served != nil:
 		out.Status, out.Rendering = "verified", renderingInfo(*start.Served)
-		return out, nil
-	case start.Pending:
-		out.Status, out.ID = "unconfirmed", start.BuildID
-		if bd, err := s.Catalog.GetBuild(ctx, start.BuildID); err == nil && start.BuildID != "" {
-			out.Correlation, out.VectorsSource = bd.Correlation, firstNonEmpty(bd.VectorsSource, out.VectorsSource)
+		if in.Vectors != nil {
+			// A resubmitted suite may have just confirmed the model suite and
+			// served the body: embed it like a confirm does.
+			s.embedDetached(hash)
 		}
 		return out, nil
+	case start.Pending:
+		return s.unconfirmed(ctx, hash, start.BuildID, out)
 	}
 	s.active[slot] = start.BuildID
 	s.jobs <- buildJob{id: start.BuildID, slot: slot, kind: "generate"}
 	out.ID = start.BuildID
 	return out, nil
+}
+
+// unconfirmed answers a function whose body waits for its vectors to be
+// confirmed: status unconfirmed, the id of the latest unconfirmed job (looked
+// up when id is empty and none is known) and no rendering.
+func (s *Service) unconfirmed(ctx context.Context, hash, id string, out GenerateStartInfo) (GenerateStartInfo, error) {
+	if id == "" {
+		l, err := s.Catalog.LatestBuild(ctx, hash, "go", "generate", "unconfirmed")
+		if err != nil && !errors.Is(err, catalog.ErrNotFound) {
+			return GenerateStartInfo{}, fmt.Errorf("find unconfirmed build: %w", err)
+		}
+		id = l
+	}
+	out.Status, out.ID = "unconfirmed", id
+	if id != "" {
+		bd, err := s.Catalog.GetBuild(ctx, id)
+		if err != nil {
+			return GenerateStartInfo{}, fmt.Errorf("load build: %w", err)
+		}
+		out.Correlation, out.VectorsSource = bd.Correlation, firstNonEmpty(bd.VectorsSource, out.VectorsSource)
+	}
+	if out.VectorsSource == "" {
+		if info, err := s.Catalog.VectorsInfo(ctx, hash); err == nil {
+			out.VectorsSource = info.Source
+		}
+	}
+	return out, nil
+}
+
+// failOrphan fails a queued or running http-origin build whose slot this
+// process does not hold: every live http job is in s.active, so such a row is
+// left over from a crash. Rows of other origins belong to other processes and
+// are left alone. It reports whether the row was failed (class interrupted).
+func (s *Service) failOrphan(ctx context.Context, slot, id string) (bool, error) {
+	if _, held := s.active[slot]; held {
+		return false, nil
+	}
+	bd, err := s.Catalog.GetBuild(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("load build: %w", err)
+	}
+	if bd.Origin != "http" {
+		return false, nil
+	}
+	if err := s.Catalog.FinishBuild(ctx, id, "failed", nil, "interrupted"); err != nil {
+		return false, fmt.Errorf("fail orphan build: %w", err)
+	}
+	s.buildLog("build id=%s kind=generate failed class=interrupted", id)
+	return true, nil
+}
+
+// embedDetached embeds the function on a context that outlives the request,
+// bounded by embedTimeout, and reports whether it has an embedding.
+func (s *Service) embedDetached(hash string) bool {
+	var r StoreResult
+	s.embed(context.Background(), hash, &r)
+	return r.Embedded
 }
 
 func firstNonEmpty(a, b string) string {
@@ -216,24 +321,38 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
+// sameVectors reports whether the request's vectors, when it carries any,
+// equal the stored suite. A request without vectors always matches; a request
+// with vectors when none is stored does not. haveSuite reports whether a suite
+// is stored.
+func (s *Service) sameVectors(ctx context.Context, in GenerateInput, hash string) (same, haveSuite bool, err error) {
+	stored, err := s.Catalog.Vectors(ctx, hash)
+	haveSuite = err == nil
+	if err != nil && !errors.Is(err, catalog.ErrNotFound) {
+		return false, false, fmt.Errorf("load vectors: %w", err)
+	}
+	if in.Vectors == nil {
+		return true, haveSuite, nil
+	}
+	if !haveSuite {
+		return false, false, nil
+	}
+	same, err = sameSuite(in.Vectors, stored)
+	if err != nil {
+		return false, haveSuite, fmt.Errorf("compare vectors: %w", err)
+	}
+	return same, haveSuite, nil
+}
+
 // activeGenerate answers a request for a function whose generate job is
 // waiting or running.
 func (s *Service) activeGenerate(ctx context.Context, in GenerateInput, hash, id, status string, out GenerateStartInfo) (GenerateStartInfo, error) {
-	stored, err := s.Catalog.Vectors(ctx, hash)
-	haveSuite := err == nil
-	if err != nil && !errors.Is(err, catalog.ErrNotFound) {
-		return GenerateStartInfo{}, fmt.Errorf("load vectors: %w", err)
+	same, haveSuite, err := s.sameVectors(ctx, in, hash)
+	if err != nil {
+		return GenerateStartInfo{}, err
 	}
-	if in.Vectors != nil {
-		same := false
-		if haveSuite {
-			if same, err = sameSuite(in.Vectors, stored); err != nil {
-				return GenerateStartInfo{}, fmt.Errorf("compare vectors: %w", err)
-			}
-		}
-		if !same {
-			return GenerateStartInfo{}, errGenerateRunning
-		}
+	if !same {
+		return GenerateStartInfo{}, errGenerateRunning
 	}
 	bd, err := s.Catalog.GetBuild(ctx, id)
 	if err != nil {
@@ -249,19 +368,38 @@ func (s *Service) activeGenerate(ctx context.Context, in GenerateInput, hash, id
 	return out, nil
 }
 
-// finishedGenerate answers a request while the worker still holds the slot of
-// a job whose row is already finished.
-func (s *Service) finishedGenerate(ctx context.Context, hash, id string, out GenerateStartInfo) (GenerateStartInfo, error) {
-	out.ID = id
+// finishedGenerate answers a request in the window where the worker still
+// holds the slot of a job whose row is already finished. A job that ended
+// verified or unconfirmed is reported as such; one that failed (or any other
+// state) means a new job, which cannot start before the slot is released, so
+// the caller is told to retry. Different vectors get the same retry answer a
+// running job gives.
+func (s *Service) finishedGenerate(ctx context.Context, in GenerateInput, hash, id string, out GenerateStartInfo) (GenerateStartInfo, error) {
 	bd, err := s.Catalog.GetBuild(ctx, id)
 	if err != nil {
-		return out, nil
+		return GenerateStartInfo{}, fmt.Errorf("load build: %w", err)
 	}
-	out.Status, out.Correlation, out.VectorsSource = bd.Status, bd.Correlation, bd.VectorsSource
-	if bd.Status == "verified" {
-		if r, err := s.Catalog.VerifiedBody(ctx, hash, "go"); err == nil {
-			out.ID, out.Rendering = "", renderingInfo(r)
+	same, _, err := s.sameVectors(ctx, in, hash)
+	if err != nil {
+		return GenerateStartInfo{}, err
+	}
+	if !same {
+		return GenerateStartInfo{}, errGenerateRunning
+	}
+	out.Correlation, out.VectorsSource = bd.Correlation, bd.VectorsSource
+	switch bd.Status {
+	case "verified":
+		r, err := s.Catalog.VerifiedBody(ctx, hash, "go")
+		if err != nil {
+			return GenerateStartInfo{}, fmt.Errorf("verified build %s has no served rendering: %w", id, err)
 		}
+		out.Status, out.Rendering = "verified", renderingInfo(r)
+	case "unconfirmed":
+		out.Status, out.ID = "unconfirmed", id
+	case "queued", "running":
+		out.Status, out.ID = bd.Status, id
+	default:
+		return GenerateStartInfo{}, fmt.Errorf("%w: previous job %s", errGenerateRunning, bd.Status)
 	}
 	return out, nil
 }
@@ -337,9 +475,7 @@ func (s *Service) ConfirmVectors(ctx context.Context, ref, digest, by string) (C
 	out := ConfirmInfo{Key: key, Source: info.Source, Confirmed: info.Confirmed}
 	if _, err := s.Catalog.VerifiedBody(ctx, hash, "go"); err == nil {
 		out.Served = true
-		var r StoreResult
-		s.embed(ctx, hash, &r)
-		out.Embedded = r.Embedded
+		out.Embedded = s.embedDetached(hash)
 	} else if !errors.Is(err, catalog.ErrNotFound) {
 		return ConfirmInfo{}, fmt.Errorf("load rendering: %w", err)
 	}

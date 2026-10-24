@@ -821,3 +821,172 @@ func TestStartBuildDuplicateTreatsUnconfirmedAsTerminal(t *testing.T) {
 		t.Fatalf("got %+v %v", r, err)
 	}
 }
+
+func TestStartGenerateOrphanHTTPRowReplaced(t *testing.T) {
+	env := newGenEnv(t, func(ctx context.Context, id string) (build.Result, error) {
+		<-ctx.Done()
+		return build.Result{}, ctx.Err()
+	})
+	defer env.start(t)()
+	ctx := context.Background()
+	k, _, err := env.st.Put(ctx, env.c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := make(chan string, 8)
+	env.svc.BuildLog = func(l string) { logs <- l }
+	orphan, err := env.st.CreateGenerateBuild(ctx, k.Hash, "http", "fake/g1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.svc.StartGenerate(ctx, env.in(env.c, nil))
+	if err != nil || got.ID == "" || got.ID == orphan || got.Status != "queued" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	bd, _ := env.st.GetBuild(ctx, orphan)
+	if bd.Status != "failed" || bd.ErrorClass != "interrupted" {
+		t.Fatalf("orphan: %+v", bd)
+	}
+	if l := <-logs; l != "build id="+orphan+" kind=generate failed class=interrupted" {
+		t.Fatalf("log %q", l)
+	}
+}
+
+func TestStartGenerateCLIRowIsLeftAlone(t *testing.T) {
+	env := newGenEnv(t, func(ctx context.Context, id string) (build.Result, error) {
+		<-ctx.Done()
+		return build.Result{}, ctx.Err()
+	})
+	defer env.start(t)()
+	ctx := context.Background()
+	k, _, _ := env.st.Put(ctx, env.c)
+	cli, err := env.st.CreateGenerateBuild(ctx, k.Hash, "cli", "fake/g1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.svc.StartGenerate(ctx, env.in(env.c, nil))
+	if err != nil || got.ID != cli || got.Status != "queued" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if bd, _ := env.st.GetBuild(ctx, cli); bd.Status != "queued" {
+		t.Fatalf("cli row touched: %+v", bd)
+	}
+}
+
+func TestSameSuiteExactNumbers(t *testing.T) {
+	mk := func(raw string) vector.Suite {
+		return vector.Suite{{Name: "n", Category: "happy", Input: []json.RawMessage{json.RawMessage(raw)},
+			Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`true`)}}}}
+	}
+	for _, tc := range []struct {
+		a, b string
+		same bool
+	}{
+		{"9007199254740993", "9007199254740992", false},
+		{"9007199254740993", "9007199254740993", true},
+		{"1", "1.0", true},
+		{"1.5", "15e-1", true},
+		{`{"b":1,"a":2}`, `{"a":2,"b":1}`, true},
+		{"1", "2", false},
+	} {
+		got, err := sameSuite(mk(tc.a), mk(tc.b))
+		if err != nil || got != tc.same {
+			t.Errorf("%s vs %s: got %v %v, want %v", tc.a, tc.b, got, err, tc.same)
+		}
+	}
+}
+
+func fillQueue(env *genEnv) {
+	env.svc.bmu.Lock()
+	defer env.svc.bmu.Unlock()
+	for i := 0; i < maxBuilds; i++ {
+		env.svc.active[string(rune('a'+i))+"/go"] = "x"
+	}
+}
+
+func TestStartGenerateUnconfirmedWhenQueueFull(t *testing.T) {
+	env := newGenEnv(t, func(context.Context, string) (build.Result, error) { t.Fatal("run"); return build.Result{}, nil })
+	ctx := context.Background()
+	hash, id := pendingGenerate(t, env)
+	fillQueue(env)
+	got, err := env.svc.StartGenerate(ctx, env.in(env.c, nil))
+	if err != nil || got.Status != "unconfirmed" || got.ID != id || got.Rendering != nil {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	// a new job is still the only thing refused, and it writes nothing
+	before := buildCount(t, env.pool)
+	if _, err := env.svc.StartGenerate(ctx, env.in(env.contractN(1), nil)); !errors.Is(err, errBuildsBusy) {
+		t.Fatalf("new job: %v", err)
+	}
+	if n := buildCount(t, env.pool); n != before {
+		t.Fatalf("rows %d -> %d", before, n)
+	}
+	_ = hash
+}
+
+func TestStartGenerateResubmitEmbedsServed(t *testing.T) {
+	env := newGenEnv(t, func(context.Context, string) (build.Result, error) { t.Fatal("run"); return build.Result{}, nil })
+	var embeds atomic.Int32
+	env.svc.Embed = countingEmbedder{n: &embeds}
+	ctx := context.Background()
+	hash, _ := pendingGenerate(t, env)
+	got, err := env.svc.StartGenerate(ctx, env.in(env.c, env.suite))
+	if err != nil || got.Status != "verified" || got.Rendering == nil || got.ID != "" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if embeds.Load() != 1 {
+		t.Fatalf("embeds = %d, want 1", embeds.Load())
+	}
+	if ok, _ := env.st.HasEmbedding(ctx, hash, "fake-model"); !ok {
+		t.Fatal("no embedding stored")
+	}
+}
+
+func TestStartGenerateFinishedWindow(t *testing.T) {
+	env := newGenEnv(t, func(context.Context, string) (build.Result, error) { t.Fatal("run"); return build.Result{}, nil })
+	ctx := context.Background()
+	hold := func(c contract.Contract, finish func(id string)) (string, string) {
+		k, _, err := env.st.Put(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = env.st.PutVectors(ctx, k.Hash, env.suite)
+		id, err := env.st.CreateGenerateBuild(ctx, k.Hash, "http", "fake/g1", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = env.st.StartGenerate(ctx, id)
+		finish(id)
+		env.svc.bmu.Lock()
+		env.svc.active[k.Hash+"/go"] = id
+		env.svc.bmu.Unlock()
+		return k.Hash, id
+	}
+	// failed row, slot not yet released: retryable 409, never a 200 failed
+	c0 := env.contractN(0)
+	hold(c0, func(id string) { _ = env.st.FinishBuild(ctx, id, "failed", nil, "generation_exhausted") })
+	if _, err := env.svc.StartGenerate(ctx, env.in(c0, nil)); !errors.Is(err, errGenerateRunning) {
+		t.Fatalf("failed window: %v", err)
+	}
+	// different vectors while finished: same retry answer
+	c1 := env.contractN(1)
+	hold(c1, func(id string) { _ = env.st.FinishBuild(ctx, id, "failed", nil, "x") })
+	if _, err := env.svc.StartGenerate(ctx, env.in(c1, env.suite[:len(env.suite)-1])); !errors.Is(err, errGenerateRunning) {
+		t.Fatalf("different vectors: %v", err)
+	}
+	// a build row that cannot be read is an error, not status queued
+	c2 := env.contractN(2)
+	k2, _, _ := env.st.Put(ctx, c2)
+	env.svc.bmu.Lock()
+	env.svc.active[k2.Hash+"/go"] = strings.Repeat("e", 32)
+	env.svc.bmu.Unlock()
+	if r, err := env.svc.StartGenerate(ctx, env.in(c2, nil)); err == nil || errors.Is(err, errGenerateRunning) {
+		t.Fatalf("missing row: %+v %v", r, err)
+	}
+	// verified row but nothing served: internal inconsistency
+	c3 := env.contractN(3)
+	hold(c3, func(id string) { _ = env.st.FinishBuild(ctx, id, "verified", intp(1), "") })
+	if r, err := env.svc.StartGenerate(ctx, env.in(c3, nil)); err == nil || errors.Is(err, errGenerateRunning) {
+		t.Fatalf("verified without rendering: %+v %v", r, err)
+	}
+}

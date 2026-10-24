@@ -1626,10 +1626,7 @@ func TestConfirmRoute(t *testing.T) {
 		"/v1/functions/http%252Frequest%40bc103e9a75b9/vectors/confirm",
 		"/v1/functions/a%00b%40bc103e9a75b9/vectors/confirm",
 	} {
-		rec := do(h, "POST", p, body, nil)
-		if rec.Code != 400 && rec.Code != 404 {
-			t.Errorf("%s: %d %s", p, rec.Code, rec.Body)
-		}
+		wantError(t, do(h, "POST", p, body, nil), 400, "invalid_request")
 	}
 	wantError(t, do(h, "POST", "/v1/functions/unknown%40bc103e9a75b9/vectors/confirm", body, nil), 404, "not_found")
 	wantError(t, do(h, "POST", "/v1/functions/stale%40bc103e9a75b9/vectors/confirm", body, nil), 409, "conflict")
@@ -1666,7 +1663,7 @@ func TestRoutesConfirmSuffixAndLangNamedConfirm(t *testing.T) {
 	}
 	h, _ := testHandler(namedAPI{api, []string{"go", "confirm", "vectors"}})
 	body := `{"suite_sha256":"` + digestHex + `"}`
-	// key path ends in /vectors: POST .../vectors/vectors/confirm confirms key "k@x/vectors"? the key is everything before /vectors/confirm.
+	// key path ends in /vectors: the key is everything before /vectors/confirm.
 	if rec := do(h, "POST", "/v1/functions/util/vectors%40bc103e9a75b9/vectors/confirm", body, nil); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -1813,5 +1810,40 @@ func TestRouteLabelsNoSecrets(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("log missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestGenerateRouteInconsistentStatesAre502(t *testing.T) {
+	for _, info := range map[string]GenerateStartInfo{
+		"failed":                {ID: buildID, Key: genKey, Lang: "go", Status: "failed"},
+		"queued without id":     {Key: genKey, Lang: "go", Status: "queued"},
+		"verified no rendering": {Key: genKey, Lang: "go", Status: "verified"},
+		"unknown":               {ID: buildID, Key: genKey, Lang: "go", Status: "bogus"},
+	} {
+		api, _ := genAPI(info)
+		h, _ := testHandler(api)
+		wantError(t, do(h, "POST", "/v1/generate", genBody(``), nil), 502, "upstream")
+	}
+	// a rendering is never sent with status unconfirmed or queued
+	api, _ := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "unconfirmed",
+		Rendering: &RenderingInfo{Lang: "go", Version: 1, Body: "SECRETBODY"}})
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/generate", genBody(``), nil)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "SECRETBODY") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestConfirmPathAllowHeader(t *testing.T) {
+	api, _ := confirmAPI()
+	h, _ := testHandler(api)
+	rec := do(h, "PUT", "/v1/functions/k%40bc103e9a75b9/vectors/confirm", "{}", nil)
+	wantError(t, rec, 405, "invalid_request")
+	if got := rec.Header().Get("Allow"); got != "GET, POST" {
+		t.Fatalf("Allow = %q", got)
+	}
+	rec = do(h, "PUT", "/v1/functions/k%40bc103e9a75b9/go", "{}", nil)
+	if got := rec.Header().Get("Allow"); got != "GET" {
+		t.Fatalf("Allow = %q", got)
 	}
 }

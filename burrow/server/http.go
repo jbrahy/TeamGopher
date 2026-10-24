@@ -223,6 +223,8 @@ func setClass(w http.ResponseWriter, class string) {
 func (h *handler) fallback(w http.ResponseWriter, r *http.Request) {
 	allow := ""
 	switch p := r.URL.Path; {
+	case strings.HasPrefix(p, "/v1/functions/") && strings.HasSuffix(p, confirmSuffix):
+		allow = "GET, POST"
 	case p == "/healthz" || strings.HasPrefix(p, "/v1/functions/"):
 		allow = "GET"
 	case p == "/v1/lookup" || p == "/v1/store" || p == "/v1/build" || p == "/v1/generate":
@@ -651,17 +653,26 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 	}
 	out := generateResponse{
 		Key: res.Key, Lang: res.Lang, Kind: "generate", Status: res.Status, VectorsSource: nullable(res.VectorsSource),
-		Rendering: renderingOf(res.Rendering), Correlation: nullable(res.Correlation),
+		Correlation: nullable(res.Correlation),
 	}
 	if res.ID != "" {
 		out.ID = &res.ID
 	}
-	if res.ID != "" && (res.Status == "queued" || res.Status == "running") {
+	switch {
+	case res.ID != "" && (res.Status == "queued" || res.Status == "running"):
 		w.Header().Set("Location", "/v1/builds/"+res.ID)
 		writeJSON(w, http.StatusAccepted, out)
-		return
+	case res.Status == "verified" && res.Rendering != nil:
+		out.Rendering = renderingOf(res.Rendering)
+		writeJSON(w, http.StatusOK, out)
+	case res.Status == "unconfirmed":
+		// never a body before confirmation
+		writeJSON(w, http.StatusOK, out)
+	default:
+		// the service returned a state this route has no answer for
+		setClass(w, "upstream:inconsistent_state")
+		writeError(w, http.StatusBadGateway, "upstream", "upstream failure")
 	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // postFunctions serves POST /v1/functions/...: only the /vectors/confirm
