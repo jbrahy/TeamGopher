@@ -40,6 +40,26 @@ type fakeAPI struct {
 	vecs   func(context.Context, string) (string, vector.Suite, error)
 	start  func(context.Context, string, string) (BuildStart, error)
 	status func(context.Context, string) (BuildInfo, error)
+	gen    func(context.Context, GenerateInput) (GenerateStartInfo, error)
+	conf   func(context.Context, string, string, string) (ConfirmInfo, error)
+	vinfo  func(context.Context, string) (string, vector.Suite, catalog.SuiteInfo, error)
+}
+
+func (f fakeAPI) StartGenerate(ctx context.Context, in GenerateInput) (GenerateStartInfo, error) {
+	return f.gen(ctx, in)
+}
+
+func (f fakeAPI) ConfirmVectors(ctx context.Context, ref, digest, by string) (ConfirmInfo, error) {
+	return f.conf(ctx, ref, digest, by)
+}
+
+// VectorsInfo uses vinfo when set, else vecs with a confirmed caller suite.
+func (f fakeAPI) VectorsInfo(ctx context.Context, ref string) (string, vector.Suite, catalog.SuiteInfo, error) {
+	if f.vinfo != nil {
+		return f.vinfo(ctx, ref)
+	}
+	k, s, err := f.vecs(ctx, ref)
+	return k, s, catalog.SuiteInfo{Source: "caller", Confirmed: true, Digest: strings.Repeat("a", 64)}, err
 }
 
 func (f fakeAPI) StartBuild(ctx context.Context, ref, lang string) (BuildStart, error) {
@@ -60,10 +80,6 @@ func (f fakeAPI) Store(ctx context.Context, c contract.Contract, s vector.Suite,
 
 func (f fakeAPI) Get(ctx context.Context, ref, lang string) (string, RenderingInfo, bool, error) {
 	return f.get(ctx, ref, lang)
-}
-
-func (f fakeAPI) Vectors(ctx context.Context, ref string) (string, vector.Suite, error) {
-	return f.vecs(ctx, ref)
 }
 
 type syncBuf struct {
@@ -1266,7 +1282,7 @@ func TestBuildStatusRoute(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
 			t.Fatal(err)
 		}
-		if len(m) != 9 {
+		if len(m) != 15 {
 			t.Fatalf("%s: fields %s", w, rec.Body)
 		}
 		return m
@@ -1365,5 +1381,437 @@ func TestGetRouteEncodedLangAndKeyEndingInLang(t *testing.T) {
 	}
 	if gets != 0 || vkey != "k@2199fcd9ca20/x" {
 		t.Fatalf("get called %d times, last vectors key %q", gets, vkey)
+	}
+}
+
+const (
+	genKey    = "string/slug/slugify@bc103e9a75b9"
+	digestHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)
+
+func genBody(extra string) string {
+	return `{"contract":` + contractJSON + `,"lang":"go"` + extra + `}`
+}
+
+func genAPI(info GenerateStartInfo) (fakeAPI, *[]GenerateInput) {
+	api := okAPI()
+	var got []GenerateInput
+	api.gen = func(_ context.Context, in GenerateInput) (GenerateStartInfo, error) {
+		got = append(got, in)
+		return info, nil
+	}
+	return api, &got
+}
+
+func decodeMap(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatalf("body is not json: %v: %s", err, rec.Body)
+	}
+	return m
+}
+
+func TestGenerateRoute202Location(t *testing.T) {
+	for _, st := range []string{"queued", "running"} {
+		api, got := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: st, VectorsSource: "caller", Correlation: "gm-42/leaf-7"})
+		h, logs := testHandler(api)
+		rec := do(h, "POST", "/v1/generate", genBody(`,"vectors":`+vectorsJSON+`,"correlation":"gm-42/leaf-7"`), nil)
+		if rec.Code != 202 || rec.Header().Get("Location") != "/v1/builds/"+buildID {
+			t.Fatalf("%s: %d %q %s", st, rec.Code, rec.Header().Get("Location"), rec.Body)
+		}
+		checkHeaders(t, rec)
+		m := decodeMap(t, rec)
+		want := map[string]any{"id": buildID, "key": genKey, "lang": "go", "kind": "generate", "status": st, "vectors_source": "caller", "rendering": nil, "correlation": "gm-42/leaf-7"}
+		if !reflect.DeepEqual(m, want) {
+			t.Fatalf("%s: body %v", st, m)
+		}
+		if len(*got) != 1 || (*got)[0].Lang != "go" || (*got)[0].Correlation != "gm-42/leaf-7" || len((*got)[0].Vectors) != 1 || (*got)[0].Contract.Verb != "validate" {
+			t.Fatalf("input %+v", *got)
+		}
+		if !strings.Contains(logs.String(), "POST /v1/generate 202") {
+			t.Fatalf("log %q", logs.String())
+		}
+	}
+	// Burrow proposes: vectors_source and correlation are null.
+	api, _ := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued"})
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/generate", genBody(``), nil)
+	m := decodeMap(t, rec)
+	if rec.Code != 202 || m["vectors_source"] != nil || m["correlation"] != nil {
+		t.Fatalf("%d %v", rec.Code, m)
+	}
+}
+
+func TestGenerateRoute200Served(t *testing.T) {
+	ver := time.Date(2026, 10, 25, 1, 2, 3, 0, time.UTC)
+	api, _ := genAPI(GenerateStartInfo{Key: genKey, Lang: "go", Status: "verified", VectorsSource: "caller",
+		Rendering: &RenderingInfo{Lang: "go", Version: 2, Body: "b", BehaviorHash: "bh", ContentHash: "ch", VerifiedAt: ver}})
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/generate", genBody(``), nil)
+	m := decodeMap(t, rec)
+	r, _ := m["rendering"].(map[string]any)
+	if rec.Code != 200 || m["id"] != nil || m["status"] != "verified" || r["body"] != "b" || r["version"] != float64(2) || rec.Header().Get("Location") != "" || m["kind"] != "generate" {
+		t.Fatalf("%d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body)
+	}
+}
+
+func TestGenerateRoute200Unconfirmed(t *testing.T) {
+	api, _ := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "unconfirmed", VectorsSource: "model", Correlation: "c1"})
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/generate", genBody(``), nil)
+	m := decodeMap(t, rec)
+	if rec.Code != 200 || m["id"] != buildID || m["status"] != "unconfirmed" || m["rendering"] != nil || m["vectors_source"] != "model" || rec.Header().Get("Location") != "" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	api, _ = genAPI(GenerateStartInfo{Key: genKey, Lang: "go", Status: "unconfirmed", VectorsSource: "model"})
+	h, _ = testHandler(api)
+	m = decodeMap(t, do(h, "POST", "/v1/generate", genBody(``), nil))
+	if m["id"] != nil || m["status"] != "unconfirmed" {
+		t.Fatalf("%v", m)
+	}
+}
+
+func TestGenerateRouteStrict(t *testing.T) {
+	api, got := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued"})
+	h, _ := testHandler(api)
+	bad := map[string]string{
+		"unknown field":  genBody(`,"extra":1`),
+		"trailing data":  genBody(``) + ` {}`,
+		"no contract":    `{"lang":"go"}`,
+		"null contract":  `{"contract":null,"lang":"go"}`,
+		"no lang":        `{"contract":` + contractJSON + `}`,
+		"empty lang":     `{"contract":` + contractJSON + `,"lang":""}`,
+		"python":         `{"contract":` + contractJSON + `,"lang":"python"}`,
+		"empty vectors":  genBody(`,"vectors":[]`),
+		"bad vectors":    genBody(`,"vectors":[{"nope":1}]`),
+		"vectors object": genBody(`,"vectors":{}`),
+		"empty corr":     genBody(`,"correlation":""`),
+		"corr number":    genBody(`,"correlation":5`),
+		"not json":       `nope`,
+	}
+	for name, body := range bad {
+		if rec := do(h, "POST", "/v1/generate", body, nil); rec.Code != 400 {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if len(*got) != 0 {
+		t.Fatalf("service called %d times for bad requests", len(*got))
+	}
+	wantError(t, do(h, "POST", "/v1/generate", genBody(``), map[string]string{"Content-Type": "text/plain"}), 415, "invalid_request")
+	big := genBody(`,"correlation":"` + strings.Repeat("a", MaxBodyBytes) + `"`)
+	wantError(t, do(h, "POST", "/v1/generate", big, nil), 413, "invalid_request")
+	wantError(t, do(h, "POST", "/v1/generate", genBody(``), map[string]string{"Authorization": ""}), 401, "unauthorized")
+	rec := do(h, "GET", "/v1/generate", "", nil)
+	wantError(t, rec, 405, "invalid_request")
+	if rec.Header().Get("Allow") != "POST" {
+		t.Fatalf("Allow %q", rec.Header().Get("Allow"))
+	}
+	if len(*got) != 0 {
+		t.Fatalf("service called %d times", len(*got))
+	}
+}
+
+func TestGenerateVectorsNullIsNone(t *testing.T) {
+	api, got := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued"})
+	h, _ := testHandler(api)
+	for _, extra := range []string{``, `,"vectors":null`} {
+		if rec := do(h, "POST", "/v1/generate", genBody(extra), nil); rec.Code != 202 {
+			t.Fatalf("%q: %d %s", extra, rec.Code, rec.Body)
+		}
+	}
+	if len(*got) != 2 {
+		t.Fatalf("calls %d", len(*got))
+	}
+	for i, in := range *got {
+		if in.Vectors != nil {
+			t.Errorf("call %d: vectors %v, want nil", i, in.Vectors)
+		}
+	}
+}
+
+func TestGenerateRouteErrors(t *testing.T) {
+	cases := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{fmt.Errorf("%w: contract has effects", ErrInvalid), 400, "invalid_request"},
+		{catalog.ErrVectorsExist, 409, "conflict"},
+		{fmt.Errorf("%w: %w", errGenerateRunning, catalog.ErrActiveBuild), 409, "conflict"},
+		{errBuildsBusy, 429, "busy"},
+		{errBuildsNotConfigured, 502, "upstream"},
+		{errors.New("db " + marker), 502, "upstream"},
+	}
+	for _, tc := range cases {
+		api := okAPI()
+		api.gen = func(context.Context, GenerateInput) (GenerateStartInfo, error) { return GenerateStartInfo{}, tc.err }
+		h, logs := testHandler(api)
+		rec := do(h, "POST", "/v1/generate", genBody(`,"correlation":"c-1"`), nil)
+		wantError(t, rec, tc.status, tc.code)
+		if strings.Contains(rec.Body.String(), marker) || strings.Contains(logs.String(), marker) {
+			t.Fatalf("%v leaks", tc.err)
+		}
+		if tc.status == 429 && rec.Header().Get("Retry-After") == "" {
+			t.Error("429 without Retry-After")
+		}
+	}
+	api := okAPI()
+	api.gen = func(context.Context, GenerateInput) (GenerateStartInfo, error) {
+		return GenerateStartInfo{}, fmt.Errorf("%w: %w", errGenerateRunning, catalog.ErrActiveBuild)
+	}
+	h, _ := testHandler(api)
+	if msg := wantError(t, do(h, "POST", "/v1/generate", genBody(``), nil), 409, "conflict"); msg != errGenerateRunning.Error() {
+		t.Fatalf("message %q", msg)
+	}
+}
+
+func confirmAPI() (fakeAPI, *[][3]string) {
+	api := okAPI()
+	var calls [][3]string
+	api.conf = func(_ context.Context, ref, digest, by string) (ConfirmInfo, error) {
+		calls = append(calls, [3]string{ref, digest, by})
+		switch ref {
+		case "unknown@bc103e9a75b9":
+			return ConfirmInfo{}, fmt.Errorf("confirm: %w", catalog.ErrNotFound)
+		case "stale@bc103e9a75b9":
+			return ConfirmInfo{}, errSuiteDigest
+		}
+		return ConfirmInfo{Key: genKey, Source: "model", Confirmed: true, Served: true, Embedded: true}, nil
+	}
+	return api, &calls
+}
+
+func TestConfirmRoute(t *testing.T) {
+	api, calls := confirmAPI()
+	h, logs := testHandler(api)
+	body := `{"suite_sha256":"` + digestHex + `"}`
+	rec := do(h, "POST", "/v1/functions/string%2Fslug%2Fslugify%40bc103e9a75b9/vectors/confirm", body, nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	checkHeaders(t, rec)
+	want := map[string]any{"key": genKey, "source": "model", "confirmed": true, "served": true, "embedded": true}
+	if m := decodeMap(t, rec); !reflect.DeepEqual(m, want) {
+		t.Fatalf("body %v", m)
+	}
+	if len(*calls) != 1 || (*calls)[0] != [3]string{genKey, digestHex, "http"} {
+		t.Fatalf("calls %v", *calls)
+	}
+	if !strings.Contains(logs.String(), "POST /v1/functions/{key}/vectors/confirm 200") || strings.Contains(logs.String(), "slugify") {
+		t.Fatalf("log %q", logs.String())
+	}
+	n := len(*calls)
+	for name, b := range map[string]string{
+		"no digest":    `{}`,
+		"null digest":  `{"suite_sha256":null}`,
+		"short":        `{"suite_sha256":"abc"}`,
+		"upper":        `{"suite_sha256":"` + strings.ToUpper(digestHex) + `"}`,
+		"unknown":      `{"suite_sha256":"` + digestHex + `","x":1}`,
+		"trailing":     body + ` 1`,
+		"empty body":   ``,
+		"not an obj":   `[]`,
+		"digest 65":    `{"suite_sha256":"` + digestHex + `0"}`,
+		"digest empty": `{"suite_sha256":""}`,
+	} {
+		rec := do(h, "POST", "/v1/functions/k%40bc103e9a75b9/vectors/confirm", b, nil)
+		if rec.Code != 400 {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if len(*calls) != n {
+		t.Fatalf("service called for bad bodies: %v", *calls)
+	}
+	for _, p := range []string{
+		"/v1/functions/http%252Frequest%40bc103e9a75b9/vectors/confirm",
+		"/v1/functions/a%00b%40bc103e9a75b9/vectors/confirm",
+	} {
+		rec := do(h, "POST", p, body, nil)
+		if rec.Code != 400 && rec.Code != 404 {
+			t.Errorf("%s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	wantError(t, do(h, "POST", "/v1/functions/unknown%40bc103e9a75b9/vectors/confirm", body, nil), 404, "not_found")
+	wantError(t, do(h, "POST", "/v1/functions/stale%40bc103e9a75b9/vectors/confirm", body, nil), 409, "conflict")
+	wantError(t, do(h, "POST", "/v1/functions/k%40bc103e9a75b9/vectors/confirm", body, map[string]string{"Authorization": ""}), 401, "unauthorized")
+	wantError(t, do(h, "POST", "/v1/functions/k%40bc103e9a75b9/vectors/confirm", body, map[string]string{"Content-Type": "text/plain"}), 415, "invalid_request")
+	wantError(t, do(h, "POST", "/v1/functions/k%40bc103e9a75b9/vectors/confirm", `{"suite_sha256":"`+digestHex+`","pad":"`+strings.Repeat("a", MaxBodyBytes)+`"}`, nil), 413, "invalid_request")
+	for _, p := range []string{
+		"/v1/functions/k%40bc103e9a75b9/go",
+		"/v1/functions/k%40bc103e9a75b9/vectors",
+		"/v1/functions/k%40bc103e9a75b9/confirm",
+		"/v1/functions/k%40bc103e9a75b9/vectors/confirm/x",
+		"/v1/functions/k%40bc103e9a75b9",
+		"/v1/functions/",
+	} {
+		rec := do(h, "POST", p, body, nil)
+		wantError(t, rec, 405, "invalid_request")
+		if rec.Header().Get("Allow") != "GET" {
+			t.Errorf("%s: Allow %q", p, rec.Header().Get("Allow"))
+		}
+	}
+	if len(*calls) != n+2 {
+		t.Fatalf("service calls %d, want %d", len(*calls), n+2)
+	}
+}
+
+// A key whose path ends in a language-like or route-like word still routes by
+// the longest suffix, and a language named confirm stays a GET rendering.
+func TestRoutesConfirmSuffixAndLangNamedConfirm(t *testing.T) {
+	api, calls := confirmAPI()
+	var gotKey, gotLang string
+	api.get = func(_ context.Context, ref, lang string) (string, RenderingInfo, bool, error) {
+		gotKey, gotLang = ref, lang
+		return ref, RenderingInfo{}, false, nil
+	}
+	h, _ := testHandler(namedAPI{api, []string{"go", "confirm", "vectors"}})
+	body := `{"suite_sha256":"` + digestHex + `"}`
+	// key path ends in /vectors: POST .../vectors/vectors/confirm confirms key "k@x/vectors"? the key is everything before /vectors/confirm.
+	if rec := do(h, "POST", "/v1/functions/util/vectors%40bc103e9a75b9/vectors/confirm", body, nil); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if (*calls)[0][0] != "util/vectors@bc103e9a75b9" {
+		t.Fatalf("key %q", (*calls)[0][0])
+	}
+	if rec := do(h, "POST", "/v1/functions/util/confirm%40bc103e9a75b9/vectors/confirm", body, nil); rec.Code != 200 || (*calls)[1][0] != "util/confirm@bc103e9a75b9" {
+		t.Fatalf("%d %s %v", rec.Code, rec.Body, *calls)
+	}
+	// GET with language confirm is a rendering lookup
+	wantError(t, do(h, "GET", "/v1/functions/k%40bc103e9a75b9/confirm", "", nil), 404, "not_found")
+	if gotKey != "k@bc103e9a75b9" || gotLang != "confirm" {
+		t.Fatalf("key %q lang %q", gotKey, gotLang)
+	}
+	// POST with .../confirm (a language named confirm) is not the confirm route
+	rec := do(h, "POST", "/v1/functions/k%40bc103e9a75b9/confirm", body, nil)
+	wantError(t, rec, 405, "invalid_request")
+	if len(*calls) != 2 {
+		t.Fatalf("calls %v", *calls)
+	}
+	// a GET of .../vectors/confirm is never a confirm: language confirm, key "k@.../vectors"
+	wantError(t, do(h, "GET", "/v1/functions/k%40bc103e9a75b9/vectors/confirm", "", nil), 404, "not_found")
+	if gotKey != "k@bc103e9a75b9/vectors" || gotLang != "confirm" {
+		t.Fatalf("key %q lang %q", gotKey, gotLang)
+	}
+	if len(*calls) != 2 {
+		t.Fatalf("calls %v", *calls)
+	}
+}
+
+func TestVectorsRouteTrustFields(t *testing.T) {
+	suite := vector.Suite{{Name: "a", Category: "happy", Input: []json.RawMessage{json.RawMessage(`"x"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`true`)}}}}
+	api := okAPI()
+	var info catalog.SuiteInfo
+	api.vinfo = func(_ context.Context, ref string) (string, vector.Suite, catalog.SuiteInfo, error) {
+		return genKey, suite, info, nil
+	}
+	h, _ := testHandler(api)
+	for _, info = range []catalog.SuiteInfo{
+		{Source: "model", Confirmed: false, Digest: digestHex},
+		{Source: "caller", Confirmed: true, Digest: strings.Repeat("b", 64)},
+	} {
+		rec := do(h, "GET", "/v1/functions/string%2Fslug%2Fslugify%40bc103e9a75b9/vectors", "", nil)
+		if rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		m := decodeMap(t, rec)
+		if len(m) != 5 || m["key"] != genKey || m["source"] != info.Source || m["confirmed"] != info.Confirmed || m["suite_sha256"] != info.Digest {
+			t.Fatalf("body %v", m)
+		}
+		var out struct{ Vectors vector.Suite }
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || !reflect.DeepEqual(out.Vectors, suite) {
+			t.Fatalf("vectors %s %v", rec.Body, err)
+		}
+	}
+}
+
+func TestBuildStatusRouteGenerateFields(t *testing.T) {
+	created := time.Date(2026, 10, 25, 1, 2, 3, 0, time.UTC)
+	fin := created.Add(time.Minute)
+	prop, acc := 7, 6
+	info := BuildInfo{ID: buildID, Key: genKey, Lang: "go", Status: "unconfirmed", Kind: "generate", VectorsSource: "model", Correlation: "gm-42/leaf-7",
+		Attempts: 2, VectorsProposed: &prop, VectorsAccepted: &acc, CreatedAt: created, FinishedAt: &fin,
+		History: []AttemptInfo{{Attempt: 1, Status: "candidate", Duration: 81234 * time.Millisecond}, {Attempt: 2, Status: "verified", Duration: 5 * time.Second}}}
+	api := buildAPI()
+	api.status = func(context.Context, string) (BuildInfo, error) { return info, nil }
+	h, _ := testHandler(api)
+	m := decodeMap(t, do(h, "GET", "/v1/builds/"+buildID, "", nil))
+	if m["kind"] != "generate" || m["status"] != "unconfirmed" || m["vectors_source"] != "model" || m["vectors_proposed"] != float64(7) || m["vectors_accepted"] != float64(6) ||
+		m["correlation"] != "gm-42/leaf-7" || m["error"] != nil || m["rendering"] != nil {
+		t.Fatalf("%v", m)
+	}
+	hist, _ := m["history"].([]any)
+	if len(hist) != 2 {
+		t.Fatalf("history %v", m["history"])
+	}
+	h0, _ := hist[0].(map[string]any)
+	if len(h0) != 3 || h0["attempt"] != float64(1) || h0["status"] != "candidate" || h0["duration_ms"] != float64(81234) {
+		t.Fatalf("history[0] %v", h0)
+	}
+	// no proposer ran: nulls
+	info.VectorsProposed, info.VectorsAccepted, info.Correlation, info.Status = nil, nil, "", "queued"
+	m = decodeMap(t, do(h, "GET", "/v1/builds/"+buildID, "", nil))
+	if m["vectors_proposed"] != nil || m["vectors_accepted"] != nil || m["correlation"] != nil {
+		t.Fatalf("%v", m)
+	}
+}
+
+func TestBuildStatusRouteTranslateHistory(t *testing.T) {
+	created := time.Date(2026, 10, 25, 1, 2, 3, 0, time.UTC)
+	info := BuildInfo{ID: buildID, Key: "k@bc103e9a75b9", Lang: "python", Status: "failed", Kind: "translate", Attempts: 1, ErrorClass: "attempts_exhausted", CreatedAt: created,
+		History: []AttemptInfo{{Attempt: 1, Status: "candidate", Duration: 1500 * time.Millisecond}}}
+	api := buildAPI()
+	api.status = func(context.Context, string) (BuildInfo, error) { return info, nil }
+	h, _ := testHandler(api)
+	m := decodeMap(t, do(h, "GET", "/v1/builds/"+buildID, "", nil))
+	if m["kind"] != "translate" || m["vectors_source"] != nil || m["vectors_proposed"] != nil || m["vectors_accepted"] != nil || m["correlation"] != nil {
+		t.Fatalf("%v", m)
+	}
+	e, _ := m["error"].(map[string]any)
+	hist, _ := m["history"].([]any)
+	if e["class"] != "attempts_exhausted" || len(hist) != 1 {
+		t.Fatalf("%v", m)
+	}
+	// no attempts: an empty array, never null
+	info.History = nil
+	if m = decodeMap(t, do(h, "GET", "/v1/builds/"+buildID, "", nil)); m["history"] == nil {
+		t.Fatalf("history null: %v", m)
+	}
+	if hist, _ := m["history"].([]any); len(hist) != 0 {
+		t.Fatalf("%v", m["history"])
+	}
+}
+
+func TestLookupRouteAwaitingConfirmation(t *testing.T) {
+	for _, want := range []bool{false, true} {
+		api := okAPI()
+		api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+			return LookupResult{Outcome: "none", Considered: []string{}, AwaitingConfirmation: want}, nil
+		}
+		h, _ := testHandler(api)
+		m := decodeMap(t, do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil))
+		if v, ok := m["awaiting_confirmation"]; !ok || v != want {
+			t.Fatalf("want %v: %v", want, m)
+		}
+	}
+}
+
+func TestRouteLabelsNoSecrets(t *testing.T) {
+	api, _ := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued", Correlation: "corr-" + marker})
+	api.conf = func(context.Context, string, string, string) (ConfirmInfo, error) {
+		return ConfirmInfo{Key: genKey}, nil
+	}
+	h, logs := testHandler(api)
+	hostile := `{"verb":"validate","object":"Hmac.Signature","inputs":[{"name":"s","type":"string"}],"outputs":["bool"],"effects":[],"traits":["` + marker + `"],"failures":[]}`
+	do(h, "POST", "/v1/generate", `{"contract":`+hostile+`,"lang":"go","correlation":"corr-`+marker+`"}`, nil)
+	do(h, "POST", "/v1/functions/"+marker+"%40bc103e9a75b9/vectors/confirm", `{"suite_sha256":"`+digestHex+`"}`, nil)
+	do(h, "POST", "/v1/functions/"+marker+"%40bc103e9a75b9/go", `{}`, nil)
+	out := logs.String()
+	if strings.Contains(out, marker) || strings.Contains(out, "corr-") || strings.Contains(out, "validate") {
+		t.Fatalf("log leaks:\n%s", out)
+	}
+	for _, want := range []string{"POST /v1/generate 202 ", "POST /v1/functions/{key}/vectors/confirm 200 ", "POST - 405 "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log missing %q:\n%s", want, out)
+		}
 	}
 }

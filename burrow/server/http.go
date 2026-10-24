@@ -47,6 +47,8 @@ const (
 	vectorsSuffix   = "/vectors"
 	keyRoute        = "GET /v1/functions/{key}/{lang}"
 	vectorsRoute    = "GET /v1/functions/{key}/vectors"
+	confirmSuffix   = "/vectors/confirm"
+	confirmRoute    = "POST /v1/functions/{key}/vectors/confirm"
 )
 
 // API is what the HTTP handler needs from the service. *Service implements it.
@@ -56,7 +58,9 @@ type API interface {
 	Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error)
 	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte, lang string) (StoreResult, error)
 	Get(ctx context.Context, ref, lang string) (key string, info RenderingInfo, found bool, err error)
-	Vectors(ctx context.Context, ref string) (key string, suite vector.Suite, err error)
+	VectorsInfo(ctx context.Context, ref string) (key string, suite vector.Suite, info catalog.SuiteInfo, err error)
+	StartGenerate(ctx context.Context, in GenerateInput) (GenerateStartInfo, error)
+	ConfirmVectors(ctx context.Context, ref, digest, by string) (ConfirmInfo, error)
 	StartBuild(ctx context.Context, ref, lang string) (BuildStart, error)
 	BuildStatus(ctx context.Context, id string) (BuildInfo, error)
 }
@@ -74,6 +78,8 @@ func NewHandler(api API, token string, logger *log.Logger) http.Handler {
 	mux.HandleFunc("GET /v1/functions/{rest...}", h.get)
 	mux.HandleFunc("POST /v1/build", h.build)
 	mux.HandleFunc("GET /v1/builds/{id}", h.buildStatus)
+	mux.HandleFunc("POST /v1/generate", h.generate)
+	mux.HandleFunc("POST /v1/functions/{rest...}", h.postFunctions)
 	mux.HandleFunc("/", h.fallback)
 	h.mux = mux
 	return h
@@ -158,6 +164,11 @@ func routeLabel(pattern, method, path string) string {
 			return vectorsRoute
 		}
 		return keyRoute
+	case "POST /v1/functions/{rest...}":
+		if strings.HasSuffix(path, confirmSuffix) {
+			return confirmRoute
+		}
+		return "POST -"
 	}
 	return pattern
 }
@@ -214,7 +225,7 @@ func (h *handler) fallback(w http.ResponseWriter, r *http.Request) {
 	switch p := r.URL.Path; {
 	case p == "/healthz" || strings.HasPrefix(p, "/v1/functions/"):
 		allow = "GET"
-	case p == "/v1/lookup" || p == "/v1/store" || p == "/v1/build":
+	case p == "/v1/lookup" || p == "/v1/store" || p == "/v1/build" || p == "/v1/generate":
 		allow = "POST"
 	case strings.HasPrefix(p, "/v1/builds/") && len(p) > len("/v1/builds/"):
 		allow = "GET"
@@ -278,6 +289,8 @@ type lookupResponse struct {
 	Rendering  *renderingJSON     `json:"rendering"`
 	Considered []string           `json:"considered"`
 	Eligible   bool               `json:"eligible"`
+
+	AwaitingConfirmation bool `json:"awaiting_confirmation"`
 }
 
 func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
@@ -304,6 +317,7 @@ func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
 	out := lookupResponse{
 		Outcome: res.Outcome, Contract: contractOf(res.Contract), Rendering: renderingOf(res.Rendering),
 		Considered: res.Considered, Eligible: len(c.Effects) == 0 && (res.Contract == nil || len(res.Contract.Effects) == 0),
+		AwaitingConfirmation: res.AwaitingConfirmation,
 	}
 	if out.Considered == nil {
 		out.Considered = []string{}
@@ -495,6 +509,27 @@ type buildStatusResponse struct {
 	Rendering  *renderingJSON `json:"rendering"`
 	CreatedAt  string         `json:"created_at"`
 	FinishedAt *string        `json:"finished_at"`
+
+	Kind            string        `json:"kind"`
+	VectorsSource   *string       `json:"vectors_source"`
+	VectorsProposed *int          `json:"vectors_proposed"`
+	VectorsAccepted *int          `json:"vectors_accepted"`
+	Correlation     *string       `json:"correlation"`
+	History         []historyJSON `json:"history"`
+}
+
+type historyJSON struct {
+	Attempt    int    `json:"attempt"`
+	Status     string `json:"status"`
+	DurationMS int64  `json:"duration_ms"`
+}
+
+// nullable returns nil for an empty string, so the JSON has null.
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 type buildError struct {
@@ -515,6 +550,11 @@ func (h *handler) buildStatus(w http.ResponseWriter, r *http.Request) {
 	out := buildStatusResponse{
 		ID: info.ID, Key: info.Key, Lang: info.Lang, Status: info.Status, Attempts: info.Attempts,
 		Rendering: renderingOf(info.Rendering), CreatedAt: info.CreatedAt.UTC().Format(time.RFC3339),
+		Kind: info.Kind, VectorsSource: nullable(info.VectorsSource), Correlation: nullable(info.Correlation),
+		VectorsProposed: info.VectorsProposed, VectorsAccepted: info.VectorsAccepted, History: []historyJSON{},
+	}
+	for _, a := range info.History {
+		out.History = append(out.History, historyJSON{Attempt: a.Attempt, Status: a.Status, DurationMS: a.Duration.Milliseconds()})
 	}
 	if info.Status == "failed" {
 		class := info.ErrorClass
@@ -537,15 +577,127 @@ func (h *handler) vectors(w http.ResponseWriter, r *http.Request, rest string) {
 		writeInvalid(w, badKeyMessage)
 		return
 	}
-	k, suite, err := h.api.Vectors(r.Context(), key)
+	k, suite, info, err := h.api.VectorsInfo(r.Context(), key)
 	if err != nil {
 		replyError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Key     string       `json:"key"`
-		Vectors vector.Suite `json:"vectors"`
-	}{k, suite})
+		Key         string       `json:"key"`
+		Vectors     vector.Suite `json:"vectors"`
+		Source      string       `json:"source"`
+		Confirmed   bool         `json:"confirmed"`
+		SuiteSHA256 string       `json:"suite_sha256"`
+	}{k, suite, info.Source, info.Confirmed, info.Digest})
+}
+
+type generateResponse struct {
+	ID            *string        `json:"id"`
+	Key           string         `json:"key"`
+	Lang          string         `json:"lang"`
+	Kind          string         `json:"kind"`
+	Status        string         `json:"status"`
+	VectorsSource *string        `json:"vectors_source"`
+	Rendering     *renderingJSON `json:"rendering"`
+	Correlation   *string        `json:"correlation"`
+}
+
+func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Contract    json.RawMessage `json:"contract"`
+		Lang        *string         `json:"lang"`
+		Vectors     json.RawMessage `json:"vectors"`
+		Correlation *string         `json:"correlation"`
+	}
+	if !decodeRequest(w, r, &req) {
+		return
+	}
+	if req.Lang == nil || *req.Lang == "" {
+		writeInvalid(w, "lang is required")
+		return
+	}
+	if *req.Lang != langs.Default {
+		writeInvalid(w, "only go can be generated")
+		return
+	}
+	c, ok := loadContract(w, req.Contract)
+	if !ok {
+		return
+	}
+	in := GenerateInput{Contract: c, Lang: *req.Lang}
+	if len(req.Vectors) != 0 && string(req.Vectors) != "null" {
+		suite, err := vector.Load(bytes.NewReader(req.Vectors))
+		if err != nil {
+			writeInvalid(w, "vectors: "+err.Error())
+			return
+		}
+		if len(suite) == 0 {
+			writeInvalid(w, "vectors must not be empty; omit them to let burrow propose vectors")
+			return
+		}
+		in.Vectors = suite
+	}
+	if req.Correlation != nil {
+		if *req.Correlation == "" {
+			writeInvalid(w, "correlation must be 1 to 128 printable ascii characters without spaces")
+			return
+		}
+		in.Correlation = *req.Correlation
+	}
+	res, err := h.api.StartGenerate(r.Context(), in)
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	out := generateResponse{
+		Key: res.Key, Lang: res.Lang, Kind: "generate", Status: res.Status, VectorsSource: nullable(res.VectorsSource),
+		Rendering: renderingOf(res.Rendering), Correlation: nullable(res.Correlation),
+	}
+	if res.ID != "" {
+		out.ID = &res.ID
+	}
+	if res.ID != "" && (res.Status == "queued" || res.Status == "running") {
+		w.Header().Set("Location", "/v1/builds/"+res.ID)
+		writeJSON(w, http.StatusAccepted, out)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// postFunctions serves POST /v1/functions/...: only the /vectors/confirm
+// suffix is a route; any other path is a 405 with Allow: GET.
+func (h *handler) postFunctions(w http.ResponseWriter, r *http.Request) {
+	key, ok := strings.CutSuffix(r.PathValue("rest"), confirmSuffix)
+	if !ok {
+		h.fallback(w, r)
+		return
+	}
+	if key == "" || strings.Contains(key, "%") || !validKeyText(key) {
+		writeInvalid(w, badKeyMessage)
+		return
+	}
+	var req struct {
+		SuiteSHA256 *string `json:"suite_sha256"`
+	}
+	if !decodeRequest(w, r, &req) {
+		return
+	}
+	if req.SuiteSHA256 == nil || !behaviorHashRE.MatchString(*req.SuiteSHA256) {
+		writeInvalid(w, "suite_sha256 must be 64 lowercase hex characters")
+		return
+	}
+	res, err := h.api.ConfirmVectors(r.Context(), key, *req.SuiteSHA256, "http")
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Key       string `json:"key"`
+		Source    string `json:"source"`
+		Confirmed bool   `json:"confirmed"`
+		Served    bool   `json:"served"`
+		Embedded  bool   `json:"embedded"`
+	}{res.Key, res.Source, res.Confirmed, res.Served, res.Embedded})
 }
 
 // validKeyText reports whether ref is valid UTF-8 of at most 512 bytes with no
@@ -652,6 +804,12 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, catalog.ErrVectorsExist):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "vectors differ from the stored suite")
+	case errors.Is(err, errGenerateRunning), errors.Is(err, catalog.ErrActiveBuild):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", errGenerateRunning.Error())
+	case errors.Is(err, catalog.ErrSuiteDigest):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "stored vectors differ from suite_sha256; fetch them again")
 	case errors.Is(err, verify.ErrNoReference):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "function has no verified go rendering; store the go body first")
