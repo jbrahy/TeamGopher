@@ -243,7 +243,12 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
   (a crash or restart lost it), so a second live instance would have its builds failed. A graceful shutdown (SIGINT
   or SIGTERM) cancels the running build and fails the waiting ones with class `canceled`.
 - The model slot is shared: while a build translates, lookup verification waits for the model, and the other way
-  round.
+  round. A lookup whose similar path needs a verification therefore waits for the slot and can wait up to about 150
+  seconds while a translation holds it. With builds enabled, give lookups a client timeout of at least 4 minutes (the
+  server's own request limit), or look up with exact keys, which never use the model.
+- A duplicate `POST /v1/build` that lands just after the build ended but before its slot was released reports the
+  row's real state: a verified build answers 200 with the rendering, a failed one 202 with `"status":"failed"` and the
+  same id.
 
 ## GET /v1/builds/{id}
 
@@ -323,16 +328,27 @@ to a new contract if the suite cannot test its body.
   (`BURROW_ALLOW_NONLOOPBACK=1` overrides the address check; it is not supported on devbox).
 - Each request logs one line: route, status, duration, remote address, request id and an error class. The key
   endpoints are logged as `GET /v1/functions/{key}/{lang}` and `GET /v1/functions/{key}/vectors`. Bodies, keys, contract text, the token and the DSN are never
-  logged. The build endpoints are logged as `POST /v1/build` and `GET /v1/builds/{id}`; build ids, keys, code and
-  prompts are never logged. A finished build logs one line with its id, outcome and error class.
+  logged. The build endpoints are logged as `POST /v1/build` and `GET /v1/builds/{id}`; request log lines never
+  carry a build id, key, code or prompt. The separate per-build completion line carries the build id, the outcome and the
+  error class only (no key, code or prompt).
 - SIGINT or SIGTERM shuts down gracefully: in-flight requests get 10 seconds to finish, the running build is canceled
-  (it finishes `failed`, class `canceled`) and waiting builds are failed the same way.
+  (it finishes `failed`, class `canceled`) and waiting builds are failed the same way. Shutdown waits for the
+  running build, so it relies on the translator call and the sandbox honoring cancellation promptly. A hard kill
+  (for example systemd after its stop timeout, or SIGKILL) leaves the row `running`; the next `burrow serve` start marks
+  it `interrupted`.
 - Builds need the sandbox image and the model server. The database pool (pgx default, at least 4 connections) is
   enough for the one running build, which uses 2 (its lock and its work), plus requests.
 - `burrow build <key> <lang>` runs the same build in the foreground with origin `cli` (timeout 30 minutes) and prints
   `exists <key> <lang> v<N>`, `built <key> <lang> v<N> behavior <12 hex> attempts <n>` or fails with
   `burrow: build failed: <class> after <n> attempts (build <id>)`; stderr carries one `attempt <n>: <status>` line
   per attempt. It reads `BURROW_LLM_URL` (default `http://10.20.0.2:8082`) and `BURROW_LLM_MODEL`.
+  SIGINT or SIGTERM cancels the build: the row finishes `failed` with class `canceled`, the build lock is released,
+  and the command prints `burrow: build canceled (build <id>)` and exits 130. A SIGKILLed CLI build leaves its row
+  `running` and nothing sweeps it automatically (`burrow serve` only sweeps origin `http`). Run `burrow build --sweep`
+  to fail the origin `cli` rows still queued or running; it prints `interrupted <N>`. It cannot tell a live build from
+  a dead one, so the operator must make sure no `burrow build` is running first.
+- `burrow build` does not share the model slot with a running `burrow serve`, so a CLI translation and a server
+  translation or lookup verification may call the model at the same time. Use the HTTP API while `burrow serve` is up.
 - A panic is logged with its request id, route and stack trace, never request data.
 - Manual maintenance on the box (nothing schedules these; run them by hand or add a timer):
   `burrow prune [<key>] [--keep N]` deletes old candidate renderings, `burrow sweep-test-schemas` drops leftover
