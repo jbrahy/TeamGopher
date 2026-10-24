@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 	"unicode/utf8"
 
@@ -251,4 +252,45 @@ func capBytes(s string) string {
 		cut--
 	}
 	return s[:cut]
+}
+
+var keyRefRE = regexp.MustCompile(`^(?:[0-9a-f]{64}|.+@[0-9a-f]{12,64})$`)
+
+// Get returns the latest verified Go rendering for the function named by
+// ref, either the full 64 hex hash or path@prefix, along with its
+// path@12hex key. found is false when the function exists but has no
+// verified Go rendering. A malformed or ambiguous ref wraps ErrInvalid and an
+// unknown one wraps catalog.ErrNotFound.
+func (s *Service) Get(ctx context.Context, ref string) (key string, info RenderingInfo, found bool, err error) {
+	if !keyRefRE.MatchString(ref) {
+		return "", RenderingInfo{}, false, fmt.Errorf("%w: key must be 64 hex characters or path@hash-prefix", ErrInvalid)
+	}
+	hash, err := s.Catalog.ResolveKey(ctx, ref)
+	if err != nil {
+		if err.Error() == "ambiguous key" {
+			return "", RenderingInfo{}, false, fmt.Errorf("%w: ambiguous key", ErrInvalid)
+		}
+		return "", RenderingInfo{}, false, err
+	}
+	c, err := s.Catalog.Get(ctx, hash)
+	if err != nil {
+		return "", RenderingInfo{}, false, fmt.Errorf("get load contract: %w", err)
+	}
+	k, err := c.Key()
+	if err != nil {
+		return "", RenderingInfo{}, false, fmt.Errorf("get derive key: %w", err)
+	}
+	k.Hash = hash
+	r, err := s.Catalog.VerifiedBody(ctx, hash, langGo)
+	switch {
+	case errors.Is(err, catalog.ErrNotFound):
+		return k.String(), RenderingInfo{}, false, nil
+	case err != nil:
+		return "", RenderingInfo{}, false, fmt.Errorf("get load rendering: %w", err)
+	}
+	info = RenderingInfo{Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash}
+	if r.VerifiedAt != nil {
+		info.VerifiedAt = *r.VerifiedAt
+	}
+	return k.String(), info, true, nil
 }

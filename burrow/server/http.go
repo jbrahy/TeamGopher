@@ -1,0 +1,603 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf8"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+)
+
+const (
+	// MaxBodyBytes is the largest request body the HTTP API accepts.
+	MaxBodyBytes = 4 << 20
+
+	handlerTimeout  = 4 * time.Minute
+	shutdownGrace   = 10 * time.Second
+	minTokenBytes   = 32
+	maxTokenBytes   = 4096
+	maxCompileBytes = 2048
+	maxMessageBytes = 1024
+	retryAfter      = "30"
+	keySuffix       = "/go"
+	keyRoute        = "GET /v1/functions/{key}/go"
+)
+
+// API is what the HTTP handler needs from the service. *Service implements it.
+type API interface {
+	Lookup(ctx context.Context, c contract.Contract) (LookupResult, error)
+	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (StoreResult, error)
+	Get(ctx context.Context, ref string) (key string, info RenderingInfo, found bool, err error)
+}
+
+// NewHandler returns the HTTP API over api. Every route except GET /healthz
+// requires the bearer token. One line per request goes to logger: route,
+// status, duration, remote address and request id, never bodies, keys or the
+// token.
+func NewHandler(api API, token string, logger *log.Logger) http.Handler {
+	h := &handler{api: api, logger: logger, digest: sha256.Sum256([]byte(token))}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", h.healthz)
+	mux.HandleFunc("POST /v1/lookup", h.lookup)
+	mux.HandleFunc("POST /v1/store", h.store)
+	mux.HandleFunc("GET /v1/functions/{rest...}", h.get)
+	mux.HandleFunc("/", h.fallback)
+	h.mux = mux
+	return h
+}
+
+type handler struct {
+	api    API
+	logger *log.Logger
+	digest [sha256.Size]byte
+	mux    *http.ServeMux
+}
+
+// recorder captures the status and error class of a response for the log.
+type recorder struct {
+	http.ResponseWriter
+	status int
+	class  string
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(p []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(p)
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	id := requestID()
+	rec := &recorder{ResponseWriter: w}
+	hd := w.Header()
+	hd.Set("Content-Type", "application/json; charset=utf-8")
+	hd.Set("Cache-Control", "no-store")
+	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("X-Request-Id", id)
+	_, pattern := h.mux.Handler(r)
+	label := routeLabel(pattern)
+	defer func() {
+		if p := recover(); p != nil {
+			rec.class = "panic"
+			if rec.status == 0 {
+				writeError(rec, http.StatusInternalServerError, "internal", "internal error")
+			}
+		}
+		class := ""
+		if rec.class != "" {
+			class = " class=" + rec.class
+		}
+		h.logger.Printf("%s %d %s %s id=%s%s", label, rec.status, time.Since(start).Round(time.Millisecond), r.RemoteAddr, id, class)
+	}()
+	if pattern != "GET /healthz" && !h.authorized(r) {
+		rec.Header().Set("WWW-Authenticate", "Bearer")
+		rec.class = "unauthorized"
+		writeError(rec, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), handlerTimeout)
+	defer cancel()
+	h.mux.ServeHTTP(rec, r.WithContext(ctx))
+}
+
+func routeLabel(pattern string) string {
+	switch pattern {
+	case "", "/":
+		return "- -"
+	case "GET /v1/functions/{rest...}":
+		return keyRoute
+	}
+	return pattern
+}
+
+func (h *handler) authorized(r *http.Request) bool {
+	scheme, tok, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || scheme != "Bearer" {
+		return false
+	}
+	got := sha256.Sum256([]byte(tok))
+	return subtle.ConstantTimeCompare(got[:], h.digest[:]) == 1
+}
+
+func requestID() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "0000000000000000"
+	}
+	return hex.EncodeToString(b)
+}
+
+type errorBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("encode response: %v", err))
+	}
+	w.WriteHeader(status)
+	w.Write(append(b, '\n'))
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	var e errorBody
+	e.Error.Code, e.Error.Message = code, msg
+	writeJSON(w, status, e)
+}
+
+func setClass(w http.ResponseWriter, class string) {
+	if r, ok := w.(*recorder); ok {
+		r.class = class
+	}
+}
+
+func (h *handler) fallback(w http.ResponseWriter, r *http.Request) {
+	switch p := r.URL.Path; {
+	case p == "/healthz" || p == "/v1/lookup" || p == "/v1/store" || strings.HasPrefix(p, "/v1/functions/"):
+		setClass(w, "method_not_allowed")
+		writeError(w, http.StatusMethodNotAllowed, "invalid_request", "method not allowed")
+	default:
+		setClass(w, "not_found")
+		writeError(w, http.StatusNotFound, "not_found", "not found")
+	}
+}
+
+func (h *handler) healthz(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+type renderingJSON struct {
+	Lang         string `json:"lang"`
+	Version      int    `json:"version"`
+	Body         string `json:"body"`
+	BehaviorHash string `json:"behavior_hash"`
+	ContentHash  string `json:"content_hash"`
+	VerifiedAt   string `json:"verified_at"`
+}
+
+func renderingOf(r *RenderingInfo) *renderingJSON {
+	if r == nil {
+		return nil
+	}
+	return &renderingJSON{
+		Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash,
+		VerifiedAt: r.VerifiedAt.UTC().Format(time.RFC3339),
+	}
+}
+
+// contractOf copies c with nil lists turned into empty ones, so the JSON has
+// arrays, never null.
+func contractOf(c *contract.Contract) *contract.Contract {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	if out.Inputs == nil {
+		out.Inputs = []contract.Param{}
+	}
+	for _, p := range []*[]string{&out.Outputs, &out.Effects, &out.Traits, &out.Failures} {
+		if *p == nil {
+			*p = []string{}
+		}
+	}
+	return &out
+}
+
+type lookupResponse struct {
+	Outcome    string             `json:"outcome"`
+	Key        *string            `json:"key"`
+	Contract   *contract.Contract `json:"contract"`
+	Rendering  *renderingJSON     `json:"rendering"`
+	Considered []string           `json:"considered"`
+	Eligible   bool               `json:"eligible"`
+}
+
+func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Contract json.RawMessage `json:"contract"`
+	}
+	if !decodeRequest(w, r, &req) {
+		return
+	}
+	c, ok := loadContract(w, req.Contract)
+	if !ok {
+		return
+	}
+	res, err := h.api.Lookup(r.Context(), c)
+	if err != nil {
+		replyError(w, err)
+		return
+	}
+	out := lookupResponse{
+		Outcome: res.Outcome, Contract: contractOf(res.Contract), Rendering: renderingOf(res.Rendering),
+		Considered: res.Considered, Eligible: len(c.Effects) == 0 && (res.Contract == nil || len(res.Contract.Effects) == 0),
+	}
+	if out.Considered == nil {
+		out.Considered = []string{}
+	}
+	if res.Key != "" {
+		out.Key = &res.Key
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type failureJSON struct {
+	Vector   string `json:"vector"`
+	Expected string `json:"expected"`
+	Actual   string `json:"actual"`
+}
+
+type storeResponse struct {
+	Key      string        `json:"key"`
+	Created  bool          `json:"created"`
+	Status   string        `json:"status"`
+	Version  int           `json:"version"`
+	Behavior string        `json:"behavior"`
+	Embedded bool          `json:"embedded"`
+	Failures []failureJSON `json:"failures"`
+}
+
+func (h *handler) store(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Contract json.RawMessage `json:"contract"`
+		Vectors  json.RawMessage `json:"vectors"`
+		Body     *string         `json:"body"`
+	}
+	if !decodeRequest(w, r, &req) {
+		return
+	}
+	c, ok := loadContract(w, req.Contract)
+	if !ok {
+		return
+	}
+	if len(req.Vectors) == 0 {
+		writeInvalid(w, "vectors is required")
+		return
+	}
+	suite, err := vector.Load(bytes.NewReader(req.Vectors))
+	if err != nil {
+		writeInvalid(w, "vectors: "+err.Error())
+		return
+	}
+	if req.Body == nil {
+		writeInvalid(w, "body is required")
+		return
+	}
+	res, err := h.api.Store(r.Context(), c, suite, []byte(*req.Body))
+	if err != nil {
+		replyError(w, err)
+		return
+	}
+	if res.EmbedError != "" {
+		setClass(w, "embed_failed:"+strings.ReplaceAll(res.EmbedError, " ", "_"))
+	}
+	out := storeResponse{
+		Key: res.Key, Created: res.Created, Status: res.Status, Version: res.Version,
+		Behavior: res.Behavior, Embedded: res.Embedded, Failures: []failureJSON{},
+	}
+	for _, f := range res.Failures {
+		out.Failures = append(out.Failures, failureJSON(f))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handler) get(w http.ResponseWriter, r *http.Request) {
+	key, ok := strings.CutSuffix(r.PathValue("rest"), keySuffix)
+	if !ok || key == "" || strings.Contains(key, "%") {
+		setClass(w, "invalid_request")
+		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go")
+		return
+	}
+	k, info, found, err := h.api.Get(r.Context(), key)
+	if err != nil {
+		replyError(w, err)
+		return
+	}
+	if !found {
+		setClass(w, "not_found")
+		writeError(w, http.StatusNotFound, "not_found", "no verified go rendering")
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Key       string         `json:"key"`
+		Rendering *renderingJSON `json:"rendering"`
+	}{k, renderingOf(&info)})
+}
+
+func writeInvalid(w http.ResponseWriter, msg string) {
+	setClass(w, "invalid_request")
+	writeError(w, http.StatusBadRequest, "invalid_request", clean(msg, maxMessageBytes))
+}
+
+func writeCompileFailure(w http.ResponseWriter, output string) {
+	setClass(w, "compile_error")
+	writeError(w, http.StatusBadRequest, "invalid_request", "body failed to compile: "+clean(output, maxCompileBytes))
+}
+
+func loadContract(w http.ResponseWriter, raw json.RawMessage) (contract.Contract, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		writeInvalid(w, "contract is required")
+		return contract.Contract{}, false
+	}
+	c, err := contract.Load(bytes.NewReader(raw))
+	if err != nil {
+		writeInvalid(w, err.Error())
+		return contract.Contract{}, false
+	}
+	return c, true
+}
+
+// decodeRequest checks the content type, reads at most MaxBodyBytes and
+// decodes one JSON object strictly into dst. It writes the error response and
+// returns false on any problem.
+func decodeRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if !jsonContentType(r.Header.Get("Content-Type")) {
+		setClass(w, "unsupported_media_type")
+		writeError(w, http.StatusUnsupportedMediaType, "invalid_request", "content type must be application/json")
+		return false
+	}
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			setClass(w, "too_large")
+			writeError(w, http.StatusRequestEntityTooLarge, "invalid_request", fmt.Sprintf("request body must not exceed %d bytes", MaxBodyBytes))
+			return false
+		}
+		writeInvalid(w, "could not read request body")
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		writeInvalid(w, "decode request: "+err.Error())
+		return false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		writeInvalid(w, "decode request: unexpected data after json object")
+		return false
+	}
+	return true
+}
+
+func jsonContentType(v string) bool {
+	mt, params, err := mime.ParseMediaType(v)
+	if err != nil || mt != "application/json" {
+		return false
+	}
+	for k, val := range params {
+		if k != "charset" || !strings.EqualFold(val, "utf-8") {
+			return false
+		}
+	}
+	return true
+}
+
+// replyError maps a service error to a status and envelope. Upstream failures
+// get a generic message and are logged by class only.
+func replyError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInvalid):
+		msg := strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
+		writeInvalid(w, msg)
+	case errors.Is(err, sandbox.ErrCompile):
+		text := err.Error()
+		if i := strings.Index(text, sandbox.ErrCompile.Error()+": "); i >= 0 {
+			text = text[i+len(sandbox.ErrCompile.Error())+2:]
+		}
+		writeCompileFailure(w, text)
+	case errors.Is(err, catalog.ErrVectorsExist):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "vectors differ from the stored suite")
+	case errors.Is(err, catalog.ErrNotFound):
+		setClass(w, "not_found")
+		writeError(w, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, ErrBusy):
+		setClass(w, "busy")
+		w.Header().Set("Retry-After", retryAfter)
+		writeError(w, http.StatusTooManyRequests, "busy", "too many stores in flight, retry later")
+	default:
+		setClass(w, "upstream:"+upstreamClass(err))
+		writeError(w, http.StatusBadGateway, "upstream", "upstream failure")
+	}
+}
+
+func upstreamClass(err error) string {
+	switch {
+	case errors.Is(err, catalog.ErrEmbedderTimeout):
+		return "embedder_timeout"
+	case errors.Is(err, catalog.ErrEmbedder):
+		return "embedder"
+	case errors.Is(err, sandbox.ErrTimeout):
+		return "sandbox_timeout"
+	case errors.Is(err, sandbox.ErrOutputTooLarge):
+		return "sandbox_output"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	}
+	return "other"
+}
+
+// clean drops control characters other than newline and tab and caps the
+// result at max bytes without splitting a rune.
+func clean(s string, max int) string {
+	s = strings.ToValidUTF8(s, "")
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, s)
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}
+
+// ReadToken reads the bearer token from path. It refuses a symlink, anything
+// but a regular file, a world-readable file, and a token that is empty after
+// trimming or shorter than 32 bytes. Errors never include the token.
+func ReadToken(path string) (string, error) {
+	if path == "" {
+		return "", errors.New("token file path is empty")
+	}
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return "", fmt.Errorf("token file: %w", errors.Unwrap(err))
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("token file must not be a symlink")
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", fmt.Errorf("token file: %w", errors.Unwrap(err))
+	}
+	defer f.Close()
+	fi, err = f.Stat()
+	if err != nil {
+		return "", errors.New("token file: cannot stat")
+	}
+	if !fi.Mode().IsRegular() {
+		return "", errors.New("token file must be a regular file")
+	}
+	if fi.Mode().Perm()&0o007 != 0 {
+		return "", errors.New("token file must not be accessible to other users")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxTokenBytes+1))
+	if err != nil {
+		return "", errors.New("token file: read failed")
+	}
+	if len(b) > maxTokenBytes {
+		return "", fmt.Errorf("token file must be at most %d bytes", maxTokenBytes)
+	}
+	tok := strings.TrimSpace(string(b))
+	if tok == "" {
+		return "", errors.New("token file is empty")
+	}
+	if len(tok) < minTokenBytes {
+		return "", fmt.Errorf("token must be at least %d bytes", minTokenBytes)
+	}
+	return tok, nil
+}
+
+// CheckListenAddr refuses addr unless it is host:port with a numeric port
+// from 1 to 65535 and, unless allowNonLoopback is set, a loopback IP literal.
+func CheckListenAddr(addr string, allowNonLoopback bool) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return errors.New("listen address must be host:port")
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 || port != strconv.Itoa(n) {
+		return errors.New("listen address port must be a number from 1 to 65535")
+	}
+	if allowNonLoopback {
+		if host == "" {
+			return errors.New("listen address host must not be empty")
+		}
+		return nil
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || ip.Zone() != "" || !ip.IsLoopback() {
+		return errors.New("listen address must be a loopback IP literal (set BURROW_ALLOW_NONLOOPBACK=1 to override)")
+	}
+	return nil
+}
+
+// NewServer returns an http.Server for h with the API's timeouts.
+func NewServer(h http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       60 * time.Second,
+	}
+}
+
+// Serve serves h on ln until ctx is done, then shuts down gracefully,
+// giving in-flight requests 10 seconds to finish.
+func Serve(ctx context.Context, ln net.Listener, h http.Handler, logger *log.Logger) error {
+	srv := NewServer(h)
+	srv.ErrorLog = logger
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	defer cancel()
+	if err := srv.Shutdown(sctx); err != nil {
+		srv.Close()
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	<-errc
+	return nil
+}

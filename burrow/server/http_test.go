@@ -1,0 +1,774 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+)
+
+const (
+	testToken    = "0123456789abcdef0123456789abcdef0123456789"
+	marker       = "SECRET-MARKER-9f3c"
+	contractJSON = `{"verb":"validate","object":"Hmac.Signature","inputs":[{"name":"s","type":"string"}],"outputs":["bool"],"effects":[],"traits":[],"failures":[]}`
+	vectorsJSON  = `[{"name":"a","category":"typical","input":["x"],"expect":{"output":[true]}}]`
+)
+
+type fakeAPI struct {
+	lookup func(context.Context, contract.Contract) (LookupResult, error)
+	store  func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error)
+	get    func(context.Context, string) (string, RenderingInfo, bool, error)
+}
+
+func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract) (LookupResult, error) {
+	return f.lookup(ctx, c)
+}
+
+func (f fakeAPI) Store(ctx context.Context, c contract.Contract, s vector.Suite, b []byte) (StoreResult, error) {
+	return f.store(ctx, c, s, b)
+}
+
+func (f fakeAPI) Get(ctx context.Context, ref string) (string, RenderingInfo, bool, error) {
+	return f.get(ctx, ref)
+}
+
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func testHandler(api API) (http.Handler, *syncBuf) {
+	buf := &syncBuf{}
+	return NewHandler(api, testToken, log.New(buf, "", 0)), buf
+}
+
+func do(h http.Handler, method, path, body string, hdr map[string]string) *httptest.ResponseRecorder {
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, rd)
+	req.RemoteAddr = "127.0.0.1:5555"
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	for k, v := range hdr {
+		if v == "" {
+			req.Header.Del(k)
+		} else {
+			req.Header.Set(k, v)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) string {
+	t.Helper()
+	if rec.Code != status {
+		t.Fatalf("status = %d, want %d, body %s", rec.Code, status, rec.Body)
+	}
+	var env struct {
+		Error struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("error body is not json: %v: %s", err, rec.Body)
+	}
+	if env.Error.Code != code || env.Error.Message == "" {
+		t.Fatalf("envelope = %s, want code %s", rec.Body, code)
+	}
+	return env.Error.Message
+}
+
+func checkHeaders(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	want := map[string]string{
+		"Content-Type":           "application/json; charset=utf-8",
+		"Cache-Control":          "no-store",
+		"X-Content-Type-Options": "nosniff",
+	}
+	for k, v := range want {
+		if got := rec.Header().Get(k); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	if id := rec.Header().Get("X-Request-Id"); len(id) != 16 {
+		t.Errorf("X-Request-Id = %q, want 16 hex chars", id)
+	}
+}
+
+func okAPI() fakeAPI {
+	return fakeAPI{
+		lookup: func(context.Context, contract.Contract) (LookupResult, error) {
+			return LookupResult{Outcome: "none", Considered: []string{}}, nil
+		},
+		store: func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+			return StoreResult{Key: "hmac/signature/validate@bc103e9a75b9", Created: true, Status: "verified", Version: 1, Behavior: "0123456789ab", Embedded: true}, nil
+		},
+		get: func(context.Context, string) (string, RenderingInfo, bool, error) {
+			return "", RenderingInfo{}, false, catalog.ErrNotFound
+		},
+	}
+}
+
+func storeBody(body string) string {
+	b, _ := json.Marshal(body)
+	return `{"contract":` + contractJSON + `,"vectors":` + vectorsJSON + `,"body":` + string(b) + `}`
+}
+
+func TestHealthzNoAuth(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	rec := do(h, "GET", "/healthz", "", map[string]string{"Authorization": ""})
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"status":"ok"}` {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	checkHeaders(t, rec)
+}
+
+func TestAuth(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	cases := []struct{ name, auth string }{
+		{"missing", ""},
+		{"wrong", "Bearer " + strings.Repeat("x", len(testToken))},
+		{"short", "Bearer abc"},
+		{"long", "Bearer " + testToken + "extra"},
+		{"basic scheme", "Basic " + testToken},
+		{"no scheme", testToken},
+		{"lowercase scheme", "bearer " + testToken},
+		{"empty token", "Bearer "},
+	}
+	for _, tc := range cases {
+		for _, p := range [][2]string{{"POST", "/v1/lookup"}, {"POST", "/v1/store"}, {"GET", "/v1/functions/x%40abc/go"}, {"GET", "/nope"}} {
+			rec := do(h, p[0], p[1], `{}`, map[string]string{"Authorization": tc.auth})
+			wantError(t, rec, 401, "unauthorized")
+			if rec.Header().Get("WWW-Authenticate") != "Bearer" {
+				t.Errorf("%s: WWW-Authenticate = %q", tc.name, rec.Header().Get("WWW-Authenticate"))
+			}
+			checkHeaders(t, rec)
+			if strings.Contains(rec.Body.String(), testToken) {
+				t.Fatal("token in response")
+			}
+		}
+	}
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	if rec.Code != 200 {
+		t.Fatalf("correct token: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestLookupSuccess(t *testing.T) {
+	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}}
+	ver := time.Date(2026, 10, 24, 12, 30, 0, 0, time.FixedZone("x", 3600))
+	api := okAPI()
+	var got contract.Contract
+	api.lookup = func(_ context.Context, in contract.Contract) (LookupResult, error) {
+		got = in
+		return LookupResult{
+			Outcome: "exact", Key: "hmac/signature/validate@bc103e9a75b9", Contract: &c,
+			Rendering: &RenderingInfo{Lang: "go", Version: 2, Body: "package main", BehaviorHash: "bh", ContentHash: "ch", VerifiedAt: ver},
+		}, nil
+	}
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	checkHeaders(t, rec)
+	if got.Verb != "validate" {
+		t.Fatalf("service got %+v", got)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	r := out["rendering"].(map[string]any)
+	want := map[string]any{"lang": "go", "version": float64(2), "body": "package main", "behavior_hash": "bh", "content_hash": "ch", "verified_at": "2026-10-24T11:30:00Z"}
+	for k, v := range want {
+		if r[k] != v {
+			t.Errorf("rendering[%s] = %v, want %v", k, r[k], v)
+		}
+	}
+	if out["outcome"] != "exact" || out["key"] != "hmac/signature/validate@bc103e9a75b9" || out["eligible"] != true {
+		t.Fatalf("got %v", out)
+	}
+	if cons, ok := out["considered"].([]any); !ok || len(cons) != 0 {
+		t.Fatalf("considered = %v, want []", out["considered"])
+	}
+	ct := out["contract"].(map[string]any)
+	for _, k := range []string{"effects", "traits", "failures"} {
+		if _, ok := ct[k].([]any); !ok {
+			t.Errorf("contract[%s] = %v, want array", k, ct[k])
+		}
+	}
+}
+
+func TestLookupNoneAndNullRendering(t *testing.T) {
+	api := okAPI()
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+		return LookupResult{Outcome: "none", Considered: []string{"a/b@aaaaaaaaaaaa"}}, nil
+	}
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["outcome"] != "none" || out["rendering"] != nil || out["contract"] != nil || out["key"] != nil {
+		t.Fatalf("got %s", rec.Body)
+	}
+	if _, ok := out["rendering"]; !ok {
+		t.Fatal("rendering key missing, want null")
+	}
+	if c := out["considered"].([]any); len(c) != 1 {
+		t.Fatalf("considered %v", c)
+	}
+	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}}
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
+	}
+	h, _ = testHandler(api)
+	rec = do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	out = nil
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if v, ok := out["rendering"]; !ok || v != nil || out["outcome"] != "similar" {
+		t.Fatalf("got %s", rec.Body)
+	}
+}
+
+func TestLookupEligibleFalseWithEffects(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	withFx := strings.Replace(contractJSON, `"effects":[]`, `"effects":["network"]`, 1)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+withFx+`}`, nil)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 200 || out["eligible"] != false {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}, Effects: []string{"fs"}}
+	api := okAPI()
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
+	}
+	h, _ = testHandler(api)
+	rec = do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	out = nil
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["eligible"] != false {
+		t.Fatalf("stored effects: got %s", rec.Body)
+	}
+}
+
+func TestStoreSuccessAndCandidate(t *testing.T) {
+	api := okAPI()
+	var gotBody string
+	var gotVectors int
+	api.store = func(_ context.Context, _ contract.Contract, s vector.Suite, b []byte) (StoreResult, error) {
+		gotBody, gotVectors = string(b), len(s)
+		return StoreResult{Key: "k@bc103e9a75b9", Created: true, Status: "verified", Version: 3, Behavior: "0123456789ab", Embedded: true}, nil
+	}
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/store", storeBody("package main\nfunc Run() {}"), nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	checkHeaders(t, rec)
+	if gotBody != "package main\nfunc Run() {}" || gotVectors != 1 {
+		t.Fatalf("service got body %q vectors %d", gotBody, gotVectors)
+	}
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	want := map[string]any{"key": "k@bc103e9a75b9", "created": true, "status": "verified", "version": float64(3), "behavior": "0123456789ab", "embedded": true}
+	for k, v := range want {
+		if out[k] != v {
+			t.Errorf("%s = %v, want %v", k, out[k], v)
+		}
+	}
+	if f, ok := out["failures"].([]any); !ok || len(f) != 0 {
+		t.Fatalf("failures = %v, want []", out["failures"])
+	}
+	api.store = func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+		return StoreResult{Key: "k@bc103e9a75b9", Status: "candidate", Version: 4, Failures: []FailureInfo{{Vector: "v1", Expected: "true", Actual: "false"}}}, nil
+	}
+	h, _ = testHandler(api)
+	rec = do(h, "POST", "/v1/store", storeBody("x"), nil)
+	out = nil
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	fl := out["failures"].([]any)
+	if rec.Code != 200 || out["status"] != "candidate" || len(fl) != 1 {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	f0 := fl[0].(map[string]any)
+	if f0["vector"] != "v1" || f0["expected"] != "true" || f0["actual"] != "false" {
+		t.Fatalf("failure %v", f0)
+	}
+}
+
+func TestErrorMapping(t *testing.T) {
+	long := "main.go:1: " + strings.Repeat("e", 3000)
+	cases := []struct {
+		name   string
+		err    error
+		status int
+		code   string
+		check  func(t *testing.T, rec *httptest.ResponseRecorder, msg string)
+	}{
+		{"invalid", fmt.Errorf("%w: contract: verb must not be empty", ErrInvalid), 400, "invalid_request", func(t *testing.T, _ *httptest.ResponseRecorder, msg string) {
+			if msg != "contract: verb must not be empty" {
+				t.Errorf("msg %q", msg)
+			}
+		}},
+		{"vectors differ", fmt.Errorf("store vectors: %w", catalog.ErrVectorsExist), 409, "conflict", nil},
+		{"busy", ErrBusy, 429, "busy", func(t *testing.T, rec *httptest.ResponseRecorder, _ string) {
+			if rec.Header().Get("Retry-After") != "30" {
+				t.Errorf("Retry-After = %q", rec.Header().Get("Retry-After"))
+			}
+		}},
+		{"not found", fmt.Errorf("x: %w", catalog.ErrNotFound), 404, "not_found", nil},
+		{"embedder", fmt.Errorf("x %s: %w", marker, catalog.ErrEmbedder), 502, "upstream", nil},
+		{"timeout", fmt.Errorf("verify: run sandbox: %w", sandbox.ErrTimeout), 502, "upstream", nil},
+		{"too large", fmt.Errorf("verify: %w", sandbox.ErrOutputTooLarge), 502, "upstream", nil},
+		{"podman", errors.New("podman error: " + marker), 502, "upstream", nil},
+		{"db", errors.New("select function: dial tcp " + marker), 502, "upstream", nil},
+		{"deadline", context.DeadlineExceeded, 502, "upstream", nil},
+		{"compile", fmt.Errorf("verify: run sandbox: %w: %s", sandbox.ErrCompile, "main.go:3:1: syntax\x1b[31m error\r\nsecond\tline\x00"), 400, "invalid_request", func(t *testing.T, _ *httptest.ResponseRecorder, msg string) {
+			if msg != "body failed to compile: main.go:3:1: syntax[31m error\nsecond\tline" {
+				t.Errorf("msg %q", msg)
+			}
+		}},
+		{"compile capped", fmt.Errorf("%w: %s", sandbox.ErrCompile, long), 400, "invalid_request", func(t *testing.T, _ *httptest.ResponseRecorder, msg string) {
+			prefix := "body failed to compile: "
+			if !strings.HasPrefix(msg, prefix) || len(msg)-len(prefix) != 2048 {
+				t.Errorf("message length %d", len(msg))
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			api := okAPI()
+			api.store = func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+				return StoreResult{}, tc.err
+			}
+			api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+				return LookupResult{}, tc.err
+			}
+			h, logs := testHandler(api)
+			for _, p := range [][2]string{{"/v1/store", storeBody("x")}, {"/v1/lookup", `{"contract":` + contractJSON + `}`}} {
+				rec := do(h, "POST", p[0], p[1], nil)
+				msg := wantError(t, rec, tc.status, tc.code)
+				checkHeaders(t, rec)
+				if tc.status == 502 && msg != "upstream failure" {
+					t.Errorf("message %q, want generic", msg)
+				}
+				if tc.check != nil {
+					tc.check(t, rec, msg)
+				}
+				for _, bad := range []string{marker, testToken, "package main"} {
+					if tc.status >= 500 && strings.Contains(rec.Body.String(), bad) {
+						t.Errorf("response leaks %q", bad)
+					}
+					if strings.Contains(logs.String(), bad) {
+						t.Errorf("log leaks %q", bad)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestPanicRecovered(t *testing.T) {
+	api := okAPI()
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) { panic(marker) }
+	h, logs := testHandler(api)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	msg := wantError(t, rec, 500, "internal")
+	checkHeaders(t, rec)
+	if strings.Contains(msg, marker) || strings.Contains(rec.Body.String(), "goroutine") {
+		t.Fatalf("leak: %s", rec.Body)
+	}
+	if !strings.Contains(logs.String(), "500") || strings.Contains(logs.String(), marker) {
+		t.Fatalf("log %q", logs.String())
+	}
+}
+
+func TestRequestValidation(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	cases := []struct {
+		name, path, body string
+		hdr              map[string]string
+		status           int
+	}{
+		{"unknown top field", "/v1/lookup", `{"contract":` + contractJSON + `,"extra":1}`, nil, 400},
+		{"unknown contract field", "/v1/lookup", `{"contract":{"verb":"v","bogus":1}}`, nil, 400},
+		{"trailing data", "/v1/lookup", `{"contract":` + contractJSON + `} {}`, nil, 400},
+		{"trailing garbage", "/v1/lookup", `{"contract":` + contractJSON + `}x`, nil, 400},
+		{"missing contract", "/v1/lookup", `{}`, nil, 400},
+		{"null contract", "/v1/lookup", `{"contract":null}`, nil, 400},
+		{"invalid contract", "/v1/lookup", `{"contract":{"verb":"","object":"A"}}`, nil, 400},
+		{"not json", "/v1/lookup", `nope`, nil, 400},
+		{"empty body", "/v1/lookup", ``, nil, 400},
+		{"store missing vectors", "/v1/store", `{"contract":` + contractJSON + `,"body":"x"}`, nil, 400},
+		{"store missing body", "/v1/store", `{"contract":` + contractJSON + `,"vectors":` + vectorsJSON + `}`, nil, 400},
+		{"store body not string", "/v1/store", `{"contract":` + contractJSON + `,"vectors":` + vectorsJSON + `,"body":5}`, nil, 400},
+		{"store bad vectors", "/v1/store", `{"contract":` + contractJSON + `,"vectors":[{"name":"a","bogus":1}],"body":"x"}`, nil, 400},
+		{"store missing contract", "/v1/store", `{"vectors":` + vectorsJSON + `,"body":"x"}`, nil, 400},
+		{"wrong content type", "/v1/lookup", `{"contract":` + contractJSON + `}`, map[string]string{"Content-Type": "text/plain"}, 415},
+		{"form content type", "/v1/store", storeBody("x"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, 415},
+		{"no content type", "/v1/lookup", `{"contract":` + contractJSON + `}`, map[string]string{"Content-Type": ""}, 415},
+		{"json subtype", "/v1/lookup", `{"contract":` + contractJSON + `}`, map[string]string{"Content-Type": "application/jsonx"}, 415},
+		{"charset utf-8", "/v1/lookup", `{"contract":` + contractJSON + `}`, map[string]string{"Content-Type": "application/json; charset=utf-8"}, 200},
+		{"charset other", "/v1/lookup", `{"contract":` + contractJSON + `}`, map[string]string{"Content-Type": "application/json; charset=latin1"}, 415},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(h, "POST", tc.path, tc.body, tc.hdr)
+			checkHeaders(t, rec)
+			if tc.status == 200 {
+				if rec.Code != 200 {
+					t.Fatalf("%d %s", rec.Code, rec.Body)
+				}
+				return
+			}
+			wantError(t, rec, tc.status, "invalid_request")
+		})
+	}
+}
+
+func TestOversizeBody(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	pad := strings.Repeat("a", MaxBodyBytes)
+	rec := do(h, "POST", "/v1/store", storeBody(pad), nil)
+	wantError(t, rec, 413, "invalid_request")
+	checkHeaders(t, rec)
+	exact := `{"contract":` + contractJSON + `,"vectors":` + vectorsJSON + `,"body":"`
+	rest := MaxBodyBytes + 1 - len(exact) - 2
+	rec = do(h, "POST", "/v1/store", exact+strings.Repeat("a", rest)+`"}`, nil)
+	wantError(t, rec, 413, "invalid_request")
+}
+
+func TestGetKey(t *testing.T) {
+	ver := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
+	api := okAPI()
+	var refs []string
+	api.get = func(_ context.Context, ref string) (string, RenderingInfo, bool, error) {
+		refs = append(refs, ref)
+		switch ref {
+		case "http/request/retry@2199fcd9ca20", strings.Repeat("a", 64):
+			return "http/request/retry@2199fcd9ca20", RenderingInfo{Lang: "go", Version: 1, Body: "b", BehaviorHash: "bh", ContentHash: "ch", VerifiedAt: ver}, true, nil
+		case "norendering@2199fcd9ca20":
+			return "norendering@2199fcd9ca20", RenderingInfo{}, false, nil
+		case "amb@2199fcd9ca20":
+			return "", RenderingInfo{}, false, fmt.Errorf("%w: ambiguous key", ErrInvalid)
+		case "bad":
+			return "", RenderingInfo{}, false, fmt.Errorf("%w: key must be 64 hex characters or path@hash-prefix", ErrInvalid)
+		}
+		return "", RenderingInfo{}, false, fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
+	}
+	h, _ := testHandler(api)
+	for _, p := range []string{
+		"/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/go",
+		"/v1/functions/http/request/retry@2199fcd9ca20/go",
+		"/v1/functions/" + strings.Repeat("a", 64) + "/go",
+	} {
+		rec := do(h, "GET", p, "", nil)
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", p, rec.Code, rec.Body)
+		}
+		checkHeaders(t, rec)
+		var out struct {
+			Key       string
+			Rendering map[string]any
+		}
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		if out.Key != "http/request/retry@2199fcd9ca20" || out.Rendering["verified_at"] != "2026-10-24T12:00:00Z" || out.Rendering["body"] != "b" {
+			t.Fatalf("%s: %s", p, rec.Body)
+		}
+	}
+	if refs[0] != "http/request/retry@2199fcd9ca20" {
+		t.Fatalf("service saw ref %q", refs[0])
+	}
+	errs := []struct {
+		path   string
+		status int
+		code   string
+	}{
+		{"/v1/functions/norendering%402199fcd9ca20/go", 404, "not_found"},
+		{"/v1/functions/unknown%402199fcd9ca20/go", 404, "not_found"},
+		{"/v1/functions/amb%402199fcd9ca20/go", 400, "invalid_request"},
+		{"/v1/functions/bad/go", 400, "invalid_request"},
+		{"/v1/functions/http%252Frequest%252Fretry%25402199fcd9ca20/go", 400, "invalid_request"},
+		{"/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20", 400, "invalid_request"},
+		{"/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/rust", 400, "invalid_request"},
+		{"/v1/functions//go", 400, "invalid_request"},
+		{"/v1/functions/", 400, "invalid_request"},
+	}
+	n := len(refs)
+	for _, tc := range errs {
+		rec := do(h, "GET", tc.path, "", nil)
+		if rec.Code == 301 || rec.Code == 307 {
+			continue
+		}
+		wantError(t, rec, tc.status, tc.code)
+		checkHeaders(t, rec)
+	}
+	for _, r := range refs[n:] {
+		if strings.Contains(r, "%") {
+			t.Errorf("service called with %q", r)
+		}
+	}
+	rec := do(h, "GET", "/v1/functions/http%252Frequest%402199fcd9ca20/go", "", nil)
+	wantError(t, rec, 400, "invalid_request")
+}
+
+func TestUnknownRouteAndMethod(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	checkHeaders(t, do(h, "GET", "/nope", "", nil))
+	wantError(t, do(h, "GET", "/nope", "", nil), 404, "not_found")
+	rec := do(h, "GET", "/v1/lookup", "", nil)
+	wantError(t, rec, 405, "invalid_request")
+	checkHeaders(t, rec)
+	wantError(t, do(h, "POST", "/v1/functions/a%40aaaaaaaaaaaa/go", "{}", nil), 405, "invalid_request")
+	wantError(t, do(h, "DELETE", "/healthz", "", nil), 405, "invalid_request")
+}
+
+func TestLogLines(t *testing.T) {
+	api := okAPI()
+	api.get = func(context.Context, string) (string, RenderingInfo, bool, error) {
+		return "", RenderingInfo{}, false, fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
+	}
+	h, logs := testHandler(api)
+	do(h, "GET", "/healthz", "", nil)
+	do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`,"zzz":"`+marker+`"}`, nil)
+	do(h, "POST", "/v1/store", storeBody(marker), nil)
+	do(h, "GET", "/v1/functions/secretpath%40aaaaaaaaaaaa/go", "", nil)
+	do(h, "GET", "/v1/functions/"+strings.Repeat("a", 64)+"/go", "", map[string]string{"Authorization": "Bearer " + marker})
+	do(h, "GET", "/unknown/"+marker, "", nil)
+	out := logs.String()
+	for _, bad := range []string{marker, testToken, "secretpath", strings.Repeat("a", 64), "Hmac.Signature", "package main"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("log contains %q:\n%s", bad, out)
+		}
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 6 {
+		t.Fatalf("got %d log lines:\n%s", len(lines), out)
+	}
+	for _, want := range []string{"GET /healthz 200 ", "POST /v1/lookup 400 ", "POST /v1/store 200 ", "GET /v1/functions/{key}/go 404 ", "GET /v1/functions/{key}/go 401 "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log missing %q:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(lines[0], "127.0.0.1:5555") {
+		t.Errorf("remote missing: %s", lines[0])
+	}
+}
+
+func TestReadToken(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string, mode os.FileMode) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	good := write("good", testToken+"\n", 0o640)
+	tok, err := ReadToken(good)
+	if err != nil || tok != testToken {
+		t.Fatalf("good: %q %v", tok, err)
+	}
+	if _, err := ReadToken(write("owner", testToken, 0o600)); err != nil {
+		t.Fatalf("0600: %v", err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(good, link); err != nil {
+		t.Fatal(err)
+	}
+	bad := map[string]string{
+		"missing":  filepath.Join(dir, "absent"),
+		"empty":    write("empty", "", 0o600),
+		"blank":    write("blank", " \n\t\n", 0o600),
+		"short":    write("short", strings.Repeat("a", 31)+"\n", 0o600),
+		"world":    write("world", testToken, 0o644),
+		"world-w":  write("worldw", testToken, 0o602),
+		"symlink":  link,
+		"dir":      dir,
+		"emptyarg": "",
+	}
+	for name, p := range bad {
+		_, err := ReadToken(p)
+		if err == nil {
+			t.Errorf("%s: want error", name)
+			continue
+		}
+		if strings.Contains(err.Error(), testToken) {
+			t.Errorf("%s: error leaks token", name)
+		}
+	}
+}
+
+func TestCheckListenAddr(t *testing.T) {
+	ok := []string{"127.0.0.1:8085", "127.1.2.3:80", "[::1]:8085"}
+	for _, a := range ok {
+		if err := CheckListenAddr(a, false); err != nil {
+			t.Errorf("%s: %v", a, err)
+		}
+	}
+	bad := []string{"", "0.0.0.0:8085", ":8085", "localhost:8085", "10.20.1.1:8085", "[::]:8085", "127.0.0.1", "127.0.0.1:", "127.0.0.1:abc", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:-1", "[::1%lo0]:80", "example.com:80"}
+	for _, a := range bad {
+		if err := CheckListenAddr(a, false); err == nil {
+			t.Errorf("%q: want error", a)
+		}
+	}
+	for _, a := range []string{"0.0.0.0:8085", "10.20.1.1:8085", "localhost:8085"} {
+		if err := CheckListenAddr(a, true); err != nil {
+			t.Errorf("%s allowed: %v", a, err)
+		}
+	}
+	for _, a := range []string{"", "10.20.1.1", "10.20.1.1:abc"} {
+		if err := CheckListenAddr(a, true); err == nil {
+			t.Errorf("%q allowed: want error", a)
+		}
+	}
+}
+
+func TestServeGracefulShutdown(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	api := okAPI()
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+		close(started)
+		<-release
+		return LookupResult{Outcome: "none", Considered: []string{}}, nil
+	}
+	h, _ := testHandler(api)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, ln, h, log.New(io.Discard, "", 0)) }()
+
+	type result struct {
+		code int
+		err  error
+	}
+	res := make(chan result, 1)
+	go func() {
+		req, _ := http.NewRequest("POST", "http://"+ln.Addr().String()+"/v1/lookup", strings.NewReader(`{"contract":`+contractJSON+`}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+testToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			res <- result{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		io.Copy(io.Discard, resp.Body)
+		res <- result{code: resp.StatusCode}
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request never reached the handler")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		t.Fatalf("Serve returned before the request finished: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case r := <-res:
+		if r.err != nil || r.code != 200 {
+			t.Fatalf("in-flight request: %d %v", r.code, r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not complete")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return")
+	}
+	if _, err := http.Get("http://" + ln.Addr().String() + "/healthz"); err == nil {
+		t.Fatal("listener still accepting")
+	}
+}
+
+func TestServerLimits(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	srv := NewServer(h)
+	if srv.ReadHeaderTimeout != 5*time.Second || srv.ReadTimeout != 30*time.Second ||
+		srv.WriteTimeout != 5*time.Minute || srv.IdleTimeout != 60*time.Second {
+		t.Fatalf("timeouts %v %v %v %v", srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout, srv.IdleTimeout)
+	}
+}
+
+func TestServiceGet(t *testing.T) {
+	st := newTestStore(t)
+	c, _ := hmacFixture(t)
+	hash := putVerified(t, st, c, "func Run() {}")
+	svc := New(st, nil, nil, sandbox.Runner{})
+	key, _ := c.Key()
+	for _, ref := range []string{key.String(), hash} {
+		got, r, found, err := svc.Get(context.Background(), ref)
+		if err != nil || !found || got != key.String() || r.Body != "func Run() {}" || r.Lang != "go" {
+			t.Fatalf("%s: %q %+v %v %v", ref, got, r, found, err)
+		}
+	}
+	other := otherContract("slugify")
+	if _, _, err := st.Put(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	ok2, _ := other.Key()
+	got, _, found, err := svc.Get(context.Background(), ok2.String())
+	if err != nil || found || got != ok2.String() {
+		t.Fatalf("no rendering: %q %v %v", got, found, err)
+	}
+	_, _, _, err = svc.Get(context.Background(), "nothing/here@000000000000")
+	if !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("unknown: %v", err)
+	}
+	for _, ref := range []string{"bad", "a@zz", "", "a@00000000000g"} {
+		if _, _, _, err := svc.Get(context.Background(), ref); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: %v, want ErrInvalid", ref, err)
+		}
+	}
+}
