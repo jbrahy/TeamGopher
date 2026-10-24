@@ -18,6 +18,8 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/embed"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -334,5 +336,61 @@ func TestRunEmbedAllOverallTimeout(t *testing.T) {
 	want := "failed " + testKeyA + ": embedder timeout\nfailed 2 remaining: timeout\n"
 	if code != 1 || out != "embedded 0, failed 3\n" || errs != want {
 		t.Fatalf("code %d out %q err %q", code, out, errs)
+	}
+}
+
+// getCounter counts the contract loads (Store.Get) a pool issues.
+type getCounter struct{ n atomic.Int32 }
+
+func (g *getCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "select contract from functions") {
+		g.n.Add(1)
+	}
+	return ctx
+}
+
+func (g *getCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestEmbedRowsLoadsEachContractOnce(t *testing.T) {
+	dsn, _, _ := embedEnv(t)
+	srv := newEmbedServer(t)
+	t.Setenv("BURROW_EMBED_URL", srv.URL)
+	t.Setenv("BURROW_EMBED_MODEL", "model-one")
+	for _, args := range [][]string{{"migrate"}, {"store", "../../contract/testdata/retry_a.json"}, {"store", "../../contract/testdata/retry_c.json"}, {"store", "../../examples/hmac/contract.json"}} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 0 {
+			t.Fatalf("%v: %d %q", args, code, errb.String())
+		}
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	gc := &getCounter{}
+	cfg.ConnConfig.Tracer = gc
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer pool.Close()
+	st := catalog.NewStore(pool)
+	e, err := embed.New(srv.URL, "model-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes, err := st.NeedsEmbedding(context.Background(), e.Model())
+	if err != nil || len(hashes) != 3 {
+		t.Fatalf("hashes %v %v", hashes, err)
+	}
+	var out, errb bytes.Buffer
+	done, failed := embedRows(context.Background(), st, e, hashes, &out, &errb)
+	if done != 3 || failed != 0 || errb.Len() != 0 {
+		t.Fatalf("done %d failed %d stderr %q", done, failed, errb.String())
+	}
+	if n := gc.n.Load(); n != 3 {
+		t.Fatalf("%d contract loads for 3 rows, want 3", n)
+	}
+	if !strings.Contains(out.String(), "embedded "+testKeyH+"\n") {
+		t.Fatalf("label missing from %q", out.String())
 	}
 }

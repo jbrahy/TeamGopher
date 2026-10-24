@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+
+	"github.com/TeamGopher/burrow/contract"
 )
 
 // ErrEmbedder marks a failure of the embedder itself, as opposed to the
@@ -28,11 +30,23 @@ func EmbedFunction(ctx context.Context, st *Store, e Embedder, hash string) erro
 	if err := validateModel(e.Model()); err != nil {
 		return err
 	}
-	short := hash[:12]
 	c, err := st.Get(ctx, hash)
 	if err != nil {
-		return fmt.Errorf("embed %s: load contract: %w", short, err)
+		return fmt.Errorf("embed %s: load contract: %w", hash[:12], err)
 	}
+	return EmbedContract(ctx, st, e, hash, c)
+}
+
+// EmbedContract is EmbedFunction for a caller that already holds the stored
+// contract c for hash, so it loads nothing.
+func EmbedContract(ctx context.Context, st *Store, e Embedder, hash string, c contract.Contract) error {
+	if err := validateHash(hash); err != nil {
+		return err
+	}
+	if err := validateModel(e.Model()); err != nil {
+		return err
+	}
+	short := hash[:12]
 	canon, err := c.Canonical()
 	if err != nil {
 		return fmt.Errorf("embed %s: canonical form: %w", short, err)

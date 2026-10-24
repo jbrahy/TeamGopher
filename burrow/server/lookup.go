@@ -314,6 +314,15 @@ func capBytes(s string) string {
 
 var keyRefRE = regexp.MustCompile(`^(?:[0-9a-f]{64}|.+@[0-9a-f]{12,64})$`)
 
+// mapResolveError turns an ambiguous-key error into one wrapping ErrInvalid and
+// returns any other error unchanged.
+func mapResolveError(err error) error {
+	if errors.Is(err, catalog.ErrAmbiguousKey) {
+		return fmt.Errorf("%w: ambiguous key", ErrInvalid)
+	}
+	return err
+}
+
 // Get returns the latest verified Go rendering for the function named by
 // ref, either the full 64 hex hash or path@prefix, along with its
 // path@12hex key. found is false when the function exists but has no
@@ -325,10 +334,7 @@ func (s *Service) Get(ctx context.Context, ref string) (key string, info Renderi
 	}
 	hash, err := s.Catalog.ResolveKey(ctx, ref)
 	if err != nil {
-		if err.Error() == "ambiguous key" {
-			return "", RenderingInfo{}, false, fmt.Errorf("%w: ambiguous key", ErrInvalid)
-		}
-		return "", RenderingInfo{}, false, err
+		return "", RenderingInfo{}, false, mapResolveError(err)
 	}
 	c, err := s.Catalog.Get(ctx, hash)
 	if err != nil {

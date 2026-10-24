@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+// ErrAmbiguousKey is wrapped by ResolveKey when a path@prefix reference matches
+// more than one function.
+var ErrAmbiguousKey = errors.New("ambiguous key")
+
 var prefixRE = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 // parseRef splits a key reference into either a full hash or a path and hash
@@ -30,7 +34,7 @@ func parseRef(ref string) (full bool, path, prefix string, err error) {
 // ResolveKey turns a key reference into a full intent hash. ref is either the
 // full 64 hex hash or path@prefix with a lowercase hex prefix of at least 12
 // characters. It returns an error wrapping ErrNotFound when nothing matches
-// and an "ambiguous key" error when more than one function matches.
+// and an error wrapping ErrAmbiguousKey when more than one function matches.
 func (s *Store) ResolveKey(ctx context.Context, ref string) (string, error) {
 	full, path, prefix, err := parseRef(ref)
 	if err != nil {
@@ -73,5 +77,5 @@ func (s *Store) ResolveKey(ctx context.Context, ref string) (string, error) {
 	case 1:
 		return hashes[0], nil
 	}
-	return "", errors.New("ambiguous key")
+	return "", fmt.Errorf("resolve key %s: %w", ref, ErrAmbiguousKey)
 }

@@ -810,3 +810,17 @@ func TestStoreConcurrentIdenticalStores(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestResolveErrorMapping(t *testing.T) {
+	err := mapResolveError(fmt.Errorf("resolve key: %w", catalog.ErrAmbiguousKey))
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "ambiguous key") {
+		t.Fatalf("ambiguous: %v", err)
+	}
+	if err := mapResolveError(errors.New("ambiguous key")); errors.Is(err, ErrInvalid) {
+		t.Fatalf("a bare error with the same text must not map: %v", err)
+	}
+	nf := fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
+	if got := mapResolveError(nf); got != nf {
+		t.Fatalf("other errors pass through: %v", got)
+	}
+}

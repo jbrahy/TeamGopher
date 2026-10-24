@@ -60,32 +60,14 @@ func runEmbed(arg string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, out)
 		return 0
 	}
-	failed := 0
+	var done, failed int
 	out, err := withPoolTimeout(overallTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 		st := catalog.NewStore(pool)
 		hashes, err := st.NeedsEmbedding(ctx, e.Model())
 		if err != nil {
 			return "", err
 		}
-		done := 0
-		for i, h := range hashes {
-			if ctx.Err() != nil {
-				failed += len(hashes) - i
-				fmt.Fprintf(stderr, "failed %d remaining: timeout\n", len(hashes)-i)
-				break
-			}
-			label := rowLabel(ctx, st, h)
-			rowCtx, cancel := context.WithTimeout(ctx, rowTimeout)
-			err := catalog.EmbedFunction(rowCtx, st, e, h)
-			cancel()
-			if err != nil {
-				failed++
-				fmt.Fprintf(stderr, "failed %s: %s\n", label, failureClass(err))
-				continue
-			}
-			done++
-			fmt.Fprintf(stdout, "embedded %s\n", label)
-		}
+		done, failed = embedRows(ctx, st, e, hashes, stdout, stderr)
 		return fmt.Sprintf("embedded %d, failed %d\n", done, failed), nil
 	})
 	if err != nil {
@@ -99,16 +81,36 @@ func runEmbed(arg string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// rowLabel names a stored function as path@12hex, or by the short hash alone
-// when its contract cannot be loaded.
-func rowLabel(ctx context.Context, st *catalog.Store, hash string) string {
-	if c, err := st.Get(ctx, hash); err == nil {
-		if k, err := c.Key(); err == nil {
-			k.Hash = hash
-			return k.String()
+// embedRows embeds each hash in turn, loading each contract once for both its
+// label and its embedding, and returns the counts. Rows past ctx's deadline
+// count as failed. Each embedded row prints to stdout, each failure to stderr.
+func embedRows(ctx context.Context, st *catalog.Store, e catalog.Embedder, hashes []string, stdout, stderr io.Writer) (done, failed int) {
+	for i, h := range hashes {
+		if ctx.Err() != nil {
+			failed += len(hashes) - i
+			fmt.Fprintf(stderr, "failed %d remaining: timeout\n", len(hashes)-i)
+			break
 		}
+		label := h[:12]
+		c, err := st.Get(ctx, h)
+		if err == nil {
+			if k, kerr := c.Key(); kerr == nil {
+				k.Hash = h
+				label = k.String()
+			}
+			rowCtx, cancel := context.WithTimeout(ctx, rowTimeout)
+			err = catalog.EmbedContract(rowCtx, st, e, h, c)
+			cancel()
+		}
+		if err != nil {
+			failed++
+			fmt.Fprintf(stderr, "failed %s: %s\n", label, failureClass(err))
+			continue
+		}
+		done++
+		fmt.Fprintf(stdout, "embedded %s\n", label)
 	}
-	return hash[:12]
+	return done, failed
 }
 
 // failureClass names the kind of an embed failure without quoting its text.

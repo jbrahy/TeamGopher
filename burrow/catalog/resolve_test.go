@@ -91,8 +91,8 @@ func TestResolveKeyAmbiguous(t *testing.T) {
 		}
 	}
 	_, err := s.ResolveKey(ctx, "x/y/z@aaaaaaaaaaaa")
-	if err == nil || !strings.Contains(err.Error(), "ambiguous key") {
-		t.Fatalf("err = %v, want ambiguous key", err)
+	if !errors.Is(err, ErrAmbiguousKey) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrAmbiguousKey", err)
 	}
 	got, err := s.ResolveKey(ctx, "x/y/z@aaaaaaaaaaaa0")
 	if err != nil || got != hashA {
