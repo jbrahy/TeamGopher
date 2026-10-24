@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -180,9 +181,10 @@ func TestRequestBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	var req struct {
-		Model       string  `json:"model"`
-		Temperature float64 `json:"temperature"`
-		MaxTokens   int     `json:"max_tokens"`
+		Model       string          `json:"model"`
+		Temperature float64         `json:"temperature"`
+		MaxTokens   int             `json:"max_tokens"`
+		Format      json.RawMessage `json:"response_format"`
 		Messages    []struct{ Role, Content string }
 		Kwargs      struct {
 			Thinking *bool `json:"enable_thinking"`
@@ -191,8 +193,17 @@ func TestRequestBody(t *testing.T) {
 	if err := json.Unmarshal(f.body.Load().([]byte), &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.Model != "qwen3.6-35b-a3b" || req.Temperature != 0 || req.MaxTokens != 300 {
+	if req.Model != "qwen3.6-35b-a3b" || req.Temperature != 0 || req.MaxTokens != 400 {
 		t.Fatalf("bad params %+v", req)
+	}
+	const wantFormat = `{"type":"json_schema","json_schema":{"name":"verdict","strict":true,"schema":{"type":"object","properties":{"match":{"type":"boolean"},"reason":{"type":"string","maxLength":200}},"required":["match","reason"],"additionalProperties":false}}}`
+	var gotF, wantF any
+	if err := json.Unmarshal(req.Format, &gotF); err != nil {
+		t.Fatalf("response_format: %v", err)
+	}
+	json.Unmarshal([]byte(wantFormat), &wantF)
+	if !reflect.DeepEqual(gotF, wantF) {
+		t.Fatalf("response_format %s", req.Format)
 	}
 	if req.Kwargs.Thinking == nil || *req.Kwargs.Thinking {
 		t.Fatal("enable_thinking must be false")
@@ -445,5 +456,18 @@ func TestExactBodyLimit(t *testing.T) {
 		if (err != nil) != tc.wantErr || ok == tc.wantErr {
 			t.Fatalf("size %d: got %v, %v", tc.size, ok, err)
 		}
+	}
+}
+
+func TestPromptVersion(t *testing.T) {
+	if PromptVersion != "p2" {
+		t.Fatalf("PromptVersion %q", PromptVersion)
+	}
+}
+
+func TestStrayCharacterStillError(t *testing.T) {
+	f := newFake(t, 200, reply(`{"match":true,"reason":"same op")}`))
+	if _, err := f.verifier(t).Verify(context.Background(), base(), base()); err == nil {
+		t.Fatal("stray character must be an error")
 	}
 }

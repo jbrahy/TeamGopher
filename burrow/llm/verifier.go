@@ -24,8 +24,14 @@ const (
 	maxBodyBytes   = 1 << 20
 	maxErrBody     = 200
 	maxModelBytes  = 128
-	maxTokens      = 300
+	maxTokens      = 400
 )
+
+// PromptVersion identifies the verifier prompt and response format. Change it
+// whenever either changes so cached verdicts are not reused across versions.
+const PromptVersion = "p2"
+
+const verdictFormat = `{"type":"json_schema","json_schema":{"name":"verdict","strict":true,"schema":{"type":"object","properties":{"match":{"type":"boolean"},"reason":{"type":"string","maxLength":200}},"required":["match","reason"],"additionalProperties":false}}}`
 
 const systemPrompt = `You compare two function contracts. WANT is what a caller needs. CANDIDATE is an existing function.
 Answer ONLY with one JSON object: {"match":true|false,"reason":"<short>"}
@@ -83,6 +89,7 @@ func (c *Chat) complete(ctx context.Context, system, user string) (string, error
 		"model":                c.model,
 		"temperature":          0,
 		"max_tokens":           maxTokens,
+		"response_format":      json.RawMessage(verdictFormat),
 		"chat_template_kwargs": map[string]any{"enable_thinking": false},
 		"messages": []map[string]string{
 			{"role": "system", "content": system},
