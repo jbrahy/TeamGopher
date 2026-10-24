@@ -11,6 +11,9 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,9 +21,15 @@ const usage = `usage: burrow <command>
   key <contract.json>
   store <contract.json>
   find <contract.json>
+  vectors <key> <vectors.json>
+  verify <key> <body.go>
+  get <key> <lang>
   migrate`
 
-const commandTimeout = 30 * time.Second
+const (
+	commandTimeout = 30 * time.Second
+	verifyTimeout  = 3 * time.Minute
+)
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -52,6 +61,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return findOutput(ctx, pool, args[1])
 		})
+	case "vectors":
+		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			return vectorsOutput(ctx, pool, args[1], args[2])
+		})
+	case "verify":
+		out, err = withPoolTimeout(verifyTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			return verifyOutput(ctx, pool, args[1], args[2])
+		})
+	case "get":
+		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			return getOutput(ctx, pool, args[1], args[2])
+		})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "burrow: %v\n", err)
@@ -68,6 +89,8 @@ func validArgs(args []string) bool {
 	switch args[0] {
 	case "key", "store", "find":
 		return len(args) == 2
+	case "vectors", "verify", "get":
+		return len(args) == 3
 	case "migrate":
 		return len(args) == 1
 	}
@@ -77,11 +100,16 @@ func validArgs(args []string) bool {
 // withPool opens a pool from BURROW_DSN, runs fn under a command timeout and
 // closes the pool. The DSN is never included in an error.
 func withPool(fn func(context.Context, *pgxpool.Pool) (string, error)) (string, error) {
+	return withPoolTimeout(commandTimeout, fn)
+}
+
+// withPoolTimeout is withPool with a caller-chosen command timeout.
+func withPoolTimeout(timeout time.Duration, fn func(context.Context, *pgxpool.Pool) (string, error)) (string, error) {
 	dsn := os.Getenv("BURROW_DSN")
 	if dsn == "" {
 		return "", errors.New("BURROW_DSN not set")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -132,6 +160,87 @@ func findOutput(ctx context.Context, pool *pgxpool.Pool, path string) (string, e
 		return "", err
 	}
 	return "found " + key.String() + "\n", nil
+}
+
+// resolveKey turns a key reference into the stored function's intent key.
+func resolveKey(ctx context.Context, st *catalog.Store, ref string) (contract.IntentKey, contract.Contract, error) {
+	hash, err := st.ResolveKey(ctx, ref)
+	if err != nil {
+		return contract.IntentKey{}, contract.Contract{}, err
+	}
+	c, err := st.Get(ctx, hash)
+	if err != nil {
+		return contract.IntentKey{}, contract.Contract{}, err
+	}
+	key, err := c.Key()
+	if err != nil {
+		return contract.IntentKey{}, contract.Contract{}, err
+	}
+	return key, c, nil
+}
+
+func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (string, error) {
+	st := catalog.NewStore(pool)
+	key, c, err := resolveKey(ctx, st, ref)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	suite, err := vector.Load(f)
+	if err != nil {
+		return "", err
+	}
+	if err := suite.Validate(c); err != nil {
+		return "", err
+	}
+	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
+		if errors.Is(err, catalog.ErrVectorsExist) {
+			return "", errors.New("vectors differ from the stored suite")
+		}
+		return "", err
+	}
+	return "stored " + key.String() + "\n", nil
+}
+
+func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (string, error) {
+	st := catalog.NewStore(pool)
+	key, _, err := resolveKey(ctx, st, ref)
+	if err != nil {
+		return "", err
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	res, err := verify.Verify(ctx, st, sandbox.Runner{}, key.Hash, body)
+	var failures *verify.Failures
+	if errors.As(err, &failures) {
+		return "", fmt.Errorf("%w\nstored as candidate v%d", err, res.Version)
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("verified %s go v%d behavior %s\n", key.String(), res.Version, res.BehaviorHash[:12]), nil
+}
+
+func getOutput(ctx context.Context, pool *pgxpool.Pool, ref, lang string) (string, error) {
+	st := catalog.NewStore(pool)
+	key, _, err := resolveKey(ctx, st, ref)
+	if err != nil {
+		return "", err
+	}
+	r, err := st.VerifiedBody(ctx, key.Hash, lang)
+	if errors.Is(err, catalog.ErrNotFound) {
+		return "", fmt.Errorf("no verified %s rendering", lang)
+	}
+	if err != nil {
+		return "", err
+	}
+	return r.Body, nil
 }
 
 func keyOutput(path string) (string, error) {

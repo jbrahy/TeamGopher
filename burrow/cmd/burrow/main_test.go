@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,6 +32,10 @@ func TestRun(t *testing.T) {
 		{"find missing file arg", []string{"find"}, 2, "", "  find <contract.json>"},
 		{"migrate extra arg", []string{"migrate", "x"}, 2, "", "  migrate"},
 		{"usage lists key", nil, 2, "", "  key <contract.json>"},
+		{"vectors missing arg", []string{"vectors", "k"}, 2, "", "  vectors <key> <vectors.json>"},
+		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify <key> <body.go>"},
+		{"get missing arg", []string{"get", "k"}, 2, "", "  get <key> <lang>"},
+		{"get extra arg", []string{"get", "k", "go", "x"}, 2, "", "  get <key> <lang>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,6 +67,9 @@ func TestRunDSN(t *testing.T) {
 		{"migrate unset", "", []string{"migrate"}, "burrow: BURROW_DSN not set"},
 		{"store unset", "", []string{"store", "does-not-exist.json"}, "burrow: BURROW_DSN not set"},
 		{"find unset", "", []string{"find", "does-not-exist.json"}, "burrow: BURROW_DSN not set"},
+		{"vectors unset", "", []string{"vectors", "k", "v.json"}, "burrow: BURROW_DSN not set"},
+		{"verify unset", "", []string{"verify", "k", "b.go"}, "burrow: BURROW_DSN not set"},
+		{"get unset", "", []string{"get", "k", "go"}, "burrow: BURROW_DSN not set"},
 		{"migrate bad dsn", "not-a-dsn", []string{"migrate"}, "burrow: "},
 		{"store bad dsn", "not-a-dsn", []string{"store", "../../contract/testdata/retry_a.json"}, "burrow: "},
 		{"find bad dsn", "not-a-dsn", []string{"find", "../../contract/testdata/retry_a.json"}, "burrow: "},
@@ -79,6 +88,94 @@ func TestRunDSN(t *testing.T) {
 				t.Errorf("stderr = %q, want prefix %q", errb.String(), tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestRunBadKeyRef(t *testing.T) {
+	// A DSN that parses but is never dialed: the key is rejected before any query.
+	t.Setenv("BURROW_DSN", "postgres://u:p@127.0.0.1:1/db")
+	for _, args := range [][]string{
+		{"vectors", "nope", "v.json"},
+		{"verify", "retry@abc", "b.go"},
+		{"get", "retry@ABCDEFABCDEF", "go"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 1 {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+		if !strings.HasPrefix(errb.String(), "burrow: resolve key:") {
+			t.Errorf("%v: stderr = %q", args, errb.String())
+		}
+	}
+}
+
+func TestRunVectorsDB(t *testing.T) {
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+	t.Setenv("BURROW_DSN", dsn)
+	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
+
+	const (
+		contractFile = "../../examples/hmac/contract.json"
+		vectorsFile  = "../../examples/hmac/vectors.json"
+		key          = "hmac/signature/validate@bc103e9a75b9"
+	)
+	// A different but valid suite: the first vector alone plus the failure vector.
+	other := filepath.Join(t.TempDir(), "other.json")
+	var suite []json.RawMessage
+	raw, err := os.ReadFile(vectorsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &suite); err != nil {
+		t.Fatal(err)
+	}
+	sub, _ := json.Marshal([]json.RawMessage{suite[0], suite[5]})
+	if err := os.WriteFile(other, sub, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	steps := []struct {
+		args     []string
+		wantCode int
+		wantOut  string
+		wantErr  string
+	}{
+		{[]string{"migrate"}, 0, "migrated\n", ""},
+		{[]string{"store", contractFile}, 0, "created " + key + "\n", ""},
+		{[]string{"vectors", key, vectorsFile}, 0, "stored " + key + "\n", ""},
+		{[]string{"vectors", key, vectorsFile}, 0, "stored " + key + "\n", ""},
+		{[]string{"vectors", key, other}, 1, "", "burrow: vectors differ from the stored suite\n"},
+		{[]string{"vectors", "hmac/signature/validate@000000000000", vectorsFile}, 1, "", "burrow: resolve key"},
+		{[]string{"get", key, "go"}, 1, "", "burrow: no verified go rendering\n"},
+	}
+	for _, st := range steps {
+		var out, errb bytes.Buffer
+		code := run(st.args, &out, &errb)
+		if code != st.wantCode || out.String() != st.wantOut || !strings.HasPrefix(errb.String(), st.wantErr) {
+			t.Errorf("%v: code %d out %q err %q", st.args, code, out.String(), errb.String())
+		}
 	}
 }
 
