@@ -321,7 +321,7 @@ func TestRunDoesNotPassBurrowEnv(t *testing.T) {
 	t.Setenv("BURROW_DSN", "marker-dsn-value")
 	t.Setenv("BURROW_TOKEN_FILE", "marker-token-path")
 	t.Setenv("HOME", "/marker/home")
-	if _, err := (Runner{}).Run(context.Background(), proj(), nil); err != nil {
+	if _, err := (Runner{LockPath: filepath.Join(t.TempDir(), "lock")}).Run(context.Background(), proj(), nil); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(d, "env"))
@@ -337,5 +337,78 @@ func TestRunDoesNotPassBurrowEnv(t *testing.T) {
 	}
 	if !strings.Contains(env, "HOME=/marker/home") {
 		t.Errorf("HOME not passed")
+	}
+}
+
+func TestDefaultLockPathXDG(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", xdg)
+	got, err := defaultLockPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(xdg, "burrow", lockName); got != want {
+		t.Fatalf("path %s, want %s", got, want)
+	}
+	fi, err := os.Lstat(filepath.Join(xdg, "burrow"))
+	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("lock dir not a 0700 directory: %v %v", fi, err)
+	}
+}
+
+func TestDefaultLockPathCacheDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "")
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, xdg := range []string{"", "relative/run"} {
+		t.Setenv("XDG_RUNTIME_DIR", xdg)
+		got, err := defaultLockPath()
+		if err != nil {
+			t.Fatalf("XDG_RUNTIME_DIR=%q: %v", xdg, err)
+		}
+		if want := filepath.Join(cache, "burrow", lockName); got != want {
+			t.Fatalf("XDG_RUNTIME_DIR=%q: path %s, want %s", xdg, got, want)
+		}
+	}
+}
+
+func TestDefaultLockPathRefusesUnsafeDir(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", xdg)
+	dir := filepath.Join(xdg, "burrow")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := defaultLockPath(); err == nil || !strings.Contains(err.Error(), "mode") {
+		t.Fatalf("mode 0777 dir: err %v", err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	if err := os.Symlink(target, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := defaultLockPath(); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Fatalf("symlinked dir: err %v", err)
+	}
+}
+
+func TestRunUsesDefaultLockPath(t *testing.T) {
+	fakePodman(t, "ok")
+	xdg := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", xdg)
+	if _, err := (Runner{}).Run(context.Background(), proj(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(xdg, "burrow", lockName)); err != nil {
+		t.Fatalf("default lock file missing: %v", err)
 	}
 }

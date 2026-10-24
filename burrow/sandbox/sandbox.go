@@ -53,7 +53,8 @@ type Runner struct {
 	// Timeout bounds compile plus run; zero means 90 seconds.
 	Timeout time.Duration
 	// LockPath is the lock file that serializes runs on a host; empty means
-	// burrow-sandbox.lock in os.TempDir().
+	// burrow/burrow-sandbox.lock under $XDG_RUNTIME_DIR (when set and absolute) or
+	// under os.UserCacheDir(), in a directory created 0700. TMPDIR is not used.
 	LockPath string
 }
 
@@ -147,7 +148,10 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 func (r Runner) acquire(ctx context.Context) (func(), error) {
 	path := r.LockPath
 	if path == "" {
-		path = filepath.Join(os.TempDir(), lockName)
+		var err error
+		if path, err = defaultLockPath(); err != nil {
+			return nil, err
+		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -172,6 +176,38 @@ func (r Runner) acquire(ctx context.Context) (func(), error) {
 		case <-time.After(lockPoll):
 		}
 	}
+}
+
+// defaultLockPath returns the default lock file path, creating its private
+// directory. The directory lives under XDG_RUNTIME_DIR (when absolute) or the
+// user cache directory, never in a shared world-writable directory, so another
+// user cannot pre-create the lock.
+func defaultLockPath() (string, error) {
+	base := os.Getenv("XDG_RUNTIME_DIR")
+	if base == "" || !filepath.IsAbs(base) {
+		var err error
+		if base, err = os.UserCacheDir(); err != nil {
+			return "", fmt.Errorf("find sandbox lock directory: %w", err)
+		}
+	}
+	dir := filepath.Join(base, "burrow")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create sandbox lock directory %s: %w", dir, err)
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return "", fmt.Errorf("check sandbox lock directory %s: %w", dir, err)
+	}
+	if !fi.IsDir() {
+		return "", fmt.Errorf("sandbox lock directory %s is not a directory", dir)
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
+		return "", fmt.Errorf("sandbox lock directory %s is not owned by the current user", dir)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("sandbox lock directory %s has mode %o, want no group or other access", dir, fi.Mode().Perm())
+	}
+	return filepath.Join(dir, lockName), nil
 }
 
 func (r Runner) args(name, dir string) []string {
