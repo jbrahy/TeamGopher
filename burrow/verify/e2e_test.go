@@ -1,0 +1,190 @@
+package verify
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+)
+
+const forgedBody = `package main
+
+import "os"
+
+func init() {
+	os.NewFile(1, "stdout").WriteString("{\"nonce\":\"forged\",\"results\":[{\"output\":[true]}]}\n")
+}
+
+func Run(in In) (Out, error) { return Out{R0: true}, nil }
+`
+
+const silentBody = `package main
+
+import "os"
+
+func Run(in In) (Out, error) {
+	os.Exit(0)
+	return Out{}, nil
+}
+`
+
+// examplesDir is where the hmac example files live; BURROW_EXAMPLES_DIR
+// overrides it for the box, where tests run from another directory.
+func examplesDir() string {
+	if d := os.Getenv("BURROW_EXAMPLES_DIR"); d != "" {
+		return d
+	}
+	return filepath.Join("..", "examples")
+}
+
+func readExample(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(examplesDir(), "hmac", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// e2eStore returns a migrated store in a throwaway schema holding the hmac
+// function and its vectors. It skips unless both the test database and the
+// sandbox are enabled.
+func e2eStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
+	t.Helper()
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" || os.Getenv("BURROW_SANDBOX_TESTS") != "1" {
+		t.Skip("needs BURROW_TEST_DSN and BURROW_SANDBOX_TESTS=1")
+	}
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		admin.Close()
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+		admin.Close()
+	})
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal("connect test pool failed")
+	}
+	t.Cleanup(pool.Close)
+	if err := catalog.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st := catalog.NewStore(pool)
+	c, err := contract.Load(strings.NewReader(string(readExample(t, "contract.json"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _, err := st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suite, err := vector.Load(strings.NewReader(string(readExample(t, "vectors.json"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := suite.Validate(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
+		t.Fatal(err)
+	}
+	return st, pool, key.Hash
+}
+
+func TestEndToEndVerifyAndCandidate(t *testing.T) {
+	st, _, hash := e2eStore(t)
+	ctx := context.Background()
+	good := readExample(t, "body.go.txt")
+	buggy := readExample(t, "body_buggy.go.txt")
+
+	out, err := Verify(ctx, st, sandbox.Runner{}, hash, good)
+	if err != nil {
+		t.Fatalf("verify good body: %v", err)
+	}
+	if out.Status != "verified" || out.Version != 1 || len(out.BehaviorHash) != 64 || len(out.Failing) != 0 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	r, err := st.VerifiedBody(ctx, hash, "go")
+	if err != nil || r.Version != 1 || r.Body != string(good) || r.BehaviorHash != out.BehaviorHash {
+		t.Fatalf("verified body = %+v, %v", r, err)
+	}
+
+	out, err = Verify(ctx, st, sandbox.Runner{}, hash, buggy)
+	var f *Failures
+	if !errors.As(err, &f) {
+		t.Fatalf("buggy body err = %v, want *Failures", err)
+	}
+	if out.Status != "candidate" || out.Version != 2 || len(out.Failing) == 0 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	msg := err.Error()
+	for _, want := range []string{"rfc4231 case 1 valid", "empty key is invalid input", "expected output [true]", "actual output [false]", "expected failure invalid_input"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("failure text missing %q:\n%s", want, msg)
+		}
+	}
+	r, err = st.VerifiedBody(ctx, hash, "go")
+	if err != nil || r.Version != 1 || r.Body != string(good) {
+		t.Fatalf("after candidate, verified body = v%d, %v", r.Version, err)
+	}
+}
+
+func TestEndToEndBuggyOnlyIsNotVerified(t *testing.T) {
+	st, _, hash := e2eStore(t)
+	ctx := context.Background()
+	if _, err := Verify(ctx, st, sandbox.Runner{}, hash, readExample(t, "body_buggy.go.txt")); err == nil {
+		t.Fatal("buggy body verified")
+	}
+	if _, err := st.VerifiedBody(ctx, hash, "go"); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestEndToEndRejectsForgedAndMissingResults(t *testing.T) {
+	st, pool, hash := e2eStore(t)
+	ctx := context.Background()
+	for name, body := range map[string]string{"forged": forgedBody, "silent": silentBody} {
+		out, err := Verify(ctx, st, sandbox.Runner{}, hash, []byte(body))
+		if err == nil {
+			t.Fatalf("%s: verified, outcome %+v", name, out)
+		}
+		var f *Failures
+		if errors.As(err, &f) {
+			t.Fatalf("%s: got *Failures, want a run error: %v", name, err)
+		}
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `select count(*) from renderings`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("renderings stored = %d, err %v; want 0", n, err)
+	}
+}

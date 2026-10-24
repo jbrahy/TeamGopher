@@ -1,0 +1,12 @@
+package main
+
+import (
+	"crypto/sha256"
+)
+
+// Run is deliberately wrong: it ignores the key and compares strings with ==.
+// RFC 4231 case 1 and the empty-key vector expose it.
+func Run(in In) (Out, error) {
+	sum := sha256.Sum256(in.Message)
+	return Out{R0: string(sum[:]) == string(in.Signature)}, nil
+}
