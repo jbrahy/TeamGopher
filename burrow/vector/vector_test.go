@@ -124,3 +124,52 @@ func TestLoadRejects(t *testing.T) {
 		t.Errorf("trailing newline: %v", err)
 	}
 }
+
+func TestVectorValidateSameMessages(t *testing.T) {
+	c := testContract()
+	tests := []struct {
+		name   string
+		mutate func(s Suite) Suite
+		want   string
+	}{
+		{"empty suite", func(s Suite) Suite { return Suite{} }, "suite must have at least one vector"},
+		{"empty name", func(s Suite) Suite { s[1].Name = " "; return s }, "vectors[1] name must not be empty"},
+		{"duplicate name", func(s Suite) Suite { s[1].Name = "happy"; return s }, `vectors[1] name "happy" is duplicated`},
+		{"bad category", func(s Suite) Suite { s[0].Category = "sad"; return s }, `vectors[0] category "sad" must be happy, edge or failure`},
+		{"input count", func(s Suite) Suite { s[0].Input = raws(`"42"`); return s }, "vectors[0] input count 1 does not match contract inputs 2"},
+		{"both", func(s Suite) Suite { s[0].Expect.Failure = "invalid"; return s }, "vectors[0] expect must set exactly one of output or failure"},
+		{"output count", func(s Suite) Suite { s[0].Expect.Output = raws(`1`, `2`); return s }, "vectors[0] output count 2 does not match contract outputs 1"},
+		{"unknown failure", func(s Suite) Suite { s[2].Expect.Failure = "nope"; return s }, `vectors[2] failure "nope" is not one of the contract failures`},
+		{"no failure vector", func(s Suite) Suite { return s[:2] }, "suite needs at least one failure vector because the contract lists failures"},
+		{"shape", func(s Suite) Suite { s[0].Input = raws(`"42"`, `"x"`); return s }, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := tt.mutate(validSuite())
+			err := s.Validate(c)
+			if err == nil {
+				t.Fatal("want error")
+			}
+			if tt.want != "" && err.Error() != tt.want {
+				t.Fatalf("got %q want %q", err, tt.want)
+			}
+			// The per-vector check reports the same text without the index prefix.
+			if tt.name == "shape" {
+				verr := s[0].Validate(c)
+				if verr == nil || !strings.HasPrefix(err.Error(), "vectors[0] ") || err.Error() != "vectors[0] "+verr.Error() {
+					t.Fatalf("suite %q vector %v", err, verr)
+				}
+			}
+		})
+	}
+	good := validSuite()
+	for i, v := range good {
+		if err := v.Validate(c); err != nil {
+			t.Fatalf("vector %d: %v", i, err)
+		}
+	}
+	if err := (Vector{Name: "x", Category: "happy", Input: raws(`"a"`, `1`), Expect: Expect{Failure: "bad"}}).Validate(c); err == nil ||
+		err.Error() != `failure "bad" is not one of the contract failures` {
+		t.Fatalf("got %v", err)
+	}
+}

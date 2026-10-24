@@ -183,11 +183,11 @@ func TestRustFloatOutputCanonicalMatchesGo(t *testing.T) {
 	}
 	for i, f := range inputs {
 		goForm, _ := json.Marshal(f)
-		want, err := canonical(goForm)
+		want, err := Canonical(goForm)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := canonical(rs[i].Output[0])
+		got, err := Canonical(rs[i].Output[0])
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -52,20 +52,20 @@ func TestCanonical(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a, err := canonical(json.RawMessage(tt.a))
+			a, err := Canonical(json.RawMessage(tt.a))
 			if err != nil {
 				t.Fatal(err)
 			}
-			b, err := canonical(json.RawMessage(tt.b))
+			b, err := Canonical(json.RawMessage(tt.b))
 			if err != nil {
 				t.Fatal(err)
 			}
 			if (a == b) != tt.same {
-				t.Errorf("canonical(%s)=%s canonical(%s)=%s same=%v want %v", tt.a, a, tt.b, b, a == b, tt.same)
+				t.Errorf("canonical(%s)=%s Canonical(%s)=%s same=%v want %v", tt.a, a, tt.b, b, a == b, tt.same)
 			}
 		})
 	}
-	if _, err := canonical(json.RawMessage(`{`)); err == nil {
+	if _, err := Canonical(json.RawMessage(`{`)); err == nil {
 		t.Error("want error for invalid json")
 	}
 }
@@ -242,7 +242,7 @@ func TestCanonicalNumberForms(t *testing.T) {
 		`9007199254740993`:       `9007199254740993`,
 	}
 	for in, want := range tests {
-		got, err := canonical(json.RawMessage(in))
+		got, err := Canonical(json.RawMessage(in))
 		if err != nil {
 			t.Fatalf("%s: %v", in, err)
 		}

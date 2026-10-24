@@ -269,7 +269,7 @@ func describe(output []json.RawMessage, failure, errText string) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("encode output: %w", err)
 	}
-	canon, err := canonical(arr)
+	canon, err := Canonical(arr)
 	if err != nil {
 		return "", err
 	}
@@ -295,7 +295,7 @@ func behaviorHash(results []gocode.Result) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode results: %w", err)
 	}
-	canon, err := canonical(raw)
+	canon, err := Canonical(raw)
 	if err != nil {
 		return "", err
 	}
@@ -303,10 +303,10 @@ func behaviorHash(results []gocode.Result) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// canonical re-encodes JSON with sorted object keys and normalized numbers, so
+// Canonical re-encodes JSON with sorted object keys and normalized numbers, so
 // key order, whitespace and number formatting never decide a comparison.
 // Integer literals are kept as written; other numbers go through float64.
-func canonical(raw json.RawMessage) (string, error) {
+func Canonical(raw json.RawMessage) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
