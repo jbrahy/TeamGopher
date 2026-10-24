@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 )
 
 func main() {
@@ -77,7 +77,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 )
 
 func main() {
@@ -102,7 +101,6 @@ func TestPodmanOnlyLoopback(t *testing.T) {
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 func main() {
@@ -127,7 +125,6 @@ func TestPodmanReadOnlyFilesystem(t *testing.T) {
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 func main() {
@@ -149,7 +146,6 @@ func TestPodmanHostFilesInvisible(t *testing.T) {
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 func main() {
@@ -224,7 +220,6 @@ func TestPodmanForkBombContained(t *testing.T) {
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"os/exec"
 	"time"
 )
