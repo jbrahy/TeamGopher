@@ -27,6 +27,11 @@ const MaxBodyBytes = 1 << 20
 // has a verified rendering, whose vectors are therefore fixed.
 var ErrVerifiedExists = errors.New("function has a verified rendering")
 
+// ErrSuiteChanged is returned by PutRendering for a verified rendering when
+// the stored vector suite is missing or no longer equals the one the
+// verification ran against.
+var ErrSuiteChanged = errors.New("stored vectors changed during verification")
+
 const pgForeignKeyCode = "23503"
 
 var (
@@ -45,6 +50,9 @@ type Rendering struct {
 	Status       string
 	VerifiedAt   *time.Time
 	CreatedAt    time.Time
+	// SuiteJSON is the vector suite, as JSON, the verification ran against.
+	// It is required for a verified rendering and ignored otherwise.
+	SuiteJSON []byte
 }
 
 func validateHash(hash string) error {
@@ -88,6 +96,9 @@ func validateRendering(r Rendering) error {
 	case "verified":
 		if r.VerifiedAt == nil || r.VerifiedAt.IsZero() {
 			return fmt.Errorf("verified rendering needs verified_at")
+		}
+		if len(r.SuiteJSON) == 0 {
+			return fmt.Errorf("verified rendering needs suite_json")
 		}
 	default:
 		return fmt.Errorf("status %q must be candidate, verified or retired", r.Status)
@@ -214,7 +225,11 @@ func (s *Store) Vectors(ctx context.Context, hash string) (vector.Suite, error) 
 
 // PutRendering stores r as the next version for its (intent hash, lang) pair
 // and returns that version. Version, ContentHash and CreatedAt on r are
-// ignored: they are assigned here.
+// ignored: they are assigned here. A verified rendering is stored only while
+// the stored suite still equals r.SuiteJSON; otherwise nothing is stored and
+// the error wraps ErrSuiteChanged. The check holds a share lock on the
+// function row, which ReplaceVectors' exclusive lock conflicts with, so a
+// replace and a verified insert are serialized.
 func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 	if err := validateRendering(r); err != nil {
 		return 0, fmt.Errorf("invalid rendering: %w", err)
@@ -233,6 +248,25 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 	if _, err := tx.Exec(ctx,
 		`select pg_advisory_xact_lock(hashtextextended($1, 0))`, r.IntentHash+"/"+r.Lang); err != nil {
 		return 0, fmt.Errorf("lock rendering versions: %w", err)
+	}
+	if r.Status == "verified" {
+		var locked int
+		err := tx.QueryRow(ctx, `select 1 from functions where intent_hash = $1 for share`, r.IntentHash).Scan(&locked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, fmt.Errorf("put rendering %s: unknown function", r.IntentHash)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("lock function: %w", err)
+		}
+		var same bool
+		err = tx.QueryRow(ctx,
+			`select vectors = $2::jsonb from test_vectors where intent_hash = $1`, r.IntentHash, r.SuiteJSON).Scan(&same)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return 0, fmt.Errorf("compare suite: %w", err)
+		}
+		if err != nil || !same {
+			return 0, fmt.Errorf("put rendering %s: %w", r.IntentHash, ErrSuiteChanged)
+		}
 	}
 	var version int
 	err = tx.QueryRow(ctx,

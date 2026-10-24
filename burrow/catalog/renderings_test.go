@@ -31,7 +31,39 @@ func validRendering() Rendering {
 		BehaviorHash: hashB,
 		Status:       "verified",
 		VerifiedAt:   &now,
+		SuiteJSON:    suiteJSON(namedSuite("v")),
 	}
+}
+
+func suiteJSON(v vector.Suite) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// putR stores r; for a verified rendering it first makes sure a suite is
+// stored (r's own when there is none) and uses the stored one, as a caller
+// must have loaded it.
+func putR(t *testing.T, s *Store, r Rendering) (int, error) {
+	t.Helper()
+	ctx := context.Background()
+	if r.Status == "verified" {
+		stored, err := s.Vectors(ctx, r.IntentHash)
+		if errors.Is(err, ErrNotFound) {
+			if err := json.Unmarshal(r.SuiteJSON, &stored); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.PutVectors(ctx, r.IntentHash, stored); err != nil {
+				t.Fatal(err)
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		r.SuiteJSON = suiteJSON(stored)
+	}
+	return s.PutRendering(ctx, r)
 }
 
 func TestPutRenderingValidation(t *testing.T) {
@@ -40,6 +72,7 @@ func TestPutRenderingValidation(t *testing.T) {
 		mod  func(*Rendering)
 		want string
 	}{
+		{"verified without suite", func(r *Rendering) { r.SuiteJSON = nil }, "verified rendering needs suite_json"},
 		{"bad status", func(r *Rendering) { r.Status = "done" }, "must be candidate, verified or retired"},
 		{"empty lang", func(r *Rendering) { r.Lang = "" }, "lang must not be empty"},
 		{"uppercase lang", func(r *Rendering) { r.Lang = "Go" }, "must match"},
@@ -271,7 +304,7 @@ func TestVerifiedBody(t *testing.T) {
 	v1 := validRendering()
 	v1.IntentHash = hash
 	v1.Body = "verified body"
-	if _, err := s.PutRendering(ctx, v1); err != nil {
+	if _, err := putR(t, s, v1); err != nil {
 		t.Fatal(err)
 	}
 	v2 := validRendering()
@@ -294,7 +327,7 @@ func TestVerifiedBody(t *testing.T) {
 
 	v3 := v1
 	v3.Body = "newer verified"
-	if _, err := s.PutRendering(ctx, v3); err != nil {
+	if _, err := putR(t, s, v3); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.VerifiedBody(ctx, hash, "go")
@@ -308,7 +341,7 @@ func markVerified(t *testing.T, s *Store, hash string) {
 	t.Helper()
 	r := validRendering()
 	r.IntentHash = hash
-	if _, err := s.PutRendering(context.Background(), r); err != nil {
+	if _, err := putR(t, s, r); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -322,7 +355,7 @@ func TestFindVerifiedByBody(t *testing.T) {
 		if status != "verified" {
 			r.VerifiedAt = nil
 		}
-		if _, err := s.PutRendering(ctx, r); err != nil {
+		if _, err := putR(t, s, r); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -418,46 +451,101 @@ func TestReplaceVectors(t *testing.T) {
 	}
 }
 
+// TestReplaceVectorsRacesVerifiedInsert races a replace against a verified
+// insert that used the original suite. Exactly one must win: either the
+// replace commits and the insert fails with ErrSuiteChanged, or the insert
+// commits and the replace fails with ErrVerifiedExists.
 func TestReplaceVectorsRacesVerifiedInsert(t *testing.T) {
-	s, hash := storeWithFunction(t)
+	s, _ := newTestStore(t)
 	ctx := context.Background()
-	if err := s.PutVectors(ctx, hash, namedSuite("orig")); err != nil {
-		t.Fatal(err)
-	}
-	var wg sync.WaitGroup
-	errs := make([]error, 6)
-	for i := range errs {
-		wg.Add(1)
+	orig := namedSuite("orig")
+	for round := 0; round < 12; round++ {
+		c := loadFixture(t, "retry_a.json")
+		c.Verb, c.Object = "race", fmt.Sprintf("round%d.thing", round)
+		k, _, err := s.Put(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash := k.Hash
+		if err := s.PutVectors(ctx, hash, orig); err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var replaceErr, insertErr error
+		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			if i%2 == 0 {
-				errs[i] = s.ReplaceVectors(ctx, hash, namedSuite(fmt.Sprintf("r%d", i)))
-				return
-			}
-			r := validRendering()
-			r.IntentHash = hash
-			_, errs[i] = s.PutRendering(ctx, r)
+			<-start
+			replaceErr = s.ReplaceVectors(ctx, hash, namedSuite("replaced"))
 		}()
-	}
-	wg.Wait()
-	for i, err := range errs {
-		if i%2 == 0 && err != nil && !errors.Is(err, ErrVerifiedExists) {
-			t.Errorf("replace %d: %v", i, err)
+		go func() {
+			defer wg.Done()
+			<-start
+			r := validRendering()
+			r.IntentHash, r.SuiteJSON = hash, suiteJSON(orig)
+			_, insertErr = s.PutRendering(ctx, r)
+		}()
+		close(start)
+		wg.Wait()
+		has, err := s.HasVerified(ctx, hash)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if i%2 == 1 && err != nil {
-			t.Errorf("insert %d: %v", i, err)
+		stored, err := s.Vectors(ctx, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case replaceErr == nil && errors.Is(insertErr, ErrSuiteChanged):
+			if has || stored[0].Name != "replaced" {
+				t.Fatalf("round %d: replace won but verified=%v suite=%s", round, has, stored[0].Name)
+			}
+		case insertErr == nil && errors.Is(replaceErr, ErrVerifiedExists):
+			if !has || stored[0].Name != "orig" {
+				t.Fatalf("round %d: insert won but verified=%v suite=%s", round, has, stored[0].Name)
+			}
+		default:
+			t.Fatalf("round %d: replace err = %v, insert err = %v; want exactly one winner", round, replaceErr, insertErr)
 		}
 	}
-	if has, _ := s.HasVerified(ctx, hash); !has {
-		t.Fatal("no verified rendering")
+}
+
+func TestPutRenderingVerifiedSuiteGuard(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	orig := namedSuite("orig")
+	verified := func(suite []byte) Rendering {
+		r := validRendering()
+		r.IntentHash, r.SuiteJSON = hash, suite
+		return r
 	}
-	got, err := s.Vectors(ctx, hash)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("vectors = %v, %v", got, err)
+	if _, err := s.PutRendering(ctx, verified(suiteJSON(orig))); !errors.Is(err, ErrSuiteChanged) {
+		t.Fatalf("no stored suite: err = %v, want ErrSuiteChanged", err)
 	}
-	// Once a verified rendering is committed every later replace is refused.
-	if err := s.ReplaceVectors(ctx, hash, namedSuite("late")); !errors.Is(err, ErrVerifiedExists) {
-		t.Fatalf("late replace: %v", err)
+	if err := s.PutVectors(ctx, hash, orig); err != nil {
+		t.Fatal(err)
+	}
+	// The suite was loaded, then replaced while the sandbox ran.
+	if err := s.ReplaceVectors(ctx, hash, namedSuite("replaced")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutRendering(ctx, verified(suiteJSON(orig))); !errors.Is(err, ErrSuiteChanged) {
+		t.Fatalf("replaced suite: err = %v, want ErrSuiteChanged", err)
+	}
+	if has, _ := s.HasVerified(ctx, hash); has {
+		t.Fatal("a verified row was stored against a stale suite")
+	}
+	// Candidates never carry the guard.
+	cand := validRendering()
+	cand.IntentHash, cand.Status, cand.VerifiedAt = hash, "candidate", nil
+	if _, err := s.PutRendering(ctx, cand); err != nil {
+		t.Fatalf("candidate: %v", err)
+	}
+	// The same suite with different key order and spacing still matches.
+	reordered := []byte(` [ {"expect": {"output": [true]}, "input": ["x"], "category": "happy", "name": "replaced"} ] `)
+	if _, err := s.PutRendering(ctx, verified(reordered)); err != nil {
+		t.Fatalf("equal suite: %v", err)
 	}
 }
 

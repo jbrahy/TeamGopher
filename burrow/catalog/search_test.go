@@ -277,7 +277,7 @@ func TestNearestSkipsFunctionsWithoutVerifiedRendering(t *testing.T) {
 		if status != "verified" {
 			r.VerifiedAt = nil
 		}
-		if _, err := s.PutRendering(ctx, r); err != nil {
+		if _, err := putR(t, s, r); err != nil {
 			t.Fatal(err)
 		}
 	}

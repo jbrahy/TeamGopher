@@ -254,7 +254,7 @@ func TestNeedsEmbeddingOnlyVerifiedFunctions(t *testing.T) {
 	// A verified rendering in another language counts.
 	rr := validRendering()
 	rr.IntentHash, rr.Lang = k.Hash, "rust"
-	if _, err := s.PutRendering(ctx, rr); err != nil {
+	if _, err := putR(t, s, rr); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = s.NeedsEmbedding(ctx, "fake-a")

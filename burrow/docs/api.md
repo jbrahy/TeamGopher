@@ -44,9 +44,9 @@ Every non-2xx response has this shape:
 |---|---|---|---|
 | 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile | fix the request, do not retry as is |
 | 401 | `unauthorized` | missing or wrong token | check the token file |
-| 404 | `not_found` | unknown route, unknown key, or a known key with no verified Go rendering (key endpoint) | treat as a miss |
+| 404 | `not_found` | unknown route, unknown key, or a known key with no verified Go rendering (key endpoint) or no stored suite (vectors endpoint) | treat as a miss |
 | 405 | `invalid_request` | wrong method for a known path | fix the call |
-| 409 | `conflict` | store: the function already has a different vector suite | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
+| 409 | `conflict` | store: the function already has a different vector suite, or the stored suite was replaced while the body was being verified (`stored vectors changed during verification; retry`; nothing was stored as verified, resend the same request) | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
 | 413 | `invalid_request` | body over 4 MiB | send less |
 | 415 | `invalid_request` | wrong content type | send `application/json` |
 | 429 | `busy` | too many stores in flight; carries `Retry-After: 30` | retry after 30 seconds |
@@ -211,7 +211,7 @@ ambiguous prefix is 400. An unknown key, or one without a verified Go rendering,
 
 ## GET /v1/functions/{key}/vectors
 
-Returns the stored vector suite for a function, exactly as stored. Same auth, same `{key}` forms and validation as the
+Returns the stored vector suite for a function, semantically as stored (the suite is kept as jsonb, so object key order may differ from what was sent). Same auth, same `{key}` forms and validation as the
 `/go` endpoint, with `/vectors` as the suffix.
 
 ```

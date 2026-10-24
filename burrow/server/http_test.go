@@ -497,6 +497,11 @@ func TestErrorMapping(t *testing.T) {
 			}
 		}},
 		{"vectors differ", fmt.Errorf("store vectors: %w", catalog.ErrVectorsExist), 409, "conflict", nil},
+		{"suite changed", fmt.Errorf("verify: %w", catalog.ErrSuiteChanged), 409, "conflict", func(t *testing.T, _ *httptest.ResponseRecorder, msg string) {
+			if msg != "stored vectors changed during verification; retry" {
+				t.Errorf("msg %q", msg)
+			}
+		}},
 		{"busy", ErrBusy, 429, "busy", func(t *testing.T, rec *httptest.ResponseRecorder, _ string) {
 			if rec.Header().Get("Retry-After") != "30" {
 				t.Errorf("Retry-After = %q", rec.Header().Get("Retry-After"))

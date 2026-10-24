@@ -261,6 +261,7 @@ func TestLookupCandidateVanishingIsNotNotFound(t *testing.T) {
 	v := hookVerifier(func(ctx context.Context) (bool, error) {
 		for _, q := range []string{
 			`delete from renderings where intent_hash = $1`,
+			`delete from test_vectors where intent_hash = $1`,
 			`delete from functions where intent_hash = $1`,
 		} {
 			if _, err := pool.Exec(ctx, q, keys[1].Hash); err != nil {

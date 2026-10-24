@@ -188,7 +188,7 @@ type FailureInfo struct {
 
 // StoreResult describes the outcome of a Store. Status is verified or
 // candidate; a candidate lists up to 10 Failures. Reused is true when the
-// body was byte-identical to the latest verified Go rendering and no verify
+// body was byte-identical to the any verified Go rendering and no verify
 // ran. EmbedError is an error class, never the embedder's own text.
 type StoreResult struct {
 	Key        string

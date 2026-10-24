@@ -512,6 +512,9 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, catalog.ErrVectorsExist):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "vectors differ from the stored suite")
+	case errors.Is(err, catalog.ErrSuiteChanged):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "stored vectors changed during verification; retry")
 	case errors.Is(err, catalog.ErrMatchedMissing):
 		setClass(w, "internal:matched_function_missing")
 		writeError(w, http.StatusInternalServerError, "internal", "internal error")

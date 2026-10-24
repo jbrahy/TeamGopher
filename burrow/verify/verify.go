@@ -81,7 +81,9 @@ func capText(s string) string {
 // Verify builds body for the function stored under hash, runs it in r against
 // the stored vectors and stores the result as the next go rendering: verified
 // when every vector passes, otherwise candidate with a *Failures error. A
-// compile, sandbox or output-parsing error stores nothing.
+// compile, sandbox or output-parsing error stores nothing, and neither does a
+// pass whose suite was replaced meanwhile (the error wraps
+// catalog.ErrSuiteChanged).
 func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (Outcome, error) {
 	if len(body) >= catalog.MaxBodyBytes {
 		return Outcome{}, errors.New("body too large")
@@ -129,7 +131,11 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 	rend := catalog.Rendering{IntentHash: hash, Lang: langGo, Body: string(body), BehaviorHash: behavior, Status: "candidate"}
 	if len(fails) == 0 {
 		now := time.Now().UTC()
-		rend.Status, rend.VerifiedAt = "verified", &now
+		suiteJSON, err := json.Marshal(suite)
+		if err != nil {
+			return Outcome{}, fmt.Errorf("encode vectors: %w", err)
+		}
+		rend.Status, rend.VerifiedAt, rend.SuiteJSON = "verified", &now, suiteJSON
 	}
 	version, err := st.PutRendering(ctx, rend)
 	if err != nil {

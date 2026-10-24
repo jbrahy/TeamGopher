@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -87,6 +88,28 @@ func (f *fakeVerifier) Verify(ctx context.Context, _, _ contract.Contract) (bool
 	return f.ok, f.err
 }
 
+// storedSuiteJSON returns the suite stored for hash as JSON, storing a
+// one-vector placeholder first when there is none.
+func storedSuiteJSON(t *testing.T, st *catalog.Store, hash string) []byte {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := st.Vectors(ctx, hash); errors.Is(err, catalog.ErrNotFound) {
+		ph := vector.Suite{{Name: "placeholder", Category: "happy", Input: []json.RawMessage{json.RawMessage(`"x"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`true`)}}}}
+		if err := st.PutVectors(ctx, hash, ph); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suite, err := st.Vectors(ctx, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(suite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func putVerified(t *testing.T, st *catalog.Store, c contract.Contract, body string) string {
 	t.Helper()
 	key, _, err := st.Put(context.Background(), c)
@@ -96,7 +119,7 @@ func putVerified(t *testing.T, st *catalog.Store, c contract.Contract, body stri
 	ver := time.Now().UTC()
 	_, err = st.PutRendering(context.Background(), catalog.Rendering{
 		IntentHash: key.Hash, Lang: "go", Body: body, BehaviorHash: strings.Repeat("a", 64),
-		Status: "verified", VerifiedAt: &ver,
+		Status: "verified", VerifiedAt: &ver, SuiteJSON: storedSuiteJSON(t, st, key.Hash),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -692,6 +715,13 @@ func recordingVerify(n *atomic.Int32, status string) func(context.Context, *cata
 		if status == "verified" {
 			now := time.Now()
 			r.VerifiedAt = &now
+			suite, err := st.Vectors(ctx, hash)
+			if err != nil {
+				return verify.Outcome{}, err
+			}
+			if r.SuiteJSON, err = json.Marshal(suite); err != nil {
+				return verify.Outcome{}, err
+			}
 		}
 		v, err := st.PutRendering(ctx, r)
 		if err != nil {
