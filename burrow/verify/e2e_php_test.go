@@ -18,7 +18,7 @@ const phpIni = "/usr/local/etc/php/burrow.ini"
 // phpBox runs body for example dir through the real sandbox with the php image. script
 // replaces the plug-in script when not empty (for example to skip the lint stage and so
 // test the harness and the ini on their own). It returns the suite, the parsed results,
-// the run error and the wall time.
+// the run error and the wall time. A nil body means the example file body.
 func phpBox(t *testing.T, dir string, body []byte, bodyFile, script string) (vector.Suite, []plugin.Result, error, time.Duration) {
 	t.Helper()
 	needSandbox(t)
@@ -26,10 +26,14 @@ func phpBox(t *testing.T, dir string, body []byte, bodyFile, script string) (vec
 	if body == nil {
 		body = fileBody
 	}
-	proj, err := phpcode.Lang{}.Generate(c, body)
+	// Generate applies the Go lint, which would refuse the hostile bodies these tests need to
+	// send. Generate the project from the example body and then put the test body in its place:
+	// the container's own stages (php -l, check.php, the harness, burrow.ini) are what is tested.
+	proj, err := phpcode.Lang{}.Generate(c, fileBody)
 	if err != nil {
 		t.Fatal(err)
 	}
+	proj.Files["body.php"] = body
 	nonce, err := newNonce()
 	if err != nil {
 		t.Fatal(err)
