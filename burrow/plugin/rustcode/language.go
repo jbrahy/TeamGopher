@@ -64,7 +64,7 @@ func (Lang) Conventions(c contract.Contract) (string, error) {
 	default:
 		fmt.Fprintf(&b, "On success return Ok((...)): return a tuple of the %d output values in this order.\n", len(data.OutTypes))
 	}
-	b.WriteString("Types: string is String, int64 is i64, float64 is f64 (NaN and infinity cannot be returned), bool is bool, bytes is Vec<u8>, lists are Vec<T>, maps are std::collections::BTreeMap<String, V>, optionals are Option<T>, records are the Rec structs above (a field that is a Rust keyword is written r#name). The names BurrowError, fail, J, FAIL_ constants, and every name that starts with burrow_ or Rec are already defined: do not declare them.\n")
+	b.WriteString("Types: string is String, int64 is i64, float64 is f64 (NaN and infinity cannot be returned), bool is bool, bytes is Vec<u8>, lists are Vec<T>, maps are std::collections::BTreeMap<String, V>, optionals are Option<T>, records are the Rec structs above (a field that is a Rust keyword is written r#name). The names BurrowError, fail, the FAIL_ constants and every name that starts with Rec are already defined: do not declare them.\n")
 	if len(data.Failures) > 0 {
 		b.WriteString("\nReport a contract failure with `return Err(fail(FAIL_XXX));` using one of these constants, for example `return Err(fail(" + data.Failures[0].Const + "));`:\n")
 		for _, f := range data.Failures {
@@ -79,7 +79,8 @@ func (Lang) Conventions(c contract.Contract) (string, error) {
 	b.WriteString("Do not declare a main function, a module or an inner attribute. Use `use` statements for anything you import from std (for example use std::collections::BTreeMap;).\n")
 	b.WriteString("These words are not allowed anywhere: " + quoteJoin(forbiddenWords) + ".\n")
 	b.WriteString("These tokens are not allowed anywhere, however they are spaced (white space is ignored when matching): " + quoteJoin(forbiddenTokens) + ".\n")
-	b.WriteString("These module names are not allowed before :: (so std::{fs} style imports are rejected too): " + strings.Join(withColons(forbiddenModules), ", ") + ".\n")
+	b.WriteString("These names are not allowed as a whole word anywhere, even as an alias or a variable name (so std::{fs as f} style imports are rejected too): " + strings.Join(forbiddenModules, ", ") + ".\n")
+	b.WriteString("Macros cannot be defined: use functions instead.\n")
 	b.WriteString("For SHA-256 and HMAC there is no crate: write the hash by hand with u32 wrapping arithmetic. Compare secrets in constant time by XOR-folding the bytes.\n")
 	return b.String(), nil
 }
@@ -90,12 +91,4 @@ func quoteJoin(items []string) string {
 		q[i] = `"` + s + `"`
 	}
 	return strings.Join(q, ", ")
-}
-
-func withColons(items []string) []string {
-	out := make([]string, len(items))
-	for i, s := range items {
-		out[i] = s + "::"
-	}
-	return out
 }

@@ -67,6 +67,6 @@ fn sha256(data: &[u8]) -> [u8; 32] {
     out
 }
 
-pub fn run(key: Vec<u8>, message: Vec<u8>, signature: Vec<u8>) -> Result<bool, BurrowError> {
+pub fn run(_key: Vec<u8>, message: Vec<u8>, signature: Vec<u8>) -> Result<bool, BurrowError> {
     Ok(sha256(&message)[..] == signature[..])
 }

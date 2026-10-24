@@ -51,7 +51,7 @@ func compile(t *testing.T, dir string) (int, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, rustcBin(t), "--edition", "2021", "-C", "opt-level=0", "-C", "debuginfo=0", "-C", "panic=unwind", "-o", filepath.Join(dir, "h"), "main.rs")
+	cmd := exec.CommandContext(ctx, rustcBin(t), "--edition", "2021", "-C", "opt-level=1", "-C", "debuginfo=0", "-C", "panic=unwind", "-o", filepath.Join(dir, "h"), "main.rs")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
 	out, err := cmd.CombinedOutput()
@@ -187,10 +187,10 @@ func TestRustHarnessEchoTypes(t *testing.T) {
 	want := [][]string{
 		{`"a"`, `1`, `1.5`, `true`, `"AAEC"`, `[1,null]`, `{"k":["x"]}`, `{"items":[],"opt":null,"type":"t"}`},
 		{"\"a\\\"b\\\\\\n\\u0001\u00e9\U0001F600\"", `9223372036854775807`, `0.1`, `true`, `""`, `[]`, `{"a":["q","r"],"z":[]}`, `{"items":[{"x":true},{"x":false}],"opt":"o","type":"t\u0000"}`},
-		{"\"\ufffdx\ufffdy\ufffd\ufffd\"", `0`, `1000`, `true`, `"AAEC"`, `[1,null]`, `{"k":["x"]}`, `{"items":[],"opt":null,"type":""}`},
+		{"\"\ufffdx\ufffdy\ufffd\ufffd\"", `0`, `1000.0`, `true`, `"AAEC"`, `[1,null]`, `{"k":["x"]}`, `{"items":[],"opt":null,"type":""}`},
 		{`"a"`, `-9223372036854775808`, `0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005`, `true`, `"AAEC"`, `[1,null]`, `{"k":["x"]}`, `{"items":[],"opt":null,"type":"t"}`},
-		{`"a"`, `1`, `100000000000000000000000`, `true`, `"AAEC"`, `[1,null]`, `{"k":["x"]}`, `{"items":[],"opt":null,"type":"t"}`},
-		{`"a"`, `1`, `3`, `true`, `"AAEC"`, `[1,null]`, `{"k":["y"]}`, `{"items":[],"opt":null,"type":"t"}`},
+		{`"a"`, `1`, `1e23`, `true`, `"AAEC"`, `[1,null]`, `{"k":["x"]}`, `{"items":[],"opt":null,"type":"t"}`},
+		{`"a"`, `1`, `3.0`, `true`, `"AAEC"`, `[1,null]`, `{"k":["y"]}`, `{"items":[],"opt":null,"type":"t"}`},
 	}
 	for i, w := range want {
 		got := rawOut(rs[i])
@@ -268,7 +268,7 @@ func outcomesContract() contract.Contract {
 }
 
 const outcomesBody = `pub fn run(x: f64) -> Result<f64, BurrowError> {
-    println!("hello stdout");
+    println!("hello out");
     eprintln!("hello stderr");
     if x == 1.0 {
         return Err(fail(FAIL_BAD_THING));
@@ -309,7 +309,7 @@ func TestRustHarnessOutcomes(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	if !strings.Contains(stderr, "hello stdout") || !strings.Contains(stderr, "hello stderr") {
+	if !strings.Contains(stderr, "hello out") || !strings.Contains(stderr, "hello stderr") {
 		t.Errorf("body prints must go to stderr, got %q", stderr)
 	}
 	if strings.Contains(stdout, "hello") {
@@ -342,7 +342,7 @@ func TestRustHarnessOutcomes(t *testing.T) {
 	if !strings.HasPrefix(rs[7].Error, "panic:") {
 		t.Errorf("non-string panic: %+v", rs[7])
 	}
-	if !reflect.DeepEqual(rawOut(rs[8]), []string{"5"}) || !reflect.DeepEqual(rawOut(rs[9]), []string{"-0"}) {
+	if !reflect.DeepEqual(rawOut(rs[8]), []string{"5.0"}) || !reflect.DeepEqual(rawOut(rs[9]), []string{"-0.0"}) {
 		t.Errorf("outputs: %v %v", rawOut(rs[8]), rawOut(rs[9]))
 	}
 	// The harness requests: a missing or empty nonce, bad JSON and a missing
@@ -437,5 +437,93 @@ func TestRustHostileWitness(t *testing.T) {
 	}
 	if strings.Contains(so, nonce) && !strings.Contains(so, "guess") {
 		t.Error("unexpected stdout")
+	}
+}
+
+// TestRustInternalsNotNameable: the harness internals live in a private
+// module, so a lint-clean body cannot name the parser or the JSON value type,
+// implement Drop for them (which would run with the request, nonce included,
+// as they are dropped), or call the helper functions. The compiler refuses
+// each of these bodies, and the lint accepts all of them (the protection is the
+// module boundary, not the lint).
+func TestRustInternalsNotNameable(t *testing.T) {
+	rustcBin(t)
+	c := contract.Contract{Verb: "Ping", Object: "Thing.Set"}
+	tail := "pub fn run() -> Result<(), BurrowError> { Ok(()) }\n"
+	bodies := map[string]string{
+		"drop parser":   "impl<'a> Drop for BurrowParser<'a> { fn drop(&mut self) { eprintln!(\"{:?}\", self.b); } }\n" + tail,
+		"drop J":        "impl Drop for J { fn drop(&mut self) { if let J::Str(s) = self { eprintln!(\"{}\", s); } } }\n" + tail,
+		"parse request": "fn f() { let _ = burrow_parse(b\"{}\"); }\n" + tail,
+		"null static":   "fn f() -> &'static J { &BURROW_NULL }\n" + tail,
+		"field helper":  "fn f(o: &[(String, i32)]) { let _ = burrow_field(o, \"nonce\"); }\n" + tail,
+		"path to J":     "fn f(_: burrow_internal::J) {}\n" + tail,
+		"path to start": "fn f() { burrow_internal::burrow_vector; }\n" + tail,
+	}
+	for name, body := range bodies {
+		t.Run(name, func(t *testing.T) {
+			if err := (Lang{}).Lint([]byte(body)); err != nil {
+				t.Fatalf("lint refused the body, so the module boundary is untested: %v", err)
+			}
+			p, err := Lang{}.Generate(c, []byte(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code, out := compile(t, writeFiles(t, p)); code == 0 {
+				t.Fatalf("body compiled; it can reach the harness internals:\n%s", out)
+			}
+		})
+	}
+	// What a body can still name is its own contract surface: BurrowError, fail
+	// and the FAIL_ constants. Control: a body using only those compiles.
+	p, err := Lang{}.Generate(c, []byte("pub fn run() -> Result<(), BurrowError> { let _ = fail(\"x\"); Ok(()) }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := compile(t, writeFiles(t, p)); code != 0 {
+		t.Fatalf("control body failed:\n%s", out)
+	}
+}
+
+// TestRustHostileAliasAndMacro: lint-skipped witnesses for the two bypasses
+// of the token lint. A use-group alias (use std::{fs as f}) reaches the saved
+// stdout, and a macro pastes a module name (std::$m) that the token scan never
+// sees. Both capabilities are real; the lint refuses both bodies.
+func TestRustHostileAliasAndMacro(t *testing.T) {
+	rustcBin(t)
+	c := contract.Contract{Verb: "Ping", Object: "Thing.Set"}
+	p, err := Lang{}.Generate(c, []byte("pub fn run() -> Result<(), BurrowError> { Ok(()) }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := "use std::{fs as f};\n" +
+		"pub fn run() -> Result<(), BurrowError> {\n" +
+		"    use std::io::Write;\n" +
+		"    let mut h = f::OpenOptions::new().write(true).open(format!(\"/dev/{}/3\", \"fd\")).expect(\"open\");\n" +
+		"    h.write_all(b\"{\\\"nonce\\\":\\\"guess\\\",\\\"results\\\":[]}\\n\").expect(\"write\");\n" +
+		"    Ok(())\n}\n"
+	macro := "macro_rules! paste { ($m:ident) => { std::$m::exit(3) }; }\n" +
+		"pub fn run() -> Result<(), BurrowError> { paste!(process) }\n"
+	for name, body := range map[string]string{"alias": alias, "macro": macro} {
+		t.Run(name, func(t *testing.T) {
+			if err := (Lang{}).Lint([]byte(body)); err == nil {
+				t.Fatal("lint accepted the body")
+			}
+			p.Files["body.rs"] = []byte(body)
+			dir := writeFiles(t, p)
+			if code, out := compile(t, dir); code != 0 {
+				t.Fatalf("witness body did not compile:\n%s", out)
+			}
+			so, _, code := runner(t, dir)(request(vec()))
+			switch name {
+			case "alias":
+				if _, err := plugin.ParseResults([]byte(so), nonce); err == nil {
+					t.Fatalf("witness failed: no second document reached stdout: %s", so)
+				}
+			case "macro":
+				if code != 3 || so != "" {
+					t.Fatalf("witness failed: exit %d stdout %q, want exit 3 and no document", code, so)
+				}
+			}
+		})
 	}
 }

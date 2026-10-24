@@ -138,7 +138,7 @@ func buildData(c contract.Contract) (templateData, error) {
 // forbiddenWords are matched as whole words in the text as written. An entry
 // with a space matches the words separated by any white space; a trailing space
 // means one white space character must follow.
-var forbiddenWords = []string{"unsafe", "extern", "mod ", "fn main"}
+var forbiddenWords = []string{"unsafe", "extern", "mod ", "fn main", "macro_rules", "macro_export"}
 
 // forbiddenTokens are matched after all white space is removed, so spacing and
 // line breaks inside a path or an attribute do not hide them.
@@ -147,9 +147,10 @@ var forbiddenTokens = []string{
 	"std::io::stdout", "core::arch", "include!", "include_str!", "include_bytes!", "option_env!", "env!", "global_asm!", "asm!", "#[link", "#[no_mangle]", "#[export_name", "#![", "/proc", "/dev/",
 }
 
-// forbiddenModules are refused when followed by :: even without the std
-// prefix, which catches use std::{fs, process}; style imports.
-var forbiddenModules = []string{"fs", "os", "net", "process", "env", "thread"}
+// forbiddenModules are refused as whole words anywhere, with or without the std
+// prefix, so use std::{fs as f, process as p}; and use std::io::{stdin as s};
+// are caught as well.
+var forbiddenModules = []string{"fs", "os", "net", "process", "env", "thread", "arch", "stdin", "stdout"}
 
 var (
 	wordPatterns   []*regexp.Regexp
@@ -173,7 +174,7 @@ func init() {
 		wordPatterns = append(wordPatterns, regexp.MustCompile(p))
 	}
 	for _, m := range forbiddenModules {
-		modulePatterns = append(modulePatterns, regexp.MustCompile(`\b`+m+`\s*::`))
+		modulePatterns = append(modulePatterns, regexp.MustCompile(`\b`+m+`\b`))
 	}
 }
 
@@ -197,7 +198,7 @@ func lint(body []byte) error {
 	}
 	for i, re := range modulePatterns {
 		if re.MatchString(src) {
-			return fmt.Errorf("body must not contain %q (comments and strings count too)", forbiddenModules[i]+"::")
+			return fmt.Errorf("body must not contain %q (comments and strings count too)", forbiddenModules[i])
 		}
 	}
 	if !runDecl.MatchString(src) {

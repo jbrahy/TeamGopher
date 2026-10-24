@@ -128,10 +128,19 @@ func TestRustLint(t *testing.T) {
 		{"process", "fn f() { std::process::exit(0); }\n" + ok, "std::process"},
 		{"process spaced", "fn f() { std :: process :: exit(0); }\n" + ok, "std::process"},
 		{"process newline", "fn f() { std::\nprocess::exit(0); }\n" + ok, "std::process"},
-		{"process grouped", "use std::{process};\nfn f() { process::exit(0); }\n" + ok, "process::"},
+		{"process grouped", "use std::{process};\nfn f() { process::exit(0); }\n" + ok, "process"},
 		{"net", "use std::net::TcpStream;\n" + ok, "std::net"},
 		{"fs", "use std::fs::File;\n" + ok, "std::fs"},
-		{"fs grouped", "use std::{fs::File};\n" + ok, "fs::"},
+		{"fs grouped", "use std::{fs::File};\n" + ok, "fs"},
+		{"alias group", "use std::{fs as f, process as p};\n" + ok, "fs"},
+		{"alias process only", "use std::{process as p};\n" + ok, "process"},
+		{"alias io stdin", "use std::io::{stdin as s};\n" + ok, "stdin"},
+		{"alias io stdout", "use std::io::{stdout as s};\n" + ok, "stdout"},
+		{"alias thread", "use std::{thread as th};\n" + ok, "thread"},
+		{"alias arch", "use std::{arch as a};\n" + ok, "arch"},
+		{"macro_rules", "macro_rules! p { ($a:ident) => { std::$a::exit(3) }; }\n" + ok, "macro_rules"},
+		{"macro_rules spaced", "macro_rules ! p { () => {}; }\n" + ok, "macro_rules"},
+		{"macro_export", "#[macro_export]\n" + ok, "macro_export"},
 		{"env", "fn f() { let _ = std::env::var(\"A\"); }\n" + ok, "std::env"},
 		{"os", "use std::os::fd::AsRawFd;\n" + ok, "std::os"},
 		{"thread", "fn f() { std::thread::spawn(|| {}); }\n" + ok, "std::thread"},
@@ -215,7 +224,7 @@ func TestRustConventions(t *testing.T) {
 		}
 	}
 	for _, w := range forbiddenModules {
-		if !strings.Contains(conv, w+"::") {
+		if !strings.Contains(conv, w) {
 			t.Errorf("conventions do not name forbidden module %q", w)
 		}
 	}

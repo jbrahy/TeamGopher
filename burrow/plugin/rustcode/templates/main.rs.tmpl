@@ -1,17 +1,6 @@
 #![deny(unsafe_code)]
 #![allow(dead_code)]
 
-pub enum J {
-    Null,
-    Bool(bool),
-    Num(String),
-    Str(String),
-    Arr(Vec<J>),
-    Obj(Vec<(String, J)>),
-}
-
-static BURROW_NULL: J = J::Null;
-
 pub enum BurrowError {
     Fail(&'static str),
     Other(String),
@@ -25,578 +14,600 @@ pub fn fail(kind: &'static str) -> BurrowError {
 pub const {{.Const}}: &str = {{.Value}};
 {{end}}
 {{.Structs}}
-struct BurrowParser<'a> {
-    b: &'a [u8],
-    i: usize,
-}
 
-impl<'a> BurrowParser<'a> {
-    fn ws(&mut self) {
-        while self.i < self.b.len() && matches!(self.b[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+// The harness lives in a private module: the body, which is included below at the
+// crate root, cannot name its types or call its functions.
+mod burrow_internal {
+    use super::*;
+
+    enum J {
+        Null,
+        Bool(bool),
+        Num(String),
+        Str(String),
+        Arr(Vec<J>),
+        Obj(Vec<(String, J)>),
+    }
+
+    static BURROW_NULL: J = J::Null;
+
+    struct BurrowParser<'a> {
+        b: &'a [u8],
+        i: usize,
+    }
+
+    impl<'a> BurrowParser<'a> {
+        fn ws(&mut self) {
+            while self.i < self.b.len() && matches!(self.b[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+                self.i += 1;
+            }
+        }
+
+        fn peek(&self) -> Option<u8> {
+            self.b.get(self.i).copied()
+        }
+
+        fn lit(&mut self, word: &str, v: J) -> Result<J, String> {
+            if self.b[self.i..].starts_with(word.as_bytes()) {
+                self.i += word.len();
+                Ok(v)
+            } else {
+                Err(format!("bad literal at {}", self.i))
+            }
+        }
+
+        fn hex4(&mut self) -> Result<u32, String> {
+            if self.i + 4 > self.b.len() {
+                return Err("bad unicode escape".to_string());
+            }
+            let mut n = 0u32;
+            for k in 0..4 {
+                let d = (self.b[self.i + k] as char).to_digit(16).ok_or_else(|| "bad unicode escape".to_string())?;
+                n = n * 16 + d;
+            }
+            self.i += 4;
+            Ok(n)
+        }
+
+        fn string(&mut self) -> Result<String, String> {
             self.i += 1;
-        }
-    }
-
-    fn peek(&self) -> Option<u8> {
-        self.b.get(self.i).copied()
-    }
-
-    fn lit(&mut self, word: &str, v: J) -> Result<J, String> {
-        if self.b[self.i..].starts_with(word.as_bytes()) {
-            self.i += word.len();
-            Ok(v)
-        } else {
-            Err(format!("bad literal at {}", self.i))
-        }
-    }
-
-    fn hex4(&mut self) -> Result<u32, String> {
-        if self.i + 4 > self.b.len() {
-            return Err("bad unicode escape".to_string());
-        }
-        let mut n = 0u32;
-        for k in 0..4 {
-            let d = (self.b[self.i + k] as char).to_digit(16).ok_or_else(|| "bad unicode escape".to_string())?;
-            n = n * 16 + d;
-        }
-        self.i += 4;
-        Ok(n)
-    }
-
-    fn string(&mut self) -> Result<String, String> {
-        self.i += 1;
-        let mut out: Vec<u8> = Vec::new();
-        loop {
-            let c = match self.peek() {
-                Some(c) => c,
-                None => return Err("unterminated string".to_string()),
-            };
-            self.i += 1;
-            match c {
-                b'"' => return Ok(String::from_utf8_lossy(&out).into_owned()),
-                b'\\' => {
-                    let e = match self.peek() {
-                        Some(e) => e,
-                        None => return Err("unterminated string".to_string()),
-                    };
-                    self.i += 1;
-                    let ch = match e {
-                        b'"' => '"',
-                        b'\\' => '\\',
-                        b'/' => '/',
-                        b'b' => '\u{8}',
-                        b'f' => '\u{c}',
-                        b'n' => '\n',
-                        b'r' => '\r',
-                        b't' => '\t',
-                        b'u' => {
-                            let n = self.hex4()?;
-                            if (0xD800..0xDC00).contains(&n) {
-                                if self.b[self.i..].starts_with(b"\\u") {
-                                    let save = self.i;
-                                    self.i += 2;
-                                    let lo = self.hex4()?;
-                                    if (0xDC00..0xE000).contains(&lo) {
-                                        char::from_u32(0x10000 + ((n - 0xD800) << 10) + (lo - 0xDC00)).unwrap_or('\u{FFFD}')
+            let mut out: Vec<u8> = Vec::new();
+            loop {
+                let c = match self.peek() {
+                    Some(c) => c,
+                    None => return Err("unterminated string".to_string()),
+                };
+                self.i += 1;
+                match c {
+                    b'"' => return Ok(String::from_utf8_lossy(&out).into_owned()),
+                    b'\\' => {
+                        let e = match self.peek() {
+                            Some(e) => e,
+                            None => return Err("unterminated string".to_string()),
+                        };
+                        self.i += 1;
+                        let ch = match e {
+                            b'"' => '"',
+                            b'\\' => '\\',
+                            b'/' => '/',
+                            b'b' => '\u{8}',
+                            b'f' => '\u{c}',
+                            b'n' => '\n',
+                            b'r' => '\r',
+                            b't' => '\t',
+                            b'u' => {
+                                let n = self.hex4()?;
+                                if (0xD800..0xDC00).contains(&n) {
+                                    if self.b[self.i..].starts_with(b"\\u") {
+                                        let save = self.i;
+                                        self.i += 2;
+                                        let lo = self.hex4()?;
+                                        if (0xDC00..0xE000).contains(&lo) {
+                                            char::from_u32(0x10000 + ((n - 0xD800) << 10) + (lo - 0xDC00)).unwrap_or('\u{FFFD}')
+                                        } else {
+                                            self.i = save;
+                                            '\u{FFFD}'
+                                        }
                                     } else {
-                                        self.i = save;
                                         '\u{FFFD}'
                                     }
                                 } else {
-                                    '\u{FFFD}'
+                                    char::from_u32(n).unwrap_or('\u{FFFD}')
                                 }
-                            } else {
-                                char::from_u32(n).unwrap_or('\u{FFFD}')
                             }
-                        }
-                        _ => return Err("bad escape".to_string()),
-                    };
-                    let mut tmp = [0u8; 4];
-                    out.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
+                            _ => return Err("bad escape".to_string()),
+                        };
+                        let mut tmp = [0u8; 4];
+                        out.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
+                    }
+                    0..=0x1f => return Err("control character in string".to_string()),
+                    _ => out.push(c),
                 }
-                0..=0x1f => return Err("control character in string".to_string()),
-                _ => out.push(c),
             }
         }
-    }
 
-    fn digits(&mut self) -> usize {
-        let start = self.i;
-        while self.i < self.b.len() && self.b[self.i].is_ascii_digit() {
-            self.i += 1;
-        }
-        self.i - start
-    }
-
-    fn number(&mut self) -> Result<J, String> {
-        let start = self.i;
-        if self.peek() == Some(b'-') {
-            self.i += 1;
-        }
-        match self.peek() {
-            Some(b'0') => self.i += 1,
-            Some(b'1'..=b'9') => {
-                self.digits();
-            }
-            _ => return Err("bad number".to_string()),
-        }
-        if self.peek() == Some(b'.') {
-            self.i += 1;
-            if self.digits() == 0 {
-                return Err("bad number".to_string());
-            }
-        }
-        if matches!(self.peek(), Some(b'e') | Some(b'E')) {
-            self.i += 1;
-            if matches!(self.peek(), Some(b'+') | Some(b'-')) {
+        fn digits(&mut self) -> usize {
+            let start = self.i;
+            while self.i < self.b.len() && self.b[self.i].is_ascii_digit() {
                 self.i += 1;
             }
-            if self.digits() == 0 {
-                return Err("bad number".to_string());
-            }
+            self.i - start
         }
-        Ok(J::Num(String::from_utf8_lossy(&self.b[start..self.i]).into_owned()))
-    }
 
-    fn value(&mut self, depth: usize) -> Result<J, String> {
-        if depth > 256 {
-            return Err("nesting too deep".to_string());
-        }
-        self.ws();
-        match self.peek() {
-            None => Err("unexpected end".to_string()),
-            Some(b'n') => self.lit("null", J::Null),
-            Some(b't') => self.lit("true", J::Bool(true)),
-            Some(b'f') => self.lit("false", J::Bool(false)),
-            Some(b'"') => Ok(J::Str(self.string()?)),
-            Some(b'-') | Some(b'0'..=b'9') => self.number(),
-            Some(b'[') => {
+        fn number(&mut self) -> Result<J, String> {
+            let start = self.i;
+            if self.peek() == Some(b'-') {
                 self.i += 1;
-                let mut items = Vec::new();
-                self.ws();
-                if self.peek() == Some(b']') {
-                    self.i += 1;
-                    return Ok(J::Arr(items));
-                }
-                loop {
-                    items.push(self.value(depth + 1)?);
-                    self.ws();
-                    match self.peek() {
-                        Some(b',') => self.i += 1,
-                        Some(b']') => {
-                            self.i += 1;
-                            return Ok(J::Arr(items));
-                        }
-                        _ => return Err("bad array".to_string()),
-                    }
-                }
             }
-            Some(b'{') => {
+            match self.peek() {
+                Some(b'0') => self.i += 1,
+                Some(b'1'..=b'9') => {
+                    self.digits();
+                }
+                _ => return Err("bad number".to_string()),
+            }
+            if self.peek() == Some(b'.') {
                 self.i += 1;
-                let mut items = Vec::new();
-                self.ws();
-                if self.peek() == Some(b'}') {
-                    self.i += 1;
-                    return Ok(J::Obj(items));
+                if self.digits() == 0 {
+                    return Err("bad number".to_string());
                 }
-                loop {
-                    self.ws();
-                    if self.peek() != Some(b'"') {
-                        return Err("bad object key".to_string());
-                    }
-                    let k = self.string()?;
-                    self.ws();
-                    if self.peek() != Some(b':') {
-                        return Err("bad object".to_string());
-                    }
+            }
+            if matches!(self.peek(), Some(b'e') | Some(b'E')) {
+                self.i += 1;
+                if matches!(self.peek(), Some(b'+') | Some(b'-')) {
                     self.i += 1;
-                    items.push((k, self.value(depth + 1)?));
+                }
+                if self.digits() == 0 {
+                    return Err("bad number".to_string());
+                }
+            }
+            Ok(J::Num(String::from_utf8_lossy(&self.b[start..self.i]).into_owned()))
+        }
+
+        fn value(&mut self, depth: usize) -> Result<J, String> {
+            if depth > 256 {
+                return Err("nesting too deep".to_string());
+            }
+            self.ws();
+            match self.peek() {
+                None => Err("unexpected end".to_string()),
+                Some(b'n') => self.lit("null", J::Null),
+                Some(b't') => self.lit("true", J::Bool(true)),
+                Some(b'f') => self.lit("false", J::Bool(false)),
+                Some(b'"') => Ok(J::Str(self.string()?)),
+                Some(b'-') | Some(b'0'..=b'9') => self.number(),
+                Some(b'[') => {
+                    self.i += 1;
+                    let mut items = Vec::new();
                     self.ws();
-                    match self.peek() {
-                        Some(b',') => self.i += 1,
-                        Some(b'}') => {
-                            self.i += 1;
-                            return Ok(J::Obj(items));
+                    if self.peek() == Some(b']') {
+                        self.i += 1;
+                        return Ok(J::Arr(items));
+                    }
+                    loop {
+                        items.push(self.value(depth + 1)?);
+                        self.ws();
+                        match self.peek() {
+                            Some(b',') => self.i += 1,
+                            Some(b']') => {
+                                self.i += 1;
+                                return Ok(J::Arr(items));
+                            }
+                            _ => return Err("bad array".to_string()),
                         }
-                        _ => return Err("bad object".to_string()),
                     }
                 }
-            }
-            Some(_) => Err("unexpected character".to_string()),
-        }
-    }
-}
-
-fn burrow_parse(bytes: &[u8]) -> Result<J, String> {
-    let mut p = BurrowParser { b: bytes, i: 0 };
-    let v = p.value(0)?;
-    p.ws();
-    if p.i != bytes.len() {
-        return Err("trailing data".to_string());
-    }
-    Ok(v)
-}
-
-fn burrow_field<'a>(o: &'a [(String, J)], name: &str) -> &'a J {
-    for (k, v) in o.iter().rev() {
-        if k == name {
-            return v;
-        }
-    }
-    &BURROW_NULL
-}
-
-fn burrow_dec_obj(v: &J) -> Result<&Vec<(String, J)>, String> {
-    match v {
-        J::Obj(o) => Ok(o),
-        _ => Err("expected object".to_string()),
-    }
-}
-
-fn burrow_dec_string(v: &J) -> Result<String, String> {
-    match v {
-        J::Str(s) => Ok(s.clone()),
-        J::Null => Err("null for non-optional value".to_string()),
-        _ => Err("expected string".to_string()),
-    }
-}
-
-fn burrow_dec_int64(v: &J) -> Result<i64, String> {
-    match v {
-        J::Num(s) => s.parse::<i64>().map_err(|_| format!("not an int64: {}", s)),
-        J::Null => Err("null for non-optional value".to_string()),
-        _ => Err("expected int64".to_string()),
-    }
-}
-
-fn burrow_dec_float64(v: &J) -> Result<f64, String> {
-    match v {
-        J::Num(s) => match s.parse::<f64>() {
-            Ok(f) if f.is_finite() => Ok(f),
-            _ => Err(format!("not a finite float64: {}", s)),
-        },
-        J::Null => Err("null for non-optional value".to_string()),
-        _ => Err("expected float64".to_string()),
-    }
-}
-
-fn burrow_dec_bool(v: &J) -> Result<bool, String> {
-    match v {
-        J::Bool(b) => Ok(*b),
-        J::Null => Err("null for non-optional value".to_string()),
-        _ => Err("expected bool".to_string()),
-    }
-}
-
-const BURROW_B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn burrow_b64_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
-    for chunk in data.chunks(3) {
-        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | (*chunk.get(2).unwrap_or(&0) as u32);
-        out.push(BURROW_B64[(n >> 18) as usize & 63] as char);
-        out.push(BURROW_B64[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { BURROW_B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { BURROW_B64[n as usize & 63] as char } else { '=' });
-    }
-    out
-}
-
-fn burrow_dec_bytes(v: &J) -> Result<Vec<u8>, String> {
-    let s = match v {
-        J::Str(s) => s,
-        J::Null => return Err("null for non-optional value".to_string()),
-        _ => return Err("expected base64 string".to_string()),
-    };
-    let b = s.as_bytes();
-    if b.len() % 4 != 0 {
-        return Err("bad base64".to_string());
-    }
-    let mut out = Vec::with_capacity(b.len() / 4 * 3);
-    let groups = b.len() / 4;
-    for (g, q) in b.chunks(4).enumerate() {
-        let last = g + 1 == groups;
-        let mut n = 0u32;
-        let mut pad = 0;
-        for (k, c) in q.iter().enumerate() {
-            let d = match BURROW_B64.iter().position(|x| x == c) {
-                Some(d) => d as u32,
-                None if *c == b'=' && last && k >= 2 => {
-                    pad += 1;
-                    0
+                Some(b'{') => {
+                    self.i += 1;
+                    let mut items = Vec::new();
+                    self.ws();
+                    if self.peek() == Some(b'}') {
+                        self.i += 1;
+                        return Ok(J::Obj(items));
+                    }
+                    loop {
+                        self.ws();
+                        if self.peek() != Some(b'"') {
+                            return Err("bad object key".to_string());
+                        }
+                        let k = self.string()?;
+                        self.ws();
+                        if self.peek() != Some(b':') {
+                            return Err("bad object".to_string());
+                        }
+                        self.i += 1;
+                        items.push((k, self.value(depth + 1)?));
+                        self.ws();
+                        match self.peek() {
+                            Some(b',') => self.i += 1,
+                            Some(b'}') => {
+                                self.i += 1;
+                                return Ok(J::Obj(items));
+                            }
+                            _ => return Err("bad object".to_string()),
+                        }
+                    }
                 }
-                None => return Err("bad base64".to_string()),
-            };
-            if pad > 0 && *c != b'=' {
-                return Err("bad base64".to_string());
+                Some(_) => Err("unexpected character".to_string()),
             }
-            n = n << 6 | d;
-        }
-        if pad == 1 && n & 0xff != 0 {
-            return Err("non-canonical base64".to_string());
-        }
-        if pad == 2 && n & 0xffff != 0 {
-            return Err("non-canonical base64".to_string());
-        }
-        out.push((n >> 16) as u8);
-        if pad < 2 {
-            out.push((n >> 8) as u8);
-        }
-        if pad < 1 {
-            out.push(n as u8);
         }
     }
-    Ok(out)
-}
 
-fn burrow_dec_list<T>(v: &J, f: impl Fn(&J) -> Result<T, String>) -> Result<Vec<T>, String> {
-    match v {
-        J::Arr(a) => {
-            let mut out = Vec::with_capacity(a.len());
-            for (i, x) in a.iter().enumerate() {
-                out.push(f(x).map_err(|e| format!("item {}: {}", i, e))?);
+    fn burrow_parse(bytes: &[u8]) -> Result<J, String> {
+        let mut p = BurrowParser { b: bytes, i: 0 };
+        let v = p.value(0)?;
+        p.ws();
+        if p.i != bytes.len() {
+            return Err("trailing data".to_string());
+        }
+        Ok(v)
+    }
+
+    fn burrow_field<'a>(o: &'a [(String, J)], name: &str) -> &'a J {
+        for (k, v) in o.iter().rev() {
+            if k == name {
+                return v;
             }
-            Ok(out)
         }
-        J::Null => Err("null for non-optional value".to_string()),
-        _ => Err("expected list".to_string()),
+        &BURROW_NULL
     }
-}
 
-fn burrow_dec_opt<T>(v: &J, f: impl Fn(&J) -> Result<T, String>) -> Result<Option<T>, String> {
-    match v {
-        J::Null => Ok(None),
-        _ => f(v).map(Some),
+    fn burrow_dec_obj(v: &J) -> Result<&Vec<(String, J)>, String> {
+        match v {
+            J::Obj(o) => Ok(o),
+            _ => Err("expected object".to_string()),
+        }
     }
-}
 
-fn burrow_dec_map<T>(v: &J, f: impl Fn(&J) -> Result<T, String>) -> Result<std::collections::BTreeMap<String, T>, String> {
-    match v {
-        J::Obj(o) => {
-            let mut out = std::collections::BTreeMap::new();
-            for (k, x) in o.iter() {
-                out.insert(k.clone(), f(x).map_err(|e| format!("key {}: {}", k, e))?);
+    fn burrow_dec_string(v: &J) -> Result<String, String> {
+        match v {
+            J::Str(s) => Ok(s.clone()),
+            J::Null => Err("null for non-optional value".to_string()),
+            _ => Err("expected string".to_string()),
+        }
+    }
+
+    fn burrow_dec_int64(v: &J) -> Result<i64, String> {
+        match v {
+            J::Num(s) => s.parse::<i64>().map_err(|_| format!("not an int64: {}", s)),
+            J::Null => Err("null for non-optional value".to_string()),
+            _ => Err("expected int64".to_string()),
+        }
+    }
+
+    fn burrow_dec_float64(v: &J) -> Result<f64, String> {
+        match v {
+            J::Num(s) => match s.parse::<f64>() {
+                Ok(f) if f.is_finite() => Ok(f),
+                _ => Err(format!("not a finite float64: {}", s)),
+            },
+            J::Null => Err("null for non-optional value".to_string()),
+            _ => Err("expected float64".to_string()),
+        }
+    }
+
+    fn burrow_dec_bool(v: &J) -> Result<bool, String> {
+        match v {
+            J::Bool(b) => Ok(*b),
+            J::Null => Err("null for non-optional value".to_string()),
+            _ => Err("expected bool".to_string()),
+        }
+    }
+
+    const BURROW_B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    fn burrow_b64_encode(data: &[u8]) -> String {
+        let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+        for chunk in data.chunks(3) {
+            let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | (*chunk.get(2).unwrap_or(&0) as u32);
+            out.push(BURROW_B64[(n >> 18) as usize & 63] as char);
+            out.push(BURROW_B64[(n >> 12) as usize & 63] as char);
+            out.push(if chunk.len() > 1 { BURROW_B64[(n >> 6) as usize & 63] as char } else { '=' });
+            out.push(if chunk.len() > 2 { BURROW_B64[n as usize & 63] as char } else { '=' });
+        }
+        out
+    }
+
+    fn burrow_dec_bytes(v: &J) -> Result<Vec<u8>, String> {
+        let s = match v {
+            J::Str(s) => s,
+            J::Null => return Err("null for non-optional value".to_string()),
+            _ => return Err("expected base64 string".to_string()),
+        };
+        let b = s.as_bytes();
+        if b.len() % 4 != 0 {
+            return Err("bad base64".to_string());
+        }
+        let mut out = Vec::with_capacity(b.len() / 4 * 3);
+        let groups = b.len() / 4;
+        for (g, q) in b.chunks(4).enumerate() {
+            let last = g + 1 == groups;
+            let mut n = 0u32;
+            let mut pad = 0;
+            for (k, c) in q.iter().enumerate() {
+                let d = match BURROW_B64.iter().position(|x| x == c) {
+                    Some(d) => d as u32,
+                    None if *c == b'=' && last && k >= 2 => {
+                        pad += 1;
+                        0
+                    }
+                    None => return Err("bad base64".to_string()),
+                };
+                if pad > 0 && *c != b'=' {
+                    return Err("bad base64".to_string());
+                }
+                n = n << 6 | d;
             }
-            Ok(out)
+            if pad == 1 && n & 0xff != 0 {
+                return Err("non-canonical base64".to_string());
+            }
+            if pad == 2 && n & 0xffff != 0 {
+                return Err("non-canonical base64".to_string());
+            }
+            out.push((n >> 16) as u8);
+            if pad < 2 {
+                out.push((n >> 8) as u8);
+            }
+            if pad < 1 {
+                out.push(n as u8);
+            }
         }
-        J::Null => Err("null for non-optional value".to_string()),
-        _ => Err("expected map".to_string()),
+        Ok(out)
     }
-}
 
-fn burrow_quote(s: &str) -> String {
-    let mut o = String::with_capacity(s.len() + 2);
-    burrow_quote_into(&mut o, s);
-    o
-}
-
-fn burrow_quote_into(o: &mut String, s: &str) {
-    o.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            '\n' => o.push_str("\\n"),
-            '\r' => o.push_str("\\r"),
-            '\t' => o.push_str("\\t"),
-            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
-            c => o.push(c),
+    fn burrow_dec_list<T>(v: &J, f: impl Fn(&J) -> Result<T, String>) -> Result<Vec<T>, String> {
+        match v {
+            J::Arr(a) => {
+                let mut out = Vec::with_capacity(a.len());
+                for (i, x) in a.iter().enumerate() {
+                    out.push(f(x).map_err(|e| format!("item {}: {}", i, e))?);
+                }
+                Ok(out)
+            }
+            J::Null => Err("null for non-optional value".to_string()),
+            _ => Err("expected list".to_string()),
         }
     }
-    o.push('"');
-}
 
-fn burrow_enc_string(o: &mut String, x: &String) -> Result<(), String> {
-    burrow_quote_into(o, x);
-    Ok(())
-}
-
-fn burrow_enc_int64(o: &mut String, x: &i64) -> Result<(), String> {
-    o.push_str(&format!("{}", x));
-    Ok(())
-}
-
-fn burrow_enc_float64(o: &mut String, x: &f64) -> Result<(), String> {
-    if !x.is_finite() {
-        return Err("float64 is NaN or infinite".to_string());
-    }
-    o.push_str(&format!("{}", x));
-    Ok(())
-}
-
-fn burrow_enc_bool(o: &mut String, x: &bool) -> Result<(), String> {
-    o.push_str(if *x { "true" } else { "false" });
-    Ok(())
-}
-
-fn burrow_enc_bytes(o: &mut String, x: &Vec<u8>) -> Result<(), String> {
-    o.push('"');
-    o.push_str(&burrow_b64_encode(x));
-    o.push('"');
-    Ok(())
-}
-
-fn burrow_enc_list<T>(o: &mut String, xs: &Vec<T>, f: impl Fn(&mut String, &T) -> Result<(), String>) -> Result<(), String> {
-    o.push('[');
-    for (i, x) in xs.iter().enumerate() {
-        if i > 0 {
-            o.push(',');
+    fn burrow_dec_opt<T>(v: &J, f: impl Fn(&J) -> Result<T, String>) -> Result<Option<T>, String> {
+        match v {
+            J::Null => Ok(None),
+            _ => f(v).map(Some),
         }
-        f(o, x)?;
     }
-    o.push(']');
-    Ok(())
-}
 
-fn burrow_enc_opt<T>(o: &mut String, x: &Option<T>, f: impl Fn(&mut String, &T) -> Result<(), String>) -> Result<(), String> {
-    match x {
-        None => {
-            o.push_str("null");
-            Ok(())
+    fn burrow_dec_map<T>(v: &J, f: impl Fn(&J) -> Result<T, String>) -> Result<std::collections::BTreeMap<String, T>, String> {
+        match v {
+            J::Obj(o) => {
+                let mut out = std::collections::BTreeMap::new();
+                for (k, x) in o.iter() {
+                    out.insert(k.clone(), f(x).map_err(|e| format!("key {}: {}", k, e))?);
+                }
+                Ok(out)
+            }
+            J::Null => Err("null for non-optional value".to_string()),
+            _ => Err("expected map".to_string()),
         }
-        Some(v) => f(o, v),
     }
-}
 
-fn burrow_enc_map<T>(o: &mut String, xs: &std::collections::BTreeMap<String, T>, f: impl Fn(&mut String, &T) -> Result<(), String>) -> Result<(), String> {
-    o.push('{');
-    for (i, (k, x)) in xs.iter().enumerate() {
-        if i > 0 {
-            o.push(',');
+    fn burrow_quote(s: &str) -> String {
+        let mut o = String::with_capacity(s.len() + 2);
+        burrow_quote_into(&mut o, s);
+        o
+    }
+
+    fn burrow_quote_into(o: &mut String, s: &str) {
+        o.push('"');
+        for c in s.chars() {
+            match c {
+                '"' => o.push_str("\\\""),
+                '\\' => o.push_str("\\\\"),
+                '\n' => o.push_str("\\n"),
+                '\r' => o.push_str("\\r"),
+                '\t' => o.push_str("\\t"),
+                c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+                c => o.push(c),
+            }
         }
-        burrow_quote_into(o, k);
-        o.push(':');
-        f(o, x)?;
+        o.push('"');
     }
-    o.push('}');
-    Ok(())
-}
 
-fn burrow_err(msg: String) -> String {
-    let mut o = String::from("{\"error\":");
-    burrow_quote_into(&mut o, &msg);
-    o.push('}');
-    o
-}
+    fn burrow_enc_string(o: &mut String, x: &String) -> Result<(), String> {
+        burrow_quote_into(o, x);
+        Ok(())
+    }
 
-fn burrow_vector(v: &J) -> String {
-    let inputs = match v {
-        J::Obj(o) => match burrow_field(o, "input") {
+    fn burrow_enc_int64(o: &mut String, x: &i64) -> Result<(), String> {
+        o.push_str(&format!("{}", x));
+        Ok(())
+    }
+
+    fn burrow_enc_float64(o: &mut String, x: &f64) -> Result<(), String> {
+        if !x.is_finite() {
+            return Err("float64 is NaN or infinite".to_string());
+        }
+        o.push_str(&format!("{:?}", x));
+        Ok(())
+    }
+
+    fn burrow_enc_bool(o: &mut String, x: &bool) -> Result<(), String> {
+        o.push_str(if *x { "true" } else { "false" });
+        Ok(())
+    }
+
+    fn burrow_enc_bytes(o: &mut String, x: &Vec<u8>) -> Result<(), String> {
+        o.push('"');
+        o.push_str(&burrow_b64_encode(x));
+        o.push('"');
+        Ok(())
+    }
+
+    fn burrow_enc_list<T>(o: &mut String, xs: &Vec<T>, f: impl Fn(&mut String, &T) -> Result<(), String>) -> Result<(), String> {
+        o.push('[');
+        for (i, x) in xs.iter().enumerate() {
+            if i > 0 {
+                o.push(',');
+            }
+            f(o, x)?;
+        }
+        o.push(']');
+        Ok(())
+    }
+
+    fn burrow_enc_opt<T>(o: &mut String, x: &Option<T>, f: impl Fn(&mut String, &T) -> Result<(), String>) -> Result<(), String> {
+        match x {
+            None => {
+                o.push_str("null");
+                Ok(())
+            }
+            Some(v) => f(o, v),
+        }
+    }
+
+    fn burrow_enc_map<T>(o: &mut String, xs: &std::collections::BTreeMap<String, T>, f: impl Fn(&mut String, &T) -> Result<(), String>) -> Result<(), String> {
+        o.push('{');
+        for (i, (k, x)) in xs.iter().enumerate() {
+            if i > 0 {
+                o.push(',');
+            }
+            burrow_quote_into(o, k);
+            o.push(':');
+            f(o, x)?;
+        }
+        o.push('}');
+        Ok(())
+    }
+
+    fn burrow_err(msg: String) -> String {
+        let mut o = String::from("{\"error\":");
+        burrow_quote_into(&mut o, &msg);
+        o.push('}');
+        o
+    }
+
+    fn burrow_vector(v: &J) -> String {
+        let inputs = match v {
+            J::Obj(o) => match burrow_field(o, "input") {
+                J::Arr(a) => a,
+                _ => return burrow_err("decode input: missing input list".to_string()),
+            },
+            _ => return burrow_err("decode input: vector is not an object".to_string()),
+        };
+        if inputs.len() != {{len .Decodes}} {
+            return burrow_err(format!("decode input: want {{len .Decodes}} values, got {}", inputs.len()));
+        }
+    {{- range $i, $d := .Decodes}}
+        let a{{$i}} = match ({{$d}})(&inputs[{{$i}}]) {
+            Ok(x) => x,
+            Err(e) => return burrow_err(format!("decode input {{$i}}: {}", e)),
+        };
+    {{- end}}
+        let res: Result<{{.RetType}}, BurrowError> = run({{range $i, $p := .Params}}{{if $i}}, {{end}}a{{$i}}{{end}});
+        match res {
+            Err(BurrowError::Fail(kind)) => format!("{}{}{}", "{\"failure\":", burrow_quote(kind), "}"),
+            Err(BurrowError::Other(msg)) => burrow_err(msg),
+            Ok(r) => {
+                let mut o = String::from("{\"output\":[");
+    {{- if not .Outputs}}
+                let _ = r;
+    {{- end}}
+    {{- range $i, $out := .Outputs}}
+    {{- if $i}}
+                o.push(',');
+    {{- end}}
+                if let Err(e) = ({{$out.Encode}})(&mut o, &{{$out.Access}}) {
+                    return burrow_err(format!("encode output: {}", e));
+                }
+    {{- end}}
+                o.push_str("]}");
+                o
+            }
+        }
+    }
+
+    fn burrow_panic_text(p: Box<dyn std::any::Any + Send>) -> String {
+        let m = if let Some(s) = p.downcast_ref::<&str>() {
+            s.to_string()
+        } else if let Some(s) = p.downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "non-string payload".to_string()
+        };
+        let m: String = m.chars().take(500).collect();
+        burrow_err(format!("panic: {}", m))
+    }
+
+    #[allow(unsafe_code)]
+    fn burrow_real_stdout() -> std::fs::File {
+        extern "C" {
+            fn dup(fd: i32) -> i32;
+            fn dup2(a: i32, b: i32) -> i32;
+        }
+        use std::os::unix::io::FromRawFd;
+        unsafe {
+            let saved = dup(1);
+            if saved < 0 || dup2(2, 1) < 0 {
+                std::process::exit(2);
+            }
+            std::fs::File::from_raw_fd(saved)
+        }
+    }
+
+    fn burrow_fatal(msg: &str) -> ! {
+        eprintln!("{}", msg);
+        std::process::exit(2)
+    }
+
+    pub fn burrow_start() {
+        std::panic::set_hook(Box::new(|_| {}));
+        let mut raw: Vec<u8> = Vec::new();
+        {
+            use std::io::Read;
+            if std::io::stdin().read_to_end(&mut raw).is_err() {
+                burrow_fatal("read request");
+            }
+        }
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let req = match burrow_parse(text.as_bytes()) {
+            Ok(r) => r,
+            Err(e) => burrow_fatal(&format!("decode request: {}", e)),
+        };
+        let top = match &req {
+            J::Obj(o) => o,
+            _ => burrow_fatal("request is not an object"),
+        };
+        let nonce = match burrow_field(top, "nonce") {
+            J::Str(s) if !s.is_empty() => s.clone(),
+            _ => burrow_fatal("missing nonce"),
+        };
+        let vectors = match burrow_field(top, "vectors") {
             J::Arr(a) => a,
-            _ => return burrow_err("decode input: missing input list".to_string()),
-        },
-        _ => return burrow_err("decode input: vector is not an object".to_string()),
-    };
-    if inputs.len() != {{len .Decodes}} {
-        return burrow_err(format!("decode input: want {{len .Decodes}} values, got {}", inputs.len()));
-    }
-{{- range $i, $d := .Decodes}}
-    let a{{$i}} = match ({{$d}})(&inputs[{{$i}}]) {
-        Ok(x) => x,
-        Err(e) => return burrow_err(format!("decode input {{$i}}: {}", e)),
-    };
-{{- end}}
-    let res: Result<{{.RetType}}, BurrowError> = run({{range $i, $p := .Params}}{{if $i}}, {{end}}a{{$i}}{{end}});
-    match res {
-        Err(BurrowError::Fail(kind)) => format!("{}{}{}", "{\"failure\":", burrow_quote(kind), "}"),
-        Err(BurrowError::Other(msg)) => burrow_err(msg),
-        Ok(r) => {
-            let mut o = String::from("{\"output\":[");
-{{- if not .Outputs}}
-            let _ = r;
-{{- end}}
-{{- range $i, $out := .Outputs}}
-{{- if $i}}
-            o.push(',');
-{{- end}}
-            if let Err(e) = ({{$out.Encode}})(&mut o, &{{$out.Access}}) {
-                return burrow_err(format!("encode output: {}", e));
+            _ => burrow_fatal("missing vectors"),
+        };
+        let mut real = burrow_real_stdout();
+        let mut doc = String::from("{\"nonce\":");
+        burrow_quote_into(&mut doc, &nonce);
+        doc.push_str(",\"results\":[");
+        for (i, v) in vectors.iter().enumerate() {
+            if i > 0 {
+                doc.push(',');
             }
-{{- end}}
-            o.push_str("]}");
-            o
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| burrow_vector(v)));
+            match r {
+                Ok(s) => doc.push_str(&s),
+                Err(p) => doc.push_str(&burrow_panic_text(p)),
+            }
         }
-    }
-}
-
-fn burrow_panic_text(p: Box<dyn std::any::Any + Send>) -> String {
-    let m = if let Some(s) = p.downcast_ref::<&str>() {
-        s.to_string()
-    } else if let Some(s) = p.downcast_ref::<String>() {
-        s.clone()
-    } else {
-        "non-string payload".to_string()
-    };
-    let m: String = m.chars().take(500).collect();
-    burrow_err(format!("panic: {}", m))
-}
-
-#[allow(unsafe_code)]
-fn burrow_real_stdout() -> std::fs::File {
-    extern "C" {
-        fn dup(fd: i32) -> i32;
-        fn dup2(a: i32, b: i32) -> i32;
-    }
-    use std::os::unix::io::FromRawFd;
-    unsafe {
-        let saved = dup(1);
-        if saved < 0 || dup2(2, 1) < 0 {
+        doc.push_str("]}\n");
+        use std::io::Write;
+        if real.write_all(doc.as_bytes()).is_err() || real.flush().is_err() {
             std::process::exit(2);
         }
-        std::fs::File::from_raw_fd(saved)
     }
-}
-
-fn burrow_fatal(msg: &str) -> ! {
-    eprintln!("{}", msg);
-    std::process::exit(2)
 }
 
 fn main() {
-    std::panic::set_hook(Box::new(|_| {}));
-    let mut raw: Vec<u8> = Vec::new();
-    {
-        use std::io::Read;
-        if std::io::stdin().read_to_end(&mut raw).is_err() {
-            burrow_fatal("read request");
-        }
-    }
-    let text = String::from_utf8_lossy(&raw).into_owned();
-    let req = match burrow_parse(text.as_bytes()) {
-        Ok(r) => r,
-        Err(e) => burrow_fatal(&format!("decode request: {}", e)),
-    };
-    let top = match &req {
-        J::Obj(o) => o,
-        _ => burrow_fatal("request is not an object"),
-    };
-    let nonce = match burrow_field(top, "nonce") {
-        J::Str(s) if !s.is_empty() => s.clone(),
-        _ => burrow_fatal("missing nonce"),
-    };
-    let vectors = match burrow_field(top, "vectors") {
-        J::Arr(a) => a,
-        _ => burrow_fatal("missing vectors"),
-    };
-    let mut real = burrow_real_stdout();
-    let mut doc = String::from("{\"nonce\":");
-    burrow_quote_into(&mut doc, &nonce);
-    doc.push_str(",\"results\":[");
-    for (i, v) in vectors.iter().enumerate() {
-        if i > 0 {
-            doc.push(',');
-        }
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| burrow_vector(v)));
-        match r {
-            Ok(s) => doc.push_str(&s),
-            Err(p) => doc.push_str(&burrow_panic_text(p)),
-        }
-    }
-    doc.push_str("]}\n");
-    use std::io::Write;
-    if real.write_all(doc.as_bytes()).is_err() || real.flush().is_err() {
-        std::process::exit(2);
-    }
+    burrow_internal::burrow_start();
 }
 
 include!("body.rs");
