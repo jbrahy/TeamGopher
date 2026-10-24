@@ -59,12 +59,18 @@ func TestServeRefusals(t *testing.T) {
 	dir := t.TempDir()
 	mk := func(name, content string, mode os.FileMode) string {
 		p := filepath.Join(dir, name)
-		os.WriteFile(p, []byte(content), mode)
-		os.Chmod(p, mode)
+		if err := os.WriteFile(p, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
 		return p
 	}
 	link := filepath.Join(dir, "link")
-	os.Symlink(mk("real", serveToken, 0o600), link)
+	if err := os.Symlink(mk("real", serveToken, 0o600), link); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name string
 		set  map[string]string

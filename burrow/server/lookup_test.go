@@ -598,3 +598,14 @@ func TestStoreForbiddenImportIsInvalid(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestStoreContractProblemLabelled(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	c.Effects = []string{"fs"}
+	svc := New(st, nil, nil, sandbox.Runner{})
+	_, err := svc.Store(context.Background(), c, suite, []byte("package main\nfunc Run(in In) (Out, error) { return Out{}, nil }"))
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "invalid request: contract: generate project: effects not supported") || strings.Contains(err.Error(), "body:") {
+		t.Fatalf("got %v", err)
+	}
+}

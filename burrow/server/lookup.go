@@ -215,6 +215,8 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 			res.Failures = append(res.Failures, FailureInfo{Vector: capBytes(it.Name), Expected: capBytes(it.Expected), Actual: capBytes(it.Actual)})
 		}
 		return res, nil
+	case errors.Is(err, gocode.ErrContract):
+		return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
 	case errors.Is(err, gocode.ErrInput):
 		return StoreResult{}, fmt.Errorf("%w: body: %w", ErrInvalid, err)
 	case err != nil:
@@ -265,7 +267,7 @@ var keyRefRE = regexp.MustCompile(`^(?:[0-9a-f]{64}|.+@[0-9a-f]{12,64})$`)
 // verified Go rendering. A malformed or ambiguous ref wraps ErrInvalid and an
 // unknown one wraps catalog.ErrNotFound.
 func (s *Service) Get(ctx context.Context, ref string) (key string, info RenderingInfo, found bool, err error) {
-	if !keyRefRE.MatchString(ref) {
+	if !validKeyText(ref) || !keyRefRE.MatchString(ref) {
 		return "", RenderingInfo{}, false, fmt.Errorf("%w: key must be 64 hex characters or path@hash-prefix", ErrInvalid)
 	}
 	hash, err := s.Catalog.ResolveKey(ctx, ref)

@@ -252,11 +252,12 @@ func holdLock(t *testing.T, path string) func() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	fd := int(f.Fd())
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.Close() })
-	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
+	return func() { _ = syscall.Flock(fd, syscall.LOCK_UN) }
 }
 
 func TestHeldLockHonorsContext(t *testing.T) {

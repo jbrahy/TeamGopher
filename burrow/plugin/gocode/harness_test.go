@@ -500,8 +500,11 @@ func TestGenerateInputErrors(t *testing.T) {
 	}
 	fx := c
 	fx.Effects = []string{"fs"}
-	if _, err := Generate(fx, []byte(trivialBody)); !errors.Is(err, ErrInput) {
+	if _, err := Generate(fx, []byte(trivialBody)); !errors.Is(err, ErrInput) || !errors.Is(err, ErrContract) {
 		t.Fatalf("effects: %v", err)
+	}
+	if _, err := Generate(c, []byte("package main\nimport \"os\"\nfunc Run(in In) (Out, error) { return Out{}, nil }")); errors.Is(err, ErrContract) {
+		t.Fatalf("body problem reported as contract problem: %v", err)
 	}
 	if _, err := Generate(c, []byte(trivialBody)); err != nil {
 		t.Fatal(err)

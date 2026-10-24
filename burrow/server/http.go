@@ -39,6 +39,7 @@ const (
 	maxTokenBytes   = 4096
 	maxCompileBytes = 2048
 	maxMessageBytes = 1024
+	maxKeyBytes     = 512
 	retryAfter      = "30"
 	keySuffix       = "/go"
 	keyRoute        = "GET /v1/functions/{key}/go"
@@ -107,7 +108,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("X-Request-Id", id)
 	_, pattern := h.mux.Handler(r)
-	label := routeLabel(pattern)
+	label := routeLabel(pattern, r.Method)
 	defer func() {
 		if p := recover(); p != nil {
 			rec.class = "panic"
@@ -132,10 +133,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mux.ServeHTTP(rec, r.WithContext(ctx))
 }
 
-func routeLabel(pattern string) string {
+func routeLabel(pattern, method string) string {
 	switch pattern {
 	case "", "/":
-		return "- -"
+		switch method {
+		case "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS":
+			return method + " -"
+		}
+		return "OTHER -"
 	case "GET /v1/functions/{rest...}":
 		return keyRoute
 	}
@@ -143,10 +148,12 @@ func routeLabel(pattern string) string {
 }
 
 func (h *handler) authorized(r *http.Request) bool {
-	scheme, tok, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !ok || scheme != "Bearer" {
+	v := r.Header.Get("Authorization")
+	i := strings.IndexAny(v, " \t")
+	if i < 0 || !strings.EqualFold(v[:i], "Bearer") {
 		return false
 	}
+	tok := v[i+1:]
 	got := sha256.Sum256([]byte(tok))
 	return subtle.ConstantTimeCompare(got[:], h.digest[:]) == 1
 }
@@ -188,8 +195,16 @@ func setClass(w http.ResponseWriter, class string) {
 }
 
 func (h *handler) fallback(w http.ResponseWriter, r *http.Request) {
+	allow := ""
 	switch p := r.URL.Path; {
-	case p == "/healthz" || p == "/v1/lookup" || p == "/v1/store" || strings.HasPrefix(p, "/v1/functions/"):
+	case p == "/healthz" || strings.HasPrefix(p, "/v1/functions/"):
+		allow = "GET"
+	case p == "/v1/lookup" || p == "/v1/store":
+		allow = "POST"
+	}
+	switch {
+	case allow != "":
+		w.Header().Set("Allow", allow)
 		setClass(w, "method_not_allowed")
 		writeError(w, http.StatusMethodNotAllowed, "invalid_request", "method not allowed")
 	default:
@@ -261,7 +276,7 @@ func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.api.Lookup(r.Context(), c)
 	if err != nil {
-		replyError(w, err)
+		replyError(w, r, err)
 		return
 	}
 	out := lookupResponse{
@@ -321,7 +336,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.api.Store(r.Context(), c, suite, []byte(*req.Body))
 	if err != nil {
-		replyError(w, err)
+		replyError(w, r, err)
 		return
 	}
 	if res.EmbedError != "" {
@@ -339,14 +354,14 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	key, ok := strings.CutSuffix(r.PathValue("rest"), keySuffix)
-	if !ok || key == "" || strings.Contains(key, "%") {
+	if !ok || key == "" || strings.Contains(key, "%") || !validKeyText(key) {
 		setClass(w, "invalid_request")
 		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go")
 		return
 	}
 	k, info, found, err := h.api.Get(r.Context(), key)
 	if err != nil {
-		replyError(w, err)
+		replyError(w, r, err)
 		return
 	}
 	if !found {
@@ -358,6 +373,20 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		Key       string         `json:"key"`
 		Rendering *renderingJSON `json:"rendering"`
 	}{k, renderingOf(&info)})
+}
+
+// validKeyText reports whether ref is valid UTF-8 of at most 512 bytes with no
+// control characters.
+func validKeyText(ref string) bool {
+	if len(ref) > maxKeyBytes || !utf8.ValidString(ref) {
+		return false
+	}
+	for _, r := range ref {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return false
+		}
+	}
+	return true
 }
 
 func writeInvalid(w http.ResponseWriter, msg string) {
@@ -431,8 +460,13 @@ func jsonContentType(v string) bool {
 
 // replyError maps a service error to a status and envelope. Upstream failures
 // get a generic message and are logged by class only.
-func replyError(w http.ResponseWriter, err error) {
+func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled):
+		// The client went away; there is nobody to answer.
+		if rec, ok := w.(*recorder); ok {
+			rec.status, rec.class = 499, "canceled"
+		}
 	case errors.Is(err, ErrInvalid):
 		msg := strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		writeInvalid(w, msg)
@@ -469,7 +503,7 @@ func upstreamClass(err error) string {
 	case errors.Is(err, sandbox.ErrOutputTooLarge):
 		return "sandbox_output"
 	case errors.Is(err, context.DeadlineExceeded):
-		return "deadline"
+		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
 	}

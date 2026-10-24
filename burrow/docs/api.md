@@ -10,8 +10,9 @@ server log, so a failure can be matched to a log line).
 ## Authentication
 
 Every endpoint except `GET /healthz` needs `Authorization: Bearer <token>`. The token is the contents of
-`/etc/burrow/token` (override with `BURROW_TOKEN_FILE`). A missing, malformed or wrong token gets 401 with
-`WWW-Authenticate: Bearer`.
+`/etc/burrow/token` (override with `BURROW_TOKEN_FILE`). The scheme name is case-insensitive (`Bearer`, `bearer`), followed by exactly one space or tab. A missing,
+malformed or wrong token gets 401 with `WWW-Authenticate: Bearer`. A wrong method on a known path is 405 with an
+`Allow` header; callers without a valid token get 401 first.
 
 ```
 Authorization: Bearer 0123456789abcdef0123456789abcdef0123456789
@@ -49,6 +50,12 @@ Every non-2xx response has this shape:
 | 429 | `busy` | too many stores in flight; carries `Retry-After: 30` | retry after 30 seconds |
 | 500 | `internal` | a bug (panic); message is generic | report with the `X-Request-Id` |
 | 502 | `upstream` | embedder, LLM, sandbox (podman error, timeout, output too large) or database failure; message is always `upstream failure`, details only in the server log | retry with backoff (for example 5 s, 15 s, 45 s, then give up); a lookup that keeps failing is a miss |
+
+Requests with unusual paths such as `//` or `..` may get a 307 redirect with an empty body from the Go router.
+Clients should not generate such paths. Keys over 512 bytes, keys that are not valid UTF-8 and keys containing
+control characters (including NUL and newline) are 400 `invalid_request`. A client that disconnects gets no
+response; the server logs it as status 499, class `canceled`. A request that runs past the 4 minute limit is 502
+`upstream`.
 
 A body that fails to compile is the caller's fault, so it is 400 with the compiler output (capped at 2048 bytes,
 control characters other than newline and tab removed):
@@ -143,6 +150,12 @@ contract was new.
 
 Errors: 400 for an invalid contract, vectors or body (including a compile failure), 409 when vectors differ from the
 stored suite, 429 when busy, 502 for upstream failures.
+
+A store that is rejected with 400 for its body (compile failure, forbidden import, wrong `Run` signature) or for its
+contract (effects, an unsupported type) still leaves the contract and its vectors stored, because they are saved
+before the body is checked. Vectors are write-once, so a retry with the same contract and DIFFERENT vectors returns
+409: retry with the same vectors and a fixed body. A contract with effects can therefore later be returned by lookup
+with `rendering: null` and `eligible: false`.
 
 ### Pure-leaf eligibility (what the Go plug-in accepts)
 

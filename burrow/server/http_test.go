@@ -165,7 +165,8 @@ func TestAuth(t *testing.T) {
 		{"long", "Bearer " + testToken + "extra"},
 		{"basic scheme", "Basic " + testToken},
 		{"no scheme", testToken},
-		{"lowercase scheme", "bearer " + testToken},
+		{"double space", "Bearer  " + testToken},
+		{"basic upper", "BASIC " + testToken},
 		{"empty token", "Bearer "},
 	}
 	for _, tc := range cases {
@@ -181,9 +182,146 @@ func TestAuth(t *testing.T) {
 			}
 		}
 	}
-	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
-	if rec.Code != 200 {
-		t.Fatalf("correct token: %d %s", rec.Code, rec.Body)
+	for _, a := range []string{"Bearer " + testToken, "bearer " + testToken, "BEARER " + testToken, "Bearer\t" + testToken} {
+		rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, map[string]string{"Authorization": a})
+		if rec.Code != 200 {
+			t.Fatalf("correct token %q: %d %s", a[:7], rec.Code, rec.Body)
+		}
+	}
+}
+
+type failReader struct{ t *testing.T }
+
+func (f failReader) Read([]byte) (int, error) {
+	f.t.Error("request body was read")
+	return 0, io.EOF
+}
+
+func TestUnauthenticatedBodyNotRead(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	req := httptest.NewRequest("POST", "/v1/store", failReader{t})
+	req.ContentLength = 10 << 20
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	wantError(t, rec, 401, "unauthorized")
+}
+
+func TestChunkedOversizeBody(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	req := httptest.NewRequest("POST", "/v1/store", io.LimitReader(zeroReader{}, 5<<20))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	wantError(t, rec, 413, "invalid_request")
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'a'
+	}
+	return len(p), nil
+}
+
+func TestAllowHeaderOn405(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	for path, method := range map[string]string{"/v1/lookup": "POST", "/v1/store": "POST", "/healthz": "GET", "/v1/functions/a%40aaaaaaaaaaaa/go": "GET"} {
+		verb := "PUT"
+		rec := do(h, verb, path, "{}", nil)
+		wantError(t, rec, 405, "invalid_request")
+		if rec.Header().Get("Allow") != method {
+			t.Errorf("%s: Allow = %q, want %q", path, rec.Header().Get("Allow"), method)
+		}
+	}
+	rec := do(h, "PUT", "/v1/lookup", "{}", map[string]string{"Authorization": ""})
+	wantError(t, rec, 401, "unauthorized")
+	if rec.Header().Get("Allow") != "" {
+		t.Error("Allow on 401")
+	}
+	if got := do(h, "GET", "/nope", "", nil).Header().Get("Allow"); got != "" {
+		t.Errorf("Allow on 404 = %q", got)
+	}
+}
+
+func TestUnmatchedRouteLogsMethod(t *testing.T) {
+	h, logs := testHandler(okAPI())
+	do(h, "GET", "/unknown/"+marker, "", nil)
+	do(h, "PUT", "/v1/lookup", "{}", nil)
+	do(h, "BREW", "/x", "", map[string]string{"Authorization": ""})
+	out := logs.String()
+	for _, want := range []string{"GET - 404 ", "PUT - 405 ", "OTHER - 401 "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, marker) || strings.Contains(out, "BREW") {
+		t.Errorf("log leaks:\n%s", out)
+	}
+}
+
+func TestGetKeyRejectsBadText(t *testing.T) {
+	called := false
+	api := okAPI()
+	api.get = func(_ context.Context, ref string) (string, RenderingInfo, bool, error) {
+		called = true
+		return "", RenderingInfo{}, false, fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
+	}
+	h, _ := testHandler(api)
+	long := strings.Repeat("a", 513-len("@aaaaaaaaaaaa")) + "@aaaaaaaaaaaa"
+	if len(long) != 513 {
+		t.Fatal("fixture length")
+	}
+	for name, p := range map[string]string{
+		"nul": "/v1/functions/a%00b%40aaaaaaaaaaaa/go", "invalid utf8": "/v1/functions/a%FFb%40aaaaaaaaaaaa/go",
+		"newline": "/v1/functions/a%0Ab%40aaaaaaaaaaaa/go", "del": "/v1/functions/a%7Fb%40aaaaaaaaaaaa/go",
+		"c1": "/v1/functions/a%C2%85b%40aaaaaaaaaaaa/go", "513 bytes": "/v1/functions/" + long + "/go",
+	} {
+		rec := do(h, "GET", p, "", nil)
+		wantError(t, rec, 400, "invalid_request")
+		if called {
+			t.Fatalf("%s reached the service", name)
+		}
+	}
+	ok := strings.Repeat("a", 512-len("@aaaaaaaaaaaa")) + "@aaaaaaaaaaaa"
+	if rec := do(h, "GET", "/v1/functions/"+ok+"/go", "", nil); rec.Code != 404 || !called {
+		t.Fatalf("512 byte key: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestClientCancelNotUpstream(t *testing.T) {
+	api := okAPI()
+	api.lookup = func(ctx context.Context, _ contract.Contract) (LookupResult, error) {
+		return LookupResult{}, fmt.Errorf("lookup: %w", ctx.Err())
+	}
+	h, logs := testHandler(api)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest("POST", "/v1/lookup", strings.NewReader(`{"contract":`+contractJSON+`}`)).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Body.Len() != 0 {
+		t.Fatalf("wrote a body: %s", rec.Body)
+	}
+	if out := logs.String(); !strings.Contains(out, "POST /v1/lookup 499 ") || !strings.Contains(out, "class=canceled") || strings.Contains(out, "502") {
+		t.Fatalf("log %q", out)
+	}
+}
+
+func TestDeadlineIsUpstreamTimeout(t *testing.T) {
+	api := okAPI()
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+		return LookupResult{}, fmt.Errorf("x: %w", context.DeadlineExceeded)
+	}
+	h, logs := testHandler(api)
+	wantError(t, do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil), 502, "upstream")
+	if !strings.Contains(logs.String(), "class=upstream:timeout") {
+		t.Fatalf("log %q", logs.String())
 	}
 }
 
@@ -602,6 +740,9 @@ func TestReadToken(t *testing.T) {
 			t.Fatal(err)
 		}
 		return p
+	}
+	if tok, err := ReadToken(write("crlf", testToken+"\r\n", 0o600)); err != nil || tok != testToken {
+		t.Fatalf("crlf: %q %v", tok, err)
 	}
 	good := write("good", testToken+"\n", 0o640)
 	tok, err := ReadToken(good)
