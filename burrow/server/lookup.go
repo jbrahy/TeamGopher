@@ -18,6 +18,7 @@ import (
 const (
 	maxStores       = 4
 	maxFailures     = 10
+	maxVectors      = 1000
 	maxFailureBytes = 200
 	embedTimeout    = 60 * time.Second
 	langGo          = "go"
@@ -27,6 +28,10 @@ const (
 // in flight.
 var ErrBusy = errors.New("too many stores in flight")
 
+// ErrInvalid marks a Store request rejected for its content: an invalid
+// contract, vectors or body. Callers map it to a client error.
+var ErrInvalid = errors.New("invalid request")
+
 // Service implements lookup and store over a catalog.
 type Service struct {
 	Catalog  *catalog.Store
@@ -34,6 +39,7 @@ type Service struct {
 	Verifier catalog.Verifier
 	Runner   sandbox.Runner
 
+	waiting  func()
 	stores   chan struct{}
 	verifier chan struct{}
 	verifyFn func(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (verify.Outcome, error)
@@ -76,10 +82,20 @@ type LookupResult struct {
 type serialVerifier struct{ s *Service }
 
 func (v serialVerifier) Verify(ctx context.Context, want, cand contract.Contract) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	select {
 	case v.s.verifier <- struct{}{}:
-	case <-ctx.Done():
-		return false, ctx.Err()
+	default:
+		if v.s.waiting != nil {
+			v.s.waiting()
+		}
+		select {
+		case v.s.verifier <- struct{}{}:
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
 	}
 	defer func() { <-v.s.verifier }()
 	return v.s.Verifier.Verify(ctx, want, cand)
@@ -163,16 +179,19 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 		return StoreResult{}, ErrBusy
 	}
 	if err := c.Validate(); err != nil {
-		return StoreResult{}, fmt.Errorf("invalid contract: %w", err)
+		return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
+	}
+	if len(suite) > maxVectors {
+		return StoreResult{}, fmt.Errorf("%w: vectors must not exceed %d entries", ErrInvalid, maxVectors)
 	}
 	if err := suite.Validate(c); err != nil {
-		return StoreResult{}, fmt.Errorf("invalid vectors: %w", err)
+		return StoreResult{}, fmt.Errorf("%w: vectors: %w", ErrInvalid, err)
 	}
 	if len(body) == 0 {
-		return StoreResult{}, errors.New("body must not be empty")
+		return StoreResult{}, fmt.Errorf("%w: body must not be empty", ErrInvalid)
 	}
 	if len(body) >= catalog.MaxBodyBytes {
-		return StoreResult{}, errors.New("body too large")
+		return StoreResult{}, fmt.Errorf("%w: body must be under %d bytes", ErrInvalid, catalog.MaxBodyBytes)
 	}
 	key, created, err := s.Catalog.Put(ctx, c)
 	if err != nil {

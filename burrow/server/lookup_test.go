@@ -67,18 +67,18 @@ func unitVec(i int) []float32 {
 }
 
 type fakeVerifier struct {
-	ok   bool
-	err  error
-	fn   func(ctx context.Context) (bool, error)
-	n    atomic.Int32
-	cur  atomic.Int32
-	over atomic.Bool
+	ok  bool
+	err error
+	fn  func(ctx context.Context) (bool, error)
+	n   atomic.Int32
+	cur atomic.Int32
+	max atomic.Int32
 }
 
 func (f *fakeVerifier) Verify(ctx context.Context, _, _ contract.Contract) (bool, error) {
 	f.n.Add(1)
-	if f.cur.Add(1) > 1 {
-		f.over.Store(true)
+	c := f.cur.Add(1)
+	for m := f.max.Load(); c > m && !f.max.CompareAndSwap(m, c); m = f.max.Load() {
 	}
 	defer f.cur.Add(-1)
 	if f.fn != nil {
@@ -228,27 +228,39 @@ func TestLookupSerializesVerifier(t *testing.T) {
 	st := newTestStore(t)
 	h := putVerified(t, st, otherContract("Slugify"), "body")
 	embedStored(t, st, h, 1)
+	proceed := make(chan struct{})
+	var once sync.Once
 	v := &fakeVerifier{fn: func(context.Context) (bool, error) {
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-proceed:
+		case <-time.After(3 * time.Second):
+		}
 		return false, nil
 	}}
 	svc := New(st, vecEmbedder{vec: unitVec(1)}, v, sandbox.Runner{})
-	var wg sync.WaitGroup
+	svc.waiting = func() { once.Do(func() { close(proceed) }) }
+	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
-		wg.Add(1)
 		go func() {
-			defer wg.Done()
-			if _, err := svc.Lookup(context.Background(), otherContract("Slug")); err != nil {
-				t.Error(err)
-			}
+			_, err := svc.Lookup(context.Background(), otherContract("Slug"))
+			errs <- err
 		}()
 	}
-	wg.Wait()
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("lookups did not finish")
+		}
+	}
 	if v.n.Load() != 2 {
 		t.Fatalf("verify calls = %d", v.n.Load())
 	}
-	if v.over.Load() {
-		t.Fatal("verifier calls overlapped")
+	if m := v.max.Load(); m != 1 {
+		t.Fatalf("max concurrent verifier calls = %d, want 1", m)
 	}
 }
 
@@ -257,42 +269,78 @@ func TestLookupCancelledWhileWaitingForVerifier(t *testing.T) {
 	h := putVerified(t, st, otherContract("Slugify"), "body")
 	embedStored(t, st, h, 1)
 	release := make(chan struct{})
-	entered := make(chan struct{}, 1)
+	holding := make(chan struct{}, 1)
 	v := &fakeVerifier{fn: func(context.Context) (bool, error) {
-		select {
-		case entered <- struct{}{}:
-		default:
-		}
+		holding <- struct{}{}
 		<-release
 		return false, nil
 	}}
 	svc := New(st, vecEmbedder{vec: unitVec(1)}, v, sandbox.Runner{})
-	done := make(chan error, 1)
+	waiting := make(chan struct{}, 1)
+	svc.waiting = func() { waiting <- struct{}{} }
+	first := make(chan error, 1)
 	go func() {
 		_, err := svc.Lookup(context.Background(), otherContract("Slug"))
-		done <- err
+		first <- err
 	}()
-	<-entered
+	select {
+	case <-holding:
+	case <-time.After(20 * time.Second):
+		t.Fatal("first lookup never reached the verifier")
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	res := make(chan error, 1)
+	defer cancel()
+	second := make(chan error, 1)
 	go func() {
 		_, err := svc.Lookup(ctx, otherContract("Slug"))
-		res <- err
+		second <- err
 	}()
-	time.Sleep(300 * time.Millisecond)
+	select {
+	case <-waiting:
+	case <-time.After(20 * time.Second):
+		close(release)
+		t.Fatal("second lookup never waited for the slot")
+	}
+	start := time.Now()
 	cancel()
 	select {
-	case err := <-res:
+	case err := <-second:
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v", err)
 		}
+		if d := time.Since(start); d > time.Second {
+			t.Fatalf("took %v", d)
+		}
 	case <-time.After(5 * time.Second):
+		close(release)
 		t.Fatal("cancelled lookup did not return")
 	}
+	if n := v.n.Load(); n != 1 {
+		t.Fatalf("verifier calls = %d, want 1", n)
+	}
 	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	select {
+	case err := <-first:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("first lookup did not finish")
+	}
+}
+
+func TestSerialVerifierCancelledNeverVerifies(t *testing.T) {
+	v := &fakeVerifier{ok: true}
+	svc := New(nil, nil, v, sandbox.Runner{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := serialVerifier{svc}.Verify(ctx, contract.Contract{}, contract.Contract{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if v.n.Load() != 0 {
+		t.Fatal("verifier ran for a cancelled context")
 	}
 }
 
@@ -385,17 +433,31 @@ func TestStoreRejectsBeforeDB(t *testing.T) {
 		return verify.Outcome{}, nil
 	}
 	c, suite := hmacFixture(t)
-	if _, err := svc.Store(context.Background(), c, nil, []byte("b")); err == nil {
-		t.Fatal("empty suite accepted")
+	big := make(vector.Suite, 1001)
+	for i := range big {
+		big[i] = suite[0]
 	}
-	if _, err := svc.Store(context.Background(), contract.Contract{}, suite, []byte("b")); err == nil {
-		t.Fatal("invalid contract accepted")
+	cases := []struct {
+		name  string
+		c     contract.Contract
+		suite vector.Suite
+		body  []byte
+		want  string
+	}{
+		{"empty suite", c, nil, []byte("b"), "at least one vector"},
+		{"invalid contract", contract.Contract{}, suite, []byte("b"), "verb must not be empty"},
+		{"empty body", c, suite, nil, "body must not be empty"},
+		{"oversize body", c, suite, make([]byte, catalog.MaxBodyBytes), fmt.Sprintf("body must be under %d bytes", catalog.MaxBodyBytes)},
+		{"too many vectors", c, big, []byte("b"), "vectors must not exceed 1000 entries"},
 	}
-	if _, err := svc.Store(context.Background(), c, suite, make([]byte, catalog.MaxBodyBytes)); err == nil {
-		t.Fatal("oversize body accepted")
-	}
-	if _, err := svc.Store(context.Background(), c, suite, nil); err == nil {
-		t.Fatal("empty body accepted")
+	for _, tc := range cases {
+		_, err := svc.Store(context.Background(), tc.c, tc.suite, tc.body)
+		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v", tc.name, err)
+		}
+		if errors.Is(err, ErrBusy) {
+			t.Errorf("%s: err is ErrBusy", tc.name)
+		}
 	}
 }
 
@@ -427,14 +489,62 @@ func TestStoreVerifyErrorReturned(t *testing.T) {
 	boom := errors.New("compile failed")
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{}, boom)
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); !errors.Is(err, boom) {
+	_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	if !errors.Is(err, boom) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v", err)
 	}
-	// slot was released: four more stores still work
-	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("e", 64)}, nil)
-	for i := 0; i < 5; i++ {
-		if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
-			t.Fatalf("store %d: %v", i, err)
+}
+
+// assertSlotsFree proves no store slot is held: maxStores concurrent stores
+// all enter verifyFn, one more gets ErrBusy at once, then all finish.
+func assertSlotsFree(t *testing.T, svc *Service, c contract.Contract, suite vector.Suite) {
+	t.Helper()
+	saved := svc.verifyFn
+	defer func() { svc.verifyFn = saved }()
+	block := make(chan struct{})
+	entered := make(chan struct{}, maxStores)
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+		entered <- struct{}{}
+		<-block
+		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("f", 64)}, nil
+	}
+	errs := make(chan error, maxStores)
+	for i := 0; i < maxStores; i++ {
+		go func() {
+			_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+			errs <- err
+		}()
+	}
+	for i := 0; i < maxStores; i++ {
+		select {
+		case <-entered:
+		case err := <-errs:
+			close(block)
+			t.Fatalf("store %d ended before verify: %v", i, err)
+		case <-time.After(20 * time.Second):
+			close(block)
+			t.Fatalf("only %d of %d stores entered verify", i, maxStores)
+		}
+	}
+	start := time.Now()
+	_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	if !errors.Is(err, ErrBusy) || errors.Is(err, ErrInvalid) {
+		close(block)
+		t.Fatalf("extra store err = %v", err)
+	}
+	if time.Since(start) > time.Second {
+		close(block)
+		t.Fatal("ErrBusy was not immediate")
+	}
+	close(block)
+	for i := 0; i < maxStores; i++ {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatalf("blocked store: %v", err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("blocked stores did not finish")
 		}
 	}
 }
@@ -442,38 +552,38 @@ func TestStoreVerifyErrorReturned(t *testing.T) {
 func TestStoreBusy(t *testing.T) {
 	st := newTestStore(t)
 	c, suite := hmacFixture(t)
+	assertSlotsFree(t, New(st, nil, nil, sandbox.Runner{}), c, suite)
+}
+
+func TestStoreReleasesSlotOnEveryPath(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	ok := verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("e", 64)}
+	items := []verify.VectorFailure{{Name: "v", Expected: "x", Actual: "y"}}
+	other := append(vector.Suite(nil), suite[:len(suite)-1]...)
+	cases := []struct {
+		name  string
+		suite vector.Suite
+		fn    func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error)
+		check func(error) bool
+	}{
+		{"validation error", nil, stubVerify(ok, nil), func(e error) bool { return errors.Is(e, ErrInvalid) }},
+		{"vectors differ", other, stubVerify(ok, nil), func(e error) bool { return errors.Is(e, catalog.ErrVectorsExist) }},
+		{"verify error", suite, stubVerify(verify.Outcome{}, errors.New("compile failed")), func(e error) bool { return e != nil }},
+		{"candidate", suite, stubVerify(verify.Outcome{Version: 2, Status: "candidate", Failing: items}, &verify.Failures{Items: items}), func(e error) bool { return e == nil }},
+		{"success", suite, stubVerify(ok, nil), func(e error) bool { return e == nil }},
+	}
 	svc := New(st, nil, nil, sandbox.Runner{})
-	block := make(chan struct{})
-	var entered sync.WaitGroup
-	entered.Add(maxStores)
-	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
-		entered.Done()
-		<-block
-		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("f", 64)}, nil
-	}
-	var wg sync.WaitGroup
-	for i := 0; i < maxStores; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
-				t.Error(err)
-			}
-		}()
-	}
-	entered.Wait()
-	start := time.Now()
-	_, err := svc.Store(context.Background(), c, suite, []byte("body"))
-	if !errors.Is(err, ErrBusy) {
-		t.Fatalf("err = %v", err)
-	}
-	if time.Since(start) > time.Second {
-		t.Fatal("ErrBusy was not immediate")
-	}
-	close(block)
-	wg.Wait()
-	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("f", 64)}, nil)
+	svc.verifyFn = stubVerify(ok, nil)
 	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
-		t.Fatalf("after release: %v", err)
+		t.Fatal(err)
+	}
+	for _, tc := range cases {
+		svc.verifyFn = tc.fn
+		_, err := svc.Store(context.Background(), c, tc.suite, []byte("body"))
+		if !tc.check(err) {
+			t.Fatalf("%s: err = %v", tc.name, err)
+		}
+		assertSlotsFree(t, svc, c, suite)
 	}
 }
