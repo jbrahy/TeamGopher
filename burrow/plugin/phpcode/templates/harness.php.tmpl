@@ -1,0 +1,419 @@
+<?php
+declare(strict_types=1);
+{{range .Failures}}
+const {{.Const}} = {{.Value}};
+{{- end}}
+
+final class BurrowFailure extends Exception
+{
+    public function __construct(public readonly string $kind)
+    {
+        parent::__construct($kind);
+    }
+}
+
+function fail(string $kind): BurrowFailure
+{
+    return new BurrowFailure($kind);
+}
+
+final class BurrowHarness
+{
+    private const IN_TYPES = {{.InTypes}};
+    private const OUT_TYPES = {{.OutTypes}};
+    private const JSON_FLAGS = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
+
+    private static bool $done = false;
+
+    private static function kindOf(mixed $v): string
+    {
+        return match (true) {
+            $v === null => 'null',
+            is_bool($v) => 'boolean',
+            is_int($v), is_float($v) => 'number',
+            is_string($v) => 'string',
+            is_array($v) => 'array',
+            is_object($v) => 'object',
+            default => 'unknown',
+        };
+    }
+
+    private static function want(string $what, mixed $v): never
+    {
+        throw new UnexpectedValueException('expected ' . $what . ', got ' . self::kindOf($v));
+    }
+
+    private static function fromBase64(string $s): string
+    {
+        // base64_decode in strict mode skips whitespace and accepts missing padding, so check the shape first.
+        // The pattern has no nested repetition: a long input would exhaust the PCRE backtrack or JIT limits.
+        if (strlen($s) % 4 !== 0 || preg_match('/\A[A-Za-z0-9+\/]*={0,2}\z/', $s) !== 1) {
+            throw new UnexpectedValueException('invalid base64');
+        }
+        $b = base64_decode($s, true);
+        if ($b === false) {
+            throw new UnexpectedValueException('invalid base64');
+        }
+        return $b;
+    }
+
+    private static function decode(array|string $t, mixed $v): mixed
+    {
+        if (is_string($t)) {
+            switch ($t) {
+                case 'string':
+                    if (!is_string($v)) {
+                        self::want('string', $v);
+                    }
+                    return $v;
+                case 'int64':
+                    if (!is_int($v)) {
+                        self::want('int64', $v);
+                    }
+                    return $v;
+                case 'float64':
+                    if (is_int($v)) {
+                        return (float) $v;
+                    }
+                    if (!is_float($v)) {
+                        self::want('float64', $v);
+                    }
+                    if (!is_finite($v)) {
+                        throw new UnexpectedValueException('float64 out of range');
+                    }
+                    return $v;
+                case 'bool':
+                    if (!is_bool($v)) {
+                        self::want('bool', $v);
+                    }
+                    return $v;
+                case 'bytes':
+                    if (!is_string($v)) {
+                        self::want('base64 string', $v);
+                    }
+                    return self::fromBase64($v);
+            }
+            throw new UnexpectedValueException('unknown type ' . $t);
+        }
+        switch ($t[0]) {
+            case 'optional':
+                return $v === null ? null : self::decode($t[1], $v);
+            case 'list':
+                if (!is_array($v)) {
+                    self::want('array', $v);
+                }
+                $out = [];
+                foreach ($v as $e) {
+                    $out[] = self::decode($t[1], $e);
+                }
+                return $out;
+            case 'map':
+                if (!is_object($v)) {
+                    self::want('object', $v);
+                }
+                $out = [];
+                foreach (get_object_vars($v) as $k => $e) {
+                    $out[$k] = self::decode($t[1], $e);
+                }
+                return $out;
+            case 'record':
+                if (!is_object($v)) {
+                    self::want('object', $v);
+                }
+                $vars = get_object_vars($v);
+                $out = [];
+                foreach ($t[1] as [$name, $ft]) {
+                    if (array_key_exists($name, $vars)) {
+                        $out[$name] = self::decode($ft, $vars[$name]);
+                    } elseif (is_array($ft) && $ft[0] === 'optional') {
+                        $out[$name] = null;
+                    } else {
+                        throw new UnexpectedValueException('missing field ' . $name);
+                    }
+                }
+                return $out;
+        }
+        throw new UnexpectedValueException('unknown type ' . $t[0]);
+    }
+
+    private static function encode(array|string $t, mixed $v): mixed
+    {
+        if (is_string($t)) {
+            switch ($t) {
+                case 'string':
+                    if (!is_string($v)) {
+                        throw new UnexpectedValueException('expected string, got ' . get_debug_type($v));
+                    }
+                    return $v;
+                case 'int64':
+                    if (!is_int($v)) {
+                        throw new UnexpectedValueException('expected int, got ' . get_debug_type($v));
+                    }
+                    return $v;
+                case 'float64':
+                    if (is_int($v)) {
+                        return (float) $v;
+                    }
+                    if (!is_float($v)) {
+                        throw new UnexpectedValueException('expected float, got ' . get_debug_type($v));
+                    }
+                    if (is_nan($v) || is_infinite($v)) {
+                        throw new UnexpectedValueException('float64 is not finite');
+                    }
+                    return $v;
+                case 'bool':
+                    if (!is_bool($v)) {
+                        throw new UnexpectedValueException('expected bool, got ' . get_debug_type($v));
+                    }
+                    return $v;
+                case 'bytes':
+                    if ($v === null) {
+                        return '';
+                    }
+                    if (!is_string($v)) {
+                        throw new UnexpectedValueException('expected string, got ' . get_debug_type($v));
+                    }
+                    return base64_encode($v);
+            }
+            throw new UnexpectedValueException('unknown type ' . $t);
+        }
+        switch ($t[0]) {
+            case 'optional':
+                return $v === null ? null : self::encode($t[1], $v);
+            case 'list':
+                if ($v === null) {
+                    return [];
+                }
+                if (!is_array($v)) {
+                    throw new UnexpectedValueException('expected list, got ' . get_debug_type($v));
+                }
+                if (!array_is_list($v)) {
+                    throw new UnexpectedValueException('expected list, got associative array');
+                }
+                $out = [];
+                foreach ($v as $e) {
+                    $out[] = self::encode($t[1], $e);
+                }
+                return $out;
+            case 'map':
+                if ($v === null) {
+                    return new stdClass();
+                }
+                if ($v instanceof stdClass) {
+                    $v = get_object_vars($v);
+                }
+                if (!is_array($v)) {
+                    throw new UnexpectedValueException('expected map, got ' . get_debug_type($v));
+                }
+                $out = new stdClass();
+                foreach ($v as $k => $e) {
+                    try {
+                        $out->{(string) $k} = self::encode($t[1], $e);
+                    } catch (Error) {
+                        throw new UnexpectedValueException('invalid map key');
+                    }
+                }
+                return $out;
+            case 'record':
+                if ($v instanceof stdClass) {
+                    $v = get_object_vars($v);
+                }
+                if (!is_array($v)) {
+                    throw new UnexpectedValueException('expected record, got ' . get_debug_type($v));
+                }
+                $out = new stdClass();
+                $declared = [];
+                foreach ($t[1] as [$name, $ft]) {
+                    $declared[$name] = true;
+                    if (array_key_exists($name, $v)) {
+                        $out->{$name} = self::encode($ft, $v[$name]);
+                    } elseif (is_array($ft) && $ft[0] === 'optional') {
+                        $out->{$name} = null;
+                    } else {
+                        throw new UnexpectedValueException('missing field ' . $name);
+                    }
+                }
+                foreach ($v as $k => $_) {
+                    if (!isset($declared[$k])) {
+                        throw new UnexpectedValueException('unexpected field ' . $k);
+                    }
+                }
+                return $out;
+        }
+        throw new UnexpectedValueException('unknown type ' . $t[0]);
+    }
+
+    private static function decodeInputs(mixed $raw): array
+    {
+        $want = count(self::IN_TYPES);
+        if (!is_array($raw) || count($raw) !== $want) {
+            throw new UnexpectedValueException(sprintf('decode input: want %d values, got %d', $want, is_array($raw) ? count($raw) : 0));
+        }
+        $args = [];
+        foreach (self::IN_TYPES as $i => $t) {
+            $v = $raw[$i];
+            if ($v === null && !(is_array($t) && $t[0] === 'optional')) {
+                throw new UnexpectedValueException('decode input ' . $i . ': null for non-optional parameter');
+            }
+            try {
+                $args[] = self::decode($t, $v);
+            } catch (UnexpectedValueException $e) {
+                throw new UnexpectedValueException('decode input ' . $i . ': ' . $e->getMessage());
+            }
+        }
+        return $args;
+    }
+
+    private static function encodeOutputs(mixed $ret): array
+    {
+        $n = count(self::OUT_TYPES);
+        if ($n === 0) {
+            return [];
+        }
+        if ($n === 1) {
+            $values = [$ret];
+        } else {
+            if (!is_array($ret) || !array_is_list($ret) || count($ret) !== $n) {
+                throw new UnexpectedValueException('run must return a list of ' . $n . ' values');
+            }
+            $values = $ret;
+        }
+        $out = [];
+        foreach (self::OUT_TYPES as $i => $t) {
+            $out[] = self::encode($t, $values[$i]);
+        }
+        return $out;
+    }
+
+    private static function panicText(Throwable $e): string
+    {
+        try {
+            $text = get_class($e) . ': ' . $e->getMessage();
+        } catch (Throwable) {
+            $text = 'Throwable';
+        }
+        if (preg_match('//u', $text) !== 1) {
+            $text = (string) preg_replace('/[^\x20-\x7e]/', '?', $text);
+        }
+        if (preg_match('/\A.{0,500}/su', $text, $m) === 1) {
+            $text = $m[0];
+        }
+        return 'panic: ' . $text;
+    }
+
+    private static function result(mixed $raw): array
+    {
+        try {
+            $args = self::decodeInputs($raw);
+        } catch (Throwable $e) {
+            return ['error' => $e->getMessage()];
+        }
+        try {
+            $ret = run(...$args);
+        } catch (BurrowFailure $f) {
+            try {
+                $kind = $f->kind;
+            } catch (Throwable) {
+                $kind = null;
+            }
+            if (!is_string($kind)) {
+                return ['error' => 'invalid failure kind'];
+            }
+            return ['failure' => $kind];
+        } catch (Throwable $e) {
+            return ['error' => self::panicText($e)];
+        }
+        try {
+            return ['output' => self::encodeOutputs($ret)];
+        } catch (Throwable $e) {
+            return ['error' => 'encode output: ' . $e->getMessage()];
+        }
+    }
+
+    private static function serialize(array $res): string
+    {
+        try {
+            return json_encode($res, self::JSON_FLAGS);
+        } catch (Throwable $e) {
+            return json_encode(['error' => 'encode result: ' . $e->getMessage()], self::JSON_FLAGS);
+        }
+    }
+
+    private static function quit(int $code, string $message): never
+    {
+        fwrite(STDERR, $message . "\n");
+        self::$done = true;
+        exit($code);
+    }
+
+    public static function main(): void
+    {
+        // Keep the real stdout private: output printed by the body goes to
+        // stderr through the output buffer, and the document is written to the
+        // handle saved here, which lives in this frame only.
+        $out = STDOUT;
+        ob_start(static function (string $buffer): string {
+            fwrite(STDERR, $buffer);
+            return '';
+        }, 1);
+        register_shutdown_function(static function (): void {
+            if (!self::$done) {
+                fwrite(STDERR, "harness: terminated before the results were written\n");
+                exit(2);
+            }
+        });
+        $input = stream_get_contents(STDIN);
+        if ($input === false) {
+            self::quit(2, 'decode request: cannot read stdin');
+        }
+        try {
+            $req = json_decode($input, false, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            self::quit(2, 'decode request: ' . $e->getMessage());
+        }
+        if (!($req instanceof stdClass)) {
+            self::quit(2, 'decode request: not an object');
+        }
+        $nonce = $req->nonce ?? null;
+        if (!is_string($nonce) || $nonce === '') {
+            self::quit(2, 'missing nonce');
+        }
+        $vectors = $req->vectors ?? null;
+        if (!is_array($vectors)) {
+            self::quit(2, 'decode request: vectors is not a list');
+        }
+        try {
+            require __DIR__ . '/body.php';
+        } catch (ParseError $e) {
+            self::quit(97, 'body.php:' . $e->getLine() . ': ' . $e->getMessage());
+        } catch (Throwable $e) {
+            self::quit(2, 'body failed to load: ' . self::panicText($e));
+        }
+        if (!function_exists('run')) {
+            self::quit(2, 'body does not define run');
+        }
+        set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+            if ((error_reporting() & $severity) === 0) {
+                return false;
+            }
+            throw new ErrorException($message, 0, $severity, $file, $line);
+        });
+        $results = [];
+        foreach ($vectors as $v) {
+            $raw = ($v instanceof stdClass && property_exists($v, 'input')) ? $v->input : null;
+            $results[] = self::serialize(self::result($raw));
+        }
+        $doc = '{"nonce":' . json_encode($nonce, self::JSON_FLAGS) . ',"results":[' . implode(',', $results) . "]}\n";
+        while ($doc !== '') {
+            $written = fwrite($out, $doc);
+            if ($written === false || $written === 0) {
+                self::quit(2, 'cannot write the results');
+            }
+            $doc = (string) substr($doc, $written);
+        }
+        fflush($out);
+        self::$done = true;
+    }
+}
+
+BurrowHarness::main();

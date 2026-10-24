@@ -73,3 +73,20 @@ func TestRegistryHasPython(t *testing.T) {
 		t.Fatalf("Names() = %v", Names())
 	}
 }
+
+func TestRegistryHasPhp(t *testing.T) {
+	l, err := Get("php")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "php" || l.BodyFile() != "body.php" {
+		t.Fatalf("got %q %q", l.Name(), l.BodyFile())
+	}
+	found := false
+	for _, n := range Names() {
+		found = found || n == "php"
+	}
+	if !found {
+		t.Fatalf("Names() = %v", Names())
+	}
+}

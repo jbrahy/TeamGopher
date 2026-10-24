@@ -1,0 +1,255 @@
+<?php
+declare(strict_types=1);
+
+// check.php parses body.php with token_get_all and applies the lint rules. It
+// never includes or executes the body. The lists below are generated from the
+// Go lists and a test keeps the two in sync.
+$PARAMS = {{.ParamsLit}};
+$CALLS = {{.Calls}};
+$CALL_PREFIXES = {{.CallPrefixes}};
+$WORDS = {{.Words}};
+$VARS = {{.Vars}};
+$CLASSES = {{.Classes}};
+$CLASS_PREFIXES = {{.ClassPrefix}};
+$LITERALS = {{.Literals}};
+$MAGIC = {{.Magic}};
+$RESERVED = {{.Reserved}};
+$CASTS = {{.Casts}};
+
+function bail(int $line, string $message): never
+{
+    fwrite(STDERR, 'body.php:' . $line . ': ' . $message . "\n");
+    exit(97);
+}
+
+function lineAt(string $src, int $pos): int
+{
+    return substr_count(substr($src, 0, $pos), "\n") + 1;
+}
+
+function startsWithAny(string $s, array $prefixes): bool
+{
+    foreach ($prefixes as $p) {
+        if (str_starts_with($s, $p)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function decodeEscapes(string $s): string
+{
+    $out = preg_replace_callback(
+        '/\\\\(?:([ntrvef\\\\$"])|([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u\{([0-9A-Fa-f]+)\})/',
+        static function (array $m): string {
+            if (($m[1] ?? null) !== null) {
+                return match ($m[1]) {
+                    'n' => "\n", 't' => "\t", 'r' => "\r", 'v' => "\v", 'e' => "\e", 'f' => "\f",
+                    default => $m[1],
+                };
+            }
+            if (($m[2] ?? null) !== null) {
+                return chr(((int) octdec($m[2])) & 0xFF);
+            }
+            if (($m[3] ?? null) !== null) {
+                return chr((int) hexdec($m[3]));
+            }
+            $cp = hexdec($m[4]);
+            return is_int($cp) && $cp < 128 ? chr($cp) : '?';
+        },
+        $s,
+        -1,
+        $count,
+        PREG_UNMATCHED_AS_NULL
+    );
+    return $out ?? $s;
+}
+
+function checkLiteral(string $s, int $line, bool $constant): void
+{
+    global $LITERALS, $CLASSES, $CLASS_PREFIXES;
+    if (preg_match('~[A-Za-z][A-Za-z0-9+.\-]*://~', $s) === 1) {
+        bail($line, 'stream wrapper in string not allowed');
+    }
+    if (!$constant) {
+        return;
+    }
+    foreach (explode('::', strtolower(trim($s))) as $p) {
+        $p = ltrim($p, '\\');
+        if (in_array($p, $LITERALS, true) || in_array($p, $CLASSES, true) || startsWithAny($p, $CLASS_PREFIXES)) {
+            bail($line, 'name in string not allowed: ' . $p);
+        }
+    }
+}
+
+try {
+    $src = file_get_contents(__DIR__ . '/body.php');
+    if ($src === false) {
+        bail(1, 'cannot read body.php');
+    }
+    if (preg_match('//u', $src) !== 1) {
+        bail(1, 'body must be valid UTF-8');
+    }
+    $pos = strpos($src, "\0");
+    if ($pos !== false) {
+        bail(lineAt($src, $pos), 'NUL byte not allowed');
+    }
+    if (preg_match('/\A<\?php(?:[ \t\r\n]|\z)/i', $src) !== 1) {
+        bail(1, 'body must start with <?php');
+    }
+    $pos = strpos($src, '?>');
+    if ($pos !== false) {
+        bail(lineAt($src, $pos), '?> not allowed');
+    }
+    $pos = strpos($src, '`');
+    if ($pos !== false) {
+        bail(lineAt($src, $pos), 'backtick not allowed');
+    }
+    $raw = token_get_all($src);
+} catch (Throwable $e) {
+    bail(1, 'parse error');
+}
+
+$toks = [];
+$line = 1;
+foreach ($raw as $t) {
+    if (is_array($t)) {
+        $line = $t[2] + substr_count($t[1], "\n");
+        if ($t[0] === T_WHITESPACE || $t[0] === T_COMMENT || $t[0] === T_DOC_COMMENT) {
+            continue;
+        }
+        $toks[] = [$t[0], $t[1], $t[2]];
+    } else {
+        $toks[] = [0, $t, $line];
+    }
+}
+
+$enumTok = defined('T_ENUM') ? constant('T_ENUM') : -1;
+$notIdent = [T_ENCAPSED_AND_WHITESPACE, T_END_HEREDOC, T_INLINE_HTML, T_VARIABLE, T_CONSTANT_ENCAPSED_STRING, T_START_HEREDOC, T_OPEN_TAG];
+$memberOps = [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW];
+$n = count($toks);
+$depth = 0;
+$runCount = 0;
+$runAt = -1;
+for ($i = 0; $i < $n; $i++) {
+    [$id, $text, $ln] = $toks[$i];
+    $prev = $toks[$i - 1] ?? null;
+    $next = $toks[$i + 1] ?? null;
+    if ($id === T_CLOSE_TAG || $id === T_INLINE_HTML || $id === T_OPEN_TAG_WITH_ECHO || ($id === T_OPEN_TAG && $i > 0)) {
+        bail($ln, '?> not allowed');
+    }
+    if ($id === T_DOLLAR_OPEN_CURLY_BRACES) {
+        bail($ln, 'variable variables not allowed');
+    }
+    if ($id === T_CURLY_OPEN) {
+        $depth++;
+        continue;
+    }
+    if ($id === 0) {
+        if ($text === '$') {
+            bail($ln, 'variable variables not allowed');
+        } elseif ($text === '{') {
+            $depth++;
+        } elseif ($text === '}') {
+            $depth--;
+        } elseif ($text === '(' && $prev !== null && ($prev[0] === T_VARIABLE || ($prev[0] === 0 && ($prev[1] === ')' || $prev[1] === ']')))) {
+            bail($ln, 'dynamic call not allowed');
+        }
+        continue;
+    }
+    if ($id === T_VARIABLE) {
+        $name = strtolower(substr($text, 1));
+        if (in_array($name, $VARS, true)) {
+            bail($ln, 'variable not allowed: $' . $name);
+        }
+        continue;
+    }
+    if ($id === T_CONSTANT_ENCAPSED_STRING) {
+        $inner = ltrim($text, 'bB');
+        $body = substr($inner, 1, -1);
+        $decoded = $inner[0] === "'" ? strtr($body, ['\\\\' => '\\', "\\'" => "'"]) : decodeEscapes($body);
+        checkLiteral($decoded, $ln, true);
+        continue;
+    }
+    if ($id === T_ENCAPSED_AND_WHITESPACE) {
+        $constant = $prev !== null && $prev[0] === T_START_HEREDOC && $next !== null && $next[0] === T_END_HEREDOC;
+        $nowdoc = $prev !== null && $prev[0] === T_START_HEREDOC && str_contains($prev[1], "'");
+        checkLiteral($nowdoc ? $text : decodeEscapes($text), $ln, $constant);
+        continue;
+    }
+    if (in_array($id, $notIdent, true) || preg_match('/\A\\\\?[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff\\\\]*\z/', $text) !== 1) {
+        continue;
+    }
+    $segs = explode('\\', strtolower(ltrim($text, '\\')));
+    foreach ($segs as $s) {
+        if (in_array($s, $WORDS, true)) {
+            bail($ln, 'name not allowed: ' . $s);
+        }
+        if (in_array($s, $CLASSES, true) || startsWithAny($s, $CLASS_PREFIXES)) {
+            bail($ln, 'class not allowed: ' . $s);
+        }
+        if (str_starts_with($s, '__') && !in_array($s, $MAGIC, true)) {
+            bail($ln, 'name not allowed: ' . $s);
+        }
+    }
+    $last = $segs[count($segs) - 1];
+    if ($prev !== null && $prev[0] === T_NEW && $id === T_CLASS) {
+        bail($ln, 'anonymous classes not allowed');
+    }
+    $isCall = $next !== null && $next[0] === 0 && $next[1] === '(';
+    $isMember = $prev !== null && in_array($prev[0], $memberOps, true);
+    if ($isCall && !$isMember && (in_array($last, $CALLS, true) || startsWithAny($last, $CALL_PREFIXES))) {
+        bail($ln, 'call not allowed: ' . $last);
+    }
+    $declares = $prev !== null && in_array($prev[0], [T_FUNCTION, T_CLASS, T_INTERFACE, T_TRAIT, $enumTok], true);
+    if ($depth === 0 && $declares && in_array($last, $RESERVED, true)) {
+        bail($ln, 'name reserved by the harness: ' . $last);
+    }
+    if ($depth === 0 && $prev !== null && $prev[0] === T_FUNCTION && $last === 'run' && count($segs) === 1) {
+        $runCount++;
+        if ($runAt < 0) {
+            $runAt = $i;
+        }
+    }
+}
+
+$wantList = '($' . implode(', $', $PARAMS) . ')';
+if (count($PARAMS) === 0) {
+    $wantList = '()';
+}
+if ($runCount === 0) {
+    bail(1, 'body must declare function run' . $wantList . ' at the top level');
+}
+if ($runCount > 1) {
+    bail(1, 'run must be declared exactly once');
+}
+if (!isset($toks[$runAt + 1]) || $toks[$runAt + 1][1] !== '(') {
+    bail($toks[$runAt][2], 'body must declare function run' . $wantList . ' at the top level');
+}
+$got = [];
+$p = 0;
+for ($j = $runAt + 1; $j < $n; $j++) {
+    [$id, $text, $ln] = $toks[$j];
+    if ($id === T_ATTRIBUTE) {
+        bail($ln, 'attributes are not allowed in the parameters of run');
+    }
+    if ($text === '(' || $text === '[') {
+        $p++;
+    } elseif ($text === ')' || $text === ']') {
+        $p--;
+        if ($p === 0) {
+            break;
+        }
+    } elseif ($text === '=') {
+        bail($ln, 'run parameters may not have default values');
+    } elseif ($text === '...') {
+        bail($ln, 'run parameters may not be variadic');
+    } elseif ($text === '&') {
+        bail($ln, 'run parameters may not be references');
+    } elseif ($id === T_VARIABLE && $p === 1) {
+        $got[] = substr($text, 1);
+    }
+}
+if ($got !== $PARAMS) {
+    bail($toks[$runAt][2], 'function run parameters ($' . implode(', $', $got) . ') must be ' . $wantList);
+}
