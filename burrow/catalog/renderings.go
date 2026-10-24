@@ -23,6 +23,10 @@ var ErrVectorsExist = errors.New("vectors already exist")
 // MaxBodyBytes is the exclusive upper bound on a rendering body: a body must be shorter.
 const MaxBodyBytes = 1 << 20
 
+// ErrVerifiedExists is returned by ReplaceVectors when the function already
+// has a verified rendering, whose vectors are therefore fixed.
+var ErrVerifiedExists = errors.New("function has a verified rendering")
+
 const pgForeignKeyCode = "23503"
 
 var (
@@ -136,6 +140,57 @@ func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) err
 	return nil
 }
 
+// ReplaceVectors makes v the stored suite for the function with the given
+// hash, replacing any earlier one, but only while the function has no verified
+// rendering in any language; otherwise it returns ErrVerifiedExists and
+// changes nothing. With no suite stored it acts as a plain put. It returns an
+// error wrapping ErrNotFound for an unknown function. Renderings are left
+// alone. The function row is locked for the check and the write, and a
+// rendering insert takes a share lock on that row, so a verified insert and a
+// replace are serialized.
+func (s *Store) ReplaceVectors(ctx context.Context, hash string, v vector.Suite) error {
+	if err := validateHash(hash); err != nil {
+		return fmt.Errorf("replace vectors: %w", err)
+	}
+	if len(v) == 0 {
+		return errors.New("replace vectors: vectors must not be empty")
+	}
+	body, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode vectors: %w", err)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin replace vectors: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked string
+	err = tx.QueryRow(ctx, `select intent_hash from functions where intent_hash = $1 for update`, hash).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("replace vectors %s: %w", hash, ErrNotFound)
+	}
+	if err != nil {
+		return fmt.Errorf("lock function: %w", err)
+	}
+	var has bool
+	if err := tx.QueryRow(ctx,
+		`select exists (select 1 from renderings where intent_hash = $1 and status = 'verified')`, hash).Scan(&has); err != nil {
+		return fmt.Errorf("select verified exists: %w", err)
+	}
+	if has {
+		return fmt.Errorf("replace vectors %s: %w", hash, ErrVerifiedExists)
+	}
+	if _, err := tx.Exec(ctx,
+		`insert into test_vectors (intent_hash, vectors) values ($1, $2)
+		 on conflict (intent_hash) do update set vectors = excluded.vectors`, hash, body); err != nil {
+		return fmt.Errorf("upsert vectors: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit replace vectors: %w", err)
+	}
+	return nil
+}
+
 // Vectors returns the suite stored for hash in its original order, or an
 // error wrapping ErrNotFound.
 func (s *Store) Vectors(ctx context.Context, hash string) (vector.Suite, error) {
@@ -198,9 +253,10 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 	return version, nil
 }
 
-// VerifiedBody returns the highest verified version of the rendering for
-// (hash, lang), or an error wrapping ErrNotFound. Candidate and retired
-// renderings are never returned.
+// VerifiedBody returns the lowest verified version of the rendering for
+// (hash, lang), the first body that passed, or an error wrapping ErrNotFound.
+// A later passing body is stored as verified but not served until a promotion
+// step exists. Candidate and retired renderings are never returned.
 func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering, error) {
 	if err := validateHash(hash); err != nil {
 		return Rendering{}, fmt.Errorf("verified body: %w", err)
@@ -213,7 +269,7 @@ func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering,
 		`select intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at
 		 from renderings
 		 where intent_hash = $1 and lang = $2 and status = 'verified'
-		 order by version desc limit 1`, hash, lang).
+		 order by version asc limit 1`, hash, lang).
 		Scan(&r.IntentHash, &r.Lang, &r.Version, &r.Body, &r.ContentHash, &r.BehaviorHash, &r.Status, &r.VerifiedAt, &r.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Rendering{}, fmt.Errorf("verified body %s %s: %w", hash, lang, ErrNotFound)
@@ -222,4 +278,46 @@ func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering,
 		return Rendering{}, fmt.Errorf("select verified rendering: %w", err)
 	}
 	return r, nil
+}
+
+// FindVerifiedByBody returns the verified rendering for (hash, lang) whose
+// body equals body, the lowest version if several do, or an error wrapping
+// ErrNotFound.
+func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body []byte) (Rendering, error) {
+	if err := validateHash(hash); err != nil {
+		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
+	}
+	if err := validateLang(lang); err != nil {
+		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
+	}
+	sum := sha256.Sum256(body)
+	var r Rendering
+	err := s.pool.QueryRow(ctx,
+		`select intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at
+		 from renderings
+		 where intent_hash = $1 and lang = $2 and status = 'verified' and content_hash = $3
+		 order by version asc limit 1`, hash, lang, hex.EncodeToString(sum[:])).
+		Scan(&r.IntentHash, &r.Lang, &r.Version, &r.Body, &r.ContentHash, &r.BehaviorHash, &r.Status, &r.VerifiedAt, &r.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Rendering{}, fmt.Errorf("find verified by body %s %s: %w", hash, lang, ErrNotFound)
+	}
+	if err != nil {
+		return Rendering{}, fmt.Errorf("select verified by body: %w", err)
+	}
+	return r, nil
+}
+
+// HasVerified reports whether the function with the given hash has a verified
+// rendering in any language.
+func (s *Store) HasVerified(ctx context.Context, hash string) (bool, error) {
+	if err := validateHash(hash); err != nil {
+		return false, fmt.Errorf("has verified: %w", err)
+	}
+	var has bool
+	err := s.pool.QueryRow(ctx,
+		`select exists (select 1 from renderings where intent_hash = $1 and status = 'verified')`, hash).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("select verified exists: %w", err)
+	}
+	return has, nil
 }

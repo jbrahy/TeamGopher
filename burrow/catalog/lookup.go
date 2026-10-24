@@ -11,6 +11,11 @@ import (
 // lookupCandidates is how many nearest neighbours Lookup offers the Verifier.
 const lookupCandidates = 3
 
+// ErrMatchedMissing marks a function that a lookup matched but could not load
+// afterwards. It is an internal inconsistency, not a missing key, and must not
+// be reported as not found.
+var ErrMatchedMissing = errors.New("matched function missing")
+
 // Verifier decides whether a stored candidate satisfies a wanted contract.
 type Verifier interface {
 	// Verify reports whether candidate satisfies want, trait by trait.
@@ -99,6 +104,9 @@ func (s *Store) Lookup(ctx context.Context, e Embedder, v Verifier, want contrac
 	res := Result{Outcome: OutcomeNone}
 	for _, m := range matches {
 		cand, err := s.Get(ctx, m.Key.Hash)
+		if errors.Is(err, ErrNotFound) {
+			return Result{}, fmt.Errorf("lookup candidate %s: %w", m.Key.Hash, ErrMatchedMissing)
+		}
 		if err != nil {
 			return Result{}, fmt.Errorf("lookup candidate %s: %w", m.Key.Hash, err)
 		}

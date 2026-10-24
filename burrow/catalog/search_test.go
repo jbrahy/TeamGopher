@@ -103,6 +103,7 @@ func TestNearestOrderAndDistance(t *testing.T) {
 		if err := s.SetEmbedding(ctx, e.hash, e.v, fakeModel); err != nil {
 			t.Fatal(err)
 		}
+		markVerified(t, s, e.hash)
 	}
 
 	got, err := s.Nearest(ctx, vec(1, 0, 0), 10, fakeModel)
@@ -202,6 +203,7 @@ func TestNearestIgnoresOtherModels(t *testing.T) {
 	if err := s.SetEmbedding(ctx, k.Hash, vec(1, 0, 0), "model-a"); err != nil {
 		t.Fatal(err)
 	}
+	markVerified(t, s, k.Hash)
 	got, err := s.Nearest(ctx, vec(1, 0, 0), 5, "model-b")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("model-b: got %v, err %v, want nothing", got, err)
@@ -251,4 +253,40 @@ func mustVectorText(t *testing.T, v []float32) string {
 		t.Fatal(err)
 	}
 	return text
+}
+
+func TestNearestSkipsFunctionsWithoutVerifiedRendering(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	mk := func(verb string) contract.IntentKey {
+		c := loadFixture(t, "retry_a.json")
+		c.Verb, c.Object = verb, "nearest.thing"
+		k, _, err := s.Put(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetEmbedding(ctx, k.Hash, vec(1, 0, 0), fakeModel); err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	none, cand, ver, retired := mk("none"), mk("cand"), mk("ver"), mk("retired")
+	put := func(hash, status string) {
+		r := validRendering()
+		r.IntentHash, r.Status = hash, status
+		if status != "verified" {
+			r.VerifiedAt = nil
+		}
+		if _, err := s.PutRendering(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(cand.Hash, "candidate")
+	put(retired.Hash, "retired")
+	put(ver.Hash, "candidate")
+	put(ver.Hash, "verified")
+	got, err := s.Nearest(ctx, vec(1, 0, 0), 10, fakeModel)
+	if err != nil || len(got) != 1 || got[0].Key != ver {
+		t.Fatalf("got %v, %v; want only %v (not %v %v %v)", got, err, ver, none, cand, retired)
+	}
 }

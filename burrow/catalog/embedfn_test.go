@@ -50,6 +50,7 @@ func storeFixtures(t *testing.T, s *Store) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
+		markVerified(t, s, k.Hash)
 		hashes = append(hashes, k.Hash)
 	}
 	return hashes
@@ -223,5 +224,41 @@ func TestHasEmbedding(t *testing.T) {
 	}
 	if _, err := s.HasEmbedding(ctx, hashes[0], "BAD MODEL"); err == nil {
 		t.Error("bad model accepted")
+	}
+}
+
+func TestNeedsEmbeddingOnlyVerifiedFunctions(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	hashes := storeFixtures(t, s)
+	c := loadFixture(t, "retry_a.json")
+	c.Verb, c.Object = "only", "candidate.thing"
+	k, _, err := s.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := validRendering()
+	r.IntentHash, r.Status, r.VerifiedAt = k.Hash, "candidate", nil
+	if _, err := s.PutRendering(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	nr := loadFixture(t, "retry_a.json")
+	nr.Verb, nr.Object = "no", "rendering.thing"
+	if _, _, err := s.Put(ctx, nr); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.NeedsEmbedding(ctx, "fake-a")
+	if err != nil || !reflect.DeepEqual(got, hashes) {
+		t.Fatalf("got %v, %v; want only the verified %v", got, err, hashes)
+	}
+	// A verified rendering in another language counts.
+	rr := validRendering()
+	rr.IntentHash, rr.Lang = k.Hash, "rust"
+	if _, err := s.PutRendering(ctx, rr); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.NeedsEmbedding(ctx, "fake-a")
+	if len(got) != len(hashes)+1 {
+		t.Fatalf("after rust verified: %v", got)
 	}
 }

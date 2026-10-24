@@ -68,6 +68,7 @@ func seedCandidates(t *testing.T, s *Store) []contract.IntentKey {
 		if err := s.SetEmbedding(ctx, k.Hash, v, fakeModel); err != nil {
 			t.Fatal(err)
 		}
+		markVerified(t, s, k.Hash)
 		keys = append(keys, k)
 	}
 	return keys
@@ -244,5 +245,32 @@ func TestOutcomeString(t *testing.T) {
 		if o.String() != s {
 			t.Errorf("%d.String() = %q, want %q", int(o), o.String(), s)
 		}
+	}
+}
+
+type hookVerifier func(ctx context.Context) (bool, error)
+
+func (h hookVerifier) Verify(ctx context.Context, _, _ contract.Contract) (bool, error) {
+	return h(ctx)
+}
+
+func TestLookupCandidateVanishingIsNotNotFound(t *testing.T) {
+	s, pool := newTestStore(t)
+	ctx := context.Background()
+	keys := seedCandidates(t, s)
+	v := hookVerifier(func(ctx context.Context) (bool, error) {
+		for _, q := range []string{
+			`delete from renderings where intent_hash = $1`,
+			`delete from functions where intent_hash = $1`,
+		} {
+			if _, err := pool.Exec(ctx, q, keys[1].Hash); err != nil {
+				return false, err
+			}
+		}
+		return false, nil
+	})
+	_, err := s.Lookup(ctx, &fakeEmbedder{vec: vec(1, 0, 0)}, v, wantNotInCatalog(t))
+	if !errors.Is(err, ErrMatchedMissing) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrMatchedMissing and not ErrNotFound", err)
 	}
 }

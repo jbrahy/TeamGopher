@@ -147,6 +147,17 @@ func embedEnv(t *testing.T) (string, *pgxpool.Pool, string) {
 	return dsn, admin, schema
 }
 
+// verifyAll gives every stored function a verified go rendering, so that it
+// is searchable and embeddable.
+func verifyAll(t *testing.T, admin *pgxpool.Pool, schema string) {
+	t.Helper()
+	q := "insert into " + schema + ".renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) " +
+		"select intent_hash, 'go', 1, 'package x', repeat('a', 64), repeat('b', 64), 'verified', now() from " + schema + ".functions"
+	if _, err := admin.Exec(context.Background(), q); err != nil {
+		t.Fatal("insert verified renderings failed")
+	}
+}
+
 func TestRunEmbedDB(t *testing.T) {
 	dsn, admin, schema := embedEnv(t)
 	ctx := context.Background()
@@ -180,6 +191,7 @@ func TestRunEmbedDB(t *testing.T) {
 			t.Fatalf("store %s: %d %q", f, code, e)
 		}
 	}
+	verifyAll(t, admin, schema)
 	const (
 		keyA = "http/request/retry@2199fcd9ca20"
 		keyH = "hmac/signature/validate@bc103e9a75b9"
@@ -260,7 +272,7 @@ const (
 // canonical text and a command runner.
 func seedEmbedCLI(t *testing.T) (*embedServer, string, func(args ...string) (int, string, string)) {
 	t.Helper()
-	dsn, _, _ := embedEnv(t)
+	dsn, admin, schema := embedEnv(t)
 	srv := newEmbedServer(t)
 	t.Setenv("BURROW_EMBED_URL", srv.URL)
 	t.Setenv("BURROW_EMBED_MODEL", "model-one")
@@ -281,6 +293,7 @@ func seedEmbedCLI(t *testing.T) (*embedServer, string, func(args ...string) (int
 			t.Fatalf("store %s: %d %q", f, code, e)
 		}
 	}
+	verifyAll(t, admin, schema)
 	f, err := os.Open(files[2])
 	if err != nil {
 		t.Fatal(err)
@@ -353,7 +366,7 @@ func (g *getCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.Tra
 func (g *getCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestEmbedRowsLoadsEachContractOnce(t *testing.T) {
-	dsn, _, _ := embedEnv(t)
+	dsn, admin, schema := embedEnv(t)
 	srv := newEmbedServer(t)
 	t.Setenv("BURROW_EMBED_URL", srv.URL)
 	t.Setenv("BURROW_EMBED_MODEL", "model-one")
@@ -363,6 +376,7 @@ func TestEmbedRowsLoadsEachContractOnce(t *testing.T) {
 			t.Fatalf("%v: %d %q", args, code, errb.String())
 		}
 	}
+	verifyAll(t, admin, schema)
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal("parse dsn failed")
@@ -409,7 +423,7 @@ func (h *hangGet) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQ
 func (h *hangGet) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestEmbedRowsBoundsContractLoadByRowTimeout(t *testing.T) {
-	dsn, _, _ := embedEnv(t)
+	dsn, admin, schema := embedEnv(t)
 	srv := newEmbedServer(t)
 	t.Setenv("BURROW_EMBED_URL", srv.URL)
 	t.Setenv("BURROW_EMBED_MODEL", "model-one")
@@ -419,6 +433,7 @@ func TestEmbedRowsBoundsContractLoadByRowTimeout(t *testing.T) {
 			t.Fatalf("%v: %d %q", args, code, errb.String())
 		}
 	}
+	verifyAll(t, admin, schema)
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal("parse dsn failed")
@@ -448,5 +463,27 @@ func TestEmbedRowsBoundsContractLoadByRowTimeout(t *testing.T) {
 	done, failed := embedRows(ctx, st, e, hashes, &out, &errb)
 	if failed != 1 || done != len(hashes)-1 || time.Since(start) > 15*time.Second {
 		t.Fatalf("done %d failed %d after %s stderr %q", done, failed, time.Since(start), errb.String())
+	}
+}
+
+func TestRunEmbedAllSkipsFunctionsWithoutVerifiedRendering(t *testing.T) {
+	_, admin, schema := embedEnv(t)
+	srv := newEmbedServer(t)
+	t.Setenv("BURROW_EMBED_URL", srv.URL)
+	t.Setenv("BURROW_EMBED_MODEL", "model-one")
+	for _, args := range [][]string{{"migrate"}, {"store", "../../contract/testdata/retry_a.json"}} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 0 {
+			t.Fatalf("%v: %d %q", args, code, errb.String())
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"embed", "--all"}, &out, &errb); code != 0 || out.String() != "embedded 0, failed 0\n" || srv.calls.Load() != 0 {
+		t.Fatalf("unverified: %d %q %q calls %d", code, out.String(), errb.String(), srv.calls.Load())
+	}
+	verifyAll(t, admin, schema)
+	out.Reset()
+	if code := run([]string{"embed", "--all"}, &out, &errb); code != 0 || !strings.HasSuffix(out.String(), "embedded 1, failed 0\n") {
+		t.Fatalf("verified: %d %q %q", code, out.String(), errb.String())
 	}
 }

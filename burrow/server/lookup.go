@@ -158,6 +158,9 @@ func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult
 		out.Outcome = "similar"
 	}
 	stored, err := s.Catalog.Get(ctx, res.Key.Hash)
+	if errors.Is(err, catalog.ErrNotFound) {
+		return LookupResult{}, fmt.Errorf("lookup load contract %s: %w", res.Key.Hash, catalog.ErrMatchedMissing)
+	}
 	if err != nil {
 		return LookupResult{}, fmt.Errorf("lookup load contract: %w", err)
 	}
@@ -195,6 +198,7 @@ type StoreResult struct {
 	Behavior   string
 	Embedded   bool
 	Reused     bool
+	Served     bool
 	EmbedError string
 	Failures   []FailureInfo
 }
@@ -233,16 +237,17 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 		return StoreResult{}, fmt.Errorf("store vectors: %w", err)
 	}
 	res := StoreResult{Key: key.String(), Created: created}
-	prev, err := s.Catalog.VerifiedBody(ctx, key.Hash, langGo)
+	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, langGo, body)
 	switch {
-	case err == nil && prev.Body == string(body):
+	case err == nil:
 		res.Status, res.Version, res.Reused = prev.Status, prev.Version, true
 		if len(prev.BehaviorHash) >= 12 {
 			res.Behavior = prev.BehaviorHash[:12]
 		}
+		res.Served = s.served(ctx, key.Hash, prev.Version)
 		s.embed(ctx, key.Hash, &res)
 		return res, nil
-	case err != nil && !errors.Is(err, catalog.ErrNotFound):
+	case !errors.Is(err, catalog.ErrNotFound):
 		return StoreResult{}, fmt.Errorf("store load rendering: %w", err)
 	}
 	out, err := s.verifyFn(ctx, s.Catalog, s.Runner, key.Hash, body)
@@ -256,6 +261,9 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 			}
 			res.Failures = append(res.Failures, FailureInfo{Vector: capBytes(it.Name), Expected: capBytes(it.Expected), Actual: capBytes(it.Actual)})
 		}
+		if has, err := s.Catalog.HasVerified(ctx, key.Hash); err == nil && has {
+			s.embed(ctx, key.Hash, &res)
+		}
 		return res, nil
 	case errors.Is(err, gocode.ErrContract):
 		return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
@@ -268,11 +276,18 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 	if len(out.BehaviorHash) >= 12 {
 		res.Behavior = out.BehaviorHash[:12]
 	}
+	res.Served = s.served(ctx, key.Hash, out.Version)
 	s.embed(ctx, key.Hash, &res)
 	return res, nil
 }
 
-// embed embeds the function unless it already has an embedding for the
+// served reports whether version is the one lookups return for hash.
+func (s *Service) served(ctx context.Context, hash string, version int) bool {
+	r, err := s.Catalog.VerifiedBody(ctx, hash, langGo)
+	return err == nil && r.Version == version
+}
+
+// embed embeds the function, which must have a verified rendering, unless it already has an embedding for the
 // current model, and records the result on res. A failure is never an error.
 func (s *Service) embed(ctx context.Context, hash string, res *StoreResult) {
 	if s.Embed == nil {
@@ -323,7 +338,7 @@ func mapResolveError(err error) error {
 	return err
 }
 
-// Get returns the latest verified Go rendering for the function named by
+// Get returns the served verified Go rendering, the first that passed, for the function named by
 // ref, either the full 64 hex hash or path@prefix, along with its
 // path@12hex key. found is false when the function exists but has no
 // verified Go rendering. A malformed or ambiguous ref wraps ErrInvalid and an
@@ -337,6 +352,9 @@ func (s *Service) Get(ctx context.Context, ref string) (key string, info Renderi
 		return "", RenderingInfo{}, false, mapResolveError(err)
 	}
 	c, err := s.Catalog.Get(ctx, hash)
+	if errors.Is(err, catalog.ErrNotFound) {
+		return "", RenderingInfo{}, false, fmt.Errorf("get load contract %s: %w", hash, catalog.ErrMatchedMissing)
+	}
 	if err != nil {
 		return "", RenderingInfo{}, false, fmt.Errorf("get load contract: %w", err)
 	}
@@ -357,4 +375,35 @@ func (s *Service) Get(ctx context.Context, ref string) (key string, info Renderi
 		info.VerifiedAt = *r.VerifiedAt
 	}
 	return k.String(), info, true, nil
+}
+
+// Vectors returns the stored suite for the function named by ref, either the
+// full 64 hex hash or path@prefix, along with its path@12hex key. A malformed
+// or ambiguous ref wraps ErrInvalid; an unknown ref or a function with no
+// stored suite wraps catalog.ErrNotFound.
+func (s *Service) Vectors(ctx context.Context, ref string) (key string, suite vector.Suite, err error) {
+	if !validKeyText(ref) || !keyRefRE.MatchString(ref) {
+		return "", nil, fmt.Errorf("%w: key must be 64 hex characters or path@hash-prefix", ErrInvalid)
+	}
+	hash, err := s.Catalog.ResolveKey(ctx, ref)
+	if err != nil {
+		return "", nil, mapResolveError(err)
+	}
+	c, err := s.Catalog.Get(ctx, hash)
+	if errors.Is(err, catalog.ErrNotFound) {
+		return "", nil, fmt.Errorf("vectors load contract %s: %w", hash, catalog.ErrMatchedMissing)
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("vectors load contract: %w", err)
+	}
+	k, err := c.Key()
+	if err != nil {
+		return "", nil, fmt.Errorf("vectors derive key: %w", err)
+	}
+	k.Hash = hash
+	suite, err = s.Catalog.Vectors(ctx, hash)
+	if err != nil {
+		return "", nil, fmt.Errorf("vectors load suite: %w", err)
+	}
+	return k.String(), suite, nil
 }

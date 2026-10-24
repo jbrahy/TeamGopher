@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -297,8 +298,166 @@ func TestVerifiedBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err = s.VerifiedBody(ctx, hash, "go")
-	if err != nil || got.Version != 3 {
-		t.Fatalf("highest verified: %+v err=%v", got, err)
+	if err != nil || got.Version != 1 || got.Body != "verified body" {
+		t.Fatalf("first verified must stay served: %+v err=%v", got, err)
+	}
+}
+
+// markVerified gives the function a verified go rendering.
+func markVerified(t *testing.T, s *Store, hash string) {
+	t.Helper()
+	r := validRendering()
+	r.IntentHash = hash
+	if _, err := s.PutRendering(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFindVerifiedByBody(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	put := func(body, status string) {
+		r := validRendering()
+		r.IntentHash, r.Body, r.Status = hash, body, status
+		if status != "verified" {
+			r.VerifiedAt = nil
+		}
+		if _, err := s.PutRendering(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("one", "verified")
+	put("cand", "candidate")
+	put("two", "verified")
+	put("one", "verified")
+	for body, want := range map[string]int{"one": 1, "two": 3} {
+		if r, err := s.FindVerifiedByBody(ctx, hash, "go", []byte(body)); err != nil || r.Version != want || r.Body != body || r.BehaviorHash == "" {
+			t.Errorf("%q: %+v err=%v, want version %d", body, r, err, want)
+		}
+	}
+	for _, body := range []string{"cand", "missing"} {
+		if _, err := s.FindVerifiedByBody(ctx, hash, "go", []byte(body)); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%q: err = %v, want ErrNotFound", body, err)
+		}
+	}
+	if _, err := s.FindVerifiedByBody(ctx, hash, "rust", []byte("one")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("other lang: err = %v", err)
+	}
+	if _, err := s.FindVerifiedByBody(ctx, "bad", "go", []byte("one")); err == nil {
+		t.Error("bad hash accepted")
+	}
+	if _, err := s.FindVerifiedByBody(ctx, hash, "Go", []byte("one")); err == nil {
+		t.Error("bad lang accepted")
+	}
+}
+
+func TestHasVerified(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	if has, err := s.HasVerified(ctx, hash); err != nil || has {
+		t.Fatalf("empty: %v, %v", has, err)
+	}
+	r := validRendering()
+	r.IntentHash, r.Status, r.VerifiedAt = hash, "candidate", nil
+	if _, err := s.PutRendering(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if has, _ := s.HasVerified(ctx, hash); has {
+		t.Fatal("candidate counted")
+	}
+	markVerified(t, s, hash)
+	if has, err := s.HasVerified(ctx, hash); err != nil || !has {
+		t.Fatalf("verified: %v, %v", has, err)
+	}
+	if _, err := s.HasVerified(ctx, "bad"); err == nil {
+		t.Fatal("bad hash accepted")
+	}
+}
+
+func namedSuite(name string) vector.Suite {
+	return vector.Suite{{Name: name, Category: "happy", Input: []json.RawMessage{json.RawMessage(`"x"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`true`)}}}}
+}
+
+func TestReplaceVectors(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	if err := s.ReplaceVectors(ctx, hash, namedSuite("first")); err != nil {
+		t.Fatalf("no suite yet, plain put: %v", err)
+	}
+	r := validRendering()
+	r.IntentHash, r.Status, r.VerifiedAt = hash, "candidate", nil
+	if _, err := s.PutRendering(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplaceVectors(ctx, hash, namedSuite("second")); err != nil {
+		t.Fatalf("only candidates: %v", err)
+	}
+	got, err := s.Vectors(ctx, hash)
+	if err != nil || len(got) != 1 || got[0].Name != "second" {
+		t.Fatalf("stored = %v, %v", got, err)
+	}
+	if _, err := s.VerifiedBody(ctx, hash, "go"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("renderings must be untouched")
+	}
+	markVerified(t, s, hash)
+	err = s.ReplaceVectors(ctx, hash, namedSuite("third"))
+	if !errors.Is(err, ErrVerifiedExists) {
+		t.Fatalf("verified exists: err = %v", err)
+	}
+	if got, _ := s.Vectors(ctx, hash); got[0].Name != "second" {
+		t.Fatalf("changed despite refusal: %v", got)
+	}
+	if err := s.ReplaceVectors(ctx, strings.Repeat("c", 64), namedSuite("x")); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown function: %v", err)
+	}
+	if err := s.ReplaceVectors(ctx, hash, nil); err == nil {
+		t.Fatal("empty suite accepted")
+	}
+	if err := s.ReplaceVectors(ctx, "bad", namedSuite("x")); err == nil {
+		t.Fatal("bad hash accepted")
+	}
+}
+
+func TestReplaceVectorsRacesVerifiedInsert(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	if err := s.PutVectors(ctx, hash, namedSuite("orig")); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 6)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if i%2 == 0 {
+				errs[i] = s.ReplaceVectors(ctx, hash, namedSuite(fmt.Sprintf("r%d", i)))
+				return
+			}
+			r := validRendering()
+			r.IntentHash = hash
+			_, errs[i] = s.PutRendering(ctx, r)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if i%2 == 0 && err != nil && !errors.Is(err, ErrVerifiedExists) {
+			t.Errorf("replace %d: %v", i, err)
+		}
+		if i%2 == 1 && err != nil {
+			t.Errorf("insert %d: %v", i, err)
+		}
+	}
+	if has, _ := s.HasVerified(ctx, hash); !has {
+		t.Fatal("no verified rendering")
+	}
+	got, err := s.Vectors(ctx, hash)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("vectors = %v, %v", got, err)
+	}
+	// Once a verified rendering is committed every later replace is refused.
+	if err := s.ReplaceVectors(ctx, hash, namedSuite("late")); !errors.Is(err, ErrVerifiedExists) {
+		t.Fatalf("late replace: %v", err)
 	}
 }
 

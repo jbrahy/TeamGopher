@@ -727,10 +727,94 @@ func TestStoreIdenticalBodyIsReused(t *testing.T) {
 		second.Behavior != first.Behavior || second.Key != first.Key || !second.Embedded || second.EmbedError != "" {
 		t.Fatalf("second %+v, first %+v", second, first)
 	}
+	if !first.Served || !second.Served {
+		t.Fatalf("first body must be served: %+v %+v", first, second)
+	}
 	// a changed body runs verify and gets a new version
 	third, err := svc.Store(ctx, c, suite, []byte("body2"))
 	if err != nil || third.Reused || calls.Load() != 2 || third.Version != first.Version+1 {
 		t.Fatalf("third %+v %v calls %d", third, err, calls.Load())
+	}
+}
+
+func TestStoreSecondPassingBodyIsVerifiedButNotServed(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	ctx := context.Background()
+	first, err := svc.Store(ctx, c, suite, []byte("body"))
+	if err != nil || first.Version != 1 || !first.Served || first.Reused {
+		t.Fatalf("first %+v %v", first, err)
+	}
+	second, err := svc.Store(ctx, c, suite, []byte("body2"))
+	if err != nil || second.Status != "verified" || second.Version != 2 || second.Served || second.Reused {
+		t.Fatalf("second %+v %v", second, err)
+	}
+	// lookups still return the first body
+	res, err := svc.Lookup(ctx, c)
+	if err != nil || res.Rendering == nil || res.Rendering.Version != 1 || res.Rendering.Body != "body" {
+		t.Fatalf("lookup %+v %v", res.Rendering, err)
+	}
+	k, info, found, err := svc.Get(ctx, first.Key)
+	if err != nil || !found || k != first.Key || info.Version != 1 || info.Body != "body" {
+		t.Fatalf("get %+v %v", info, err)
+	}
+	// a repeat of either body is reused, with the right served flag and no verify
+	for _, tc := range []struct {
+		body    string
+		version int
+		served  bool
+	}{{"body2", 2, false}, {"body", 1, true}} {
+		r, err := svc.Store(ctx, c, suite, []byte(tc.body))
+		if err != nil || !r.Reused || r.Version != tc.version || r.Served != tc.served || r.Behavior == "" || calls.Load() != 2 {
+			t.Fatalf("%s: %+v %v calls %d", tc.body, r, err, calls.Load())
+		}
+	}
+}
+
+func TestStoreCandidateOnlyFunctionIsNotEmbedded(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "candidate")
+	ctx := context.Background()
+	res, err := svc.Store(ctx, c, suite, []byte("bad"))
+	if err != nil || res.Status != "candidate" || res.Embedded || res.EmbedError != "" || res.Served {
+		t.Fatalf("res %+v %v", res, err)
+	}
+	k, _ := c.Key()
+	if has, _ := st.HasEmbedding(ctx, k.Hash, "fake-model"); has {
+		t.Fatal("candidate-only function was embedded")
+	}
+	// once a body passes the function is embedded
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	res, err = svc.Store(ctx, c, suite, []byte("good"))
+	if err != nil || !res.Embedded || !res.Served {
+		t.Fatalf("res %+v %v", res, err)
+	}
+	if has, _ := st.HasEmbedding(ctx, k.Hash, "fake-model"); !has {
+		t.Fatal("verified function not embedded")
+	}
+}
+
+func TestStoreCandidateOfVerifiedFunctionEmbeds(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	ctx := context.Background()
+	if _, err := svc.Store(ctx, c, suite, []byte("good")); err != nil {
+		t.Fatal(err)
+	}
+	svc.Embed = vecEmbedder{vec: unitVec(2)}
+	svc.verifyFn = recordingVerify(&calls, "candidate")
+	res, err := svc.Store(ctx, c, suite, []byte("bad"))
+	if err != nil || res.Status != "candidate" || !res.Embedded {
+		t.Fatalf("res %+v %v", res, err)
 	}
 }
 
@@ -822,5 +906,34 @@ func TestResolveErrorMapping(t *testing.T) {
 	nf := fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
 	if got := mapResolveError(nf); got != nf {
 		t.Fatalf("other errors pass through: %v", got)
+	}
+}
+
+func TestServiceVectors(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	ctx := context.Background()
+	key, _, err := st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(st, nil, nil, sandbox.Runner{})
+	if _, _, err := svc.Vectors(ctx, key.String()); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("no suite stored: err = %v", err)
+	}
+	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{key.String(), key.Hash} {
+		k, got, err := svc.Vectors(ctx, ref)
+		if err != nil || k != key.String() || len(got) != len(suite) || got[0].Name != suite[0].Name {
+			t.Fatalf("%s: %q %d %v", ref, k, len(got), err)
+		}
+	}
+	if _, _, err := svc.Vectors(ctx, "bad"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad ref: %v", err)
+	}
+	if _, _, err := svc.Vectors(ctx, "nope@aaaaaaaaaaaa"); !errors.Is(err, catalog.ErrNotFound) {
+		t.Fatalf("unknown: %v", err)
 	}
 }
