@@ -8,6 +8,7 @@ import (
 
 	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/plugin/pycode"
 )
 
 // Default is the language used when a request names none.
@@ -18,7 +19,8 @@ var ErrUnknownLanguage = errors.New("unknown language")
 
 // registry must never hold "vectors": it is a URL suffix.
 var registry = map[string]plugin.Language{
-	"go": gocode.Lang{},
+	"go":     gocode.Lang{},
+	"python": pycode.Lang{},
 }
 
 // Get returns the language registered under name.

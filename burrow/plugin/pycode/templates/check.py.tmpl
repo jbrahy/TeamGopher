@@ -1,0 +1,61 @@
+import ast
+import os
+import sys
+
+PARAMS = {{.ParamsLit}}
+IMPORTS = {{.Imports}}
+NAMES = {{.Names}}
+
+
+def main():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "body.py")
+    with open(path, "rb") as f:
+        source = f.read()
+    try:
+        tree = ast.parse(source, "body.py")
+    except (SyntaxError, ValueError) as e:
+        line = getattr(e, "lineno", None) or 1
+        msg = getattr(e, "msg", None) or str(e)
+        print("body.py:%d: %s" % (line, msg), file=sys.stderr)
+        return 97
+    problems = []
+
+    def bad(node, msg):
+        problems.append((getattr(node, "lineno", 1), msg))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name not in IMPORTS:
+                    bad(node, "import not allowed: " + alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            name = "." * node.level + (node.module or "")
+            if node.level or name not in IMPORTS:
+                bad(node, "import not allowed: " + name)
+        elif isinstance(node, ast.Name):
+            if node.id in NAMES:
+                bad(node, "name not allowed: " + node.id)
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("__") and node.attr.endswith("__"):
+                bad(node, "attribute not allowed: " + node.attr)
+    run = None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "run":
+            run = node
+    want = "(" + ", ".join(PARAMS) + ")"
+    if run is None:
+        problems.append((1, "body must define top-level def run" + want))
+    else:
+        a = run.args
+        got = [p.arg for p in a.posonlyargs + a.args]
+        extra = bool(a.vararg or a.kwarg or a.kwonlyargs or a.defaults or a.kw_defaults)
+        if extra or tuple(got) != PARAMS:
+            problems.append((run.lineno, "def run parameters (" + ", ".join(got) + ") must be " + want))
+    if problems:
+        for line, msg in sorted(set(problems)):
+            print("body.py:%d: %s" % (line, msg), file=sys.stderr)
+        return 97
+    return 0
+
+
+sys.exit(main())

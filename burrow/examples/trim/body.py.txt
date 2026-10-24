@@ -1,0 +1,10 @@
+# The set matches Go's unicode.IsSpace, which differs from str.strip() with no
+# argument (that also strips the ASCII separators U+001C to U+001F).
+SPACE = (
+    "\t\n\v\f\r \u0085        "
+    "         　"
+)
+
+
+def run(text: str) -> str:
+    return text.strip(SPACE)
