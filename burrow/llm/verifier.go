@@ -69,8 +69,15 @@ type Chat struct {
 }
 
 // New returns a Chat for the server at rawURL (http or https) using model,
-// which must be 1 to 128 bytes with no spaces or control characters.
+// which must be 1 to 128 bytes with no spaces or control characters. Each call
+// is limited to 120 seconds.
 func New(rawURL, model string) (*Chat, error) {
+	return NewWithLimit(rawURL, model, callTimeout)
+}
+
+// NewWithLimit is New with a custom per-call limit, which also bounds the wait
+// for response headers.
+func NewWithLimit(rawURL, model string, limit time.Duration) (*Chat, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("llm url: %w", err)
@@ -92,12 +99,12 @@ func New(rawURL, model string) (*Chat, error) {
 	return &Chat{
 		url:   strings.TrimRight(rawURL, "/"),
 		model: model,
-		limit: callTimeout,
+		limit: limit,
 		http: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 nil,
 				DialContext:           (&net.Dialer{Timeout: dialTimeout}).DialContext,
-				ResponseHeaderTimeout: callTimeout,
+				ResponseHeaderTimeout: limit,
 			},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -106,13 +113,22 @@ func New(rawURL, model string) (*Chat, error) {
 	}, nil
 }
 
-// complete sends one system and one user message and returns the assistant text.
+// Model returns the model name sent with every request.
+func (c *Chat) Model() string { return c.model }
+
+// complete sends one verifier request: the verdict format and 400 tokens.
 func (c *Chat) complete(ctx context.Context, system, user string) (string, error) {
+	return c.Complete(ctx, system, user, json.RawMessage(verdictFormat), maxTokens)
+}
+
+// Complete sends one system and one user message with the given response_format
+// and token limit and returns the assistant text.
+func (c *Chat) Complete(ctx context.Context, system, user string, format json.RawMessage, maxTokens int) (string, error) {
 	payload, err := json.Marshal(map[string]any{
 		"model":                c.model,
 		"temperature":          0,
 		"max_tokens":           maxTokens,
-		"response_format":      json.RawMessage(verdictFormat),
+		"response_format":      format,
 		"chat_template_kwargs": map[string]any{"enable_thinking": false},
 		"messages": []map[string]string{
 			{"role": "system", "content": system},

@@ -599,3 +599,40 @@ func TestPerCallTimeoutBeatsLongerCallerDeadline(t *testing.T) {
 		t.Fatalf("took %v with a 300ms per-call timeout", d)
 	}
 }
+
+func TestCompleteCustomFormat(t *testing.T) {
+	f := newFake(t, 200, reply(`{"code":"x"}`))
+	defer f.srv.Close()
+	c, err := NewWithLimit(f.srv.URL, "m", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Model() != "m" {
+		t.Fatalf("model %q", c.Model())
+	}
+	format := json.RawMessage(`{"type":"json_schema","json_schema":{"name":"other"}}`)
+	got, err := c.Complete(context.Background(), "sys", "usr", format, 77)
+	if err != nil || got != `{"code":"x"}` {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	var sent struct {
+		MaxTokens int             `json:"max_tokens"`
+		Format    json.RawMessage `json:"response_format"`
+	}
+	if err := json.Unmarshal(f.body.Load().([]byte), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent.MaxTokens != 77 || string(sent.Format) != string(format) {
+		t.Fatalf("sent %d %s", sent.MaxTokens, sent.Format)
+	}
+}
+
+func TestNewWithLimitSetsBothTimeouts(t *testing.T) {
+	c, err := NewWithLimit("http://example.invalid", "m", 7*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.limit != 7*time.Second || c.http.Transport.(*http.Transport).ResponseHeaderTimeout != 7*time.Second {
+		t.Fatalf("limit %v", c.limit)
+	}
+}
