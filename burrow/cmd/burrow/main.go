@@ -29,7 +29,7 @@ const usage = `usage: burrow <command>
   vectors [--replace] <key> <vectors.json>
   verify [--lang L] <key> <body>
   get <key> <lang>
-  build <key> <lang>
+  build <key> <lang> | --sweep
   embed <key | --all>
   serve
   verdicts [--clear] [--verifier NAME]
@@ -109,11 +109,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return getOutput(ctx, pool, args[1], args[2])
 		})
 	case "build":
+		if args[1] == "--sweep" {
+			out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+				return sweepBuildsOutput(ctx, catalog.NewStore(pool))
+			})
+			break
+		}
 		if _, lerr := langs.Get(args[2]); lerr != nil {
 			err = lerr
 			break
 		}
-		out, err = buildCommand(stderr, args[1], args[2])
+		sctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		out, err = buildCommand(sctx, stderr, args[1], args[2])
+		stop()
 	case "prune":
 		opts, _ := parsePruneArgs(args[1:])
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
@@ -132,7 +140,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprint(stdout, out)
 	if err != nil {
 		fmt.Fprintf(stderr, "burrow: %v\n", err)
-		return 1
+		return exitCodeFor(err)
 	}
 	return 0
 }
@@ -154,8 +162,13 @@ func validArgs(args []string) bool {
 			return len(args) == 5 && args[2] != ""
 		}
 		return len(args) == 3
-	case "get", "build":
+	case "get":
 		return len(args) == 3
+	case "build":
+		if len(args) == 2 {
+			return args[1] == "--sweep"
+		}
+		return len(args) == 3 && args[1] != "--sweep"
 	case "embed":
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
 	case "migrate", "serve", "sweep-test-schemas":
@@ -178,11 +191,16 @@ func withPool(fn func(context.Context, *pgxpool.Pool) (string, error)) (string, 
 
 // withPoolTimeout is withPool with a caller-chosen command timeout.
 func withPoolTimeout(timeout time.Duration, fn func(context.Context, *pgxpool.Pool) (string, error)) (string, error) {
+	return withPoolContext(context.Background(), timeout, fn)
+}
+
+// withPoolContext is withPoolTimeout under a caller's context.
+func withPoolContext(parent context.Context, timeout time.Duration, fn func(context.Context, *pgxpool.Pool) (string, error)) (string, error) {
 	dsn := os.Getenv("BURROW_DSN")
 	if dsn == "" {
 		return "", errors.New("BURROW_DSN not set")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {

@@ -119,6 +119,7 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	swept, err := deps.sweepBuilds(sctx, store, "http")
 	scancel()
 	if err != nil {
+		ln.Close()
 		return fail(errors.New("cannot fail interrupted builds"))
 	}
 	svc := server.New(store, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})

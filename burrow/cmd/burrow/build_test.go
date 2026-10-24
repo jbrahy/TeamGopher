@@ -3,13 +3,22 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/TeamGopher/burrow/build"
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/translate"
+	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
 )
 
@@ -22,6 +31,9 @@ func TestBuildArgs(t *testing.T) {
 		{[]string{"build", "k"}, false},
 		{[]string{"build", "k", "python"}, true},
 		{[]string{"build", "k", "python", "x"}, false},
+		{[]string{"build", "--sweep"}, true},
+		{[]string{"build", "--sweep", "x"}, false},
+		{[]string{"build", "x", "--sweep"}, true},
 	} {
 		if got := validArgs(tc.args); got != tc.ok {
 			t.Errorf("validArgs(%v) = %v, want %v", tc.args, got, tc.ok)
@@ -134,5 +146,146 @@ func TestBuildOutputs(t *testing.T) {
 	}
 	if strings.Contains(errb.String(), "SECRET-CODE") {
 		t.Fatal("code on stderr")
+	}
+}
+
+// blockingTranslator blocks in Translate until its context ends.
+type blockingTranslator struct{ entered chan struct{} }
+
+func (blockingTranslator) Name() string { return "fake/t1" }
+func (b blockingTranslator) Translate(ctx context.Context, _ translate.Request) (string, error) {
+	b.entered <- struct{}{}
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+// newCmdStore returns a migrated store in a throwaway schema, dropped at cleanup.
+func newCmdStore(t *testing.T) *catalog.Store {
+	t.Helper()
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal("connect test pool failed")
+	}
+	t.Cleanup(pool.Close)
+	if err := catalog.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return catalog.NewStore(pool)
+}
+
+func TestBuildCanceledFinishesCanceled(t *testing.T) {
+	st := newCmdStore(t)
+	ctx := context.Background()
+	c, err := loadContract("../../examples/hmac/contract.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _, err := st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open("../../examples/hmac/vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	suite, err := vector.Load(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
+		t.Fatal(err)
+	}
+	sj, _ := json.Marshal(suite)
+	now := time.Now().UTC()
+	if _, err := st.PutRendering(ctx, catalog.Rendering{IntentHash: key.Hash, Lang: "go", Body: "gobody", BehaviorHash: strings.Repeat("a", 64),
+		Status: "verified", VerifiedAt: &now, SuiteJSON: sj}); err != nil {
+		t.Fatal(err)
+	}
+
+	entered := make(chan struct{}, 1)
+	b := &build.Builder{Store: st, Translator: blockingTranslator{entered}}
+	bctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		out string
+		err error
+	}
+	done := make(chan result, 1)
+	var errb bytes.Buffer
+	go func() {
+		out, err := buildOutput(bctx, realBuildClient{st: st, b: b}, key.Hash, "python", &errb)
+		done <- result{out, err}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(60 * time.Second):
+		t.Fatal("translator never entered")
+	}
+	cancel()
+	var r result
+	select {
+	case r = <-done:
+	case <-time.After(60 * time.Second):
+		t.Fatal("build did not stop")
+	}
+	var ce *canceledError
+	if r.out != "" || !errors.As(r.err, &ce) || ce.id == "" || r.err.Error() != "build canceled (build "+ce.id+")" {
+		t.Fatalf("got %q %v", r.out, r.err)
+	}
+	if exitCodeFor(r.err) != 130 || exitCodeFor(errors.New("x")) != 1 {
+		t.Fatal("exit codes")
+	}
+	bd, err := st.GetBuild(ctx, ce.id)
+	if err != nil || bd.Status != "failed" || bd.ErrorClass != "canceled" || bd.FinishedAt == nil {
+		t.Fatalf("row: %+v %v", bd, err)
+	}
+	unlock, err := st.LockBuild(ctx, key.Hash, "python", 0)
+	if err != nil {
+		t.Fatalf("lock still held: %v", err)
+	}
+	unlock()
+
+	// --sweep fails only the cli rows a SIGKILLed build left behind
+	cli, _ := st.CreateBuild(ctx, key.Hash, "python", "cli", "t")
+	_ = st.StartBuild(ctx, cli, 1)
+	httpID, _ := st.CreateBuild(ctx, key.Hash, "python", "http", "t")
+	out, err := sweepBuildsOutput(ctx, st)
+	if err != nil || out != "interrupted 1\n" {
+		t.Fatalf("sweep: %q %v", out, err)
+	}
+	if bd, _ := st.GetBuild(ctx, cli); bd.Status != "failed" || bd.ErrorClass != "interrupted" {
+		t.Fatalf("cli row: %+v", bd)
+	}
+	if bd, _ := st.GetBuild(ctx, httpID); bd.Status != "queued" {
+		t.Fatalf("http row touched: %+v", bd)
 	}
 }

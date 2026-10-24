@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -144,8 +143,41 @@ func TestStartBuildQueued202AndDuplicate(t *testing.T) {
 	}
 }
 
-func TestStartBuildDuplicateSameID(t *testing.T) {
-	TestStartBuildQueued202AndDuplicate(t)
+func TestStartBuildDuplicateAfterRowFinished(t *testing.T) {
+	// the window between Run finishing the row and the worker releasing the slot
+	env := newBuildEnv(t, 2)
+	ctx := context.Background()
+	env.useRunner(func(context.Context, string) (build.Result, error) { t.Fatal("run called"); return build.Result{}, nil })
+	hold := func(hash string) string {
+		id, err := env.st.CreateBuild(ctx, hash, "python", "http", "fake/t1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := env.st.StartBuild(ctx, id, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.svc.bmu.Lock()
+		env.svc.active[hash+"/python"] = id
+		env.svc.bmu.Unlock()
+		return id
+	}
+	failed := hold(env.hashes[0])
+	if err := env.st.FinishBuild(ctx, failed, "failed", nil, "attempts_exhausted"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := env.svc.StartBuild(ctx, env.hashes[0], "python")
+	if err != nil || r.ID != failed || r.Status != "failed" || r.Rendering != nil {
+		t.Fatalf("failed row: %+v %v", r, err)
+	}
+	ok := hold(env.hashes[1])
+	putVerifiedLangBody(t, env.st, env.hashes[1], "python", "pybody")
+	if err := env.st.FinishBuild(ctx, ok, "verified", intp(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	r, err = env.svc.StartBuild(ctx, env.hashes[1], "python")
+	if err != nil || r.ID != "" || r.Status != "verified" || r.Rendering == nil || r.Rendering.Body != "pybody" {
+		t.Fatalf("verified row: %+v %v", r, err)
+	}
 }
 
 func TestStartBuildQueueFull429(t *testing.T) {
@@ -170,6 +202,11 @@ func TestStartBuildQueueFull429(t *testing.T) {
 	}
 	if n := buildCount(t, env.pool); n != before {
 		t.Fatalf("a row was created for a rejected build: %d -> %d", before, n)
+	}
+	// a served rendering is still answered when the queue is full
+	putVerifiedLangBody(t, env.st, env.hashes[maxBuilds], "python", "pybody")
+	if r, err := env.svc.StartBuild(context.Background(), env.hashes[maxBuilds], "python"); err != nil || r.ID != "" || r.Status != "verified" || r.Rendering == nil || r.Rendering.Body != "pybody" {
+		t.Fatalf("served when full: %+v %v", r, err)
 	}
 	// a duplicate of a queued one still answers with its id
 	if r, err := env.svc.StartBuild(context.Background(), env.hashes[0], "python"); err != nil || r.ID == "" {
@@ -274,7 +311,9 @@ func TestSharedModelSlot(t *testing.T) {
 	svc := New(nil, nil, sv, sandbox.Runner{})
 	svc.waiting = func() { waiting <- struct{}{} }
 	svc.Builder = &build.Builder{}
-	svc.StartBuilds(context.Background())
+	wctx, stop := context.WithCancel(context.Background())
+	svc.StartBuilds(wctx)
+	defer func() { stop(); svc.WaitBuilds() }()
 	if svc.Builder.Slot == nil {
 		t.Fatal("StartBuilds did not give the builder the shared slot")
 	}
@@ -365,36 +404,55 @@ func TestShutdownMarksCanceled(t *testing.T) {
 }
 
 func TestBuildPanicFinishesInternal(t *testing.T) {
-	env := newBuildEnv(t, 1)
-	var mu sync.Mutex
-	var logs []string
-	env.svc.BuildLog = func(l string) { mu.Lock(); logs = append(logs, l); mu.Unlock() }
-	env.useRunner(func(context.Context, string) (build.Result, error) { panic("secret-panic-text") })
+	env := newBuildEnv(t, 2)
+	logs := make(chan string, 16)
+	env.svc.BuildLog = func(l string) { logs <- l }
+	calls := 0
+	env.useRunner(func(context.Context, string) (build.Result, error) {
+		calls++
+		if calls == 1 {
+			panic("secret-panic-text")
+		}
+		return build.Result{}, errors.New("database " + marker)
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	env.svc.StartBuilds(ctx)
-	r, err := env.svc.StartBuild(context.Background(), env.hashes[0], "python")
+	var all []string
+	waitLog := func(want string) {
+		t.Helper()
+		timeout := time.After(60 * time.Second)
+		for {
+			select {
+			case l := <-logs:
+				all = append(all, l)
+				if strings.Contains(l, want) {
+					return
+				}
+			case <-timeout:
+				t.Fatalf("no log line %q in %v", want, all)
+			}
+		}
+	}
+	first, err := env.svc.StartBuild(context.Background(), env.hashes[0], "python")
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		info, err := env.svc.BuildStatus(context.Background(), r.ID)
-		if err == nil && info.Status == "failed" {
-			if info.ErrorClass != "internal" {
-				t.Fatalf("class %q", info.ErrorClass)
-			}
-			break
+	waitLog("id=" + first.ID + " failed class=internal")
+	// the worker survived the panic: a second build runs and a database
+	// error from Run finishes it as upstream
+	second, err := env.svc.StartBuild(context.Background(), env.hashes[1], "python")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLog("id=" + second.ID + " failed class=upstream")
+	for id, class := range map[string]string{first.ID: "internal", second.ID: "upstream"} {
+		if info, err := env.svc.BuildStatus(context.Background(), id); err != nil || info.Status != "failed" || info.ErrorClass != class {
+			t.Fatalf("%s: %+v %v", id, info, err)
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not finished: %+v %v", info, err)
-		}
-		time.Sleep(50 * time.Millisecond)
 	}
 	cancel()
 	env.svc.WaitBuilds()
-	mu.Lock()
-	defer mu.Unlock()
-	if strings.Contains(strings.Join(logs, "\n"), "secret-panic-text") {
-		t.Fatal("panic text logged")
+	if j := strings.Join(all, "\n"); strings.Contains(j, "secret-panic-text") || strings.Contains(j, marker) {
+		t.Fatalf("log leaks: %s", j)
 	}
 }

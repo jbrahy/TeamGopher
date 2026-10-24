@@ -86,7 +86,10 @@ func (s *Service) ModelSlot(ctx context.Context) (release func(), err error) {
 // Builder the shared model slot if it has none. Each build runs for at most
 // 30 minutes under a context derived from ctx: when ctx ends, the running
 // build finishes failed with class canceled, and so does every waiting one
-// (WaitBuilds). Call it once.
+// (WaitBuilds). Call it once. Shutdown therefore waits for the running build
+// and relies on the translator and the sandbox honoring cancellation
+// promptly; a kill (for example systemd after its timeout) leaves the row
+// running, and the next startup's sweep marks it interrupted.
 func (s *Service) StartBuilds(ctx context.Context) {
 	if s.Builder != nil && s.Builder.Slot == nil {
 		s.Builder.Slot = s.ModelSlot
@@ -164,8 +167,9 @@ func (s *Service) runJob(ctx context.Context, j buildJob) {
 			s.buildLog("build id=%s failed class=%s attempts=%d", j.id, f.Class, f.Attempts)
 			break
 		}
-		// Run failed before it could finish the row itself.
-		class := "internal"
+		// Run failed before it could finish the row itself (for example a
+		// database error reading it): the build package calls that upstream.
+		class := "upstream"
 		if bctx.Err() != nil {
 			class = "canceled"
 		}
@@ -227,13 +231,22 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 	out := BuildStart{Key: key, Lang: lang, Status: "queued"}
 	slot := hash + "/" + lang
 
-	// The lock spans Prepare so two requests for one slot cannot both create a row.
+	// The lock spans Prepare so two requests for one slot cannot both create
+	// a row. It also serializes the DB reads below; with one build running at
+	// a time that is acceptable.
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
 	if id, ok := s.active[slot]; ok {
 		out.ID = id
-		if bd, err := s.Catalog.GetBuild(ctx, id); err == nil && bd.Status == "running" {
-			out.Status = "running"
+		// The row may already be finished while the slot is not yet released:
+		// report its real state.
+		if bd, err := s.Catalog.GetBuild(ctx, id); err == nil {
+			out.Status = bd.Status
+			if bd.Status == "verified" {
+				if r, err := s.Catalog.VerifiedBody(ctx, hash, lang); err == nil {
+					out.ID, out.Rendering = "", renderingInfo(r)
+				}
+			}
 		}
 		return out, nil
 	}

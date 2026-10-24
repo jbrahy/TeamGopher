@@ -50,13 +50,35 @@ func newTranslator() (translate.Translator, error) {
 	return translate.NewTranslator(envOr("BURROW_LLM_URL", defaultLLMURL), envOr("BURROW_LLM_MODEL", defaultLLMModel))
 }
 
-// buildCommand runs "burrow build <ref> <lang>" for a validated language.
-func buildCommand(stderr io.Writer, ref, lang string) (string, error) {
+// canceledError reports a build stopped by SIGINT or SIGTERM. id is empty
+// when the signal came before a build row existed.
+type canceledError struct{ id string }
+
+func (e *canceledError) Error() string {
+	if e.id == "" {
+		return "build canceled"
+	}
+	return "build canceled (build " + e.id + ")"
+}
+
+// exitCodeFor is the exit code of a failed command: 130 for a canceled
+// build, 1 otherwise.
+func exitCodeFor(err error) int {
+	var ce *canceledError
+	if errors.As(err, &ce) {
+		return 130
+	}
+	return 1
+}
+
+// buildCommand runs "burrow build <ref> <lang>" for a validated language
+// under ctx, which a signal cancels, and the 30 minute command timeout.
+func buildCommand(ctx context.Context, stderr io.Writer, ref, lang string) (string, error) {
 	tr, err := newTranslator()
 	if err != nil {
 		return "", err
 	}
-	return withPoolTimeout(buildTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+	return withPoolContext(ctx, buildTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 		st := catalog.NewStore(pool)
 		b := &build.Builder{Store: st, Runner: sandbox.Runner{}, Translator: tr}
 		return buildOutput(ctx, realBuildClient{st: st, b: b}, ref, lang, stderr)
@@ -84,6 +106,10 @@ func buildOutput(ctx context.Context, c buildClient, ref, lang string, stderr io
 	}
 	var f *build.Failed
 	switch {
+	case errors.As(err, &f) && f.Class == "canceled" && ctx.Err() != nil:
+		return "", &canceledError{id: f.BuildID}
+	case errors.Is(err, context.Canceled) && ctx.Err() != nil:
+		return "", &canceledError{id: res.BuildID}
 	case errors.As(err, &f):
 		return "", fmt.Errorf("build failed: %s after %d attempts (build %s)", f.Class, f.Attempts, f.BuildID)
 	case errors.Is(err, verify.ErrNoReference):
@@ -102,4 +128,15 @@ func short12(h string) string {
 		return h[:12]
 	}
 	return h
+}
+
+// sweepBuildsOutput fails the builds of origin cli that a killed "burrow
+// build" left queued or running. The operator must make sure no other burrow
+// process is building: the sweep cannot tell a live build from a dead one.
+func sweepBuildsOutput(ctx context.Context, st *catalog.Store) (string, error) {
+	n, err := st.FailInterruptedBuilds(ctx, "cli")
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("interrupted %d\n", n), nil
 }
