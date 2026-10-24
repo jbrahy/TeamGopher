@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 )
 
@@ -529,4 +530,22 @@ func TestPreCheckReasons(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPreCheckMethod(t *testing.T) {
+	v := ContractVerifier{}
+	if ok, err := v.PreCheck(base(), base()); err != nil || !ok {
+		t.Fatalf("same: %v %v", ok, err)
+	}
+	cand := base()
+	cand.Effects = []string{"network"}
+	if ok, err := v.PreCheck(base(), cand); err != nil || ok {
+		t.Fatalf("effects: %v %v", ok, err)
+	}
+	bad := base()
+	bad.Outputs = []string{"not a type ("}
+	if _, err := v.PreCheck(base(), bad); err == nil {
+		t.Fatal("unparsable type must be an error")
+	}
+	var _ catalog.PreChecker = v
 }

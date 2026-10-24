@@ -169,9 +169,17 @@ func (v ContractVerifier) Verify(ctx context.Context, want, candidate contract.C
 	return ok, err
 }
 
+// PreCheck runs the local checks Verify runs before the model: effects,
+// failures, outputs in order, and input types. It reports false on a mismatch
+// and an error for a type that does not parse.
+func (v ContractVerifier) PreCheck(want, candidate contract.Contract) (bool, error) {
+	diff, err := preCheck(want, candidate)
+	return diff == "", err
+}
+
 // VerifyWithReason is Verify plus the model's reason, cleaned of control
 // characters and cut to 200 bytes. A local pre-check mismatch returns a fixed
-// reason starting with "precheck:" and never calls the model.
+// reason naming the differing group and never calls the model.
 func (v ContractVerifier) VerifyWithReason(ctx context.Context, want, candidate contract.Contract) (bool, string, error) {
 	if v.Chat == nil {
 		return false, "", errors.New("llm verifier has no chat client")
@@ -189,7 +197,7 @@ func (v ContractVerifier) VerifyWithReason(ctx context.Context, want, candidate 
 		return false, "", err
 	}
 	if diff != "" {
-		return false, catalog.PrecheckReasonPrefix + " " + diff + " differ", nil
+		return false, "precheck: " + diff + " differ", nil
 	}
 	wantJSON, err := json.Marshal(wantText)
 	if err != nil {

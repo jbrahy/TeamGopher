@@ -52,6 +52,10 @@ func openStore(ctx context.Context, dsn string) (*catalog.Store, func(), error) 
 	return catalog.NewStore(pool), pool.Close, nil
 }
 
+// cacheName is the verdict cache name for a chat model: the model and the
+// verifier prompt version, so a change of either starts with an empty cache.
+func cacheName(model string) string { return model + "/" + llm.PromptVersion }
+
 // runServe handles "burrow serve" and returns the exit code. Every setting
 // is validated before the database is opened or the port is bound. It blocks
 // until ctx is done.
@@ -77,8 +81,8 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err != nil {
 		return fail(err)
 	}
-	cacheName := chatModel + "/" + llm.PromptVersion
-	if err := catalog.ValidateVerifierName(cacheName); err != nil {
+	name := cacheName(chatModel)
+	if err := catalog.ValidateVerifierName(name); err != nil {
 		return fail(fmt.Errorf("llm model: %w", err))
 	}
 	dsn := os.Getenv("BURROW_DSN")
@@ -95,8 +99,9 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 		return fail(errors.New("cannot listen on " + addr))
 	}
 	svc := server.New(store, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})
-	svc.CacheName = cacheName
 	logger := log.New(stderr, "", log.LstdFlags)
+	svc.CacheName = name
+	svc.CacheLog = func(line string) { logger.Print(line) }
 	h := server.NewHandler(svc, token, logger)
 	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())
 	if err := server.Serve(ctx, ln, h, logger); err != nil {

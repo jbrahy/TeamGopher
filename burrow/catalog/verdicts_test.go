@@ -171,18 +171,131 @@ func TestCachedPlainInnerStoresEmptyReason(t *testing.T) {
 	}
 }
 
-func TestCachedPrecheckNotCached(t *testing.T) {
+// preFake adds an order-sensitive PreCheck to reasonFake: it passes only
+// when the want's raw outputs equal wantOutputs.
+type preFake struct {
+	*reasonFake
+	wantOutputs []string
+	preCalls    atomic.Int32
+	preErr      error
+}
+
+func (f *preFake) PreCheck(w, _ contract.Contract) (bool, error) {
+	f.preCalls.Add(1)
+	if f.preErr != nil {
+		return false, f.preErr
+	}
+	return strings.Join(w.Outputs, ",") == strings.Join(f.wantOutputs, ","), nil
+}
+
+func TestCachedPreCheckRunsBeforeCache(t *testing.T) {
 	s, want, cand := verdictSetup(t)
-	f := &reasonFake{match: false, reason: "precheck: effects differ"}
+	a, b := want, want
+	a.Outputs = []string{"int64", "string"}
+	b.Outputs = []string{"string", "int64"}
+	ka, _ := a.Key()
+	kb, _ := b.Key()
+	if ka.Hash != kb.Hash {
+		t.Fatal("premise: wants differing only in output order must share a key")
+	}
+	f := &preFake{reasonFake: &reasonFake{match: true, reason: "same"}, wantOutputs: a.Outputs}
+	cv := &CachedVerifier{Store: s, Inner: f, Name: "m/p2"}
+	ctx := context.Background()
+	if ok, err := cv.Verify(ctx, a, cand); err != nil || !ok {
+		t.Fatalf("a: %v %v", ok, err)
+	}
+	if ok, err := cv.Verify(ctx, b, cand); err != nil || ok {
+		t.Fatalf("b must fail the pre-check, not hit a's cached true: %v %v", ok, err)
+	}
+	if ok, err := cv.Verify(ctx, a, cand); err != nil || !ok {
+		t.Fatalf("a again: %v %v", ok, err)
+	}
+	if f.calls.Load() != 1 || rowCount(t, s) != 1 {
+		t.Fatalf("inner calls %d rows %d", f.calls.Load(), rowCount(t, s))
+	}
+}
+
+func TestCachedPreCheckFailNeverTouchesCache(t *testing.T) {
+	s, want, cand := verdictSetup(t)
+	want.Outputs = []string{"string"}
+	f := &preFake{reasonFake: &reasonFake{match: true}, wantOutputs: []string{"int64"}}
 	cv := &CachedVerifier{Store: s, Inner: f, Name: "m/p2"}
 	for i := 0; i < 2; i++ {
-		ok, err := cv.Verify(context.Background(), want, cand)
-		if err != nil || ok {
+		if ok, err := cv.Verify(context.Background(), want, cand); err != nil || ok {
 			t.Fatalf("%v %v", ok, err)
 		}
 	}
-	if f.calls.Load() != 2 || rowCount(t, s) != 0 {
+	if f.calls.Load() != 0 || f.preCalls.Load() != 2 || rowCount(t, s) != 0 {
+		t.Fatalf("inner %d pre %d rows %d", f.calls.Load(), f.preCalls.Load(), rowCount(t, s))
+	}
+}
+
+func TestCachedPreCheckErrorReturned(t *testing.T) {
+	s, want, cand := verdictSetup(t)
+	boom := errors.New("bad type")
+	f := &preFake{reasonFake: &reasonFake{match: true}, preErr: boom}
+	cv := &CachedVerifier{Store: s, Inner: f, Name: "m/p2"}
+	if _, err := cv.Verify(context.Background(), want, cand); !errors.Is(err, boom) {
+		t.Fatalf("err %v", err)
+	}
+	if f.calls.Load() != 0 || rowCount(t, s) != 0 {
+		t.Fatal("inner called or row stored")
+	}
+}
+
+func TestCachedModelReasonWithPrecheckPrefixIsCached(t *testing.T) {
+	s, want, cand := verdictSetup(t)
+	f := &reasonFake{match: false, reason: "precheck: something"}
+	cv := &CachedVerifier{Store: s, Inner: f, Name: "m/p2"}
+	for i := 0; i < 2; i++ {
+		if ok, err := cv.Verify(context.Background(), want, cand); err != nil || ok {
+			t.Fatalf("%v %v", ok, err)
+		}
+	}
+	if f.calls.Load() != 1 || rowCount(t, s) != 1 {
 		t.Fatalf("calls %d rows %d", f.calls.Load(), rowCount(t, s))
+	}
+}
+
+type cancelFake struct{ cancel context.CancelFunc }
+
+func (f cancelFake) Verify(context.Context, contract.Contract, contract.Contract) (bool, error) {
+	f.cancel()
+	return true, nil
+}
+
+func TestCachedStoresAfterCallerCancelled(t *testing.T) {
+	s, want, cand := verdictSetup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cv := &CachedVerifier{Store: s, Inner: cancelFake{cancel}, Name: "m/p2"}
+	ok, err := cv.Verify(ctx, want, cand)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if rowCount(t, s) != 1 {
+		t.Fatal("verdict not stored after the caller cancelled")
+	}
+}
+
+func TestCachedLogsErrorClassOnly(t *testing.T) {
+	s, want, cand := verdictSetup(t)
+	s.pool.Close()
+	var lines []string
+	f := &reasonFake{match: true}
+	cv := &CachedVerifier{Store: s, Inner: f, Name: "m/p2", Log: func(l string) { lines = append(lines, l) }}
+	if ok, err := cv.Verify(context.Background(), want, cand); err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if len(lines) == 0 || lines[0] != "verdict cache read failed: database error" {
+		t.Fatalf("lines %q", lines)
+	}
+}
+
+func TestCleanReasonStripsFormatChars(t *testing.T) {
+	in := "a\u202Eb\u2066c\u200Bd\u200Fe\uFEFFf\u202Ag\u2069h\x07i"
+	if got := CleanReason(in); got != "abcdefghi" {
+		t.Fatalf("got %q", got)
 	}
 }
 

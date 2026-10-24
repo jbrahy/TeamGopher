@@ -658,3 +658,26 @@ func TestLookupBadCacheNameIsError(t *testing.T) {
 		t.Fatal("bad cache name accepted")
 	}
 }
+
+type preFailVerifier struct{ fakeVerifier }
+
+func (*preFailVerifier) PreCheck(contract.Contract, contract.Contract) (bool, error) {
+	return false, nil
+}
+
+func TestLookupPreCheckFailsOutsideSerialSlot(t *testing.T) {
+	st := newTestStore(t)
+	h := putVerified(t, st, otherContract("Slugify"), "body")
+	embedStored(t, st, h, 3)
+	pv := &preFailVerifier{fakeVerifier{ok: true}}
+	svc := New(st, vecEmbedder{vec: unitVec(3)}, pv, sandbox.Runner{})
+	svc.CacheName = "fake-model/p2"
+	svc.verifier <- struct{}{}
+	defer func() { <-svc.verifier }()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	res, err := svc.Lookup(ctx, otherContract("Slug"))
+	if err != nil || res.Outcome != "none" || pv.n.Load() != 0 {
+		t.Fatalf("%+v %v calls %d", res, err, pv.n.Load())
+	}
+}

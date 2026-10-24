@@ -58,15 +58,21 @@ func verdictsOutput(ctx context.Context, st *catalog.Store, opts verdictsOpts) (
 	}
 	var b strings.Builder
 	for _, v := range vs {
-		verdict := "nomatch"
-		if v.Matched {
-			verdict = "match"
-		}
-		fmt.Fprintf(&b, "%s %s %s %s %s %s\n",
-			verdictKey("want", v.WantPath, v.WantHash), verdictKey("candidate", v.CandidatePath, v.CandidateHash),
-			v.Verifier, verdict, catalog.CleanReason(v.Reason), v.Created.UTC().Format(time.RFC3339))
+		b.WriteString(verdictLine(v))
 	}
 	return b.String(), nil
+}
+
+// verdictLine is one output line for v. The verifier name and reason are
+// stored text, so both are cleaned of control and format characters.
+func verdictLine(v catalog.Verdict) string {
+	verdict := "nomatch"
+	if v.Matched {
+		verdict = "match"
+	}
+	return fmt.Sprintf("%s %s %s %s %s %s\n",
+		verdictKey("want", v.WantPath, v.WantHash), verdictKey("candidate", v.CandidatePath, v.CandidateHash),
+		catalog.CleanReason(v.Verifier), verdict, catalog.CleanReason(v.Reason), v.Created.UTC().Format(time.RFC3339))
 }
 
 // verdictKey is path@12hex when the function is stored, else label:12hex.

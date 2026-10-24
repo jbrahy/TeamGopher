@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/llm"
 )
 
 const serveToken = "0123456789abcdef0123456789abcdef0123456789"
@@ -217,5 +218,14 @@ func (s *syncBuffer) String() string {
 func TestDefaultTokenFile(t *testing.T) {
 	if defaultTokenFile != "/etc/burrow-token/token" {
 		t.Fatalf("defaultTokenFile = %q", defaultTokenFile)
+	}
+}
+
+func TestCacheName(t *testing.T) {
+	if got, want := cacheName(defaultLLMModel), defaultLLMModel+"/"+llm.PromptVersion; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	if got := cacheName("qwen3.6-35b-a3b"); got != "qwen3.6-35b-a3b/p4" {
+		t.Fatalf("got %q", got)
 	}
 }

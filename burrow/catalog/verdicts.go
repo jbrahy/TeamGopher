@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/TeamGopher/burrow/contract"
 )
@@ -18,9 +19,7 @@ import (
 const (
 	maxVerifierNameBytes = 128
 	maxReasonBytes       = 200
-	// PrecheckReasonPrefix starts the reason of a verdict decided locally
-	// without the model. Such verdicts are never cached.
-	PrecheckReasonPrefix = "precheck:"
+	storeTimeout         = 5 * time.Second
 )
 
 var verifierNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*$`)
@@ -42,6 +41,15 @@ type ReasonVerifier interface {
 	VerifyWithReason(ctx context.Context, want, candidate contract.Contract) (bool, string, error)
 }
 
+// PreChecker is a Verifier with a cheap local check that is decided before the
+// cache is read. The cache key ignores the order of outputs, so any check that
+// depends on raw contract text must run first.
+type PreChecker interface {
+	// PreCheck reports whether the pair can match at all. A false answer is a
+	// final verdict; an error is returned to the caller.
+	PreCheck(want, candidate contract.Contract) (pass bool, err error)
+}
+
 // CachedVerifier remembers Inner's verdicts in the verifier_verdicts table,
 // keyed by the want and candidate intent hashes and Name. A hit never calls
 // Inner. Name should identify the model and prompt, so a change of either
@@ -51,14 +59,27 @@ type CachedVerifier struct {
 	Store *Store
 	Inner Verifier
 	Name  string
+	// Log, when set, receives one line when the cache cannot be read or
+	// written. The line names an error class only.
+	Log func(line string)
 }
 
-// Verify returns the stored verdict for the pair, else asks Inner and stores
-// a successful answer. Verdicts decided by local pre-checks and errors from
-// Inner are not stored.
+// Verify runs Inner's pre-check, if it has one, then returns the stored
+// verdict for the pair, else asks Inner and stores a successful answer. A
+// failed pre-check is returned without touching the cache. Errors from Inner
+// are not stored.
 func (c *CachedVerifier) Verify(ctx context.Context, want, candidate contract.Contract) (bool, error) {
 	if err := ValidateVerifierName(c.Name); err != nil {
 		return false, err
+	}
+	if pc, ok := c.Inner.(PreChecker); ok {
+		pass, err := pc.PreCheck(want, candidate)
+		if err != nil {
+			return false, err
+		}
+		if !pass {
+			return false, nil
+		}
 	}
 	wk, err := want.Key()
 	if err != nil {
@@ -76,27 +97,32 @@ func (c *CachedVerifier) Verify(ctx context.Context, want, candidate contract.Co
 	case err == nil:
 		return matched, nil
 	case !errors.Is(err, pgx.ErrNoRows):
-		return c.inner(ctx, want, candidate)
+		c.logf("verdict cache read failed: database error")
 	}
 	ok, reason, err := c.ask(ctx, want, candidate)
 	if err != nil {
 		return false, err
 	}
-	if strings.HasPrefix(reason, PrecheckReasonPrefix) {
-		return ok, nil
-	}
-	// A failed write (database error, or a candidate not in functions so the
-	// foreign key refuses it) only means this verdict is not remembered.
-	_, _ = c.Store.pool.Exec(ctx,
+	// The answer is already paid for, so the write outlives a cancelled
+	// caller. A failed write (database error, or a candidate not in functions
+	// so the foreign key refuses it) only means this verdict is not remembered.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+	defer cancel()
+	_, werr := c.Store.pool.Exec(wctx,
 		`insert into verifier_verdicts (want_hash, candidate_hash, verifier, matched, reason)
 		 values ($1, $2, $3, $4, $5) on conflict do nothing`,
 		wk.Hash, ck.Hash, c.Name, ok, CleanReason(reason))
+	var pgErr *pgconn.PgError
+	if werr != nil && !(errors.As(werr, &pgErr) && pgErr.Code == "23503") {
+		c.logf("verdict cache write failed: database error")
+	}
 	return ok, nil
 }
 
-func (c *CachedVerifier) inner(ctx context.Context, want, candidate contract.Contract) (bool, error) {
-	ok, _, err := c.ask(ctx, want, candidate)
-	return ok, err
+func (c *CachedVerifier) logf(line string) {
+	if c.Log != nil {
+		c.Log(line)
+	}
 }
 
 func (c *CachedVerifier) ask(ctx context.Context, want, candidate contract.Contract) (bool, string, error) {
@@ -107,11 +133,12 @@ func (c *CachedVerifier) ask(ctx context.Context, want, candidate contract.Contr
 	return ok, "", err
 }
 
-// CleanReason removes control characters from s and cuts it to at most 200
+// CleanReason removes control characters and Unicode format characters
+// (including zero-width and bidi controls) from s and cuts it to at most 200
 // bytes on a rune boundary.
 func CleanReason(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r

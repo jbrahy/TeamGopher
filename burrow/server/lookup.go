@@ -44,6 +44,8 @@ type Service struct {
 	// this name (model and prompt version) and answers repeats without the
 	// verifier slot.
 	CacheName string
+	// CacheLog, when set, receives one line per verdict cache failure.
+	CacheLog func(line string)
 
 	waiting  func()
 	stores   chan struct{}
@@ -117,6 +119,15 @@ func (v serialVerifier) VerifyWithReason(ctx context.Context, want, cand contrac
 	return ok, "", err
 }
 
+// PreCheck runs the verifier's local pre-check, if it has one, without taking
+// the verifier slot. A verifier without one passes every pair.
+func (v serialVerifier) PreCheck(want, cand contract.Contract) (bool, error) {
+	if pc, ok := v.s.Verifier.(catalog.PreChecker); ok {
+		return pc.PreCheck(want, cand)
+	}
+	return true, nil
+}
+
 // Lookup finds an existing function for c. Embedder and verifier errors are
 // returned, never turned into a none outcome.
 func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult, error) {
@@ -124,7 +135,7 @@ func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult
 	if s.Verifier != nil {
 		v = serialVerifier{s}
 		if s.CacheName != "" {
-			v = &catalog.CachedVerifier{Store: s.Catalog, Inner: v, Name: s.CacheName}
+			v = &catalog.CachedVerifier{Store: s.Catalog, Inner: v, Name: s.CacheName, Log: s.CacheLog}
 		}
 	}
 	res, err := s.Catalog.Lookup(ctx, s.Embed, v, c)
