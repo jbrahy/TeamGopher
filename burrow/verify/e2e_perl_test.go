@@ -121,8 +121,9 @@ func TestEndToEndLangPerlPrintRejectedByLint(t *testing.T) {
 	if !errors.Is(err, sandbox.ErrCompile) {
 		t.Fatalf("err %v, want ErrCompile (exit 97)", err)
 	}
-	if !strings.Contains(err.Error(), "print") || !strings.Contains(err.Error(), "97") {
-		t.Fatalf("err %v does not name print and exit 97", err)
+	// ErrCompile is the sandbox's mapping of exit 97 (plugin.CompileExit).
+	if !strings.Contains(err.Error(), "name not allowed: print") {
+		t.Fatalf("err %v does not name print", err)
 	}
 	noLeftoverContainers(t)
 }
