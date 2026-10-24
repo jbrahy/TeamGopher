@@ -11,6 +11,7 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
@@ -214,6 +215,8 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 			res.Failures = append(res.Failures, FailureInfo{Vector: capBytes(it.Name), Expected: capBytes(it.Expected), Actual: capBytes(it.Actual)})
 		}
 		return res, nil
+	case errors.Is(err, gocode.ErrInput):
+		return StoreResult{}, fmt.Errorf("%w: body: %w", ErrInvalid, err)
 	case err != nil:
 		return StoreResult{}, fmt.Errorf("verify: %w", err)
 	}

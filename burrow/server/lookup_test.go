@@ -587,3 +587,14 @@ func TestStoreReleasesSlotOnEveryPath(t *testing.T) {
 		assertSlotsFree(t, svc, c, suite)
 	}
 }
+
+func TestStoreForbiddenImportIsInvalid(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	body := "package main\nimport \"os\"\nfunc Run(in In) (Out, error) { _ = os.Args; return Out{}, nil }"
+	_, err := svc.Store(context.Background(), c, suite, []byte(body))
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "import not allowed: os") {
+		t.Fatalf("got %v", err)
+	}
+}

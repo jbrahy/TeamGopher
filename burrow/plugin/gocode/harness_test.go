@@ -491,3 +491,19 @@ func Run(in In) (Out, error) {
 	stdout, _, _ := runBin(t, bin, request(vec(`1.5`), vec(`-1`)))
 	expect(t, rawResults(t, stdout), []string{`{"output":[1.5,"ok"]}`, `{"error":"encode output: *`})
 }
+
+func TestGenerateInputErrors(t *testing.T) {
+	c := hmacContract(t)
+	_, err := Generate(c, []byte("package main\nimport \"os\"\nfunc Run(in In) (Out, error) { _ = os.Args; return Out{}, nil }"))
+	if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), "import not allowed: os") || strings.Contains(err.Error(), "invalid generator input") {
+		t.Fatalf("forbidden import: %v", err)
+	}
+	fx := c
+	fx.Effects = []string{"fs"}
+	if _, err := Generate(fx, []byte(trivialBody)); !errors.Is(err, ErrInput) {
+		t.Fatalf("effects: %v", err)
+	}
+	if _, err := Generate(c, []byte(trivialBody)); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -37,20 +37,31 @@ type templateData struct {
 	Failures []failConst
 }
 
+// ErrInput is matched by errors.Is for a Generate failure caused by its
+// inputs: a contract with effects or unsupported types, or a body that breaks
+// the rules. The error text is unchanged.
+var ErrInput = errors.New("invalid generator input")
+
+type inputError struct{ err error }
+
+func (e inputError) Error() string        { return e.err.Error() }
+func (e inputError) Unwrap() error        { return e.err }
+func (e inputError) Is(target error) bool { return target == ErrInput }
+
 // Generate returns the Go project that runs body against the contract: go.mod,
 // types.go, body.go (the body verbatim) and main.go (the stdin/stdout harness).
 // Output lists are never null: nil slices encode as [], nil maps as {} and nil
 // bytes as an empty string at any depth; optional outputs stay null.
 func Generate(c contract.Contract, body []byte) (Project, error) {
 	if len(c.Effects) > 0 {
-		return Project{}, errors.New("effects not supported")
+		return Project{}, inputError{errors.New("effects not supported")}
 	}
 	data, err := buildData(c)
 	if err != nil {
-		return Project{}, err
+		return Project{}, inputError{err}
 	}
 	if err := checkBody(body); err != nil {
-		return Project{}, err
+		return Project{}, inputError{err}
 	}
 	files := map[string][]byte{"body.go": append([]byte(nil), body...)}
 	for out, tmpl := range map[string]string{"go.mod": "go.mod.tmpl", "types.go": "types.go.tmpl", "main.go": "main.go.tmpl"} {
