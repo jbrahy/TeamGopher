@@ -681,3 +681,132 @@ func TestLookupPreCheckFailsOutsideSerialSlot(t *testing.T) {
 		t.Fatalf("%+v %v calls %d", res, err, pv.n.Load())
 	}
 }
+
+// recordingVerify returns a verifyFn that stores body as a rendering with the
+// given status, as the real verify does, and counts its calls.
+func recordingVerify(n *atomic.Int32, status string) func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+	return func(ctx context.Context, st *catalog.Store, _ sandbox.Runner, hash string, body []byte) (verify.Outcome, error) {
+		n.Add(1)
+		beh := strings.Repeat("ab", 32)
+		r := catalog.Rendering{IntentHash: hash, Lang: "go", Body: string(body), BehaviorHash: beh, Status: status}
+		if status == "verified" {
+			now := time.Now()
+			r.VerifiedAt = &now
+		}
+		v, err := st.PutRendering(ctx, r)
+		if err != nil {
+			return verify.Outcome{}, err
+		}
+		if status == "candidate" {
+			items := []verify.VectorFailure{{Name: "v", Expected: "e", Actual: "a"}}
+			return verify.Outcome{Version: v, Status: status, Failing: items}, &verify.Failures{Items: items}
+		}
+		return verify.Outcome{Version: v, Status: status, BehaviorHash: beh}, nil
+	}
+}
+
+func TestStoreIdenticalBodyIsReused(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	ctx := context.Background()
+	first, err := svc.Store(ctx, c, suite, []byte("body"))
+	if err != nil || first.Reused || calls.Load() != 1 {
+		t.Fatalf("first %+v %v calls %d", first, err, calls.Load())
+	}
+	second, err := svc.Store(ctx, c, suite, []byte("body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("verify calls = %d, want 1", calls.Load())
+	}
+	if !second.Reused || second.Created || second.Status != "verified" || second.Version != first.Version ||
+		second.Behavior != first.Behavior || second.Key != first.Key || !second.Embedded || second.EmbedError != "" {
+		t.Fatalf("second %+v, first %+v", second, first)
+	}
+	// a changed body runs verify and gets a new version
+	third, err := svc.Store(ctx, c, suite, []byte("body2"))
+	if err != nil || third.Reused || calls.Load() != 2 || third.Version != first.Version+1 {
+		t.Fatalf("third %+v %v calls %d", third, err, calls.Load())
+	}
+}
+
+func TestStoreReuseEmbedsFunctionWithoutEmbedding(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	ctx := context.Background()
+	if _, err := svc.Store(ctx, c, suite, []byte("body")); err != nil {
+		t.Fatal(err)
+	}
+	if need, _ := st.NeedsEmbedding(ctx, "fake-model"); len(need) != 1 {
+		t.Fatalf("needs embedding = %v", need)
+	}
+	svc.Embed = vecEmbedder{vec: unitVec(2)}
+	res, err := svc.Store(ctx, c, suite, []byte("body"))
+	if err != nil || !res.Reused || !res.Embedded || calls.Load() != 1 {
+		t.Fatalf("res %+v %v calls %d", res, err, calls.Load())
+	}
+	if need, _ := st.NeedsEmbedding(ctx, "fake-model"); len(need) != 0 {
+		t.Fatalf("still needs embedding: %v", need)
+	}
+	// already embedded: the embedder is not called again
+	svc.Embed = vecEmbedder{err: errors.New("must not be called")}
+	res, err = svc.Store(ctx, c, suite, []byte("body"))
+	if err != nil || !res.Reused || !res.Embedded || res.EmbedError != "" {
+		t.Fatalf("res %+v %v", res, err)
+	}
+}
+
+func TestStoreCandidateBodyNeverReused(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "candidate")
+	ctx := context.Background()
+	for i := 1; i <= 2; i++ {
+		res, err := svc.Store(ctx, c, suite, []byte("bad"))
+		if err != nil || res.Reused || res.Status != "candidate" || res.Version != i || int(calls.Load()) != i {
+			t.Fatalf("store %d: %+v %v calls %d", i, res, err, calls.Load())
+		}
+	}
+	// the same body, now passing, is verified rather than reused
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	res, err := svc.Store(ctx, c, suite, []byte("bad"))
+	if err != nil || res.Reused || res.Status != "verified" || res.Version != 3 || calls.Load() != 3 {
+		t.Fatalf("res %+v %v calls %d", res, err, calls.Load())
+	}
+}
+
+func TestStoreConcurrentIdenticalStores(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	var wg sync.WaitGroup
+	errs := make([]error, 3)
+	res := make([]StoreResult, 3)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res[i], errs[i] = svc.Store(context.Background(), c, suite, []byte("body"))
+		}()
+	}
+	wg.Wait()
+	for i := range errs {
+		if errs[i] != nil || res[i].Status != "verified" {
+			t.Fatalf("store %d: %+v %v", i, res[i], errs[i])
+		}
+	}
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+		t.Fatal(err)
+	}
+}

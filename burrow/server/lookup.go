@@ -184,8 +184,9 @@ type FailureInfo struct {
 }
 
 // StoreResult describes the outcome of a Store. Status is verified or
-// candidate; a candidate lists up to 10 Failures. EmbedError is an error
-// class, never the embedder's own text.
+// candidate; a candidate lists up to 10 Failures. Reused is true when the
+// body was byte-identical to the latest verified Go rendering and no verify
+// ran. EmbedError is an error class, never the embedder's own text.
 type StoreResult struct {
 	Key        string
 	Created    bool
@@ -193,6 +194,7 @@ type StoreResult struct {
 	Version    int
 	Behavior   string
 	Embedded   bool
+	Reused     bool
 	EmbedError string
 	Failures   []FailureInfo
 }
@@ -231,6 +233,18 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 		return StoreResult{}, fmt.Errorf("store vectors: %w", err)
 	}
 	res := StoreResult{Key: key.String(), Created: created}
+	prev, err := s.Catalog.VerifiedBody(ctx, key.Hash, langGo)
+	switch {
+	case err == nil && prev.Body == string(body):
+		res.Status, res.Version, res.Reused = prev.Status, prev.Version, true
+		if len(prev.BehaviorHash) >= 12 {
+			res.Behavior = prev.BehaviorHash[:12]
+		}
+		s.embed(ctx, key.Hash, &res)
+		return res, nil
+	case err != nil && !errors.Is(err, catalog.ErrNotFound):
+		return StoreResult{}, fmt.Errorf("store load rendering: %w", err)
+	}
 	out, err := s.verifyFn(ctx, s.Catalog, s.Runner, key.Hash, body)
 	var fails *verify.Failures
 	switch {
@@ -254,16 +268,27 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 	if len(out.BehaviorHash) >= 12 {
 		res.Behavior = out.BehaviorHash[:12]
 	}
-	if s.Embed != nil {
-		ectx, cancel := context.WithTimeout(ctx, embedTimeout)
-		defer cancel()
-		if err := catalog.EmbedFunction(ectx, s.Catalog, s.Embed, key.Hash); err != nil {
-			res.EmbedError = embedClass(err)
-		} else {
-			res.Embedded = true
-		}
-	}
+	s.embed(ctx, key.Hash, &res)
 	return res, nil
+}
+
+// embed embeds the function unless it already has an embedding for the
+// current model, and records the result on res. A failure is never an error.
+func (s *Service) embed(ctx context.Context, hash string, res *StoreResult) {
+	if s.Embed == nil {
+		return
+	}
+	if has, err := s.Catalog.HasEmbedding(ctx, hash, s.Embed.Model()); err == nil && has {
+		res.Embedded = true
+		return
+	}
+	ectx, cancel := context.WithTimeout(ctx, embedTimeout)
+	defer cancel()
+	if err := catalog.EmbedFunction(ectx, s.Catalog, s.Embed, hash); err != nil {
+		res.EmbedError = embedClass(err)
+	} else {
+		res.Embedded = true
+	}
 }
 
 func embedClass(err error) string {

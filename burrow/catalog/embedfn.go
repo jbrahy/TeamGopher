@@ -82,3 +82,22 @@ func (s *Store) NeedsEmbedding(ctx context.Context, model string) ([]string, err
 	}
 	return out, nil
 }
+
+// HasEmbedding reports whether the function with the given hash has an
+// embedding made by model.
+func (s *Store) HasEmbedding(ctx context.Context, hash, model string) (bool, error) {
+	if err := validateHash(hash); err != nil {
+		return false, err
+	}
+	if err := validateModel(model); err != nil {
+		return false, err
+	}
+	var has bool
+	err := s.pool.QueryRow(ctx,
+		`select exists (select 1 from functions
+		 where intent_hash = $1 and embedding is not null and embedding_model = $2)`, hash, model).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("select embedding: %w", err)
+	}
+	return has, nil
+}

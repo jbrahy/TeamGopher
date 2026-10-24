@@ -305,6 +305,7 @@ type storeResponse struct {
 	Version  int           `json:"version"`
 	Behavior string        `json:"behavior"`
 	Embedded bool          `json:"embedded"`
+	Reused   bool          `json:"reused"`
 	Failures []failureJSON `json:"failures"`
 }
 
@@ -344,7 +345,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	}
 	out := storeResponse{
 		Key: res.Key, Created: res.Created, Status: res.Status, Version: res.Version,
-		Behavior: res.Behavior, Embedded: res.Embedded, Failures: []failureJSON{},
+		Behavior: res.Behavior, Embedded: res.Embedded, Reused: res.Reused, Failures: []failureJSON{},
 	}
 	for _, f := range res.Failures {
 		out.Failures = append(out.Failures, failureJSON(f))

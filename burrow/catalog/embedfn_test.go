@@ -197,3 +197,31 @@ func TestNeedsEmbeddingIncludesNullModel(t *testing.T) {
 		t.Errorf("got %v, %v; want [%s]", got, err, hashes[1])
 	}
 }
+
+func TestHasEmbedding(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	hashes := storeFixtures(t, s)
+	got, err := s.HasEmbedding(ctx, hashes[0], "fake-a")
+	if err != nil || got {
+		t.Fatalf("fresh = %v, %v", got, err)
+	}
+	if err := EmbedFunction(ctx, s, &hashEmbedder{model: "fake-a"}, hashes[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.HasEmbedding(ctx, hashes[0], "fake-a"); err != nil || !got {
+		t.Errorf("embedded = %v, %v", got, err)
+	}
+	if got, _ := s.HasEmbedding(ctx, hashes[0], "fake-b"); got {
+		t.Error("other model reported as embedded")
+	}
+	if got, _ := s.HasEmbedding(ctx, hashes[1], "fake-a"); got {
+		t.Error("other function reported as embedded")
+	}
+	if _, err := s.HasEmbedding(ctx, "bad", "fake-a"); err == nil {
+		t.Error("bad hash accepted")
+	}
+	if _, err := s.HasEmbedding(ctx, hashes[0], "BAD MODEL"); err == nil {
+		t.Error("bad model accepted")
+	}
+}

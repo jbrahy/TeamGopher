@@ -133,20 +133,25 @@ Request: the contract, a positional vector suite and the Go body as one JSON str
 Response 200 (verified):
 
 ```json
-{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"failures":[]}
+{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"reused":false,"failures":[]}
 ```
 
 A body that fails some vectors is a normal 200 with `status` `candidate` and up to 10 failures (texts capped at 200
 bytes). It is stored as a candidate, never returned by lookup, and not embedded:
 
 ```json
-{"key":"hmac/signature/validate@bc103e9a75b9","created":false,"status":"candidate","version":2,"behavior":"","embedded":false,
+{"key":"hmac/signature/validate@bc103e9a75b9","created":false,"status":"candidate","version":2,"behavior":"","embedded":false,"reused":false,
  "failures":[{"vector":"rfc4231 case 1 valid","expected":"true","actual":"false"}]}
 ```
 
 `embedded: false` on a verified store means the embedder failed; the function is stored and verified but will not
 be found by similarity until `burrow embed` is run (an exact lookup still finds it). `created` says whether the
 contract was new.
+
+`reused: true` means the submitted body was byte-identical to the latest verified Go rendering of the function, so
+nothing was run or written: `status` is `verified` and `version` and `behavior` are those of the existing rendering.
+A changed body, and any body that was only ever a candidate, always goes through verification (`reused: false`). A
+reused store still embeds the function if it has no embedding for the current model.
 
 Errors: 400 for an invalid contract, vectors or body (including a compile failure), 409 when vectors differ from the
 stored suite, 429 when busy, 502 for upstream failures.

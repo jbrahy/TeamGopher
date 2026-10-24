@@ -444,7 +444,7 @@ func TestStoreSuccessAndCandidate(t *testing.T) {
 	}
 	var out map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	want := map[string]any{"key": "k@bc103e9a75b9", "created": true, "status": "verified", "version": float64(3), "behavior": "0123456789ab", "embedded": true}
+	want := map[string]any{"key": "k@bc103e9a75b9", "created": true, "status": "verified", "version": float64(3), "behavior": "0123456789ab", "embedded": true, "reused": false}
 	for k, v := range want {
 		if out[k] != v {
 			t.Errorf("%s = %v, want %v", k, out[k], v)
@@ -911,5 +911,19 @@ func TestServiceGet(t *testing.T) {
 		if _, _, _, err := svc.Get(context.Background(), ref); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v, want ErrInvalid", ref, err)
 		}
+	}
+}
+
+func TestStoreReusedField(t *testing.T) {
+	api := okAPI()
+	api.store = func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+		return StoreResult{Key: "k@bc103e9a75b9", Status: "verified", Version: 3, Behavior: "0123456789ab", Reused: true}, nil
+	}
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/store", storeBody("x"), nil)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 200 || out["reused"] != true || out["created"] != false {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
