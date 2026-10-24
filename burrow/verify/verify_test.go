@@ -61,7 +61,7 @@ func TestCanonical(t *testing.T) {
 				t.Fatal(err)
 			}
 			if (a == b) != tt.same {
-				t.Errorf("canonical(%s)=%s Canonical(%s)=%s same=%v want %v", tt.a, a, tt.b, b, a == b, tt.same)
+				t.Errorf("Canonical(%s)=%s Canonical(%s)=%s same=%v want %v", tt.a, a, tt.b, b, a == b, tt.same)
 			}
 		})
 	}
