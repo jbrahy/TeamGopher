@@ -456,3 +456,9 @@ func TestBuildPanicFinishesInternal(t *testing.T) {
 		t.Fatalf("log leaks: %s", j)
 	}
 }
+
+func TestBuildTimeoutCoversWorstCase(t *testing.T) {
+	if buildTimeout != 45*time.Minute {
+		t.Fatalf("buildTimeout %v", buildTimeout)
+	}
+}

@@ -643,3 +643,13 @@ func TestLimitAccessor(t *testing.T) {
 		t.Fatalf("limit %v, %v", c.Limit(), err)
 	}
 }
+
+func TestVerifierDefaultLimitStays120s(t *testing.T) {
+	c, err := New("http://example.invalid", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaultTimeout != 120*time.Second || c.Limit() != 120*time.Second {
+		t.Fatalf("verifier default %v, limit %v", defaultTimeout, c.Limit())
+	}
+}

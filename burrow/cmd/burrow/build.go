@@ -18,7 +18,7 @@ import (
 )
 
 // buildTimeout is the command timeout of "burrow build".
-const buildTimeout = 30 * time.Minute
+const buildTimeout = 45 * time.Minute
 
 // buildClient is what "burrow build" needs; tests replace it.
 type buildClient interface {
@@ -72,7 +72,7 @@ func exitCodeFor(err error) int {
 }
 
 // buildCommand runs "burrow build <ref> <lang>" for a validated language
-// under ctx, which a signal cancels, and the 30 minute command timeout.
+// under ctx, which a signal cancels, and the 45 minute command timeout.
 func buildCommand(ctx context.Context, stderr io.Writer, ref, lang string) (string, error) {
 	tr, err := newTranslator()
 	if err != nil {

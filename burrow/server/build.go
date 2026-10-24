@@ -18,7 +18,7 @@ const (
 	// needs 2 per concurrent build); a new build beyond the bound is ErrBusy.
 	maxBuilds = 4
 	// buildTimeout is the longest one build may run.
-	buildTimeout = 30 * time.Minute
+	buildTimeout = 45 * time.Minute
 	// failTimeout bounds the bookkeeping that finishes a build row.
 	failTimeout = 5 * time.Second
 )
@@ -84,7 +84,7 @@ func (s *Service) ModelSlot(ctx context.Context) (release func(), err error) {
 
 // StartBuilds starts the one worker that runs queued builds and gives the
 // Builder the shared model slot if it has none. Each build runs for at most
-// 30 minutes under a context derived from ctx: when ctx ends, the running
+// 45 minutes under a context derived from ctx: when ctx ends, the running
 // build finishes failed with class canceled, and so does every waiting one
 // (WaitBuilds). Call it once. Shutdown therefore waits for the running build
 // and relies on the translator and the sandbox honoring cancellation

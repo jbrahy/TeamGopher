@@ -155,7 +155,7 @@ func TestPromptPinned(t *testing.T) {
 	if f.sent(t).Messages[0].Content != systemPrompt {
 		t.Fatal("system message is not the pinned prompt")
 	}
-	if PromptVersion != "t2" || CallTimeout != 150*time.Second || MaxCodeBytes != 64<<10 {
+	if PromptVersion != "t2" || CallTimeout != 300*time.Second || MaxCodeBytes != 64<<10 {
 		t.Fatal("constants changed")
 	}
 }
@@ -234,11 +234,11 @@ func TestStatus502IsError(t *testing.T) {
 	}
 }
 
-func TestTimeoutAt150s(t *testing.T) {
+func TestTimeoutAt300s(t *testing.T) {
 	old := callTimeout
 	callTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { callTimeout = old })
-	if old != 150*time.Second {
+	if old != 300*time.Second || old <= 120*time.Second {
 		t.Fatalf("default %v", old)
 	}
 	release := make(chan struct{})

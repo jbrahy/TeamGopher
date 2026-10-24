@@ -289,3 +289,9 @@ func TestBuildCanceledFinishesCanceled(t *testing.T) {
 		t.Fatalf("http row touched: %+v", bd)
 	}
 }
+
+func TestBuildCommandTimeoutCoversWorstCase(t *testing.T) {
+	if buildTimeout != 45*time.Minute {
+		t.Fatalf("buildTimeout %v", buildTimeout)
+	}
+}

@@ -969,7 +969,8 @@ func TestServerLimits(t *testing.T) {
 	h, _ := testHandler(okAPI())
 	srv := NewServer(h)
 	if srv.ReadHeaderTimeout != 5*time.Second || srv.ReadTimeout != 30*time.Second ||
-		srv.WriteTimeout != 5*time.Minute || srv.IdleTimeout != 60*time.Second {
+		srv.WriteTimeout != 7*time.Minute || handlerTimeout != 6*time.Minute ||
+		srv.WriteTimeout <= handlerTimeout || srv.IdleTimeout != 60*time.Second {
 		t.Fatalf("timeouts %v %v %v %v", srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout, srv.IdleTimeout)
 	}
 }

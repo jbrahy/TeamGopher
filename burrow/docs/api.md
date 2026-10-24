@@ -32,8 +32,9 @@ is 415 with code `invalid_request`.
 - At most 4 builds are held at once: one runs and three wait (one worker; at most one build uses the model and the
   database pool at a time). A build for a fifth distinct function and language gets 429 `busy`, `too many builds
   queued, retry later`, with `Retry-After: 30`. A repeat request for a build already waiting or running is not a new
-  build and gets its id. A build runs for at most 30 minutes.
-- A request is cut off after 4 minutes. A store can wait for the host-wide sandbox lock, so allow up to 5 minutes
+  build and gets its id. A build runs for at most 45 minutes (worst case:
+  4 attempts of up to 300 s of translation plus up to 180 s of sandbox run, plus backoffs).
+- A request is cut off after 6 minutes. A store can wait for the host-wide sandbox lock, so allow up to 6 minutes
   on the client side for `POST /v1/store`.
 
 ## Error envelope
@@ -243,8 +244,8 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
   (a crash or restart lost it), so a second live instance would have its builds failed. A graceful shutdown (SIGINT
   or SIGTERM) cancels the running build and fails the waiting ones with class `canceled`.
 - The model slot is shared: while a build translates, lookup verification waits for the model, and the other way
-  round. A lookup whose similar path needs a verification therefore waits for the slot and can wait up to about 150
-  seconds while a translation holds it. With builds enabled, give lookups a client timeout of at least 4 minutes (the
+  round. A lookup whose similar path needs a verification therefore waits for the slot and can wait up to about 300
+  seconds while a translation holds it. With builds enabled, give lookups a client timeout of at least 6 minutes (the
   server's own request limit), or look up with exact keys, which never use the model.
 - A duplicate `POST /v1/build` that lands just after the build ended but before its slot was released reports the
   row's real state: a verified build answers 200 with the rendering, a failed one 202 with `"status":"failed"` and the
@@ -272,11 +273,11 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
 - Error classes: `attempts_exhausted` (four attempts, none verified), `contract` (the contract cannot be rendered in
   this language), `translator_transport`, `translator_parse`, `translator_timeout`, `translator_canceled`,
   `translator_too_large`, `translator_error` (two translator calls failed in a row), `suite_changed` (the stored
-  vectors were replaced during the build), `canceled` (server shutdown or the 30 minute limit), `interrupted` (the
+  vectors were replaced during the build), `canceled` (server shutdown or the 45 minute limit), `interrupted` (the
   server restarted or crashed while the build was queued or running), `upstream` (database, sandbox or model-slot
   failure), `internal`, `lock_timeout` (another build of the same function and language held the lock for 15
   minutes), `no_reference` (the Go rendering vanished), `invariant` (a verifier reported a success that does not hold).
-- Polling: poll every 10 seconds and give up after 40 minutes (a build is bounded at 30 minutes plus queue time). A
+- Polling: poll every 10 seconds and give up after 60 minutes (a build is bounded at 45 minutes plus queue time). A
   `failed` build is a miss for that language; the caller may start a new build later, since a failed build leaves
   nothing served.
 
@@ -338,7 +339,7 @@ to a new contract if the suite cannot test its body.
   it `interrupted`.
 - Builds need the sandbox image and the model server. The database pool (pgx default, at least 4 connections) is
   enough for the one running build, which uses 2 (its lock and its work), plus requests.
-- `burrow build <key> <lang>` runs the same build in the foreground with origin `cli` (timeout 30 minutes) and prints
+- `burrow build <key> <lang>` runs the same build in the foreground with origin `cli` (timeout 45 minutes) and prints
   `exists <key> <lang> v<N>`, `built <key> <lang> v<N> behavior <12 hex> attempts <n>` or fails with
   `burrow: build failed: <class> after <n> attempts (build <id>)`; stderr carries one `attempt <n>: <status>` line
   per attempt. It reads `BURROW_LLM_URL` (default `http://10.20.0.2:8082`) and `BURROW_LLM_MODEL`.

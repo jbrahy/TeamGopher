@@ -24,7 +24,7 @@ const PromptVersion = "t2"
 // CallTimeout is the hard stop for one translation call. The effective limit
 // is the smaller of this and the Chat limit; Translate refuses a Chat whose
 // limit is below it, so build one with NewTranslator.
-const CallTimeout = 150 * time.Second
+const CallTimeout = 300 * time.Second
 
 // MaxCodeBytes is the largest translation accepted.
 const MaxCodeBytes = 64 << 10

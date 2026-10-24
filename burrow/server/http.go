@@ -36,7 +36,7 @@ const (
 	// MaxBodyBytes is the largest request body the HTTP API accepts.
 	MaxBodyBytes = 4 << 20
 
-	handlerTimeout  = 4 * time.Minute
+	handlerTimeout  = 6 * time.Minute
 	shutdownGrace   = 10 * time.Second
 	minTokenBytes   = 32
 	maxTokenBytes   = 4096
@@ -795,7 +795,7 @@ func NewServer(h http.Handler) *http.Server {
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      5 * time.Minute,
+		WriteTimeout:      7 * time.Minute,
 		IdleTimeout:       60 * time.Second,
 	}
 }
