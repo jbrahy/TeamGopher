@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/TeamGopher/burrow/catalog"
@@ -26,6 +28,7 @@ const usage = `usage: burrow <command>
   verify <key> <body.go>
   get <key> <lang>
   embed <key | --all>
+  serve
   migrate`
 
 const (
@@ -45,6 +48,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "embed" {
 		return runEmbed(args[1], stdout, stderr)
+	}
+	if args[0] == "serve" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runServe(ctx, stderr, realServeDeps())
 	}
 	var out string
 	var err error
@@ -98,7 +106,7 @@ func validArgs(args []string) bool {
 		return len(args) == 3
 	case "embed":
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
-	case "migrate":
+	case "migrate", "serve":
 		return len(args) == 1
 	}
 	return false

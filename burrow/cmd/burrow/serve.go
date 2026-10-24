@@ -1,0 +1,100 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"time"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/embed"
+	"github.com/TeamGopher/burrow/llm"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/server"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	defaultTokenFile = "/etc/burrow/token"
+	defaultAddr      = "127.0.0.1:8085"
+	defaultLLMURL    = "http://10.20.0.2:8082"
+	defaultLLMModel  = "qwen3.6-35b-a3b"
+	poolPingTimeout  = 10 * time.Second
+)
+
+// serveDeps are the effects runServe performs after validating its
+// configuration, injected so tests can see that a refusal touches neither.
+type serveDeps struct {
+	openPool func(ctx context.Context, dsn string) (*catalog.Store, func(), error)
+	listen   func(network, addr string) (net.Listener, error)
+}
+
+func realServeDeps() serveDeps {
+	return serveDeps{openPool: openStore, listen: net.Listen}
+}
+
+// openStore opens and pings a pool from dsn. Errors never include the DSN.
+func openStore(ctx context.Context, dsn string) (*catalog.Store, func(), error) {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, nil, errors.New("invalid BURROW_DSN")
+	}
+	pctx, cancel := context.WithTimeout(ctx, poolPingTimeout)
+	defer cancel()
+	if err := pool.Ping(pctx); err != nil {
+		pool.Close()
+		return nil, nil, errors.New("database unreachable")
+	}
+	return catalog.NewStore(pool), pool.Close, nil
+}
+
+// runServe handles "burrow serve" and returns the exit code. Every setting
+// is validated before the database is opened or the port is bound. It blocks
+// until ctx is done.
+func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "burrow: %v\n", err)
+		return 1
+	}
+	token, err := server.ReadToken(envOr("BURROW_TOKEN_FILE", defaultTokenFile))
+	if err != nil {
+		return fail(err)
+	}
+	addr := envOr("BURROW_ADDR", defaultAddr)
+	if err := server.CheckListenAddr(addr, os.Getenv("BURROW_ALLOW_NONLOOPBACK") == "1"); err != nil {
+		return fail(err)
+	}
+	e, err := embed.New(envOr("BURROW_EMBED_URL", defaultEmbedURL), envOr("BURROW_EMBED_MODEL", defaultEmbedModel))
+	if err != nil {
+		return fail(err)
+	}
+	chat, err := llm.New(envOr("BURROW_LLM_URL", defaultLLMURL), envOr("BURROW_LLM_MODEL", defaultLLMModel))
+	if err != nil {
+		return fail(err)
+	}
+	dsn := os.Getenv("BURROW_DSN")
+	if dsn == "" {
+		return fail(errors.New("BURROW_DSN not set"))
+	}
+	store, closePool, err := deps.openPool(ctx, dsn)
+	if err != nil {
+		return fail(err)
+	}
+	defer closePool()
+	ln, err := deps.listen("tcp", addr)
+	if err != nil {
+		return fail(errors.New("cannot listen on " + addr))
+	}
+	svc := server.New(store, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})
+	logger := log.New(stderr, "", log.LstdFlags)
+	h := server.NewHandler(svc, token, logger)
+	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())
+	if err := server.Serve(ctx, ln, h, logger); err != nil {
+		return fail(err)
+	}
+	return 0
+}
