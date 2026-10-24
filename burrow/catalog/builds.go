@@ -348,3 +348,32 @@ func (s *Store) LockBuild(ctx context.Context, hash, lang string, wait time.Dura
 
 // afterBuildLockPoll is a test hook called after each poll that did not get the lock.
 var afterBuildLockPoll func()
+
+// BuildAttempts returns the recorded attempts of a build in attempt order. An
+// unknown build has none.
+func (s *Store) BuildAttempts(ctx context.Context, id string) ([]BuildAttempt, error) {
+	if err := validateBuildID(id); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx,
+		`select attempt, status, rendering_version, detail, duration_ms
+		 from build_attempts where build_id = $1 order by attempt`, id)
+	if err != nil {
+		return nil, fmt.Errorf("build attempts %s: %w", id, err)
+	}
+	defer rows.Close()
+	var out []BuildAttempt
+	for rows.Next() {
+		var a BuildAttempt
+		var ms int64
+		if err := rows.Scan(&a.Attempt, &a.Status, &a.RenderingVersion, &a.Detail, &ms); err != nil {
+			return nil, fmt.Errorf("build attempts %s: %w", id, err)
+		}
+		a.Duration = time.Duration(ms) * time.Millisecond
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("build attempts %s: %w", id, err)
+	}
+	return out, nil
+}

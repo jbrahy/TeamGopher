@@ -753,3 +753,26 @@ func TestFinishRejectsInconsistentArguments(t *testing.T) {
 		t.Fatalf("status %s", b.Status)
 	}
 }
+
+func TestBuildAttemptsList(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	id, _ := s.CreateBuild(ctx, hash, "python", "cli", "qwen")
+	if got, err := s.BuildAttempts(ctx, id); err != nil || len(got) != 0 {
+		t.Fatalf("no attempts: %v %v", got, err)
+	}
+	if err := s.PutBuildAttempt(ctx, id, BuildAttempt{Attempt: 2, Status: "verified", RenderingVersion: intp(2), Duration: time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutBuildAttempt(ctx, id, BuildAttempt{Attempt: 1, Status: "compile_error", Detail: "boom", Duration: 1500 * time.Millisecond}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.BuildAttempts(ctx, id)
+	if err != nil || len(got) != 2 || got[0].Attempt != 1 || got[0].Status != "compile_error" || got[0].Detail != "boom" ||
+		got[0].Duration != 1500*time.Millisecond || got[1].Attempt != 2 || got[1].RenderingVersion == nil || *got[1].RenderingVersion != 2 {
+		t.Fatalf("attempts: %+v %v", got, err)
+	}
+	if _, err := s.BuildAttempts(ctx, "nope"); err == nil {
+		t.Fatal("bad id accepted")
+	}
+}
