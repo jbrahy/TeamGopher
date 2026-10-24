@@ -280,3 +280,25 @@ func TestBehaviorHashHMACExpectations(t *testing.T) {
 		})
 	}
 }
+
+func TestDecideBehaviorMismatch(t *testing.T) {
+	fail := []VectorFailure{{Name: "v"}}
+	cases := []struct {
+		name, behavior, expect string
+		fails                  []VectorFailure
+		status                 string
+		err                    error
+	}{
+		{"equal", "aa", "aa", nil, "verified", nil},
+		{"empty expect", "aa", "", nil, "verified", nil},
+		{"differs", "aa", "bb", nil, "candidate", ErrBehaviorMismatch},
+		{"fails win", "aa", "bb", fail, "candidate", nil},
+		{"fails no expect", "aa", "", fail, "candidate", nil},
+	}
+	for _, c := range cases {
+		status, err := decide(c.behavior, c.expect, c.fails)
+		if status != c.status || !errors.Is(err, c.err) || (c.err == nil && err != nil && len(c.fails) == 0) {
+			t.Errorf("%s: status %q err %v", c.name, status, err)
+		}
+	}
+}

@@ -19,15 +19,27 @@ import (
 	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 )
 
-const (
-	langGo  = "go"
-	maxText = 200
-)
+const maxText = 200
+
+// Options tune VerifyLang.
+type Options struct {
+	// ExpectBehavior, when non-empty, is the behavior hash a passing body must have.
+	ExpectBehavior string
+}
+
+// ErrBehaviorMismatch is wrapped by the error VerifyLang returns when every
+// vector passes but the behavior hash differs from Options.ExpectBehavior.
+var ErrBehaviorMismatch = errors.New("behavior hash differs from the reference")
+
+// ErrNoReference is returned when a function has no verified go rendering to
+// translate from or to compare against.
+var ErrNoReference = errors.New("no verified go rendering")
 
 // Outcome describes a stored rendering produced by Verify.
 type Outcome struct {
@@ -78,13 +90,33 @@ func capText(s string) string {
 	return s[:cut] + "..."
 }
 
-// Verify builds body for the function stored under hash, runs it in r against
-// the stored vectors and stores the result as the next go rendering: verified
-// when every vector passes, otherwise candidate with a *Failures error. A
+// Verify is VerifyLang for Go with no behavior expectation.
+func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (Outcome, error) {
+	return VerifyLang(ctx, st, r, gocode.Lang{}, hash, body, Options{})
+}
+
+// decide returns the rendering status for a run: verified when no vector
+// failed and the behavior matches a non-empty expectation, otherwise
+// candidate. A pass with a differing behavior also returns ErrBehaviorMismatch.
+func decide(behavior, expect string, fails []VectorFailure) (string, error) {
+	if len(fails) > 0 {
+		return "candidate", nil
+	}
+	if expect != "" && behavior != expect {
+		return "candidate", ErrBehaviorMismatch
+	}
+	return "verified", nil
+}
+
+// VerifyLang builds body in lang for the function stored under hash, runs it
+// in r against the stored vectors and stores the result as the next rendering
+// of that language: verified when every vector passes (and the behavior hash
+// equals opt.ExpectBehavior when set), otherwise candidate, with a *Failures
+// error for failing vectors or an error wrapping ErrBehaviorMismatch. A
 // compile, sandbox or output-parsing error stores nothing, and neither does a
 // pass whose suite was replaced meanwhile (the error wraps
 // catalog.ErrSuiteChanged).
-func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (Outcome, error) {
+func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang plugin.Language, hash string, body []byte, opt Options) (Outcome, error) {
 	if len(body) >= catalog.MaxBodyBytes {
 		return Outcome{}, errors.New("body too large")
 	}
@@ -104,7 +136,7 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 	if err := suite.Validate(c); err != nil {
 		return Outcome{}, fmt.Errorf("stored vectors invalid: %w", err)
 	}
-	proj, err := gocode.Generate(c, body)
+	proj, err := lang.Generate(c, body)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("generate project: %w", err)
 	}
@@ -116,11 +148,11 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 	if err != nil {
 		return Outcome{}, err
 	}
-	stdout, err := r.Run(ctx, proj, stdin)
+	stdout, err := r.RunSpec(ctx, lang.Spec(), proj, stdin)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("run sandbox: %w", err)
 	}
-	results, err := gocode.ParseResults(stdout, nonce)
+	results, err := plugin.ParseResults(stdout, nonce)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("parse results: %w", err)
 	}
@@ -128,8 +160,9 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 	if err != nil {
 		return Outcome{}, err
 	}
-	rend := catalog.Rendering{IntentHash: hash, Lang: langGo, Body: string(body), BehaviorHash: behavior, Status: "candidate"}
-	if len(fails) == 0 {
+	rend := catalog.Rendering{IntentHash: hash, Lang: lang.Name(), Body: string(body), BehaviorHash: behavior, Status: "candidate"}
+	status, decideErr := decide(behavior, opt.ExpectBehavior, fails)
+	if status == "verified" {
 		now := time.Now().UTC()
 		suiteJSON, err := json.Marshal(suite)
 		if err != nil {
@@ -144,6 +177,9 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 	out := Outcome{Version: version, Status: rend.Status, BehaviorHash: behavior, Failing: fails}
 	if len(fails) > 0 {
 		return out, &Failures{Items: fails}
+	}
+	if decideErr != nil {
+		return out, fmt.Errorf("%w: got %s, reference %s", decideErr, behavior, opt.ExpectBehavior)
 	}
 	return out, nil
 }
