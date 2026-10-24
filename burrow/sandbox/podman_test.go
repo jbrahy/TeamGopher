@@ -2,6 +2,9 @@ package sandbox
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"os"
 	"os/exec"
@@ -9,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 )
 
@@ -258,4 +262,53 @@ func main() {
 		t.Fatalf("hog must be killed, out %q err %v", out, err)
 	}
 	noBurrowContainers(t)
+}
+
+const hmacTestBody = `package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+)
+
+func Run(in In) (Out, error) {
+	m := hmac.New(sha256.New, in.Key)
+	m.Write(in.Message)
+	return Out{R0: hmac.Equal(m.Sum(nil), in.Signature)}, nil
+}
+`
+
+// TestPodmanGeneratedHMAC runs a real generated harness twice and logs the
+// compile-and-run time of each, to track the cold build cost.
+func TestPodmanGeneratedHMAC(t *testing.T) {
+	needPodman(t)
+	f, err := os.Open("../examples/hmac/contract.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	c, err := contract.Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := gocode.Generate(c, []byte(hmacTestBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := hmac.New(sha256.New, []byte("k"))
+	m.Write([]byte("hello"))
+	enc := base64.StdEncoding.EncodeToString
+	in := `{"nonce":"n1","vectors":[{"input":["` + enc([]byte("k")) + `","` + enc([]byte("hello")) + `","` + enc(m.Sum(nil)) + `"]}]}`
+	for i := 0; i < 2; i++ {
+		start := time.Now()
+		out, err := Runner{}.Run(context.Background(), p, []byte(in))
+		t.Logf("run %d: %v", i+1, time.Since(start))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := gocode.ParseResults(out, "n1")
+		if err != nil || len(res) != 1 || string(res[0].Output[0]) != "true" {
+			t.Fatalf("res %+v err %v out %s", res, err, out)
+		}
+	}
 }
