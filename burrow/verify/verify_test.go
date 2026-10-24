@@ -297,7 +297,7 @@ func TestDecideBehaviorMismatch(t *testing.T) {
 	}
 	for _, c := range cases {
 		status, err := decide(c.behavior, c.expect, c.fails)
-		if status != c.status || !errors.Is(err, c.err) || (c.err == nil && err != nil && len(c.fails) == 0) {
+		if status != c.status || !errors.Is(err, c.err) {
 			t.Errorf("%s: status %q err %v", c.name, status, err)
 		}
 	}

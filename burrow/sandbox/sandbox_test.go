@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -27,7 +28,7 @@ func TestArgs(t *testing.T) {
 	if got != want {
 		t.Fatalf("args:\n got %s\nwant %s", got, want)
 	}
-	if got := (Runner{Image: "img:2"}).args("n", "/d", Runner{Image: "img:2"}.goSpec()); !contains(got, "img:2") {
+	if got := (Runner{Image: "localhost/burrow-go:2"}).args("n", "/d", Runner{Image: "localhost/burrow-go:2"}.goSpec()); !contains(got, "localhost/burrow-go:2") {
 		t.Fatalf("custom image missing: %v", got)
 	}
 }
@@ -448,15 +449,19 @@ func pySpec() plugin.RunSpec {
 }
 
 func TestArgsCustomSpec(t *testing.T) {
-	got := strings.Join(Runner{}.args("n", "/d", pySpec()), " ")
-	for _, w := range []string{"--memory=1g ", "--tmpfs /tmp:rw,exec,size=64m ",
-		"-e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp localhost/burrow-python:1 sh -c python3 main.py"} {
-		if !strings.Contains(got, w) {
-			t.Errorf("args missing %q: %s", w, got)
-		}
+	want := []string{
+		"run", "--rm", "-i", "--name", "n",
+		"--network=none", "--read-only", "--cap-drop=all",
+		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=1g", "--cpus=1",
+		"--cpu-shares=128",
+		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=64m",
+		"-v", "/d:/work:ro,Z", "-w", "/work",
+		"-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "HOME=/tmp",
+		"localhost/burrow-python:1", "sh", "-c", "python3 main.py",
 	}
-	if strings.Contains(got, "GOCACHE") {
-		t.Errorf("go env leaked into a custom spec: %s", got)
+	got := Runner{}.args("n", "/d", pySpec())
+	if !slices.Equal(got, want) {
+		t.Fatalf("args:\n got %q\nwant %q", got, want)
 	}
 }
 
@@ -464,20 +469,27 @@ func TestRunSpecRejects(t *testing.T) {
 	d := fakePodman(t, "ok")
 	mod := func(f func(*plugin.RunSpec)) plugin.RunSpec { s := pySpec(); f(&s); return s }
 	cases := map[string]plugin.RunSpec{
-		"bad image":      mod(func(s *plugin.RunSpec) { s.Image = "docker.io/library/python:3" }),
-		"image no tag":   mod(func(s *plugin.RunSpec) { s.Image = "localhost/burrow-python" }),
-		"memory 2g":      mod(func(s *plugin.RunSpec) { s.Memory = "2g" }),
-		"memory 1025m":   mod(func(s *plugin.RunSpec) { s.Memory = "1025m" }),
-		"memory junk":    mod(func(s *plugin.RunSpec) { s.Memory = "lots" }),
-		"tmpfs 513m":     mod(func(s *plugin.RunSpec) { s.TmpfsSize = "513m" }),
-		"tmpfs 1g":       mod(func(s *plugin.RunSpec) { s.TmpfsSize = "1g" }),
-		"env BURROW_DSN": mod(func(s *plugin.RunSpec) { s.Env = []string{"BURROW_DSN=x"} }),
-		"env newline":    mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\nc"} }),
-		"env lowercase":  mod(func(s *plugin.RunSpec) { s.Env = []string{"a=b"} }),
-		"env no equals":  mod(func(s *plugin.RunSpec) { s.Env = []string{"AB"} }),
-		"timeout 0":      mod(func(s *plugin.RunSpec) { s.Timeout = 0 }),
-		"timeout 301s":   mod(func(s *plugin.RunSpec) { s.Timeout = 301 * time.Second }),
-		"timeout 999ms":  mod(func(s *plugin.RunSpec) { s.Timeout = 999 * time.Millisecond }),
+		"image wrong registry":   mod(func(s *plugin.RunSpec) { s.Image = "docker.io/library/python:3" }),
+		"image missing tag":      mod(func(s *plugin.RunSpec) { s.Image = "localhost/burrow-python" }),
+		"image trailing newline": mod(func(s *plugin.RunSpec) { s.Image = "localhost/burrow-python:1\n" }),
+		"image uppercase":        mod(func(s *plugin.RunSpec) { s.Image = "localhost/burrow-Python:1" }),
+		"memory over cap in g":   mod(func(s *plugin.RunSpec) { s.Memory = "2g" }),
+		"memory over cap in m":   mod(func(s *plugin.RunSpec) { s.Memory = "1025m" }),
+		"memory zero":            mod(func(s *plugin.RunSpec) { s.Memory = "0m" }),
+		"memory not a size":      mod(func(s *plugin.RunSpec) { s.Memory = "lots" }),
+		"tmpfs over cap in m":    mod(func(s *plugin.RunSpec) { s.TmpfsSize = "513m" }),
+		"tmpfs over cap in g":    mod(func(s *plugin.RunSpec) { s.TmpfsSize = "1g" }),
+		"env BURROW_ prefix":     mod(func(s *plugin.RunSpec) { s.Env = []string{"BURROW_DSN=x"} }),
+		"env lowercase name":     mod(func(s *plugin.RunSpec) { s.Env = []string{"a=b"} }),
+		"env missing equals":     mod(func(s *plugin.RunSpec) { s.Env = []string{"AB"} }),
+		"env value NUL":          mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\x00c"} }),
+		"env value CR":           mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\rc"} }),
+		"env value LF":           mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\nc"} }),
+		"env value ESC":          mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\x1bc"} }),
+		"env value DEL":          mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\x7fc"} }),
+		"timeout zero":           mod(func(s *plugin.RunSpec) { s.Timeout = 0 }),
+		"timeout above max":      mod(func(s *plugin.RunSpec) { s.Timeout = 301 * time.Second }),
+		"timeout below min":      mod(func(s *plugin.RunSpec) { s.Timeout = 999 * time.Millisecond }),
 	}
 	for name, spec := range cases {
 		_, err := Runner{LockPath: filepath.Join(t.TempDir(), "lock")}.RunSpec(context.Background(), spec, proj(), nil)
@@ -490,5 +502,14 @@ func TestRunSpecRejects(t *testing.T) {
 	}
 	if _, err := (Runner{LockPath: filepath.Join(t.TempDir(), "lock")}).RunSpec(context.Background(), pySpec(), proj(), nil); err != nil {
 		t.Fatalf("valid spec rejected: %v", err)
+	}
+}
+
+func TestRunSpecAcceptsPlainEnvValues(t *testing.T) {
+	fakePodman(t, "ok")
+	spec := pySpec()
+	spec.Env = []string{"A=normal value", "B="}
+	if _, err := (Runner{LockPath: filepath.Join(t.TempDir(), "lock")}).RunSpec(context.Background(), spec, proj(), nil); err != nil {
+		t.Fatalf("plain env values rejected: %v", err)
 	}
 }

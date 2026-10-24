@@ -26,7 +26,6 @@ const (
 	defaultTimeout = 90 * time.Second
 	maxStdout      = 1 << 20
 	maxStderr      = 8 << 10
-	compileExit    = 97
 	cleanupTimeout = 20 * time.Second
 	minTimeout     = time.Second
 	maxTimeout     = 300 * time.Second
@@ -36,14 +35,14 @@ const (
 	lockName       = "burrow-sandbox.lock"
 )
 
-// script builds the project and execs the binary. A failed build exits compileExit
+// script builds the project and execs the binary. A failed build exits plugin.CompileExit (97)
 // with the compiler output on stderr, so build and run output stay separable.
 const script = "go build -o /tmp/h . || exit 97; exec /tmp/h"
 
 var (
 	imagePattern = regexp.MustCompile(`^localhost/burrow-[a-z0-9-]+:[0-9]+$`)
 	sizePattern  = regexp.MustCompile(`^([0-9]+)([mg])$`)
-	envPattern   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*=[^\n]*$`)
+	envPattern   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*=[^\x00-\x1f\x7f]*$`)
 )
 
 // ErrTimeout is returned when compile plus run exceeds the time limit.
@@ -58,7 +57,8 @@ var ErrCompile = errors.New("compile error")
 
 // Runner runs projects in containers. The zero value uses podman and localhost/burrow-go:1.
 type Runner struct {
-	// Image is the container image; empty means localhost/burrow-go:1.
+	// Image is the container image for Run; empty means localhost/burrow-go:1. RunSpec
+	// ignores it and uses the image in the plug-in spec.
 	Image string
 	// Podman is the podman executable; empty means "podman" from PATH.
 	Podman string
@@ -207,7 +207,7 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 	if errors.As(runErr, &ee) {
 		text := strings.TrimSpace(stderr.buf.String())
 		switch ee.ExitCode() {
-		case compileExit:
+		case plugin.CompileExit:
 			return nil, fmt.Errorf("%w: %s", ErrCompile, text)
 		case 125, 126, 127:
 			return nil, fmt.Errorf("podman error: %s", text)
