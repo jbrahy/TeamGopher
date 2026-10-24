@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/TeamGopher/burrow/build"
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/embed"
 	"github.com/TeamGopher/burrow/llm"
@@ -31,10 +32,12 @@ const (
 type serveDeps struct {
 	openPool func(ctx context.Context, dsn string) (*catalog.Store, func(), error)
 	listen   func(network, addr string) (net.Listener, error)
+	// sweepBuilds fails the builds a crash left queued or running.
+	sweepBuilds func(ctx context.Context, st *catalog.Store, origin string) (int, error)
 }
 
 func realServeDeps() serveDeps {
-	return serveDeps{openPool: openStore, listen: net.Listen}
+	return serveDeps{openPool: openStore, listen: net.Listen, sweepBuilds: sweepInterrupted}
 }
 
 // openStore opens and pings a pool from dsn. Errors never include the DSN.
@@ -50,6 +53,12 @@ func openStore(ctx context.Context, dsn string) (*catalog.Store, func(), error) 
 		return nil, nil, errors.New("database unreachable")
 	}
 	return catalog.NewStore(pool), pool.Close, nil
+}
+
+// sweepInterrupted marks the builds of origin that a crash left queued or
+// running as failed with class interrupted.
+func sweepInterrupted(ctx context.Context, st *catalog.Store, origin string) (int, error) {
+	return st.FailInterruptedBuilds(ctx, origin)
 }
 
 // cacheName is the verdict cache name for a chat model: the model and the
@@ -85,6 +94,10 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err := catalog.ValidateVerifierName(name); err != nil {
 		return fail(fmt.Errorf("llm model: %w", err))
 	}
+	translator, err := newTranslator()
+	if err != nil {
+		return fail(err)
+	}
 	dsn := os.Getenv("BURROW_DSN")
 	if dsn == "" {
 		return fail(errors.New("BURROW_DSN not set"))
@@ -98,10 +111,32 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err != nil {
 		return fail(errors.New("cannot listen on " + addr))
 	}
+	// The sweep is only correct for a single instance per origin: it cannot
+	// tell another live process's running build from an interrupted one. It
+	// runs after the port is bound, so a second instance fails on the port
+	// before it can touch the first one's builds.
+	sctx, scancel := context.WithTimeout(ctx, poolPingTimeout)
+	swept, err := deps.sweepBuilds(sctx, store, "http")
+	scancel()
+	if err != nil {
+		return fail(errors.New("cannot fail interrupted builds"))
+	}
 	svc := server.New(store, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})
 	logger := log.New(stderr, "", log.LstdFlags)
 	svc.CacheName = name
 	svc.CacheLog = func(line string) { logger.Print(line) }
+	svc.BuildLog = func(line string) { logger.Print(line) }
+	svc.Builder = &build.Builder{Store: store, Runner: sandbox.Runner{}, Translator: translator,
+		Logf: func(format string, args ...any) { logger.Printf(format, args...) }}
+	if swept > 0 {
+		logger.Printf("failed %d interrupted builds", swept)
+	}
+	bctx, stopBuilds := context.WithCancel(ctx)
+	svc.StartBuilds(bctx)
+	defer func() {
+		stopBuilds()
+		svc.WaitBuilds()
+	}()
 	h := server.NewHandler(svc, token, logger)
 	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())
 	if err := server.Serve(ctx, ln, h, logger); err != nil {

@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -15,13 +18,16 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/llm"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const serveToken = "0123456789abcdef0123456789abcdef0123456789"
 
 type serveProbe struct {
-	pool, listen int
-	ln           net.Listener
+	pool, listen, sweeps int
+	sweepOrigin          string
+	listenedAtSweep      int
+	ln                   net.Listener
 }
 
 func (p *serveProbe) deps() serveDeps {
@@ -29,6 +35,12 @@ func (p *serveProbe) deps() serveDeps {
 		openPool: func(context.Context, string) (*catalog.Store, func(), error) {
 			p.pool++
 			return catalog.NewStore(nil), func() {}, nil
+		},
+		sweepBuilds: func(_ context.Context, _ *catalog.Store, origin string) (int, error) {
+			p.sweeps++
+			p.sweepOrigin = origin
+			p.listenedAtSweep = p.listen
+			return 0, nil
 		},
 		listen: func(network, addr string) (net.Listener, error) {
 			p.listen++
@@ -185,6 +197,134 @@ func TestServeRunsAndStops(t *testing.T) {
 		if strings.Contains(errb.String(), bad) {
 			t.Fatalf("output leaks %q", bad)
 		}
+	}
+}
+
+func TestServeSweepsOnceBeforeServing(t *testing.T) {
+	serveEnv(t)
+	var p serveProbe
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var errb bytes.Buffer
+	if code := runServe(ctx, &errb, p.deps()); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if p.sweeps != 1 || p.sweepOrigin != "http" || p.listenedAtSweep != 1 {
+		t.Fatalf("sweeps %d origin %q listened %d", p.sweeps, p.sweepOrigin, p.listenedAtSweep)
+	}
+
+	// a refusal before the database is opened sweeps nothing
+	serveEnv(t)
+	t.Setenv("BURROW_ADDR", "0.0.0.0:8085")
+	p = serveProbe{}
+	if code := runServe(ctx, &errb, p.deps()); code != 1 || p.sweeps != 0 {
+		t.Fatalf("refusal: exit %d sweeps %d", code, p.sweeps)
+	}
+}
+
+func TestServeSweepFailureRefuses(t *testing.T) {
+	serveEnv(t)
+	var p serveProbe
+	deps := p.deps()
+	deps.sweepBuilds = func(context.Context, *catalog.Store, string) (int, error) {
+		return 0, errors.New("dsn-secret-xyz leaked")
+	}
+	var errb bytes.Buffer
+	if code := runServe(context.Background(), &errb, deps); code != 1 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "interrupted builds") || strings.Contains(errb.String(), "dsn-secret-xyz") {
+		t.Fatalf("stderr %q", errb.String())
+	}
+}
+
+func TestServeSweepsInterrupted(t *testing.T) {
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	serveEnv(t)
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal("connect test pool failed")
+	}
+	t.Cleanup(pool.Close)
+	if err := catalog.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st := catalog.NewStore(pool)
+	c, err := loadContract("../../examples/hmac/contract.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _, err := st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(origin string, start bool) string {
+		id, err := st.CreateBuild(ctx, key.Hash, "python", origin, "t")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if start {
+			if err := st.StartBuild(ctx, id, 1); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	queued, running, cli := mk("http", false), mk("http", true), mk("cli", true)
+
+	var p serveProbe
+	deps := p.deps()
+	deps.openPool = func(context.Context, string) (*catalog.Store, func(), error) { return st, func() {}, nil }
+	deps.sweepBuilds = sweepInterrupted
+	rctx, cancel := context.WithCancel(ctx)
+	var errb syncBuffer
+	done := make(chan int, 1)
+	go func() { done <- runServe(rctx, &errb, deps) }()
+	deadline := time.Now().Add(60 * time.Second)
+	for !strings.Contains(errb.String(), "listening on") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	for _, id := range []string{queued, running} {
+		if b, err := st.GetBuild(ctx, id); err != nil || b.Status != "failed" || b.ErrorClass != "interrupted" {
+			t.Fatalf("%s: %+v %v", id, b, err)
+		}
+	}
+	if b, _ := st.GetBuild(ctx, cli); b.Status != "running" {
+		t.Fatalf("cli build touched: %+v", b)
+	}
+	if !strings.Contains(errb.String(), "failed 2 interrupted builds") {
+		t.Fatalf("stderr %q", errb.String())
 	}
 }
 

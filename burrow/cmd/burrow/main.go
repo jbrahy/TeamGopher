@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +29,7 @@ const usage = `usage: burrow <command>
   vectors [--replace] <key> <vectors.json>
   verify [--lang L] <key> <body>
   get <key> <lang>
+  build <key> <lang>
   embed <key | --all>
   serve
   verdicts [--clear] [--verifier NAME]
@@ -106,6 +108,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return getOutput(ctx, pool, args[1], args[2])
 		})
+	case "build":
+		if _, lerr := langs.Get(args[2]); lerr != nil {
+			err = lerr
+			break
+		}
+		out, err = buildCommand(stderr, args[1], args[2])
 	case "prune":
 		opts, _ := parsePruneArgs(args[1:])
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
@@ -146,7 +154,7 @@ func validArgs(args []string) bool {
 			return len(args) == 5 && args[2] != ""
 		}
 		return len(args) == 3
-	case "get":
+	case "get", "build":
 		return len(args) == 3
 	case "embed":
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
@@ -183,6 +191,8 @@ func withPoolTimeout(timeout time.Duration, fn func(context.Context, *pgxpool.Po
 	defer pool.Close()
 	return fn(ctx, pool)
 }
+
+var behaviorHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func loadContract(path string) (contract.Contract, error) {
 	f, err := os.Open(path)
@@ -307,6 +317,9 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang strin
 		}
 		if err != nil {
 			return "", err
+		}
+		if !behaviorHashRE.MatchString(r.BehaviorHash) {
+			return "", errors.New("go reference has no valid behavior hash")
 		}
 		opt.ExpectBehavior = r.BehaviorHash
 	}
