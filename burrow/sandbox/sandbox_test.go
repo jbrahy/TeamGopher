@@ -74,6 +74,9 @@ cat > "$FAKE_DIR/stdin"
 case "$FAKE_MODE" in
 ok) printf 'out'; echo warn >&2;;
 big) head -c 3000000 /dev/zero; sleep 20;;
+exit125) echo podman boom >&2; exit 125;;
+exit126) echo cannot exec >&2; exit 126;;
+exit127) echo not found >&2; exit 127;;
 compile) echo 'main.go:1: syntax error' >&2; exit 97;;
 fail) head -c 20000 /dev/zero | tr '\0' x >&2; exit 3;;
 hang) exec sleep 30;;
@@ -136,6 +139,17 @@ func TestRunHarnessFailureCapsStderr(t *testing.T) {
 	}
 }
 
+func TestRunPodmanErrors(t *testing.T) {
+	for _, code := range []string{"125", "126", "127"} {
+		fakePodman(t, "exit"+code)
+		_, err := Runner{}.Run(context.Background(), proj(), nil)
+		if err == nil || !strings.HasPrefix(err.Error(), "podman error: ") ||
+			strings.Contains(err.Error(), "harness exit") || strings.Contains(err.Error(), "compile error") {
+			t.Errorf("exit %s: err %v", code, err)
+		}
+	}
+}
+
 func TestRunOutputTooLarge(t *testing.T) {
 	d := fakePodman(t, "big")
 	start := time.Now()
@@ -146,7 +160,7 @@ func TestRunOutputTooLarge(t *testing.T) {
 	if time.Since(start) > 10*time.Second {
 		t.Fatal("did not stop at the cap")
 	}
-	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !regexp.MustCompile(`(?m)^rm -f burrow-[0-9a-f]{16}$`).Match(calls) {
+	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !regexp.MustCompile(`(?m)^rm -f --time=0 burrow-[0-9a-f]{16}$`).Match(calls) {
 		t.Fatalf("no rm -f: %s", calls)
 	}
 }
@@ -161,7 +175,7 @@ func TestRunTimeout(t *testing.T) {
 	if time.Since(start) > 10*time.Second {
 		t.Fatal("slow timeout")
 	}
-	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !regexp.MustCompile(`(?m)^rm -f burrow-[0-9a-f]{16}$`).Match(calls) {
+	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !regexp.MustCompile(`(?m)^rm -f --time=0 burrow-[0-9a-f]{16}$`).Match(calls) {
 		t.Fatalf("no rm -f: %s", calls)
 	}
 }
@@ -174,7 +188,7 @@ func TestRunCallerCancel(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrTimeout) {
 		t.Fatalf("err %v", err)
 	}
-	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !bytes.Contains(calls, []byte("rm -f burrow-")) {
+	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !bytes.Contains(calls, []byte("rm -f --time=0 burrow-")) {
 		t.Fatalf("no rm -f: %s", calls)
 	}
 }

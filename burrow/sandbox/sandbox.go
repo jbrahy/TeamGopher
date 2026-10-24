@@ -39,9 +39,12 @@ var ErrOutputTooLarge = errors.New("sandbox output too large")
 
 // Runner runs projects in containers. The zero value uses podman and localhost/burrow-go:1.
 type Runner struct {
-	Image   string
-	Podman  string
-	Timeout time.Duration // zero means 90 seconds
+	// Image is the container image; empty means localhost/burrow-go:1.
+	Image string
+	// Podman is the podman executable; empty means "podman" from PATH.
+	Podman string
+	// Timeout bounds compile plus run; zero means 90 seconds.
+	Timeout time.Duration
 }
 
 // Run writes p to a temporary directory, builds and runs it in a container with stdin
@@ -111,8 +114,11 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 	var ee *exec.ExitError
 	if errors.As(runErr, &ee) {
 		text := strings.TrimSpace(stderr.buf.String())
-		if ee.ExitCode() == compileExit {
+		switch ee.ExitCode() {
+		case compileExit:
 			return nil, fmt.Errorf("compile error: %s", text)
+		case 125, 126, 127:
+			return nil, fmt.Errorf("podman error: %s", text)
 		}
 		return nil, fmt.Errorf("harness exit %d: %s", ee.ExitCode(), text)
 	}
@@ -138,7 +144,7 @@ func (r Runner) args(name, dir string) []string {
 func cleanup(podman, name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 	defer cancel()
-	_ = exec.CommandContext(ctx, podman, "rm", "-f", name).Run()
+	_ = exec.CommandContext(ctx, podman, "rm", "-f", "--time=0", name).Run()
 }
 
 func newName() (string, error) {

@@ -323,8 +323,66 @@ func TestPodmanGeneratedHMAC(t *testing.T) {
 	}
 }
 
+// writeProject writes p to a world-readable temp dir removed at test end.
+func writeProject(t *testing.T, p gocode.Project) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "burrow-")
+	if err != nil || dir == "" || !filepath.IsAbs(dir) {
+		t.Fatalf("temp dir %q: %v", dir, err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for n, b := range p.Files {
+		if err := os.WriteFile(filepath.Join(dir, n), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// timeContainer runs shell script in a sandbox container over p, with a random
+// name, a hard timeout and removal of the container at test end.
+func timeContainer(t *testing.T, p gocode.Project, timeout time.Duration, sh string) string {
+	t.Helper()
+	name, err := newName()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := Runner{}.args(name, writeProject(t, p))
+	args[len(args)-1] = sh
+	t.Cleanup(func() { exec.Command("podman", "rm", "-f", "--time=0", name).Run() })
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "podman", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+const timeScript = `s=$(date +%s%N); go build -o /tmp/h . || exit 1; m=$(date +%s%N); rm /tmp/h; go build -o /tmp/h . || exit 1; e=$(date +%s%N); echo cold_ms=$(( (m-s)/1000000 )) warm_ms=$(( (e-m)/1000000 )) cache=$(du -sm /tmp/gocache | cut -f1)MB`
+
+// slowProject imports net/http and crypto/tls, whose cold compile is far longer than a few seconds.
+func slowProject() gocode.Project {
+	return podmanProject(`package main
+
+import (
+	"crypto/tls"
+	"net/http"
+)
+
+var _ = http.Get
+var _ = tls.Dial
+
+func main() {}
+`)
+}
+
 // TestPodmanWarmBuildTime logs a cold and a warm go build of the generated HMAC
-// project inside one container, to size a prebuilt cache if one is ever needed.
+// project inside one container, and the cold build of the slow project used by
+// the compile-timeout test, to confirm that project really is slow.
 func TestPodmanWarmBuildTime(t *testing.T) {
 	needPodman(t)
 	c, err := contract.Load(strings.NewReader(hmacContractJSON))
@@ -335,24 +393,23 @@ func TestPodmanWarmBuildTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp("", "burrow-")
-	if err != nil || dir == "" || !filepath.IsAbs(dir) {
-		t.Fatalf("temp dir %q: %v", dir, err)
+	t.Logf("hmac: %s", timeContainer(t, p, 120*time.Second, timeScript))
+	t.Logf("slow: %s", timeContainer(t, slowProject(), 170*time.Second, timeScript))
+}
+
+// TestPodmanTimeoutDuringCompile checks that a timeout while go build is still
+// running removes the container promptly (PID 1 is sh, which ignores SIGTERM).
+func TestPodmanTimeoutDuringCompile(t *testing.T) {
+	needPodman(t)
+	const timeout = 3 * time.Second
+	start := time.Now()
+	_, err := Runner{Timeout: timeout}.Run(context.Background(), slowProject(), nil)
+	elapsed := time.Since(start)
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v after %v", err, elapsed)
 	}
-	defer os.RemoveAll(dir)
-	if err := os.Chmod(dir, 0o755); err != nil {
-		t.Fatal(err)
+	if elapsed > timeout+8*time.Second {
+		t.Fatalf("took %v, want under %v", elapsed, timeout+8*time.Second)
 	}
-	for n, b := range p.Files {
-		if err := os.WriteFile(filepath.Join(dir, n), b, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	args := Runner{}.args("burrow-timing", dir)
-	args[len(args)-1] = `s=$(date +%s%N); go build -o /tmp/h . || exit 1; m=$(date +%s%N); rm /tmp/h; go build -o /tmp/h . || exit 1; e=$(date +%s%N); echo cold_ms=$(( (m-s)/1000000 )) warm_ms=$(( (e-m)/1000000 )) cache=$(du -sm /tmp/gocache | cut -f1)MB`
-	out, err := exec.Command("podman", args...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	t.Logf("%s", strings.TrimSpace(string(out)))
+	noBurrowContainers(t)
 }
