@@ -3,6 +3,7 @@ package verify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,8 @@ func phpBox(t *testing.T, dir string, body []byte, bodyFile, script string) (vec
 	}
 	results, err := plugin.ParseResults(out, nonce)
 	if err != nil {
-		t.Fatalf("parse results: %v", err)
+		// Two documents on stdout (a forged one written to the STDOUT constant, then the genuine one) fail here.
+		return suite, nil, fmt.Errorf("parse results: %w", err), d
 	}
 	return suite, results, nil, d
 }
