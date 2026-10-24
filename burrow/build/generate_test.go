@@ -904,6 +904,21 @@ sed "s/NONCE/$nonce/" "$dir/resp$((n-1))"
 	return sandbox.Runner{Podman: p, LockPath: filepath.Join(dir, "lock")}, dir
 }
 
+// harnessResponseReversed is the answer to a run whose vectors were sent in
+// reverse order (the second pass of Options.Repeat).
+func (g *genEnv) harnessResponseReversed(t testing.TB) []byte {
+	t.Helper()
+	var results []map[string]any
+	for i := len(g.suite) - 1; i >= 0; i-- {
+		results = append(results, map[string]any{"output": g.suite[i].Expect.Output})
+	}
+	b, err := json.Marshal(map[string]any{"nonce": "NONCE", "results": results})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func (g *genEnv) harnessResponse(t testing.TB, breakFirst bool) []byte {
 	t.Helper()
 	var results []map[string]any
@@ -957,7 +972,7 @@ func TestVerifyRepeatStoresStableBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	good := g.harnessResponse(t, false)
-	runner, dir := fakePodman(t, good, good)
+	runner, dir := fakePodman(t, good, g.harnessResponseReversed(t))
 	out, err := verify.VerifyLang(ctx, g.st, runner, goLang(), g.hash, []byte(goodCode), verify.Options{Repeat: true})
 	if err != nil || out.Status != "verified" || out.Version != 1 || runCount(t, dir) != "2" {
 		t.Fatalf("%+v %v runs %s", out, err, runCount(t, dir))
@@ -989,4 +1004,30 @@ func TestVerifyRepeatSkippedForFailingBody(t *testing.T) {
 	if !errors.As(err, &f) || runCount(t, dir) != "1" {
 		t.Fatalf("%v runs %s", err, runCount(t, dir))
 	}
+}
+
+// A suite replaced between attempts ends the job as suite_changed before the
+// next model call.
+func TestGenerateSuiteChangedBetweenAttempts(t *testing.T) {
+	g := newGenEnv(t)
+	other := g.suite[:2]
+	w := &fakeWriter{writeScript: func(n int, _ generate.Request) (string, error) {
+		return fmt.Sprintf("%s// try %d\n", goodCode, n), nil
+	}}
+	w.proposeScript = g.proposeAll()
+	step := func(e *env, tb testing.TB, hash string, body []byte) (verify.Outcome, error) {
+		o, err := vectorsStep("go", g.suite[0].Name)(e, tb, hash, body)
+		// a caller supersedes the unconfirmed model suite after the first attempt
+		if perr := g.st.PutVectors(context.Background(), hash, other); perr != nil {
+			tb.Error(perr)
+		}
+		return o, err
+	}
+	fv := newFV(t, step)
+	_, err := g.genBuilder(w, fv).Generate(context.Background(), g.req(nil))
+	f := asFailed(t, err)
+	if f.Class != "suite_changed" || w.writeCalls() != 1 || len(fv.calls) != 1 || f.Attempts != 1 {
+		t.Fatalf("%+v writes %d verifies %d", f, w.writeCalls(), len(fv.calls))
+	}
+	g.released(t, "go")
 }

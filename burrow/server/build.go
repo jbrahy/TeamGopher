@@ -18,7 +18,11 @@ const (
 	// build uses at most 2 pooled connections at a time (the build package
 	// needs 2 per concurrent build); a new build beyond the bound is ErrBusy.
 	maxBuilds = 4
-	// buildTimeout is the longest one build may run.
+	// buildTimeout is the longest one build may run. Waiting for the (hash,
+	// go) lock and for the model slot counts against it. A generate job's
+	// worst case is about 41 minutes (630 + 4 x (300 + 90 + 20) + 110 + 60
+	// seconds), which fits; a job that hits the deadline is recorded as
+	// canceled.
 	buildTimeout = 45 * time.Minute
 	// failTimeout bounds the bookkeeping that finishes a build row.
 	failTimeout = 5 * time.Second
@@ -361,7 +365,11 @@ func (s *Service) BuildStatus(ctx context.Context, id string) (BuildInfo, error)
 		r, err := s.Catalog.VerifiedBody(ctx, bd.IntentHash, bd.Lang)
 		switch {
 		case err == nil:
-			out.Rendering = renderingInfo(r)
+			// Only the rendering this job produced: a later store may have
+			// replaced the served one.
+			if bd.Version != nil && r.Version == *bd.Version {
+				out.Rendering = renderingInfo(r)
+			}
 		case !errors.Is(err, catalog.ErrNotFound):
 			return BuildInfo{}, fmt.Errorf("load rendering: %w", err)
 		}

@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 )
@@ -296,5 +299,38 @@ func TestVerifyBodyTooLarge(t *testing.T) {
 	_, err := Verify(context.Background(), nil, noPodman, strings.Repeat("a", 64), big)
 	if err == nil || err.Error() != "body too large" {
 		t.Fatalf("err = %v, want body too large", err)
+	}
+}
+
+// An order-dependent body passes the suite in suite order but not when the
+// vectors run in reverse, so Repeat refuses it (needs the sandbox).
+func TestEndToEndRepeatRefusesOrderDependentBody(t *testing.T) {
+	st, pool, hash := e2eStoreFor(t, "trim")
+	ctx := context.Background()
+	suite, err := st.Vectors(ctx, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last string
+	if err := json.Unmarshal(suite[len(suite)-1].Input[0], &last); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("package main\n\nimport \"strings\"\n\nvar prev string\nvar seen bool\n\n" +
+		"func Run(in In) (Out, error) {\n\tout := strings.TrimSpace(in.Text)\n" +
+		"\tif seen && prev == " + strconv.Quote(last) + " {\n\t\tout += \"!\"\n\t}\n" +
+		"\tprev, seen = in.Text, true\n\treturn Out{R0: out}, nil\n}\n")
+	if _, err := VerifyLang(ctx, st, sandbox.Runner{}, gocode.Lang{}, hash, body, Options{}); err != nil {
+		t.Fatalf("without Repeat the body passes in suite order: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `delete from renderings`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyLang(ctx, st, sandbox.Runner{}, gocode.Lang{}, hash, body, Options{Repeat: true}); !errors.Is(err, ErrNondeterministic) {
+		t.Fatalf("with Repeat: %v", err)
+	}
+	// a stateless body still passes with Repeat
+	good := readExampleIn(t, "trim", "body.go.txt")
+	if _, err := VerifyLang(ctx, st, sandbox.Runner{}, gocode.Lang{}, hash, good, Options{Repeat: true}); err != nil {
+		t.Fatalf("stateless body with Repeat: %v", err)
 	}
 }

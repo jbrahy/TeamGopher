@@ -378,6 +378,10 @@ func (r *grun) attemptLoop(ctx context.Context, c contract.Contract, suite vecto
 	timeout := gocode.Lang{}.Spec().Timeout
 	var prev, feedback string
 	genErrs := 0
+	digest, err := catalog.SuiteDigest(suite)
+	if err != nil {
+		return r.fail(ctx, "internal", err)
+	}
 	for n := 1; n <= maxAttempts; n++ {
 		if n > 1 && genErrs > 0 {
 			select {
@@ -394,6 +398,13 @@ func (r *grun) attemptLoop(ctx context.Context, c contract.Contract, suite vecto
 			return r.servedResult(served)
 		} else if !errors.Is(err, catalog.ErrNotFound) {
 			return r.fail(ctx, "upstream", err)
+		}
+		// the examples shown to the model and the vectors that verify the body
+		// must stay the suite the job began with
+		if info, err := st.VectorsInfo(ctx, r.hash); err != nil {
+			return r.fail(ctx, "upstream", err)
+		} else if info.Digest != digest {
+			return r.failNow("suite_changed", catalog.ErrSuiteChanged)
 		}
 		r.attempts = n
 		start := time.Now()

@@ -72,6 +72,9 @@ func validateGenerate(in GenerateInput) error {
 	if len(c.Effects) > 0 {
 		return invalidf("contract has effects; only pure go functions can be generated")
 	}
+	if err := checkPromptSafe(c); err != nil {
+		return err
+	}
 	if _, err := gocode.GeneratedConventions(c); err != nil {
 		return invalidf("contract: %v", err)
 	}
@@ -213,22 +216,7 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 		return s.finishedGenerate(ctx, in, hash, id, out)
 	}
 	if len(s.active) >= maxBuilds {
-		// Only a new job is refused: a served or waiting function is answered
-		// without writing anything.
-		r, err := s.Catalog.VerifiedBody(ctx, hash, "go")
-		if err == nil {
-			out.Status, out.Rendering = "verified", renderingInfo(r)
-			return out, nil
-		}
-		if !errors.Is(err, catalog.ErrNotFound) {
-			return GenerateStartInfo{}, fmt.Errorf("load rendering: %w", err)
-		}
-		if _, err := s.Catalog.PendingBody(ctx, hash, "go"); err == nil {
-			return s.unconfirmed(ctx, hash, "", out)
-		} else if !errors.Is(err, catalog.ErrNotFound) {
-			return GenerateStartInfo{}, fmt.Errorf("load pending: %w", err)
-		}
-		return GenerateStartInfo{}, errBuildsBusy
+		return s.fullQueue(ctx, in, hash, out)
 	}
 	start, err := b.PrepareGenerate(ctx, build.GenerateRequest{
 		Contract: in.Contract, Vectors: in.Vectors, Origin: "http", Correlation: in.Correlation})
@@ -255,6 +243,39 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 	s.jobs <- buildJob{id: start.BuildID, slot: slot, kind: "generate"}
 	out.ID = start.BuildID
 	return out, nil
+}
+
+// fullQueue answers a request when the queue holds maxBuilds jobs. Only a new
+// job is refused (429); a served or waiting function is answered without
+// writing anything. Vectors that differ from the stored suite would be
+// rejected or would replace it, which a read-only answer cannot do: that is a
+// 409 when a rendering exists and a 429 when a new job would be needed.
+func (s *Service) fullQueue(ctx context.Context, in GenerateInput, hash string, out GenerateStartInfo) (GenerateStartInfo, error) {
+	same, haveSuite, err := s.sameVectors(ctx, in, hash)
+	if err != nil {
+		return GenerateStartInfo{}, err
+	}
+	differ := haveSuite && !same
+	r, err := s.Catalog.VerifiedBody(ctx, hash, "go")
+	switch {
+	case err == nil:
+		if differ {
+			return GenerateStartInfo{}, fmt.Errorf("%w: full queue", catalog.ErrVectorsExist)
+		}
+		out.Status, out.Rendering = "verified", renderingInfo(r)
+		return out, nil
+	case !errors.Is(err, catalog.ErrNotFound):
+		return GenerateStartInfo{}, fmt.Errorf("load rendering: %w", err)
+	}
+	if _, err := s.Catalog.PendingBody(ctx, hash, "go"); err == nil {
+		if differ {
+			return GenerateStartInfo{}, fmt.Errorf("%w: full queue", catalog.ErrVectorsExist)
+		}
+		return s.unconfirmed(ctx, hash, "", out)
+	} else if !errors.Is(err, catalog.ErrNotFound) {
+		return GenerateStartInfo{}, fmt.Errorf("load pending: %w", err)
+	}
+	return GenerateStartInfo{}, errBuildsBusy
 }
 
 // unconfirmed answers a function whose body waits for its vectors to be
@@ -353,6 +374,20 @@ func (s *Service) activeGenerate(ctx context.Context, in GenerateInput, hash, id
 	}
 	if !same {
 		return GenerateStartInfo{}, errGenerateRunning
+	}
+	if in.Vectors != nil && haveSuite {
+		// The caller resubmitted the model suite the job is using (R6): that
+		// confirms it. The suite does not change, so the job stays valid; if
+		// it finishes after this, its body is served rather than held back.
+		info, err := s.Catalog.VectorsInfo(ctx, hash)
+		if err != nil {
+			return GenerateStartInfo{}, fmt.Errorf("load vectors info: %w", err)
+		}
+		if !info.Confirmed {
+			if _, err := s.Catalog.ConfirmVectors(ctx, hash, info.Digest, "http"); err != nil {
+				return GenerateStartInfo{}, fmt.Errorf("confirm vectors: %w", err)
+			}
+		}
 	}
 	bd, err := s.Catalog.GetBuild(ctx, id)
 	if err != nil {

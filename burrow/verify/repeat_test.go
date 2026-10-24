@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +29,7 @@ dir=$(dirname "$0")
 [ "$1" = run ] || exit 0
 in=$(cat)
 nonce=$(printf '%s' "$in" | sed -n 's/.*"nonce":"\([0-9a-f]*\)".*/\1/p')
+printf '%s\n' "$in" >> "$dir/stdin"
 echo "$nonce" >> "$dir/nonces"
 n=$(wc -l < "$dir/nonces" | tr -d ' ')
 f="$dir/run$n.json"
@@ -83,12 +85,29 @@ func passDoc(t *testing.T, suite vector.Suite, nonce string) string {
 // vector expects (-1 for none).
 func resultsDoc(t *testing.T, suite vector.Suite, nonce string, wrong int) string {
 	t.Helper()
+	return resultsDocOrder(t, suite, nonce, wrong, false)
+}
+
+// passDocRev is the results document of a second run: the harness was sent the
+// vectors in reverse order, so it answers in reverse order.
+func passDocRev(t *testing.T, suite vector.Suite, nonce string) string {
+	t.Helper()
+	return resultsDocOrder(t, suite, nonce, -1, true)
+}
+
+// resultsDocOrder is resultsDoc with the results listed in reverse order when
+// reversed is set; wrong is an index in suite order either way.
+func resultsDocOrder(t *testing.T, suite vector.Suite, nonce string, wrong int, reversed bool) string {
+	t.Helper()
 	res := make([]plugin.Result, len(suite))
 	for i, v := range suite {
 		res[i] = plugin.Result{Output: v.Expect.Output, Failure: v.Expect.Failure}
 	}
 	if wrong >= 0 {
 		res[wrong] = plugin.Result{Failure: "burrow_test_unexpected"}
+	}
+	if reversed {
+		slices.Reverse(res)
 	}
 	b, err := json.Marshal(struct {
 		Nonce   string          `json:"nonce"`
@@ -125,7 +144,7 @@ func TestVerifyRepeat(t *testing.T) {
 			name: "repeat happy path stores once", repeat: true, runs: 2, stored: 1,
 			scenario: func(t *testing.T, b *fakeBox, s vector.Suite) {
 				b.scenario(t, 1, passDoc(t, s, "@NONCE@"))
-				b.scenario(t, 2, passDoc(t, s, "@NONCE@"))
+				b.scenario(t, 2, passDocRev(t, s, "@NONCE@"))
 			},
 		},
 		{
@@ -138,7 +157,17 @@ func TestVerifyRepeat(t *testing.T) {
 			name: "second run failing vectors", repeat: true, runs: 2, stored: 0,
 			scenario: func(t *testing.T, b *fakeBox, s vector.Suite) {
 				b.scenario(t, 1, passDoc(t, s, "@NONCE@"))
-				b.scenario(t, 2, resultsDoc(t, s, "@NONCE@", 0))
+				b.scenario(t, 2, resultsDocOrder(t, s, "@NONCE@", 0, true))
+			},
+			wantErr: func(err error) bool { return errors.Is(err, ErrNondeterministic) },
+		},
+		{
+			// a body that carries state from call to call answers the reversed
+			// run with results that, put back in suite order, differ
+			name: "order dependent body", repeat: true, runs: 2, stored: 0,
+			scenario: func(t *testing.T, b *fakeBox, s vector.Suite) {
+				b.scenario(t, 1, passDoc(t, s, "@NONCE@"))
+				b.scenario(t, 2, passDoc(t, s, "@NONCE@"))
 			},
 			wantErr: func(err error) bool { return errors.Is(err, ErrNondeterministic) },
 		},
@@ -196,7 +225,7 @@ func TestVerifyRepeatUsesFreshNonce(t *testing.T) {
 		suite, _ := st.Vectors(ctx, hash)
 		box := newFakeBox(t)
 		box.scenario(t, 1, passDoc(t, suite, "@NONCE@"))
-		box.scenario(t, 2, passDoc(t, suite, "@NONCE@"))
+		box.scenario(t, 2, passDocRev(t, suite, "@NONCE@"))
 		if _, err := VerifyLang(ctx, st, box.runner, gocode.Lang{}, hash, body, Options{Repeat: true}); err != nil {
 			t.Fatal(err)
 		}
@@ -211,7 +240,7 @@ func TestVerifyRepeatUsesFreshNonce(t *testing.T) {
 		suite, _ := st.Vectors(ctx, hash)
 		box := newFakeBox(t)
 		box.scenario(t, 1, passDoc(t, suite, "@NONCE@"))
-		box.scenario(t, 2, passDoc(t, suite, "@FIRST@"))
+		box.scenario(t, 2, passDocRev(t, suite, "@FIRST@"))
 		_, err := VerifyLang(ctx, st, box.runner, gocode.Lang{}, hash, body, Options{Repeat: true})
 		if err == nil || !strings.Contains(err.Error(), "nonce mismatch") {
 			t.Fatalf("err = %v, want nonce mismatch", err)
@@ -224,4 +253,55 @@ func TestVerifyRepeatUsesFreshNonce(t *testing.T) {
 			t.Fatalf("renderings stored = %d, want 0", got)
 		}
 	})
+}
+
+// The second run is sent the vectors in reverse order.
+func TestVerifyRepeatSendsReversedVectors(t *testing.T) {
+	ctx := context.Background()
+	st, _, hash := dbStore(t)
+	suite, _ := st.Vectors(ctx, hash)
+	if len(suite) < 2 {
+		t.Skip("needs two vectors")
+	}
+	box := newFakeBox(t)
+	box.scenario(t, 1, passDoc(t, suite, "@NONCE@"))
+	box.scenario(t, 2, passDocRev(t, suite, "@NONCE@"))
+	if _, err := VerifyLang(ctx, st, box.runner, gocode.Lang{}, hash, readExample(t, "body.go.txt"), Options{Repeat: true}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(box.dir, "stdin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d runs recorded", len(lines))
+	}
+	inputs := func(line string) []string {
+		var req struct {
+			Vectors []struct {
+				Input []json.RawMessage `json:"input"`
+			} `json:"vectors"`
+		}
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, v := range req.Vectors {
+			b, _ := json.Marshal(v.Input)
+			out = append(out, string(b))
+		}
+		return out
+	}
+	fwd, rev := inputs(lines[0]), inputs(lines[1])
+	if len(fwd) != len(suite) || len(rev) != len(suite) {
+		t.Fatalf("counts %d %d, want %d", len(fwd), len(rev), len(suite))
+	}
+	slices.Reverse(rev)
+	if !slices.Equal(fwd, rev) {
+		t.Fatalf("second run is not the first in reverse:\n%v\n%v", fwd, rev)
+	}
+	if fwd[0] == fwd[len(fwd)-1] {
+		t.Fatal("first and last vector are equal; the test cannot tell the orders apart")
+	}
 }

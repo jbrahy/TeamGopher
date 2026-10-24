@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,9 +32,10 @@ const maxText = 200
 type Options struct {
 	// ExpectBehavior, when non-empty, is the behavior hash a passing body must have.
 	ExpectBehavior string
-	// Repeat, when true, runs the whole suite a second time before a passing
-	// body is stored and requires every vector to pass again with the same
-	// behavior hash. A body that differs between runs (map order, pointer
+	// Repeat, when true, runs the whole suite a second time, with the vectors
+	// in reverse order, before a passing body is stored and requires every
+	// vector to pass again with the same behavior hash (computed over the
+	// forward order), so state carried from one call to the next shows up. A body that differs between runs (map order, pointer
 	// values) is refused with ErrNondeterministic and nothing is stored.
 	Repeat bool
 }
@@ -150,14 +152,14 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 	if err != nil {
 		return Outcome{}, fmt.Errorf("generate project: %w", err)
 	}
-	behavior, fails, err := runSuite(ctx, r, lang, proj, suite)
+	behavior, fails, err := runSuite(ctx, r, lang, proj, suite, false)
 	if err != nil {
 		return Outcome{}, err
 	}
 	rend := catalog.Rendering{IntentHash: hash, Lang: lang.Name(), Body: string(body), BehaviorHash: behavior, Status: "candidate"}
 	status, decideErr := decide(behavior, opt.ExpectBehavior, fails)
 	if status == "verified" && opt.Repeat {
-		again, againFails, err := runSuite(ctx, r, lang, proj, suite)
+		again, againFails, err := runSuite(ctx, r, lang, proj, suite, true)
 		if err != nil {
 			return Outcome{}, err
 		}
@@ -188,13 +190,22 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 }
 
 // runSuite runs proj once in r with a fresh nonce and evaluates the results
-// against suite. A compile, sandbox or output-parsing error is returned as is.
-func runSuite(ctx context.Context, r sandbox.Runner, lang plugin.Language, proj plugin.Project, suite vector.Suite) (string, []VectorFailure, error) {
+// against suite. With reverse, the vectors are sent in reverse order and the
+// results are put back in suite order before they are evaluated, so the
+// behavior hash is over the canonical forward order and state a body carries
+// from one call to the next shows up as a different result for some vector.
+// A compile, sandbox or output-parsing error is returned as is.
+func runSuite(ctx context.Context, r sandbox.Runner, lang plugin.Language, proj plugin.Project, suite vector.Suite, reverse bool) (string, []VectorFailure, error) {
 	nonce, err := newNonce()
 	if err != nil {
 		return "", nil, err
 	}
-	stdin, err := buildStdin(nonce, suite)
+	sent := suite
+	if reverse {
+		sent = slices.Clone(suite)
+		slices.Reverse(sent)
+	}
+	stdin, err := buildStdin(nonce, sent)
 	if err != nil {
 		return "", nil, err
 	}
@@ -205,6 +216,9 @@ func runSuite(ctx context.Context, r sandbox.Runner, lang plugin.Language, proj 
 	results, err := plugin.ParseResults(stdout, nonce)
 	if err != nil {
 		return "", nil, fmt.Errorf("parse results: %w", err)
+	}
+	if reverse {
+		slices.Reverse(results)
 	}
 	return evaluate(suite, results)
 }
