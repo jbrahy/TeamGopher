@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/plugin/langs"
+	"github.com/TeamGopher/burrow/plugin/rustcode"
 )
 
 func podmanProject(src string) gocode.Project {
@@ -431,4 +433,79 @@ func TestPodmanLangImagesExist(t *testing.T) {
 			t.Errorf("language %s: image %s missing (run provision-sandbox.sh): %v", name, l.Spec().Image, err)
 		}
 	}
+}
+
+// TestPodmanRustCompileTime compiles and runs the hmac Rust project three times in the real
+// Rust run settings and logs each wall time and the container's peak memory, sampled once per
+// second with podman stats --no-stream. Run it on a calm box.
+func TestPodmanRustCompileTime(t *testing.T) {
+	needPodman(t)
+	c, err := contract.Load(strings.NewReader(hmacContractJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join("..", "examples", "hmac", "body.rs.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := rustcode.Lang{}.Generate(c, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 3; i++ {
+		done := make(chan struct{})
+		peak := make(chan string, 1)
+		go func() {
+			var best float64
+			var bestS string
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-done:
+					peak <- bestS
+					return
+				case <-tick.C:
+					out, err := exec.Command("podman", "stats", "--no-stream", "--format", "{{.MemUsage}}").Output()
+					if err != nil {
+						continue
+					}
+					s := strings.TrimSpace(string(out))
+					if v := memMiB(s); v > best {
+						best, bestS = v, s
+					}
+				}
+			}
+		}()
+		start := time.Now()
+		// Stdin is not a valid request, so the harness exits 2 after the compile; the wall time and memory
+		// are of the compile, which is what is measured.
+		_, runErr := Runner{}.RunSpec(context.Background(), rustcode.Lang{}.Spec(), p, []byte("{}"))
+		d := time.Since(start)
+		close(done)
+		t.Logf("rust compile+run %d: %v peak memory %q run error: %v", i, d, <-peak, runErr)
+		if runErr != nil && !strings.Contains(runErr.Error(), "exit 2") && !strings.Contains(runErr.Error(), "harness") {
+			t.Errorf("run %d: unexpected error %v (a timeout or kill means the limits are too tight)", i, runErr)
+		}
+	}
+	noBurrowContainers(t)
+}
+
+// memMiB parses the usage half of a podman MemUsage cell such as "412.3MB / 805.3MB".
+func memMiB(s string) float64 {
+	use := strings.TrimSpace(strings.SplitN(s, "/", 2)[0])
+	var v float64
+	var unit string
+	if _, err := fmt.Sscanf(use, "%f%s", &v, &unit); err != nil {
+		return 0
+	}
+	switch strings.ToLower(unit) {
+	case "kb", "kib":
+		return v / 1024
+	case "gb", "gib":
+		return v * 1024
+	case "b":
+		return v / (1024 * 1024)
+	}
+	return v
 }

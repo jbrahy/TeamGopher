@@ -1,0 +1,10 @@
+# Base pinned to the multi-arch OCI image INDEX (lists linux/arm64 v8, amd64, ...) of rust:1.99-slim
+# (newest stable minor at pin time, 2026-10-24; rustc 1.99.x).
+# Provenance: GET https://registry-1.docker.io/v2/library/rust/manifests/1.99-slim with
+# Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+# (Docker-Content-Digest header); the body of the pinned digest hashes to the digest itself and lists linux/arm64 v8.
+FROM docker.io/library/rust:1.99-slim@sha256:1a939748a7cbab172de91a014e3804a97af1394a8c844faa67fce9401c4e40fb
+# Smoke compile of an empty program with the flags of the plug-in spec (no network at run time, rustc only).
+RUN mkdir -p /work && printf 'fn main(){}\n' > /tmp/w.rs && rustc --edition 2021 -C opt-level=1 -o /tmp/w /tmp/w.rs && rm -f /tmp/w /tmp/w.rs
+# Hardening: no setuid/setgid files.
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
