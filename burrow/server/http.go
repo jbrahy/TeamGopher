@@ -57,6 +57,8 @@ type API interface {
 	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte, lang string) (StoreResult, error)
 	Get(ctx context.Context, ref, lang string) (key string, info RenderingInfo, found bool, err error)
 	Vectors(ctx context.Context, ref string) (key string, suite vector.Suite, err error)
+	StartBuild(ctx context.Context, ref, lang string) (BuildStart, error)
+	BuildStatus(ctx context.Context, id string) (BuildInfo, error)
 }
 
 // NewHandler returns the HTTP API over api. Every route except GET /healthz
@@ -70,6 +72,8 @@ func NewHandler(api API, token string, logger *log.Logger) http.Handler {
 	mux.HandleFunc("POST /v1/lookup", h.lookup)
 	mux.HandleFunc("POST /v1/store", h.store)
 	mux.HandleFunc("GET /v1/functions/{rest...}", h.get)
+	mux.HandleFunc("POST /v1/build", h.build)
+	mux.HandleFunc("GET /v1/builds/{id}", h.buildStatus)
 	mux.HandleFunc("/", h.fallback)
 	h.mux = mux
 	return h
@@ -210,8 +214,10 @@ func (h *handler) fallback(w http.ResponseWriter, r *http.Request) {
 	switch p := r.URL.Path; {
 	case p == "/healthz" || strings.HasPrefix(p, "/v1/functions/"):
 		allow = "GET"
-	case p == "/v1/lookup" || p == "/v1/store":
+	case p == "/v1/lookup" || p == "/v1/store" || p == "/v1/build":
 		allow = "POST"
+	case strings.HasPrefix(p, "/v1/builds/") && len(p) > len("/v1/builds/"):
+		allow = "GET"
 	}
 	switch {
 	case allow != "":
@@ -405,12 +411,21 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 
 const badKeyMessage = "key must be path@prefix or a full hash, URL-encoded once, followed by /<lang> or /vectors"
 
-// langNames returns the language names GET /v1/functions accepts.
+// langNames returns the language names GET /v1/functions accepts. A name
+// that is or ends in "/vectors" would collide with the vectors route and is
+// never accepted.
 func (h *handler) langNames() []string {
+	names := langs.Names()
 	if n, ok := h.api.(langNamer); ok {
-		return n.LangNames()
+		names = n.LangNames()
 	}
-	return langs.Names()
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if n != "vectors" && !strings.HasSuffix(n, vectorsSuffix) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // requestLang returns the request's language, "go" when absent. It writes a
@@ -424,6 +439,95 @@ func requestLang(w http.ResponseWriter, lang *string) (string, bool) {
 		return "", false
 	}
 	return *lang, true
+}
+
+type buildResponse struct {
+	ID        *string        `json:"id"`
+	Key       string         `json:"key"`
+	Lang      string         `json:"lang"`
+	Status    string         `json:"status"`
+	Rendering *renderingJSON `json:"rendering"`
+}
+
+func (h *handler) build(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Key  *string `json:"key"`
+		Lang *string `json:"lang"`
+	}
+	if !decodeRequest(w, r, &req) {
+		return
+	}
+	if req.Key == nil || *req.Key == "" {
+		writeInvalid(w, "key is required")
+		return
+	}
+	if req.Lang == nil || *req.Lang == "" {
+		writeInvalid(w, "lang is required")
+		return
+	}
+	res, err := h.api.StartBuild(r.Context(), *req.Key, *req.Lang)
+	if errors.Is(err, verify.ErrNoReference) {
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "function has no verified go rendering to translate from")
+		return
+	}
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	out := buildResponse{Key: res.Key, Lang: res.Lang, Status: res.Status, Rendering: renderingOf(res.Rendering)}
+	if res.ID == "" {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	out.ID = &res.ID
+	w.Header().Set("Location", "/v1/builds/"+res.ID)
+	writeJSON(w, http.StatusAccepted, out)
+}
+
+type buildStatusResponse struct {
+	ID         string         `json:"id"`
+	Key        string         `json:"key"`
+	Lang       string         `json:"lang"`
+	Status     string         `json:"status"`
+	Attempts   int            `json:"attempts"`
+	Error      *buildError    `json:"error"`
+	Rendering  *renderingJSON `json:"rendering"`
+	CreatedAt  string         `json:"created_at"`
+	FinishedAt *string        `json:"finished_at"`
+}
+
+type buildError struct {
+	Class string `json:"class"`
+}
+
+func (h *handler) buildStatus(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !buildIDRE.MatchString(id) {
+		writeInvalid(w, "build id must be 32 lowercase hex characters")
+		return
+	}
+	info, err := h.api.BuildStatus(r.Context(), id)
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	out := buildStatusResponse{
+		ID: info.ID, Key: info.Key, Lang: info.Lang, Status: info.Status, Attempts: info.Attempts,
+		Rendering: renderingOf(info.Rendering), CreatedAt: info.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if info.Status == "failed" {
+		class := info.ErrorClass
+		if class == "" {
+			class = "internal"
+		}
+		out.Error = &buildError{Class: class}
+	}
+	if info.FinishedAt != nil {
+		f := info.FinishedAt.UTC().Format(time.RFC3339)
+		out.FinishedAt = &f
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *handler) vectors(w http.ResponseWriter, r *http.Request, rest string) {
@@ -560,6 +664,10 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, catalog.ErrNotFound):
 		setClass(w, "not_found")
 		writeError(w, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, errBuildsBusy):
+		setClass(w, "busy")
+		w.Header().Set("Retry-After", retryAfter)
+		writeError(w, http.StatusTooManyRequests, "busy", "too many builds queued, retry later")
 	case errors.Is(err, ErrBusy):
 		setClass(w, "busy")
 		w.Header().Set("Retry-After", retryAfter)

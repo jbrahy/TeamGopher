@@ -17,6 +17,13 @@ import (
 // cleanup. It skips when BURROW_TEST_DSN is unset.
 func newTestStore(t *testing.T) *catalog.Store {
 	t.Helper()
+	st, _ := newTestStorePool(t)
+	return st
+}
+
+// newTestStorePool is newTestStore that also returns the store's pool.
+func newTestStorePool(t *testing.T) (*catalog.Store, *pgxpool.Pool) {
+	t.Helper()
 	dsn := os.Getenv("BURROW_TEST_DSN")
 	if dsn == "" {
 		t.Skip("BURROW_TEST_DSN not set")
@@ -67,5 +74,5 @@ func newTestStore(t *testing.T) *catalog.Store {
 	if err := catalog.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	return catalog.NewStore(pool)
+	return catalog.NewStore(pool), pool
 }

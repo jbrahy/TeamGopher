@@ -38,6 +38,16 @@ type fakeAPI struct {
 	store  func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error)
 	get    func(context.Context, string, string) (string, RenderingInfo, bool, error)
 	vecs   func(context.Context, string) (string, vector.Suite, error)
+	start  func(context.Context, string, string) (BuildStart, error)
+	status func(context.Context, string) (BuildInfo, error)
+}
+
+func (f fakeAPI) StartBuild(ctx context.Context, ref, lang string) (BuildStart, error) {
+	return f.start(ctx, ref, lang)
+}
+
+func (f fakeAPI) BuildStatus(ctx context.Context, id string) (BuildInfo, error) {
+	return f.status(ctx, id)
 }
 
 func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error) {
@@ -1114,5 +1124,241 @@ func TestStoreNoReferenceIs409(t *testing.T) {
 	msg := wantError(t, do(h, "POST", "/v1/store", storeBody("b"), nil), 409, "conflict")
 	if msg != "function has no verified go rendering; store the go body first" || !strings.Contains(logs.String(), "class=conflict") {
 		t.Fatalf("message %q log %q", msg, logs.String())
+	}
+}
+
+const buildID = "0123456789abcdef0123456789abcdef"
+
+func buildAPI() fakeAPI {
+	api := okAPI()
+	api.start = func(_ context.Context, ref, lang string) (BuildStart, error) {
+		return BuildStart{ID: buildID, Key: "hmac/signature/validate@bc103e9a75b9", Lang: lang, Status: "queued"}, nil
+	}
+	api.status = func(_ context.Context, id string) (BuildInfo, error) {
+		return BuildInfo{}, catalog.ErrNotFound
+	}
+	return api
+}
+
+func TestBuildRoute(t *testing.T) {
+	api := buildAPI()
+	var gotRef, gotLang string
+	inner := api.start
+	api.start = func(ctx context.Context, ref, lang string) (BuildStart, error) {
+		gotRef, gotLang = ref, lang
+		return inner(ctx, ref, lang)
+	}
+	h, logs := testHandler(api)
+	rec := do(h, "POST", "/v1/build", `{"key":"hmac/signature/validate@bc103e9a75b9","lang":"python"}`, nil)
+	if rec.Code != 202 || rec.Header().Get("Location") != "/v1/builds/"+buildID || gotRef != "hmac/signature/validate@bc103e9a75b9" || gotLang != "python" {
+		t.Fatalf("202: %d %s loc %q", rec.Code, rec.Body, rec.Header().Get("Location"))
+	}
+	checkHeaders(t, rec)
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["id"] != buildID || got["key"] != "hmac/signature/validate@bc103e9a75b9" || got["lang"] != "python" || got["status"] != "queued" || got["rendering"] != nil || len(got) != 5 {
+		t.Fatalf("body %s", rec.Body)
+	}
+	if !strings.Contains(logs.String(), "POST /v1/build 202") || strings.Contains(logs.String(), buildID) || strings.Contains(logs.String(), "bc103e9a75b9") {
+		t.Fatalf("log %q", logs.String())
+	}
+
+	api.start = func(context.Context, string, string) (BuildStart, error) {
+		return BuildStart{Key: "k@bc103e9a75b9", Lang: "python", Status: "verified",
+			Rendering: &RenderingInfo{Lang: "python", Version: 2, Body: "b", BehaviorHash: "bh", ContentHash: "ch", VerifiedAt: time.Unix(0, 0)}}, nil
+	}
+	h, _ = testHandler(api)
+	rec = do(h, "POST", "/v1/build", `{"key":"k@bc103e9a75b9","lang":"python"}`, nil)
+	if rec.Code != 200 || rec.Header().Get("Location") != "" {
+		t.Fatalf("200: %d %s", rec.Code, rec.Body)
+	}
+	got = nil
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	r, _ := got["rendering"].(map[string]any)
+	if v, present := got["id"]; !present || v != nil || got["status"] != "verified" || r["version"] != float64(2) || r["body"] != "b" || r["verified_at"] != "1970-01-01T00:00:00Z" {
+		t.Fatalf("body %s", rec.Body)
+	}
+}
+
+func TestBuildRouteRejects(t *testing.T) {
+	h, _ := testHandler(buildAPI())
+	for _, body := range []string{
+		``, `{}`, `{"key":"k@bc103e9a75b9"}`, `{"lang":"python"}`, `{"key":"","lang":"python"}`, `{"key":"k@bc103e9a75b9","lang":""}`,
+		`{"key":"k@bc103e9a75b9","lang":"python","extra":1}`, `{"key":1,"lang":"python"}`, `[]`, `{"key":"a","lang":"python"} {}`,
+	} {
+		wantError(t, do(h, "POST", "/v1/build", body, nil), 400, "invalid_request")
+	}
+	wantError(t, do(h, "POST", "/v1/build", `{"key":"k","lang":"python"}`, map[string]string{"Content-Type": "text/plain"}), 415, "invalid_request")
+	wantError(t, do(h, "POST", "/v1/build", strings.Repeat(" ", MaxBodyBytes+1), nil), 413, "invalid_request")
+	wantError(t, do(h, "POST", "/v1/build", `{}`, map[string]string{"Authorization": ""}), 401, "unauthorized")
+	wantError(t, do(h, "POST", "/v1/build", `{}`, map[string]string{"Authorization": "Bearer wrong"}), 401, "unauthorized")
+	rec := do(h, "GET", "/v1/build", "", nil)
+	wantError(t, rec, 405, "invalid_request")
+	if rec.Header().Get("Allow") != "POST" {
+		t.Fatalf("Allow %q", rec.Header().Get("Allow"))
+	}
+}
+
+func TestBuildRouteErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+		msg    string
+	}{
+		{fmt.Errorf("%w: unknown language \"x\"", ErrInvalid), 400, "invalid_request", `unknown language "x"`},
+		{fmt.Errorf("%w: ambiguous key", ErrInvalid), 400, "invalid_request", "ambiguous key"},
+		{fmt.Errorf("x: %w", catalog.ErrNotFound), 404, "not_found", "not found"},
+		{fmt.Errorf("x: %w", verify.ErrNoReference), 409, "conflict", "function has no verified go rendering to translate from"},
+		{errBuildsBusy, 429, "busy", "too many builds queued, retry later"},
+		{errors.New("dial tcp " + marker), 502, "upstream", "upstream failure"},
+	} {
+		api := buildAPI()
+		err := tc.err
+		api.start = func(context.Context, string, string) (BuildStart, error) { return BuildStart{}, err }
+		h, logs := testHandler(api)
+		rec := do(h, "POST", "/v1/build", `{"key":"k@bc103e9a75b9","lang":"python"}`, nil)
+		if msg := wantError(t, rec, tc.status, tc.code); msg != tc.msg {
+			t.Errorf("%v: message %q, want %q", tc.err, msg, tc.msg)
+		}
+		if tc.status == 429 && rec.Header().Get("Retry-After") != "30" {
+			t.Errorf("Retry-After %q", rec.Header().Get("Retry-After"))
+		}
+		if strings.Contains(rec.Body.String(), marker) || strings.Contains(logs.String(), marker) {
+			t.Errorf("marker leaked: %s %s", rec.Body, logs.String())
+		}
+	}
+}
+
+func TestBuildStatusRoute(t *testing.T) {
+	created := time.Date(2026, 10, 25, 1, 2, 3, 0, time.UTC)
+	fin := created.Add(time.Minute)
+	infos := map[string]BuildInfo{
+		"q": {ID: buildID, Key: "k@bc103e9a75b9", Lang: "python", Status: "queued", CreatedAt: created},
+		"f": {ID: buildID, Key: "k@bc103e9a75b9", Lang: "python", Status: "failed", Attempts: 4, ErrorClass: "attempts_exhausted", CreatedAt: created, FinishedAt: &fin},
+		"v": {ID: buildID, Key: "k@bc103e9a75b9", Lang: "python", Status: "verified", Attempts: 2, CreatedAt: created, FinishedAt: &fin,
+			Rendering: &RenderingInfo{Lang: "python", Version: 3, Body: "b", BehaviorHash: "bh", ContentHash: "ch", VerifiedAt: fin}},
+	}
+	var which string
+	api := buildAPI()
+	api.status = func(_ context.Context, id string) (BuildInfo, error) {
+		if id != buildID {
+			t.Errorf("id %q", id)
+		}
+		return infos[which], nil
+	}
+	h, logs := testHandler(api)
+	get := func(w string) map[string]any {
+		which = w
+		rec := do(h, "GET", "/v1/builds/"+buildID, "", nil)
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", w, rec.Code, rec.Body)
+		}
+		checkHeaders(t, rec)
+		var m map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatal(err)
+		}
+		if len(m) != 9 {
+			t.Fatalf("%s: fields %s", w, rec.Body)
+		}
+		return m
+	}
+	m := get("q")
+	if m["status"] != "queued" || m["attempts"] != float64(0) || m["error"] != nil || m["rendering"] != nil || m["finished_at"] != nil || m["created_at"] != "2026-10-25T01:02:03Z" || m["id"] != buildID {
+		t.Fatalf("queued %v", m)
+	}
+	m = get("f")
+	e, _ := m["error"].(map[string]any)
+	if m["status"] != "failed" || e["class"] != "attempts_exhausted" || len(e) != 1 || m["rendering"] != nil || m["finished_at"] != "2026-10-25T01:03:03Z" || m["attempts"] != float64(4) {
+		t.Fatalf("failed %v", m)
+	}
+	m = get("v")
+	r, _ := m["rendering"].(map[string]any)
+	if m["status"] != "verified" || m["error"] != nil || r["version"] != float64(3) || r["body"] != "b" {
+		t.Fatalf("verified %v", m)
+	}
+	if !strings.Contains(logs.String(), "GET /v1/builds/{id} 200") || strings.Contains(logs.String(), buildID) {
+		t.Fatalf("log %q", logs.String())
+	}
+}
+
+func TestBuildStatusBadID400(t *testing.T) {
+	api := buildAPI()
+	api.status = func(context.Context, string) (BuildInfo, error) {
+		t.Error("service called for a bad id")
+		return BuildInfo{}, nil
+	}
+	h, _ := testHandler(api)
+	for _, id := range []string{"abc", strings.ToUpper(buildID), buildID + "0", buildID[:31], "zz" + buildID[2:], "..%2f" + buildID[5:]} {
+		wantError(t, do(h, "GET", "/v1/builds/"+id, "", nil), 400, "invalid_request")
+	}
+	wantError(t, do(h, "GET", "/v1/builds/", "", nil), 404, "not_found")
+	wantError(t, do(h, "GET", "/v1/builds/"+buildID, "", map[string]string{"Authorization": ""}), 401, "unauthorized")
+	rec := do(h, "POST", "/v1/builds/"+buildID, `{}`, nil)
+	wantError(t, rec, 405, "invalid_request")
+	if rec.Header().Get("Allow") != "GET" {
+		t.Fatalf("Allow %q", rec.Header().Get("Allow"))
+	}
+}
+
+func TestBuildStatusUnknown404(t *testing.T) {
+	h, _ := testHandler(buildAPI())
+	wantError(t, do(h, "GET", "/v1/builds/"+buildID, "", nil), 404, "not_found")
+	api := buildAPI()
+	api.status = func(context.Context, string) (BuildInfo, error) { return BuildInfo{}, errors.New("db " + marker) }
+	h, _ = testHandler(api)
+	rec := do(h, "GET", "/v1/builds/"+buildID, "", nil)
+	wantError(t, rec, 502, "upstream")
+	if strings.Contains(rec.Body.String(), marker) {
+		t.Fatal("leak")
+	}
+}
+
+func TestGetRouteEncodedLangAndKeyEndingInLang(t *testing.T) {
+	api := okAPI()
+	var gotKey, gotLang string
+	var gets int
+	api.get = func(_ context.Context, ref, lang string) (string, RenderingInfo, bool, error) {
+		gets++
+		gotKey, gotLang = ref, lang
+		return "k@2199fcd9ca20", RenderingInfo{}, false, nil
+	}
+	h, _ := testHandler(namedAPI{api, []string{"go", "python", "sql/postgres", "vectors", "x/vectors"}})
+	for _, tc := range []struct{ path, key, lang string }{
+		{"/v1/functions/k%402199fcd9ca20/sql%2Fpostgres", "k@2199fcd9ca20", "sql/postgres"},
+		{"/v1/functions/k%402199fcd9ca20/sql/postgres", "k@2199fcd9ca20", "sql/postgres"},
+		{"/v1/functions/util/python%402199fcd9ca20/python", "util/python@2199fcd9ca20", "python"},
+		{"/v1/functions/util%2Fpython%402199fcd9ca20/python", "util/python@2199fcd9ca20", "python"},
+		{"/v1/functions/util/go%402199fcd9ca20/go", "util/go@2199fcd9ca20", "go"},
+	} {
+		gotKey, gotLang = "", ""
+		wantError(t, do(h, "GET", tc.path, "", nil), 404, "not_found")
+		if gotKey != tc.key || gotLang != tc.lang {
+			t.Errorf("%s: key %q lang %q", tc.path, gotKey, gotLang)
+		}
+	}
+	// a key whose path ends in a language name but has no language suffix is rejected
+	gets = 0
+	wantError(t, do(h, "GET", "/v1/functions/util/python%402199fcd9ca20", "", nil), 400, "invalid_request")
+	// a language named vectors (or ending in /vectors) is never a rendering language
+	var vkey string
+	api.vecs = func(_ context.Context, ref string) (string, vector.Suite, error) {
+		vkey = ref
+		return ref, vector.Suite{}, nil
+	}
+	h, _ = testHandler(namedAPI{api, []string{"go", "vectors", "x/vectors"}})
+	if names := h.(*handler).langNames(); len(names) != 1 || names[0] != "go" {
+		t.Fatalf("language names %v", names)
+	}
+	for _, p := range []string{"/v1/functions/k%402199fcd9ca20/vectors", "/v1/functions/k%402199fcd9ca20/x/vectors"} {
+		if rec := do(h, "GET", p, "", nil); rec.Code != 200 {
+			t.Fatalf("%s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if gets != 0 || vkey != "k@2199fcd9ca20/x" {
+		t.Fatalf("get called %d times, last vectors key %q", gets, vkey)
 	}
 }

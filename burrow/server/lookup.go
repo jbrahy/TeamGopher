@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/TeamGopher/burrow/build"
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin"
@@ -46,10 +48,22 @@ type Service struct {
 	CacheName string
 	// CacheLog, when set, receives one line per verdict cache failure.
 	CacheLog func(line string)
+	// Builder, when set, serves StartBuild. StartBuilds must run for queued
+	// builds to execute.
+	Builder *build.Builder
+	// BuildLog, when set, receives one line per finished build: id, outcome
+	// and error class only.
+	BuildLog func(line string)
 
 	waiting  func()
 	stores   chan struct{}
 	verifier chan struct{}
+	// runner replaces Builder; tests use it.
+	runner   buildRunner
+	bmu      sync.Mutex
+	active   map[string]string
+	jobs     chan buildJob
+	workers  sync.WaitGroup
 	verifyFn func(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang plugin.Language, hash string, body []byte, opt verify.Options) (verify.Outcome, error)
 	// langFn and langNames default to the language registry; tests replace them.
 	langFn    func(string) (plugin.Language, error)
@@ -63,6 +77,8 @@ func New(store *catalog.Store, e catalog.Embedder, v catalog.Verifier, r sandbox
 		Catalog: store, Embed: e, Verifier: v, Runner: r,
 		stores:   make(chan struct{}, maxStores),
 		verifier: make(chan struct{}, 1),
+		active:   make(map[string]string),
+		jobs:     make(chan buildJob, maxBuilds),
 		verifyFn: verify.VerifyLang,
 		langFn:   langs.Get, langNames: langs.Names,
 	}
@@ -259,6 +275,9 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 		if err != nil {
 			return StoreResult{}, fmt.Errorf("store load reference: %w", err)
 		}
+		if !behaviorHashRE.MatchString(ref.BehaviorHash) {
+			return StoreResult{}, errors.New("store: go reference has no valid behavior hash")
+		}
 		opt.ExpectBehavior = ref.BehaviorHash
 	}
 	key, created, err := s.Catalog.Put(ctx, c)
@@ -373,6 +392,8 @@ func capBytes(s string) string {
 	}
 	return s[:cut]
 }
+
+var behaviorHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 var keyRefRE = regexp.MustCompile(`^(?:[0-9a-f]{64}|.+@[0-9a-f]{12,64})$`)
 
