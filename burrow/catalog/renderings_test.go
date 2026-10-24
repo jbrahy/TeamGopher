@@ -183,6 +183,16 @@ func TestPutVectorsUnknownFunction(t *testing.T) {
 	}
 }
 
+func TestPutVectorsRejectsEmptyBeforeDB(t *testing.T) {
+	s := &Store{} // nil pool: touching the DB would panic
+	for name, v := range map[string]vector.Suite{"nil": nil, "empty": {}} {
+		err := s.PutVectors(context.Background(), hashA, v)
+		if err == nil || !strings.Contains(err.Error(), "vectors must not be empty") {
+			t.Errorf("%s: err = %v, want vectors must not be empty", name, err)
+		}
+	}
+}
+
 func TestPutRenderingUnknownFunction(t *testing.T) {
 	s, _ := newTestStore(t)
 	r := validRendering()

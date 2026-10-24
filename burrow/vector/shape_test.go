@@ -1,0 +1,146 @@
+package vector
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/TeamGopher/burrow/contract"
+)
+
+func mustType(t *testing.T, s string) contract.Type {
+	t.Helper()
+	ty, err := contract.ParseType(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ty
+}
+
+func TestCheckShape(t *testing.T) {
+	const rec = `record{a:int64,b:optional<string>}`
+	tests := []struct {
+		name    string
+		typ     string
+		val     string
+		wantErr string // empty means valid
+	}{
+		{"string ok", "string", `"x"`, ""},
+		{"string empty ok", "string", `""`, ""},
+		{"string got number", "string", `1`, "want string, got number"},
+		{"string got null", "string", `null`, "null for non-optional string"},
+		{"int ok", "int64", `-42`, ""},
+		{"int at limit", "int64", `9007199254740992`, ""},
+		{"int over limit", "int64", `9007199254740993`, "exceeds 2^53"},
+		{"int beyond int64", "int64", `18446744073709551617`, "exceeds 2^53"},
+		{"int fraction", "int64", `1.5`, "without fraction or exponent"},
+		{"int 1.0", "int64", `1.0`, "without fraction or exponent"},
+		{"int exponent", "int64", `1e2`, "without fraction or exponent"},
+		{"int got string", "int64", `"1"`, "want integer, got string"},
+		{"float ok", "float64", `1.5e3`, ""},
+		{"float int literal ok", "float64", `2`, ""},
+		{"float got string", "float64", `"1.5"`, "want number, got string"},
+		{"bool true", "bool", `true`, ""},
+		{"bool false", "bool", `false`, ""},
+		{"bool got string", "bool", `"true"`, "want boolean, got string"},
+		{"bool got 1", "bool", `1`, "want boolean, got number"},
+		{"bytes ok", "bytes", `"aGk="`, ""},
+		{"bytes empty ok", "bytes", `""`, ""},
+		{"bytes unpadded", "bytes", `"aGk"`, "padded standard base64"},
+		{"bytes url alphabet", "bytes", `"__8="`, "padded standard base64"},
+		{"bytes got number", "bytes", `1`, "want base64 string"},
+		{"list ok", "list<int64>", `[1,2]`, ""},
+		{"list empty ok", "list<int64>", `[]`, ""},
+		{"list got object", "list<int64>", `{}`, "want array, got object"},
+		{"list bad element", "list<int64>", `[1,"x"]`, "at $[1]: want integer, got string"},
+		{"map ok", "map<string,bool>", `{"a":true}`, ""},
+		{"map bad value", "map<string,bool>", `{"a":1}`, "at $.a: want boolean"},
+		{"map got array", "map<string,bool>", `[]`, "want object, got array"},
+		{"map non-string key", "map<int64,bool>", `{"1":true}`, "map key type int64 is unsupported"},
+		{"optional null", "optional<string>", `null`, ""},
+		{"optional value", "optional<string>", `"x"`, ""},
+		{"optional bad value", "optional<string>", `1`, "want string"},
+		{"record ok", rec, `{"a":1,"b":null}`, ""},
+		{"record ok with value", rec, `{"a":1,"b":"x"}`, ""},
+		{"record missing field", rec, `{"a":1}`, `missing field "b"`},
+		{"record extra field", rec, `{"a":1,"b":null,"c":2}`, `unexpected field "c"`},
+		{"record null required", rec, `{"a":null,"b":null}`, "at $.a: null for non-optional int64"},
+		{"record got array", rec, `[]`, "want object, got array"},
+		{"nested path", "list<map<string,list<" + rec + ">>>", `[{"k":[{"a":1,"b":null},{"a":"x","b":null}]}]`, "at $[0].k[1].a: want integer, got string"},
+		{"nested ok", "list<map<string,list<" + rec + ">>>", `[{"k":[{"a":1,"b":null}]}]`, ""},
+		{"nested int over limit", "list<list<int64>>", `[[1,[2]]]`, "at $[0][1]: want integer, got array"},
+		{"nested 2^53 in record", rec, `{"a":9007199254740993,"b":null}`, "at $.a: integer 9007199254740993 exceeds 2^53"},
+		{"trailing data", "string", `"a" "b"`, "trailing data"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkShape(json.RawMessage(tt.val), mustType(t, tt.typ))
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if strings.HasSuffix(err.Error(), ".") {
+				t.Errorf("message %q ends with a period", err)
+			}
+		})
+	}
+}
+
+func TestValidateShapeMessageNamesVectorAndIndex(t *testing.T) {
+	s := validSuite()
+	s[1].Input = raws(`""`, `"ten"`)
+	err := s.Validate(testContract())
+	if err == nil {
+		t.Fatal("want error")
+	}
+	for _, want := range []string{`vectors[1]`, `"edge"`, `input[1]`, `at $`, `want integer`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	s = validSuite()
+	s[0].Expect.Output = raws(`"42"`)
+	err = s.Validate(testContract())
+	if err == nil || !strings.Contains(err.Error(), "output[0]") {
+		t.Errorf("err = %v, want output[0]", err)
+	}
+}
+
+func TestValidateRejectsUnparseableContractType(t *testing.T) {
+	c := testContract()
+	c.Inputs[0].Type = "nope"
+	if err := validSuite().Validate(c); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestShippedVectorsStillValidate(t *testing.T) {
+	cf, err := os.Open(filepath.Join("..", "examples", "hmac", "contract.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cf.Close()
+	c, err := contract.Load(cf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vf, err := os.Open(filepath.Join("..", "examples", "hmac", "vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vf.Close()
+	s, err := Load(vf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(c); err != nil {
+		t.Fatalf("hmac vectors: %v", err)
+	}
+}

@@ -59,8 +59,6 @@ func TestValidateRejects(t *testing.T) {
 		{"no failure vector", func(s Suite) Suite { return s[:2] }, nil, "at least one failure vector"},
 		{"int beyond 2^53 in input", func(s Suite) Suite { s[0].Input = raws(`"42"`, `9007199254740993`); return s }, nil, "exceeds 2^53"},
 		{"negative int beyond 2^53 in output", func(s Suite) Suite { s[0].Expect.Output = raws(`-9007199254740993`); return s }, nil, "exceeds 2^53"},
-		{"int beyond 2^53 nested in array", func(s Suite) Suite { s[0].Input = raws(`"42"`, `[1,[2,9007199254740993]]`); return s }, nil, "exceeds 2^53"},
-		{"int beyond 2^53 nested in object", func(s Suite) Suite { s[0].Expect.Output = raws(`{"a":{"b":18446744073709551617}}`); return s }, nil, "exceeds 2^53"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -84,11 +82,8 @@ func TestValidateNoFailuresInContract(t *testing.T) {
 	}
 }
 
-func TestValidateAllowsValuesAt2To53AndNonIntegers(t *testing.T) {
-	for _, lit := range []string{
-		`9007199254740992`, `-9007199254740992`, `9007199254740993.5`,
-		`9.007199254740993e15`, `1e300`, `"9007199254740993"`, `"gICAgA=="`,
-	} {
+func TestValidateAllowsValuesAt2To53(t *testing.T) {
+	for _, lit := range []string{`9007199254740992`, `-9007199254740992`} {
 		s := validSuite()
 		s[0].Input = raws(`"42"`, lit)
 		if err := s.Validate(testContract()); err != nil {

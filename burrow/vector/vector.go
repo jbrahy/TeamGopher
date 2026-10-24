@@ -1,16 +1,18 @@
 package vector
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/big"
 	"slices"
 	"strings"
 
 	"github.com/TeamGopher/burrow/contract"
 )
+
+// MaxSafeInteger is 2^53, the largest integer magnitude a float64 holds exactly.
+// Integer values in vectors and results must not exceed it in magnitude.
+const MaxSafeInteger = 1 << 53
 
 // Vector is one test case for a contract.
 type Vector struct {
@@ -49,6 +51,22 @@ func (s Suite) Validate(c contract.Contract) error {
 	if len(s) == 0 {
 		return fmt.Errorf("suite must have at least one vector")
 	}
+	inTypes := make([]contract.Type, len(c.Inputs))
+	for i, in := range c.Inputs {
+		t, err := contract.ParseType(in.Type)
+		if err != nil {
+			return fmt.Errorf("contract input %d type: %w", i, err)
+		}
+		inTypes[i] = t
+	}
+	outTypes := make([]contract.Type, len(c.Outputs))
+	for i, o := range c.Outputs {
+		t, err := contract.ParseType(o)
+		if err != nil {
+			return fmt.Errorf("contract output %d type: %w", i, err)
+		}
+		outTypes[i] = t
+	}
 	seen := map[string]bool{}
 	hasFailure := false
 	for i, v := range s {
@@ -81,60 +99,18 @@ func (s Suite) Validate(c contract.Contract) error {
 			return fmt.Errorf("vectors[%d] failure %q is not one of the contract failures", i, v.Expect.Failure)
 		}
 		for j, raw := range v.Input {
-			if err := checkNumbers(raw); err != nil {
-				return fmt.Errorf("vectors[%d] input[%d]: %w", i, j, err)
+			if err := checkShape(raw, inTypes[j]); err != nil {
+				return fmt.Errorf("vectors[%d] %q input[%d] %w", i, v.Name, j, err)
 			}
 		}
 		for j, raw := range v.Expect.Output {
-			if err := checkNumbers(raw); err != nil {
-				return fmt.Errorf("vectors[%d] output[%d]: %w", i, j, err)
+			if err := checkShape(raw, outTypes[j]); err != nil {
+				return fmt.Errorf("vectors[%d] %q output[%d] %w", i, v.Name, j, err)
 			}
 		}
 	}
 	if len(c.Failures) > 0 && !hasFailure {
 		return fmt.Errorf("suite needs at least one failure vector because the contract lists failures")
-	}
-	return nil
-}
-
-// maxSafeInt is 2^53, the largest integer magnitude a float64 holds exactly.
-var maxSafeInt = big.NewInt(1 << 53)
-
-// checkNumbers walks a JSON value and rejects any integer literal whose
-// magnitude exceeds 2^53. Strings and non-integer numbers are not checked.
-func checkNumbers(raw json.RawMessage) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		return fmt.Errorf("decode value: %w", err)
-	}
-	return walk(v)
-}
-
-func walk(v any) error {
-	switch x := v.(type) {
-	case json.Number:
-		lit := x.String()
-		if strings.ContainsAny(lit, ".eE") {
-			return nil
-		}
-		n, ok := new(big.Int).SetString(lit, 10)
-		if ok && n.CmpAbs(maxSafeInt) > 0 {
-			return fmt.Errorf("integer %s exceeds 2^53", lit)
-		}
-	case []any:
-		for _, e := range x {
-			if err := walk(e); err != nil {
-				return err
-			}
-		}
-	case map[string]any:
-		for _, e := range x {
-			if err := walk(e); err != nil {
-				return err
-			}
-		}
 	}
 	return nil
 }

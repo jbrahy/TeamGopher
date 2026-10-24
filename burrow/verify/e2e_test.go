@@ -20,7 +20,9 @@ import (
 
 // forgedBody prints a results document from a package variable initializer, which runs
 // before the harness takes over os.Stdout, so it reaches the real stdout ahead of the
-// genuine document. The lint forbids os and func init, so this is the way in.
+// genuine document. The single-document rule catches this naive forgery; a body that also
+// reads the nonce from stdin and exits 0 can still fake a pass, because the container, not
+// the nonce, is the boundary and trust rests on who generates and reviews bodies.
 const forgedBody = `package main
 
 import "fmt"
@@ -59,14 +61,22 @@ func readExample(t *testing.T, name string) []byte {
 	return b
 }
 
-// e2eStore returns a migrated store in a throwaway schema holding the hmac
-// function and its vectors. It skips unless both the test database and the
-// sandbox are enabled.
+// e2eStore is dbStore, skipped unless the sandbox tests are enabled too.
 func e2eStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
 	t.Helper()
+	if os.Getenv("BURROW_SANDBOX_TESTS") != "1" {
+		t.Skip("needs BURROW_SANDBOX_TESTS=1")
+	}
+	return dbStore(t)
+}
+
+// dbStore returns a migrated store in a throwaway schema holding the hmac
+// function and its vectors. It skips unless BURROW_TEST_DSN is set.
+func dbStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
+	t.Helper()
 	dsn := os.Getenv("BURROW_TEST_DSN")
-	if dsn == "" || os.Getenv("BURROW_SANDBOX_TESTS") != "1" {
-		t.Skip("needs BURROW_TEST_DSN and BURROW_SANDBOX_TESTS=1")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
 	}
 	ctx := context.Background()
 	buf := make([]byte, 8)
@@ -194,5 +204,43 @@ func TestEndToEndRejectsForgedAndMissingResults(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(ctx, `select count(*) from renderings`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("renderings stored = %d, err %v; want 0", n, err)
+	}
+}
+
+// noPodman fails any attempt to start a container: a test using it proves the
+// sandbox was never reached.
+var noPodman = sandbox.Runner{Podman: "/nonexistent/burrow-test-podman"}
+
+func TestVerifyRefusesUntrustedStoredVectors(t *testing.T) {
+	st, pool, hash := dbStore(t)
+	ctx := context.Background()
+	body := readExample(t, "body.go.txt")
+	tests := []struct{ name, vectors, want string }{
+		{"wrong input count", `[{"name":"a","category":"failure","input":["aw=="],"expect":{"failure":"invalid_input"}}]`, "stored vectors invalid"},
+		{"bad base64", `[{"name":"a","category":"failure","input":["!","aw==","aw=="],"expect":{"failure":"invalid_input"}}]`, "stored vectors invalid"},
+		{"jsonb null", `null`, "stored vectors are empty"},
+		{"empty array", `[]`, "stored vectors are empty"},
+	}
+	for _, tt := range tests {
+		if _, err := pool.Exec(ctx, `update test_vectors set vectors = $1::jsonb where intent_hash = $2`, tt.vectors, hash); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Verify(ctx, st, noPodman, hash, body)
+		if err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "podman") {
+			t.Errorf("%s: err = %v, want %q and no podman error", tt.name, err, tt.want)
+		}
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `select count(*) from renderings`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("renderings stored = %d, err %v; want 0", n, err)
+	}
+}
+
+func TestVerifyBodyTooLarge(t *testing.T) {
+	// A nil store proves the check runs before anything is loaded.
+	big := []byte("package main\n// " + strings.Repeat("x", catalog.MaxBodyBytes))
+	_, err := Verify(context.Background(), nil, noPodman, strings.Repeat("a", 64), big)
+	if err == nil || err.Error() != "body too large" {
+		t.Fatalf("err = %v, want body too large", err)
 	}
 }

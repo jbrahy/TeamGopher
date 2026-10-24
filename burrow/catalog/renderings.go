@@ -20,10 +20,10 @@ import (
 // a function. Vectors are write-once per intent hash.
 var ErrVectorsExist = errors.New("vectors already exist")
 
-const (
-	maxBodyBytes     = 1 << 20
-	pgForeignKeyCode = "23503"
-)
+// MaxBodyBytes is the exclusive upper bound on a rendering body: a body must be shorter.
+const MaxBodyBytes = 1 << 20
+
+const pgForeignKeyCode = "23503"
 
 var (
 	hexHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -73,8 +73,8 @@ func validateRendering(r Rendering) error {
 	if r.Body == "" {
 		return fmt.Errorf("body must not be empty")
 	}
-	if len(r.Body) >= maxBodyBytes {
-		return fmt.Errorf("body must be under %d bytes", maxBodyBytes)
+	if len(r.Body) >= MaxBodyBytes {
+		return fmt.Errorf("body must be under %d bytes", MaxBodyBytes)
 	}
 	switch r.Status {
 	case "candidate", "retired":
@@ -102,6 +102,9 @@ func isForeignKeyViolation(err error) bool {
 func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) error {
 	if err := validateHash(hash); err != nil {
 		return fmt.Errorf("put vectors: %w", err)
+	}
+	if len(v) == 0 {
+		return errors.New("put vectors: vectors must not be empty")
 	}
 	body, err := json.Marshal(v)
 	if err != nil {

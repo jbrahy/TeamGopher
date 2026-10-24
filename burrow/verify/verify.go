@@ -23,9 +23,8 @@ import (
 )
 
 const (
-	langGo     = "go"
-	maxText    = 200
-	maxExactIn = 1 << 53
+	langGo  = "go"
+	maxText = 200
 )
 
 // Outcome describes a stored rendering produced by Verify.
@@ -82,6 +81,9 @@ func capText(s string) string {
 // when every vector passes, otherwise candidate with a *Failures error. A
 // compile, sandbox or output-parsing error stores nothing.
 func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (Outcome, error) {
+	if len(body) >= catalog.MaxBodyBytes {
+		return Outcome{}, errors.New("body too large")
+	}
 	c, err := st.Get(ctx, hash)
 	if err != nil {
 		return Outcome{}, err
@@ -89,6 +91,14 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 	suite, err := st.Vectors(ctx, hash)
 	if err != nil {
 		return Outcome{}, err
+	}
+	// Stored vectors are not trusted: a suite that does not fit the contract must not
+	// reach the sandbox, and an empty one would verify anything.
+	if len(suite) == 0 {
+		return Outcome{}, errors.New("stored vectors are empty")
+	}
+	if err := suite.Validate(c); err != nil {
+		return Outcome{}, fmt.Errorf("stored vectors invalid: %w", err)
 	}
 	proj, err := gocode.Generate(c, body)
 	if err != nil {
@@ -131,7 +141,7 @@ func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash strin
 }
 
 // newNonce returns 16 random bytes as hex. The harness echoes it, which is how
-// ParseResults rejects output forged by the function under test.
+// ParseResults rejects stray or accidentally duplicated output (not a hostile body; see CONTEXT.md).
 func newNonce() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -298,7 +308,7 @@ func normNumber(n json.Number) json.Number {
 	if err != nil {
 		return n
 	}
-	if f == float64(int64(f)) && f > -maxExactIn && f < maxExactIn {
+	if f == float64(int64(f)) && f > -vector.MaxSafeInteger && f < vector.MaxSafeInteger {
 		return json.Number(strconv.FormatInt(int64(f), 10))
 	}
 	return json.Number(strconv.FormatFloat(f, 'g', -1, 64))
