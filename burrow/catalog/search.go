@@ -40,6 +40,11 @@ type Embedder interface {
 	Embed(ctx context.Context, text string, role Role) ([]float32, error)
 }
 
+// ValidModel reports whether model is an acceptable embedding model name.
+func ValidModel(model string) bool {
+	return validateModel(model) == nil
+}
+
 func validateModel(model string) error {
 	if len(model) > maxModelBytes || !modelRE.MatchString(model) {
 		return fmt.Errorf("embedding model %q must match %s and be at most %d bytes", model, modelRE, maxModelBytes)
