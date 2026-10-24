@@ -96,7 +96,7 @@ func (c *CachedVerifier) Verify(ctx context.Context, want, candidate contract.Co
 	switch {
 	case err == nil:
 		return matched, nil
-	case !errors.Is(err, pgx.ErrNoRows):
+	case !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil:
 		c.logf("verdict cache read failed: database error")
 	}
 	ok, reason, err := c.ask(ctx, want, candidate)

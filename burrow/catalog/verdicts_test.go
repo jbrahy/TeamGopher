@@ -292,6 +292,20 @@ func TestCachedLogsErrorClassOnly(t *testing.T) {
 	}
 }
 
+func TestCachedReadLogSkippedWhenContextDone(t *testing.T) {
+	s, want, cand := verdictSetup(t)
+	var lines []string
+	cv := &CachedVerifier{Store: s, Inner: &reasonFake{match: true}, Name: "m/p2", Log: func(l string) { lines = append(lines, l) }}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if ok, err := cv.Verify(ctx, want, cand); err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("logged for a cancelled caller: %q", lines)
+	}
+}
+
 func TestCleanReasonStripsFormatChars(t *testing.T) {
 	in := "a\u202Eb\u2066c\u200Bd\u200Fe\uFEFFf\u202Ag\u2069h\x07i"
 	if got := CleanReason(in); got != "abcdefghi" {
