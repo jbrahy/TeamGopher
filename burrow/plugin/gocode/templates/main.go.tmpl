@@ -134,7 +134,9 @@ func harnessFatal(msg string, err error) {
 }
 
 func main() {
-	// Keep the real stdout private so output printed by Run cannot forge the document.
+	// Keep the real stdout private so output printed by Run does not pollute the document.
+	// This does not stop a hostile body: init-time code can read the request and write to the
+	// real stdout before this swap. The container is the boundary, not this.
 	out := os.Stdout
 	os.Stdout = os.Stderr
 	var req harnessRequest
