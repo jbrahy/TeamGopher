@@ -444,7 +444,11 @@ func TestPodmanRustCompileTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := os.ReadFile(filepath.Join("..", "examples", "hmac", "body.rs.txt"))
+	dir := os.Getenv("BURROW_EXAMPLES_DIR")
+	if dir == "" {
+		dir = filepath.Join("..", "examples")
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "hmac", "body.rs.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
