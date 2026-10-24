@@ -29,9 +29,8 @@ const usage = `usage: burrow <command>
   migrate`
 
 const (
-	commandTimeout  = 30 * time.Second
-	verifyTimeout   = 3 * time.Minute
-	embedAllTimeout = 10 * time.Minute
+	commandTimeout = 30 * time.Second
+	verifyTimeout  = 3 * time.Minute
 )
 
 func main() {
@@ -98,7 +97,7 @@ func validArgs(args []string) bool {
 	case "vectors", "verify", "get":
 		return len(args) == 3
 	case "embed":
-		return len(args) == 2 && (args[1] == "--all" || !strings.HasPrefix(args[1], "-"))
+		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
 	case "migrate":
 		return len(args) == 1
 	}

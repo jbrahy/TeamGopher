@@ -4,15 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 )
 
 // ErrEmbedder marks a failure of the embedder itself, as opposed to the
 // database or the stored contract.
 var ErrEmbedder = errors.New("embedder error")
 
+// ErrEmbedderTimeout marks an embedder call that ran out of time or was
+// cancelled.
+var ErrEmbedderTimeout = errors.New("embedder timeout")
+
 // EmbedFunction embeds the stored contract with the given hash as a document
 // and records the vector together with e's model. Errors identify the
 // function by the short form of its hash and never include contract text.
+// When the embedder fails the error wraps only ErrEmbedder, or
+// ErrEmbedderTimeout for a deadline or cancellation; the embedder's own error
+// is dropped because its text may echo the contract.
 func EmbedFunction(ctx context.Context, st *Store, e Embedder, hash string) error {
 	if err := validateHash(hash); err != nil {
 		return err
@@ -31,10 +39,14 @@ func EmbedFunction(ctx context.Context, st *Store, e Embedder, hash string) erro
 	}
 	v, err := e.Embed(ctx, canon, RoleDocument)
 	if err != nil {
-		return fmt.Errorf("embed %s: %w: %w", short, ErrEmbedder, err)
+		var ne net.Error
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &ne) && ne.Timeout()) {
+			return fmt.Errorf("embed %s: %w", short, ErrEmbedderTimeout)
+		}
+		return fmt.Errorf("embed %s: %w", short, ErrEmbedder)
 	}
 	if _, err := vectorText(v); err != nil {
-		return fmt.Errorf("embed %s: %w: %w", short, ErrEmbedder, err)
+		return fmt.Errorf("embed %s: %w", short, ErrEmbedder)
 	}
 	if err := st.SetEmbedding(ctx, hash, v, e.Model()); err != nil {
 		return fmt.Errorf("embed %s: store embedding: %w", short, err)

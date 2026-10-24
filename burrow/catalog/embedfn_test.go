@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -138,5 +139,61 @@ func TestNeedsEmbedding(t *testing.T) {
 	got, _ = s.NeedsEmbedding(ctx, "fake-b")
 	if !reflect.DeepEqual(got, hashes) {
 		t.Errorf("other model = %v, want %v", got, hashes)
+	}
+}
+
+type errEmbedder struct{ err error }
+
+func (e errEmbedder) Model() string { return "m" }
+
+func (e errEmbedder) Embed(context.Context, string, Role) ([]float32, error) { return nil, e.err }
+
+func TestEmbedFunctionDropsEmbedderErrorText(t *testing.T) {
+	s, _ := newTestStore(t)
+	hashes := storeFixtures(t, s)
+	const marker = "UNIQUE-MARKER-7f3a"
+	cases := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"plain", errors.New("echo " + marker), ErrEmbedder},
+		{"wrapped", fmt.Errorf("outer %s: %w", marker, errors.New("inner "+marker)), ErrEmbedder},
+		{"deadline", fmt.Errorf("%s: %w", marker, context.DeadlineExceeded), ErrEmbedderTimeout},
+		{"canceled", fmt.Errorf("%s: %w", marker, context.Canceled), ErrEmbedderTimeout},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			err := EmbedFunction(context.Background(), s, errEmbedder{tt.err}, hashes[0])
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if errors.Is(err, tt.err) {
+				t.Error("original error is still reachable")
+			}
+			for e := err; e != nil; e = errors.Unwrap(e) {
+				if strings.Contains(e.Error(), marker) {
+					t.Errorf("marker leaked through %q", e.Error())
+				}
+			}
+		})
+	}
+}
+
+func TestNeedsEmbeddingIncludesNullModel(t *testing.T) {
+	s, pool := newTestStore(t)
+	ctx := context.Background()
+	hashes := storeFixtures(t, s)
+	for _, h := range hashes {
+		if err := EmbedFunction(ctx, s, &hashEmbedder{model: "fake-a"}, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `update functions set embedding_model = null where intent_hash = $1`, hashes[1]); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.NeedsEmbedding(ctx, "fake-a")
+	if err != nil || !reflect.DeepEqual(got, []string{hashes[1]}) {
+		t.Errorf("got %v, %v; want [%s]", got, err, hashes[1])
 	}
 }

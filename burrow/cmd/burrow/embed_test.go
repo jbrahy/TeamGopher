@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
@@ -27,6 +28,7 @@ func TestRunEmbedUsage(t *testing.T) {
 		{"embed", "--all", "k"},
 		{"embed", "k", "j"},
 		{"embed", "--bogus"},
+		{"embed", ""},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(args, &out, &errb); code != 2 {
@@ -65,21 +67,38 @@ type embedServer struct {
 	*httptest.Server
 	calls atomic.Int32
 	fail  atomic.Value
+	stall atomic.Value
+	// firstStall makes the first request hang until its client gives up.
+	firstStall atomic.Bool
 }
 
 func newEmbedServer(t *testing.T) *embedServer {
 	t.Helper()
 	s := &embedServer{}
 	s.fail.Store("")
+	s.stall.Store("")
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.calls.Add(1)
+		n := s.calls.Add(1)
 		var req struct{ Input string }
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "bad request", 400)
 			return
 		}
+		if s.firstStall.Load() && n == 1 {
+			<-r.Context().Done()
+			return
+		}
 		if m := s.fail.Load().(string); m != "" && strings.Contains(req.Input, m) {
 			http.Error(w, "boom "+req.Input, 500)
+			return
+		}
+		if m := s.stall.Load().(string); m != "" && strings.Contains(req.Input, m) {
+			w.WriteHeader(200)
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+			}
 			return
 		}
 		sum := sha256.Sum256([]byte(req.Input))
@@ -93,7 +112,10 @@ func newEmbedServer(t *testing.T) *embedServer {
 	return s
 }
 
-func TestRunEmbedDB(t *testing.T) {
+// embedEnv creates a throwaway schema and points the CLI at it. It returns
+// the DSN and an admin pool, or skips without BURROW_TEST_DSN.
+func embedEnv(t *testing.T) (string, *pgxpool.Pool, string) {
+	t.Helper()
 	dsn := os.Getenv("BURROW_TEST_DSN")
 	if dsn == "" {
 		t.Skip("BURROW_TEST_DSN not set")
@@ -119,7 +141,12 @@ func TestRunEmbedDB(t *testing.T) {
 	})
 	t.Setenv("BURROW_DSN", dsn)
 	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
+	return dsn, admin, schema
+}
 
+func TestRunEmbedDB(t *testing.T) {
+	dsn, admin, schema := embedEnv(t)
+	ctx := context.Background()
 	srv := newEmbedServer(t)
 	t.Setenv("BURROW_EMBED_URL", srv.URL)
 	t.Setenv("BURROW_EMBED_MODEL", "model-one")
@@ -217,5 +244,95 @@ func TestRunEmbedDB(t *testing.T) {
 	}
 	if code, out, e := do("embed", "hmac/signature/validate@000000000000"); code != 1 || out != "" || !strings.HasPrefix(e, "burrow: resolve key") {
 		t.Errorf("unknown key: %d %q %q", code, out, e)
+	}
+}
+
+const (
+	testKeyA = "http/request/retry@2199fcd9ca20"
+	testKeyH = "hmac/signature/validate@bc103e9a75b9"
+)
+
+// seedEmbedCLI migrates a throwaway schema, stores three contracts, points
+// the CLI at a new embed server and returns the server, the hmac contract's
+// canonical text and a command runner.
+func seedEmbedCLI(t *testing.T) (*embedServer, string, func(args ...string) (int, string, string)) {
+	t.Helper()
+	dsn, _, _ := embedEnv(t)
+	srv := newEmbedServer(t)
+	t.Setenv("BURROW_EMBED_URL", srv.URL)
+	t.Setenv("BURROW_EMBED_MODEL", "model-one")
+	do := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		if strings.Contains(out.String()+errb.String(), dsn) {
+			t.Fatalf("%v: output contains the DSN", args)
+		}
+		return code, out.String(), errb.String()
+	}
+	if code, _, e := do("migrate"); code != 0 {
+		t.Fatalf("migrate: %d %q", code, e)
+	}
+	files := []string{"../../contract/testdata/retry_a.json", "../../contract/testdata/retry_c.json", "../../examples/hmac/contract.json"}
+	for _, f := range files {
+		if code, _, e := do("store", f); code != 0 {
+			t.Fatalf("store %s: %d %q", f, code, e)
+		}
+	}
+	f, err := os.Open(files[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	hc, err := contract.Load(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	canon, err := hc.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return srv, canon, do
+}
+
+func TestRunEmbedKeyNeverPrintsContractText(t *testing.T) {
+	srv, canon, do := seedEmbedCLI(t)
+	srv.fail.Store("search_document") // every request: 500 echoing the input
+	code, out, errs := do("embed", testKeyH)
+	if code != 1 || out != "" || errs != "burrow: embed "+testKeyH+": embedder error\n" {
+		t.Fatalf("code %d out %q err %q", code, out, errs)
+	}
+	for _, frag := range []string{canon, canon[len(canon)/2 : len(canon)/2+30], "boom"} {
+		if strings.Contains(out+errs, frag) {
+			t.Errorf("output contains %q", frag)
+		}
+	}
+}
+
+func TestRunEmbedAllRowTimeout(t *testing.T) {
+	srv, canon, do := seedEmbedCLI(t)
+	old := rowTimeout
+	rowTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { rowTimeout = old })
+	srv.stall.Store(canon)
+	code, out, errs := do("embed", "--all")
+	if code != 1 || !strings.HasSuffix(out, "embedded 2, failed 1\n") || errs != "failed "+testKeyH+": embedder timeout\n" {
+		t.Fatalf("code %d out %q err %q", code, out, errs)
+	}
+	srv.stall.Store("")
+	if code, out, _ := do("embed", "--all"); code != 0 || out != "embedded "+testKeyH+"\nembedded 1, failed 0\n" {
+		t.Errorf("retry: %d %q", code, out)
+	}
+}
+
+func TestRunEmbedAllOverallTimeout(t *testing.T) {
+	srv, _, do := seedEmbedCLI(t)
+	old := overallTimeout
+	overallTimeout = 5 * time.Second
+	t.Cleanup(func() { overallTimeout = old })
+	srv.firstStall.Store(true)
+	code, out, errs := do("embed", "--all")
+	want := "failed " + testKeyA + ": embedder timeout\nfailed 2 remaining: timeout\n"
+	if code != 1 || out != "embedded 0, failed 3\n" || errs != want {
+		t.Fatalf("code %d out %q err %q", code, out, errs)
 	}
 }

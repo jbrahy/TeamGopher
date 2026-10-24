@@ -5,11 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
+	"time"
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/embed"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Timeouts for "embed --all"; variables so tests can shorten them.
+var (
+	rowTimeout     = 60 * time.Second
+	overallTimeout = 10 * time.Minute
 )
 
 const (
@@ -40,7 +49,7 @@ func runEmbed(arg string, stdout, stderr io.Writer) int {
 				return "", err
 			}
 			if err := catalog.EmbedFunction(ctx, st, e, key.Hash); err != nil {
-				return "", err
+				return "", fmt.Errorf("embed %s: %s", key, failureClass(err))
 			}
 			return "embedded " + key.String() + "\n", nil
 		})
@@ -52,7 +61,7 @@ func runEmbed(arg string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	failed := 0
-	out, err := withPoolTimeout(embedAllTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+	out, err := withPoolTimeout(overallTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 		st := catalog.NewStore(pool)
 		hashes, err := st.NeedsEmbedding(ctx, e.Model())
 		if err != nil {
@@ -66,7 +75,10 @@ func runEmbed(arg string, stdout, stderr io.Writer) int {
 				break
 			}
 			label := rowLabel(ctx, st, h)
-			if err := catalog.EmbedFunction(ctx, st, e, h); err != nil {
+			rowCtx, cancel := context.WithTimeout(ctx, rowTimeout)
+			err := catalog.EmbedFunction(rowCtx, st, e, h)
+			cancel()
+			if err != nil {
 				failed++
 				fmt.Fprintf(stderr, "failed %s: %s\n", label, failureClass(err))
 				continue
@@ -104,8 +116,16 @@ func failureClass(err error) string {
 	switch {
 	case errors.Is(err, catalog.ErrEmbedder):
 		return "embedder error"
+	case errors.Is(err, catalog.ErrEmbedderTimeout):
+		return "embedder timeout"
 	case errors.Is(err, catalog.ErrNotFound):
 		return "not found"
 	}
-	return "database error"
+	var pg *pgconn.PgError
+	var ne net.Error
+	if errors.As(err, &pg) || errors.As(err, &ne) || errors.Is(err, io.EOF) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "database error"
+	}
+	return "internal error"
 }
