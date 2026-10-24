@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -392,5 +393,60 @@ func TestEmbedRowsLoadsEachContractOnce(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "embedded "+testKeyH+"\n") {
 		t.Fatalf("label missing from %q", out.String())
+	}
+}
+
+// hangGet blocks the first contract load until its context ends.
+type hangGet struct{ once sync.Once }
+
+func (h *hangGet) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "select contract from functions") {
+		h.once.Do(func() { <-ctx.Done() })
+	}
+	return ctx
+}
+
+func (h *hangGet) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestEmbedRowsBoundsContractLoadByRowTimeout(t *testing.T) {
+	dsn, _, _ := embedEnv(t)
+	srv := newEmbedServer(t)
+	t.Setenv("BURROW_EMBED_URL", srv.URL)
+	t.Setenv("BURROW_EMBED_MODEL", "model-one")
+	for _, args := range [][]string{{"migrate"}, {"store", "../../contract/testdata/retry_a.json"}, {"store", "../../contract/testdata/retry_c.json"}} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 0 {
+			t.Fatalf("%v: %d %q", args, code, errb.String())
+		}
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	cfg.ConnConfig.Tracer = &hangGet{}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer pool.Close()
+	st := catalog.NewStore(pool)
+	e, err := embed.New(srv.URL, "model-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes, err := st.NeedsEmbedding(context.Background(), e.Model())
+	if err != nil || len(hashes) < 2 {
+		t.Fatalf("hashes %v %v", hashes, err)
+	}
+	old := rowTimeout
+	rowTimeout = 3 * time.Second
+	t.Cleanup(func() { rowTimeout = old })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	start := time.Now()
+	var out, errb bytes.Buffer
+	done, failed := embedRows(ctx, st, e, hashes, &out, &errb)
+	if failed != 1 || done != len(hashes)-1 || time.Since(start) > 15*time.Second {
+		t.Fatalf("done %d failed %d after %s stderr %q", done, failed, time.Since(start), errb.String())
 	}
 }

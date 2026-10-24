@@ -92,16 +92,16 @@ func embedRows(ctx context.Context, st *catalog.Store, e catalog.Embedder, hashe
 			break
 		}
 		label := h[:12]
-		c, err := st.Get(ctx, h)
+		rowCtx, cancel := context.WithTimeout(ctx, rowTimeout)
+		c, err := st.Get(rowCtx, h)
 		if err == nil {
 			if k, kerr := c.Key(); kerr == nil {
 				k.Hash = h
 				label = k.String()
 			}
-			rowCtx, cancel := context.WithTimeout(ctx, rowTimeout)
 			err = catalog.EmbedContract(rowCtx, st, e, h, c)
-			cancel()
 		}
+		cancel()
 		if err != nil {
 			failed++
 			fmt.Fprintf(stderr, "failed %s: %s\n", label, failureClass(err))

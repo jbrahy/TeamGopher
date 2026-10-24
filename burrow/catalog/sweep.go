@@ -28,6 +28,8 @@ var sweepNameRE = regexp.MustCompile(`^burrow_test_[0-9a-f]{16}$`)
 // time in its comment "burrow_test_created=<RFC3339 UTC>", stamped by the test
 // helpers, or else the earliest applied_at in its own schema_migrations
 // table. A schema with neither, including one that is empty, is skipped.
+// A schema whose time is in the future is kept and skipped. If ctx ends while
+// a schema is being inspected, the sweep returns the context error.
 // olderThan below MinSweepAge is an error.
 //
 // The check and the drop are not atomic. That is safe because a schema older
@@ -62,7 +64,8 @@ func sweep(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration,
 	if err != nil {
 		return nil, nil, fmt.Errorf("list test schemas: %w", err)
 	}
-	cutoff := time.Now().Add(-olderThan)
+	now := time.Now()
+	cutoff := now.Add(-olderThan)
 	for _, c := range cands {
 		if !sweepNameRE.MatchString(c.name) {
 			continue
@@ -72,11 +75,18 @@ func sweep(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration,
 			var err error
 			created, ok, err = firstMigration(ctx, pool, c.name)
 			if err != nil {
+				if cerr := ctx.Err(); cerr != nil {
+					return dropped, skipped, fmt.Errorf("inspect test schema %s: %w", c.name, cerr)
+				}
 				skipped = append(skipped, c.name)
 				continue
 			}
 		}
 		if !ok {
+			skipped = append(skipped, c.name)
+			continue
+		}
+		if created.After(now) {
 			skipped = append(skipped, c.name)
 			continue
 		}

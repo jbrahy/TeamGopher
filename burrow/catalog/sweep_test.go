@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -167,13 +168,14 @@ func TestSweepSkipsUninspectableAndStopsOnDropError(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := context.Background()
 	old := stampAt(time.Now().Add(-72 * time.Hour))
-	names := []string{randomSchemaName(t), randomSchemaName(t), randomSchemaName(t)}
-	slices.Sort(names)
+	// fixed prefixes fix the listing order: bad < names[0] < names[1] < names[2]
+	sfx := strings.TrimPrefix(randomSchemaName(t), testSchemaPrefix)[:15]
+	names := []string{testSchemaPrefix + "1" + sfx, testSchemaPrefix + "2" + sfx, testSchemaPrefix + "3" + sfx}
 	for _, n := range names {
 		mkSchemaStamped(t, pool, n, old)
 	}
 	// a migrations table whose applied_at cannot be read: the schema is skipped
-	bad := randomSchemaName(t)
+	bad := testSchemaPrefix + "0" + sfx
 	mkSchema(t, pool, bad, `CREATE TABLE $S.schema_migrations (version text, applied_at text)`,
 		`INSERT INTO $S.schema_migrations VALUES ('1', 'not a time')`)
 	// the query is min(text), which scans fine as text but not as a time
@@ -197,5 +199,78 @@ func TestSweepSkipsUninspectableAndStopsOnDropError(t *testing.T) {
 	}
 	if slices.Contains(dropped, names[2]) {
 		t.Errorf("sweep continued past a failed drop")
+	}
+}
+
+func TestSweepCancelledContextReturnsError(t *testing.T) {
+	pool := newTestPool(t)
+	name := randomSchemaName(t)
+	mkSchema(t, pool, name, migTable, `INSERT INTO $S.schema_migrations (version) VALUES ('0001')`)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, skipped, err := sweep(ctx, pool, 24*time.Hour, dropTestSchema)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if slices.Contains(skipped, name) || !schemaExists(t, pool, name) {
+		t.Errorf("cancelled schema skipped or dropped: %v", skipped)
+	}
+}
+
+// cancelOnInspect cancels a context when the sweep starts inspecting a schema.
+type cancelOnInspect struct{ cancel context.CancelFunc }
+
+func (c cancelOnInspect) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "to_regclass") {
+		c.cancel()
+	}
+	return ctx
+}
+
+func (cancelOnInspect) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestSweepCancelDuringInspectionReturnsError(t *testing.T) {
+	base := newTestPool(t)
+	name := randomSchemaName(t)
+	mkSchema(t, base, name, migTable, `INSERT INTO $S.schema_migrations (version) VALUES ('0001')`)
+	cfg, err := pgxpool.ParseConfig(os.Getenv("BURROW_TEST_DSN"))
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg.ConnConfig.Tracer = cancelOnInspect{cancel}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer pool.Close()
+	dropped, skipped, err := sweep(ctx, pool, 24*time.Hour, dropTestSchema)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if len(dropped) != 0 || slices.Contains(skipped, name) || !schemaExists(t, base, name) {
+		t.Errorf("dropped %v skipped %v", dropped, skipped)
+	}
+}
+
+func TestSweepKeepsAndSkipsFutureSchemas(t *testing.T) {
+	pool := newTestPool(t)
+	future, futureMig := randomSchemaName(t), randomSchemaName(t)
+	mkSchemaStamped(t, pool, future, stampAt(time.Now().Add(24*time.Hour)))
+	mkSchema(t, pool, futureMig, migTable,
+		`INSERT INTO $S.schema_migrations (version) VALUES ('0001')`,
+		`UPDATE $S.schema_migrations SET applied_at = now() + interval '1 day'`)
+	dropped, skipped, err := SweepTestSchemas(context.Background(), pool, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{future, futureMig} {
+		if slices.Contains(dropped, n) || !schemaExists(t, pool, n) {
+			t.Errorf("%s dropped", n)
+		}
+		if !slices.Contains(skipped, n) {
+			t.Errorf("%s not listed as skipped", n)
+		}
 	}
 }
