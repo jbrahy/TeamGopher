@@ -3,6 +3,7 @@ package verify
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -247,5 +248,35 @@ func TestCanonicalNumberForms(t *testing.T) {
 		if got != want {
 			t.Errorf("canonical(%s) = %s, want %s", in, got, want)
 		}
+	}
+}
+
+func TestBehaviorHashHMACExpectations(t *testing.T) {
+	for _, tc := range []struct{ dir, prefix string }{
+		{"hmac", "e85f251f9958"},
+		{"trim", "fe415bcae6e6"},
+	} {
+		t.Run(tc.dir, func(t *testing.T) {
+			f, err := os.Open("../examples/" + tc.dir + "/vectors.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			suite, err := vector.Load(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var results []gocode.Result
+			for _, v := range suite {
+				results = append(results, gocode.Result{Output: v.Expect.Output, Failure: v.Expect.Failure})
+			}
+			got, err := behaviorHash(results)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(got, tc.prefix) {
+				t.Fatalf("hash %s, want prefix %s", got[:12], tc.prefix)
+			}
+		})
 	}
 }

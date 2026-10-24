@@ -1,0 +1,48 @@
+package langs
+
+import (
+	"errors"
+	"sort"
+	"strings"
+	"testing"
+)
+
+func TestGetGo(t *testing.T) {
+	l, err := Get("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "go" || l.BodyFile() != "body.go" || Default != "go" {
+		t.Fatalf("got %q %q %q", l.Name(), l.BodyFile(), Default)
+	}
+}
+
+func TestGetUnknown(t *testing.T) {
+	_, err := Get("cobol")
+	if err == nil || !errors.Is(err, ErrUnknownLanguage) || !strings.Contains(err.Error(), `unknown language "cobol"`) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNamesSorted(t *testing.T) {
+	n := Names()
+	if len(n) == 0 || !sort.StringsAreSorted(n) {
+		t.Fatalf("got %v", n)
+	}
+	for _, name := range n {
+		if _, err := Get(name); err != nil {
+			t.Fatalf("Get(%q): %v", name, err)
+		}
+	}
+}
+
+func TestNoReservedName(t *testing.T) {
+	for _, name := range Names() {
+		if name == "vectors" {
+			t.Fatal("vectors is reserved as a URL suffix")
+		}
+	}
+	if _, err := Get("vectors"); err == nil {
+		t.Fatal("vectors must not resolve")
+	}
+}
