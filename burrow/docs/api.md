@@ -1,6 +1,6 @@
 # Burrow HTTP API
 
-Burrow serves lookup and store over HTTP for GopherMind. Only loopback is supported: the service listens on
+Burrow serves lookup, store and asynchronous builds over HTTP for GopherMind. Only loopback is supported: the service listens on
 `127.0.0.1:8085` on devbox, next to GopherMind. There is no TLS and no public listener.
 
 All requests and responses are JSON, UTF-8. Every response carries `Content-Type: application/json; charset=utf-8`,
@@ -29,6 +29,10 @@ is 415 with code `invalid_request`.
 - Request JSON is strict: unknown fields, trailing data after the JSON object and a missing required field are 400.
 - Vectors: at most 1000 entries.
 - At most 4 stores run at once. A fifth gets 429.
+- At most 4 builds are held at once: one runs and three wait (one worker; at most one build uses the model and the
+  database pool at a time). A build for a fifth distinct function and language gets 429 `busy`, `too many builds
+  queued, retry later`, with `Retry-After: 30`. A repeat request for a build already waiting or running is not a new
+  build and gets its id. A build runs for at most 30 minutes.
 - A request is cut off after 4 minutes. A store can wait for the host-wide sandbox lock, so allow up to 5 minutes
   on the client side for `POST /v1/store`.
 
@@ -44,12 +48,12 @@ Every non-2xx response has this shape:
 |---|---|---|---|
 | 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile | fix the request, do not retry as is |
 | 401 | `unauthorized` | missing or wrong token | check the token file |
-| 404 | `not_found` | unknown route, unknown key, or a known key with no verified Go rendering (key endpoint) or no stored suite (vectors endpoint) | treat as a miss |
+| 404 | `not_found` | unknown route, unknown key, unknown build id, or a known key with no verified Go rendering (key endpoint) or no stored suite (vectors endpoint) | treat as a miss |
 | 405 | `invalid_request` | wrong method for a known path | fix the call |
-| 409 | `conflict` | store: the function already has a different vector suite, or the stored suite was replaced while the body was being verified (`stored vectors changed during verification; retry`; nothing was stored as verified, resend the same request) | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
+| 409 | `conflict` | build: `function has no verified go rendering to translate from` (store the Go body first); store: the function already has a different vector suite, or the stored suite was replaced while the body was being verified (`stored vectors changed during verification; retry`; nothing was stored as verified, resend the same request) | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
 | 413 | `invalid_request` | body over 4 MiB | send less |
 | 415 | `invalid_request` | wrong content type | send `application/json` |
-| 429 | `busy` | too many stores in flight; carries `Retry-After: 30` | retry after 30 seconds |
+| 429 | `busy` | too many stores in flight (`too many stores in flight, retry later`) or too many builds queued (`too many builds queued, retry later`); carries `Retry-After: 30` | retry after 30 seconds |
 | 500 | `internal` | a bug (panic, or a matched function that vanished); message is generic | report with the `X-Request-Id` |
 | 502 | `upstream` | embedder, LLM, sandbox (podman error, timeout, output too large) or database failure; message is always `upstream failure`, details only in the server log | retry with backoff (for example 5 s, 15 s, 45 s, then give up); a lookup that keeps failing is a miss |
 
@@ -104,6 +108,9 @@ Response 200, a hit with a verified Go rendering:
 - `verified_at` is RFC 3339 in UTC with `Z`.
 - `eligible` is `false` when the queried or the stored contract has a non-empty `effects` list. It is informational:
   lookups are never blocked.
+- A non-Go rendering is never needed for a pure Go leaf: eligibility (`eligible`, `origin`) depends on the contract's
+  effects only, as before, and a Go rendering alone is enough to reuse. Ask for another language only when the caller
+  needs it, and start `POST /v1/build` when `rendering` is `null` for it.
 - Candidates (renderings whose vectors failed) are never returned by lookup. A function is embedded, and so found by
   similarity, only once it has a verified rendering in some language: a function with only candidates is neither
   embedded nor offered as a similar match (an exact key hit still finds it, with `rendering: null`).
@@ -198,6 +205,76 @@ with `rendering: null` and `eligible: false`.
   integers within 2^53 in magnitude. A vector that expects a failure uses `"expect":{"failure":"invalid_input"}`.
 - Vectors are write-once per function: re-sending the same suite is fine, a different suite is 409.
 
+## POST /v1/build
+
+Builds the verified rendering of a function in another language, asynchronously. The server takes the function's
+verified Go rendering as the reference, asks the model to translate it, checks each try in the sandbox against the
+stored vectors and the Go behavior hash, and tries up to 4 times. The call returns at once; poll
+`GET /v1/builds/{id}` for the result.
+
+Request, both fields required (strict JSON, 4 MiB limit): `key` is `path@prefix` (12 to 64 hex characters after `@`)
+or the full 64 hex hash, as text (no URL encoding in a JSON body); `lang` is a registered language other than the
+one you already have (`go` itself cannot be built: it is the reference).
+
+```json
+{"key":"hmac/signature/validate@bc103e9a75b9","lang":"python"}
+```
+
+Response 202 with `Location: /v1/builds/<id>` when a build was queued (or one is already queued or running for this
+function and language, in which case you get its id back and no second build is created):
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"queued","rendering":null}
+```
+
+Response 200 when a served verified rendering in `lang` already exists; `id` is `null`, nothing was queued:
+
+```json
+{"id":null,"key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"verified",
+ "rendering":{"lang":"python","version":1,"body":"def run(...):\n ...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-25T18:30:00Z"}}
+```
+
+- `status` is `queued` or `running` (202) or `verified` (200). `key` is the canonical `path@12hex` key.
+- 400: missing or empty `key` or `lang`, unknown field, malformed or ambiguous key, unknown language
+  (`unknown language "<lang>"`). 404: unknown key. 409 `conflict`: `function has no verified go rendering to
+  translate from`. 429 `busy`: the build queue is full. 502 `upstream`: database failure.
+- A build is held in memory by one `burrow serve` process. Run a single `burrow serve` per database: at startup the
+  server marks every build of origin `http` that is still `queued` or `running` as failed with class `interrupted`
+  (a crash or restart lost it), so a second live instance would have its builds failed. A graceful shutdown (SIGINT
+  or SIGTERM) cancels the running build and fails the waiting ones with class `canceled`.
+- The model slot is shared: while a build translates, lookup verification waits for the model, and the other way
+  round.
+
+## GET /v1/builds/{id}
+
+`{id}` is the 32 lowercase hex characters returned by `POST /v1/build`; anything else is 400, an unknown id 404.
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"running",
+ "attempts":1,"error":null,"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":null}
+```
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"failed",
+ "attempts":4,"error":{"class":"attempts_exhausted"},"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":"2026-10-25T18:41:12Z"}
+```
+
+- `status` is `queued`, `running`, `verified` or `failed`. `attempts` is the number of attempts recorded so far (0 to 4).
+- `error` is `null` unless `status` is `failed`, then `{"class":"<class>"}` (a machine word, never free text).
+- `rendering` is filled only for `verified`, and is the rendering lookups serve in that language (the same object as
+  in `GET /v1/functions/{key}/{lang}`), so it is the first verified body even if another build verified earlier.
+- `created_at` and `finished_at` are RFC 3339 in UTC; `finished_at` is `null` until the build ends.
+- Error classes: `attempts_exhausted` (four attempts, none verified), `contract` (the contract cannot be rendered in
+  this language), `translator_transport`, `translator_parse`, `translator_timeout`, `translator_canceled`,
+  `translator_too_large`, `translator_error` (two translator calls failed in a row), `suite_changed` (the stored
+  vectors were replaced during the build), `canceled` (server shutdown or the 30 minute limit), `interrupted` (the
+  server restarted or crashed while the build was queued or running), `upstream` (database, sandbox or model-slot
+  failure), `internal`, `lock_timeout` (another build of the same function and language held the lock for 15
+  minutes), `no_reference` (the Go rendering vanished), `invariant` (a verifier reported a success that does not hold).
+- Polling: poll every 10 seconds and give up after 40 minutes (a build is bounded at 30 minutes plus queue time). A
+  `failed` build is a miss for that language; the caller may start a new build later, since a failed build leaves
+  nothing served.
+
 ## GET /v1/functions/{key}/{lang}
 
 Returns the served verified rendering in `{lang}` (the first verified body). `{lang}` is a registered language name such as `go`, which may itself contain `/`; the longest registered name that ends the path wins. `{key}` is `path@prefix` (a path, `@`, then 12 to 64 lowercase hex
@@ -246,8 +323,16 @@ to a new contract if the suite cannot test its body.
   (`BURROW_ALLOW_NONLOOPBACK=1` overrides the address check; it is not supported on devbox).
 - Each request logs one line: route, status, duration, remote address, request id and an error class. The key
   endpoints are logged as `GET /v1/functions/{key}/{lang}` and `GET /v1/functions/{key}/vectors`. Bodies, keys, contract text, the token and the DSN are never
-  logged.
-- SIGINT or SIGTERM shuts down gracefully: in-flight requests get 10 seconds to finish.
+  logged. The build endpoints are logged as `POST /v1/build` and `GET /v1/builds/{id}`; build ids, keys, code and
+  prompts are never logged. A finished build logs one line with its id, outcome and error class.
+- SIGINT or SIGTERM shuts down gracefully: in-flight requests get 10 seconds to finish, the running build is canceled
+  (it finishes `failed`, class `canceled`) and waiting builds are failed the same way.
+- Builds need the sandbox image and the model server. The database pool (pgx default, at least 4 connections) is
+  enough for the one running build, which uses 2 (its lock and its work), plus requests.
+- `burrow build <key> <lang>` runs the same build in the foreground with origin `cli` (timeout 30 minutes) and prints
+  `exists <key> <lang> v<N>`, `built <key> <lang> v<N> behavior <12 hex> attempts <n>` or fails with
+  `burrow: build failed: <class> after <n> attempts (build <id>)`; stderr carries one `attempt <n>: <status>` line
+  per attempt. It reads `BURROW_LLM_URL` (default `http://10.20.0.2:8082`) and `BURROW_LLM_MODEL`.
 - A panic is logged with its request id, route and stack trace, never request data.
 - Manual maintenance on the box (nothing schedules these; run them by hand or add a timer):
   `burrow prune [<key>] [--keep N]` deletes old candidate renderings, `burrow sweep-test-schemas` drops leftover
