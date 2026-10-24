@@ -109,7 +109,8 @@ func (s *Store) SetEmbedding(ctx context.Context, hash string, v []float32, mode
 // Nearest returns at most n functions closest to v by cosine distance,
 // nearest first, ties broken by hash ascending. Functions without an
 // embedding, embedded by a model other than model, or without a verified
-// rendering in any language are skipped. n must be positive.
+// rendering in any language, or whose suite is an unconfirmed model suite, are
+// skipped. n must be positive.
 func (s *Store) Nearest(ctx context.Context, v []float32, n int, model string) ([]Match, error) {
 	if n <= 0 {
 		return nil, fmt.Errorf("nearest: n must be positive, got %d", n)
@@ -125,7 +126,8 @@ func (s *Store) Nearest(ctx context.Context, v []float32, n int, model string) (
 		`select intent_path, intent_hash, (embedding <=> $1::vector)::float8 as dist
 		 from functions
 		 where embedding_model = $3 and embedding is not null
-		   and exists (select 1 from renderings r where r.intent_hash = functions.intent_hash and r.status = 'verified')
+		   and exists (select 1 from renderings r where r.intent_hash = functions.intent_hash and r.status = 'verified'
+		        and `+fmt.Sprintf(servedSQL, "r")+`)
 		 order by embedding <=> $1::vector, intent_hash
 		 limit $2`, text, n, model)
 	if err != nil {

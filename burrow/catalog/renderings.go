@@ -341,10 +341,18 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 	return version, nil
 }
 
+// servedSQL is true when the function's suite is trusted: caller-supplied or a
+// confirmed model suite. %s is the alias that carries intent_hash.
+const servedSQL = `exists (select 1 from test_vectors t where t.intent_hash = %s.intent_hash
+                    and (t.source = 'caller' or t.confirmed_at is not null))`
+
 // VerifiedBody returns the lowest verified version of the rendering for
 // (hash, lang), the first body that passed, or an error wrapping ErrNotFound.
 // A later passing body is stored as verified but not served until a promotion
-// step exists. Candidate and retired renderings are never returned.
+// step exists. Candidate and retired renderings are never returned. This is
+// the only way a rendering reaches a client: a function whose stored suite is
+// an unconfirmed model suite has every rendering hidden, so it returns
+// ErrNotFound until the suite is confirmed.
 func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering, error) {
 	if err := validateHash(hash); err != nil {
 		return Rendering{}, fmt.Errorf("verified body: %w", err)
@@ -355,9 +363,10 @@ func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering,
 	var r Rendering
 	err := s.pool.QueryRow(ctx,
 		`select intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at
-		 from renderings
-		 where intent_hash = $1 and lang = $2 and status = 'verified'
-		 order by version asc limit 1`, hash, lang).
+		 from renderings r
+		 where r.intent_hash = $1 and r.lang = $2 and r.status = 'verified'
+		   and `+fmt.Sprintf(servedSQL, "r")+`
+		 order by r.version asc limit 1`, hash, lang).
 		Scan(&r.IntentHash, &r.Lang, &r.Version, &r.Body, &r.ContentHash, &r.BehaviorHash, &r.Status, &r.VerifiedAt, &r.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Rendering{}, fmt.Errorf("verified body %s %s: %w", hash, lang, ErrNotFound)
@@ -370,7 +379,9 @@ func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering,
 
 // FindVerifiedByBody returns the verified rendering for (hash, lang) whose
 // body equals body, the lowest version if several do, or an error wrapping
-// ErrNotFound.
+// ErrNotFound. It is not gated on the suite: a caller's store always runs
+// PutVectors first, which either confirms an identical unconfirmed model suite
+// or supersedes (retires) it, so reuse can never surface an unconfirmed body.
 func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body []byte) (Rendering, error) {
 	if err := validateHash(hash); err != nil {
 		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
@@ -396,7 +407,9 @@ func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body 
 }
 
 // HasVerified reports whether the function with the given hash has a verified
-// rendering in any language.
+// rendering in any language. It is not gated on the suite, because the replace
+// rule must see every verified rendering; a caller's store always runs
+// PutVectors first, so the answer is never used to serve an unconfirmed body.
 func (s *Store) HasVerified(ctx context.Context, hash string) (bool, error) {
 	if err := validateHash(hash); err != nil {
 		return false, fmt.Errorf("has verified: %w", err)
@@ -408,4 +421,49 @@ func (s *Store) HasVerified(ctx context.Context, hash string) (bool, error) {
 		return false, fmt.Errorf("select verified exists: %w", err)
 	}
 	return has, nil
+}
+
+// HasServed reports whether the function with the given hash has a verified
+// rendering in any language and a trusted suite (caller or confirmed model).
+func (s *Store) HasServed(ctx context.Context, hash string) (bool, error) {
+	if err := validateHash(hash); err != nil {
+		return false, fmt.Errorf("has served: %w", err)
+	}
+	var has bool
+	err := s.pool.QueryRow(ctx,
+		`select exists (select 1 from renderings r where r.intent_hash = $1 and r.status = 'verified'
+		   and `+fmt.Sprintf(servedSQL, "r")+`)`, hash).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("select served exists: %w", err)
+	}
+	return has, nil
+}
+
+// PendingBody returns the lowest verified rendering for (hash, lang) whose
+// suite is an unconfirmed model suite, or an error wrapping ErrNotFound. It is
+// for internal use only (job dedupe and the lookup flag): its Body must never
+// be written to a client, and it is not on the server.API interface.
+func (s *Store) PendingBody(ctx context.Context, hash, lang string) (Rendering, error) {
+	if err := validateHash(hash); err != nil {
+		return Rendering{}, fmt.Errorf("pending body: %w", err)
+	}
+	if err := validateLang(lang); err != nil {
+		return Rendering{}, fmt.Errorf("pending body: %w", err)
+	}
+	var r Rendering
+	err := s.pool.QueryRow(ctx,
+		`select r.intent_hash, r.lang, r.version, r.body, r.content_hash, r.behavior_hash, r.status, r.verified_at, r.created_at
+		 from renderings r
+		 where r.intent_hash = $1 and r.lang = $2 and r.status = 'verified'
+		   and exists (select 1 from test_vectors t where t.intent_hash = r.intent_hash
+		               and t.source = 'model' and t.confirmed_at is null)
+		 order by r.version asc limit 1`, hash, lang).
+		Scan(&r.IntentHash, &r.Lang, &r.Version, &r.Body, &r.ContentHash, &r.BehaviorHash, &r.Status, &r.VerifiedAt, &r.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Rendering{}, fmt.Errorf("pending body %s %s: %w", hash, lang, ErrNotFound)
+	}
+	if err != nil {
+		return Rendering{}, fmt.Errorf("select pending rendering: %w", err)
+	}
+	return r, nil
 }

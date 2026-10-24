@@ -71,7 +71,8 @@ func EmbedContract(ctx context.Context, st *Store, e Embedder, hash string, c co
 // NeedsEmbedding returns the intent hashes of functions that have at least one
 // verified rendering in some language and no embedding or an embedding from a
 // model other than model, ordered by creation time then hash. Functions
-// without a verified rendering are never searched, so they are not embedded.
+// without a served verified rendering (one whose suite is a caller suite or a
+// confirmed model suite) are never searched, so they are not embedded.
 func (s *Store) NeedsEmbedding(ctx context.Context, model string) ([]string, error) {
 	if err := validateModel(model); err != nil {
 		return nil, err
@@ -79,7 +80,8 @@ func (s *Store) NeedsEmbedding(ctx context.Context, model string) ([]string, err
 	rows, err := s.pool.Query(ctx,
 		`select intent_hash from functions
 		 where (embedding is null or embedding_model is distinct from $1)
-		   and exists (select 1 from renderings r where r.intent_hash = functions.intent_hash and r.status = 'verified')
+		   and exists (select 1 from renderings r where r.intent_hash = functions.intent_hash and r.status = 'verified'
+		        and `+fmt.Sprintf(servedSQL, "r")+`)
 		 order by created_at, intent_hash`, model)
 	if err != nil {
 		return nil, fmt.Errorf("select stale embeddings: %w", err)

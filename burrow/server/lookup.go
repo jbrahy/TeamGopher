@@ -312,14 +312,14 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 			}
 			res.Failures = append(res.Failures, FailureInfo{Vector: capBytes(it.Name), Expected: capBytes(it.Expected), Actual: capBytes(it.Actual)})
 		}
-		if has, err := s.Catalog.HasVerified(ctx, key.Hash); err == nil && has {
+		if has, err := s.Catalog.HasServed(ctx, key.Hash); err == nil && has {
 			s.embed(ctx, key.Hash, &res)
 		}
 		return res, nil
 	case errors.Is(err, verify.ErrBehaviorMismatch):
 		res.Status, res.Version = "candidate", out.Version
 		res.Failures = []FailureInfo{{Vector: "(behavior)", Expected: short12(opt.ExpectBehavior), Actual: short12(out.BehaviorHash)}}
-		if has, err := s.Catalog.HasVerified(ctx, key.Hash); err == nil && has {
+		if has, err := s.Catalog.HasServed(ctx, key.Hash); err == nil && has {
 			s.embed(ctx, key.Hash, &res)
 		}
 		return res, nil

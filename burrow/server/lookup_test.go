@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin"
@@ -1132,5 +1134,70 @@ func TestStoreNonGoReusesIdenticalBody(t *testing.T) {
 	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
 	if err != nil || !res.Reused || calls.Load() != 0 {
 		t.Fatalf("%+v %v calls %d", res, err, calls.Load())
+	}
+}
+
+// unconfirmModelSuite turns the stored suite of hash into an unconfirmed
+// model suite, as a concurrent generate would have left it.
+func unconfirmModelSuite(t *testing.T, pool *pgxpool.Pool, hash string) {
+	t.Helper()
+	_, err := pool.Exec(context.Background(),
+		`update test_vectors set source = 'model', proposer = 'qwen/p1', confirmed_at = null, confirmed_by = null where intent_hash = $1`, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLookupExactUnconfirmedHasNoRendering(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	c, _ := hmacFixture(t)
+	hash := putVerified(t, st, c, "func Run() {}")
+	unconfirmModelSuite(t, pool, hash)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	res, err := svc.Lookup(context.Background(), c, "go")
+	if err != nil || res.Outcome != "exact" || res.Rendering != nil || res.Contract == nil {
+		t.Fatalf("got %+v %v", res, err)
+	}
+}
+
+func TestGetUnconfirmed404(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	c, _ := hmacFixture(t)
+	hash := putVerified(t, st, c, "func Run() {}")
+	svc := New(st, nil, nil, sandbox.Runner{})
+	if _, _, found, err := svc.Get(context.Background(), hash, "go"); err != nil || !found {
+		t.Fatalf("caller suite: found=%v err=%v", found, err)
+	}
+	unconfirmModelSuite(t, pool, hash)
+	key, info, found, err := svc.Get(context.Background(), hash, "go")
+	if err != nil || found || info.Body != "" || key == "" {
+		t.Fatalf("unconfirmed: key=%q found=%v info=%+v err=%v", key, found, info, err)
+	}
+}
+
+func TestStoreCandidateDoesNotEmbedUnconfirmed(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	ctx := context.Background()
+	if _, err := svc.Store(ctx, c, suite, []byte("good"), "go"); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := c.Key()
+	svc.Embed = vecEmbedder{vec: unitVec(2)}
+	// The suite turns into an unconfirmed model suite while the verifier runs.
+	rec := recordingVerify(&calls, "candidate")
+	svc.verifyFn = func(ctx context.Context, st *catalog.Store, r sandbox.Runner, l plugin.Language, h string, b []byte, o verify.Options) (verify.Outcome, error) {
+		unconfirmModelSuite(t, pool, h)
+		return rec(ctx, st, r, l, h, b, o)
+	}
+	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
+	if err != nil || res.Status != "candidate" || res.Embedded {
+		t.Fatalf("res %+v %v", res, err)
+	}
+	if has, _ := st.HasEmbedding(ctx, k.Hash, "fake-model"); has {
+		t.Fatal("function with an unconfirmed suite was embedded")
 	}
 }
