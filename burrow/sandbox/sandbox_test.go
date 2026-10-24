@@ -1,0 +1,196 @@
+package sandbox
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TeamGopher/burrow/plugin/gocode"
+)
+
+func TestArgs(t *testing.T) {
+	r := Runner{}
+	got := strings.Join(r.args("burrow-0123456789abcdef", "/tmp/burrow-x"), " ")
+	want := "run --rm -i --name burrow-0123456789abcdef --network=none --read-only --cap-drop=all " +
+		"--security-opt=no-new-privileges --pids-limit=256 --memory=512m --cpus=1 --user=65534:65534 " +
+		"--tmpfs /tmp:rw,exec,size=256m -v /tmp/burrow-x:/work:ro,Z -w /work " +
+		"-e GOCACHE=/tmp/gocache -e GOFLAGS=-mod=mod -e GOPROXY=off -e CGO_ENABLED=0 " +
+		"localhost/burrow-go:1 sh -c " + script
+	if got != want {
+		t.Fatalf("args:\n got %s\nwant %s", got, want)
+	}
+	if got := (Runner{Image: "img:2"}).args("n", "/d"); !contains(got, "img:2") {
+		t.Fatalf("custom image missing: %v", got)
+	}
+}
+
+func contains(l []string, s string) bool {
+	for _, v := range l {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+func TestNameFormat(t *testing.T) {
+	re := regexp.MustCompile(`^burrow-[0-9a-f]{16}$`)
+	a, err := newName()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := newName()
+	if !re.MatchString(a) || a == b {
+		t.Fatalf("bad names %q %q", a, b)
+	}
+}
+
+func TestInvalidFileNames(t *testing.T) {
+	for _, n := range []string{"", ".", "..", "../x", "a/b", "/etc/passwd", `a\b`, "a..b/c", "x\x00y"} {
+		_, err := Runner{Podman: "/nonexistent"}.Run(context.Background(),
+			gocode.Project{Files: map[string][]byte{n: []byte("x")}}, nil)
+		if err == nil || err.Error() != "invalid project file name" {
+			t.Errorf("name %q: err %v", n, err)
+		}
+	}
+}
+
+// fakePodman installs a shell script named podman first on PATH. Its behavior
+// is chosen by FAKE_MODE; it logs its argv, stdin and the /work listing.
+func fakePodman(t *testing.T, mode string) string {
+	t.Helper()
+	dir := t.TempDir()
+	const sh = `#!/bin/sh
+echo "$@" >> "$FAKE_DIR/calls"
+if [ "$1" = rm ]; then exit 0; fi
+for a in "$@"; do case "$a" in *:/work:ro,Z) d="${a%:/work:ro,Z}"; ls "$d" | tr '\n' ' ' > "$FAKE_DIR/files"; stat -c '%a' "$d" > "$FAKE_DIR/dirmode" 2>/dev/null || stat -f '%Lp' "$d" > "$FAKE_DIR/dirmode"; echo "$d" > "$FAKE_DIR/dir";; esac; done
+cat > "$FAKE_DIR/stdin"
+case "$FAKE_MODE" in
+ok) printf 'out'; echo warn >&2;;
+big) head -c 3000000 /dev/zero; sleep 20;;
+compile) echo 'main.go:1: syntax error' >&2; exit 97;;
+fail) head -c 20000 /dev/zero | tr '\0' x >&2; exit 3;;
+hang) exec sleep 30;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "podman"), []byte(sh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_DIR", dir)
+	t.Setenv("FAKE_MODE", mode)
+	return dir
+}
+
+func proj() gocode.Project {
+	return gocode.Project{Files: map[string][]byte{"main.go": []byte("package main"), "go.mod": []byte("module x")}}
+}
+
+func TestRunFake(t *testing.T) {
+	d := fakePodman(t, "ok")
+	out, err := Runner{}.Run(context.Background(), proj(), []byte("input"))
+	if err != nil || string(out) != "out" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(d, "stdin")); string(b) != "input" {
+		t.Fatalf("stdin %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(d, "files")); string(b) != "go.mod main.go " {
+		t.Fatalf("files %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(d, "dirmode")); strings.TrimSpace(string(b)) != "755" {
+		t.Fatalf("dir mode %q", b)
+	}
+	dir, _ := os.ReadFile(filepath.Join(d, "dir"))
+	if _, err := os.Stat(strings.TrimSpace(string(dir))); !os.IsNotExist(err) {
+		t.Fatalf("temp dir not removed: %v", err)
+	}
+	calls, _ := os.ReadFile(filepath.Join(d, "calls"))
+	if bytes.Contains(calls, []byte("input")) || bytes.Contains(calls, []byte("package main")) {
+		t.Fatalf("content leaked into argv: %s", calls)
+	}
+}
+
+func TestRunCompileError(t *testing.T) {
+	fakePodman(t, "compile")
+	_, err := Runner{}.Run(context.Background(), proj(), nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "compile error: ") || !strings.Contains(err.Error(), "syntax error") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestRunHarnessFailureCapsStderr(t *testing.T) {
+	fakePodman(t, "fail")
+	_, err := Runner{}.Run(context.Background(), proj(), nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "harness exit 3: ") {
+		t.Fatalf("err %v", err)
+	}
+	if n := len(strings.TrimPrefix(err.Error(), "harness exit 3: ")); n != maxStderr {
+		t.Fatalf("stderr kept %d bytes, want %d", n, maxStderr)
+	}
+}
+
+func TestRunOutputTooLarge(t *testing.T) {
+	d := fakePodman(t, "big")
+	start := time.Now()
+	_, err := Runner{}.Run(context.Background(), proj(), nil)
+	if !errors.Is(err, ErrOutputTooLarge) {
+		t.Fatalf("err %v", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("did not stop at the cap")
+	}
+	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !regexp.MustCompile(`(?m)^rm -f burrow-[0-9a-f]{16}$`).Match(calls) {
+		t.Fatalf("no rm -f: %s", calls)
+	}
+}
+
+func TestRunTimeout(t *testing.T) {
+	d := fakePodman(t, "hang")
+	start := time.Now()
+	_, err := Runner{Timeout: 300 * time.Millisecond}.Run(context.Background(), proj(), nil)
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("slow timeout")
+	}
+	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !regexp.MustCompile(`(?m)^rm -f burrow-[0-9a-f]{16}$`).Match(calls) {
+		t.Fatalf("no rm -f: %s", calls)
+	}
+}
+
+func TestRunCallerCancel(t *testing.T) {
+	d := fakePodman(t, "hang")
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, cancel)
+	_, err := Runner{}.Run(ctx, proj(), nil)
+	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v", err)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); !bytes.Contains(calls, []byte("rm -f burrow-")) {
+		t.Fatalf("no rm -f: %s", calls)
+	}
+}
+
+func TestLimitWriter(t *testing.T) {
+	w := &limitWriter{max: 4}
+	if _, err := w.Write([]byte("ab")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("cd")); err != nil || w.exceeded {
+		t.Fatal("exactly at cap must not exceed")
+	}
+	if _, err := w.Write([]byte("e")); err == nil || !w.exceeded {
+		t.Fatal("over cap must fail")
+	}
+	if string(w.buf.Bytes()) != "abcd" {
+		t.Fatalf("buf %q", w.buf.Bytes())
+	}
+}

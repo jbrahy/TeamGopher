@@ -1,0 +1,261 @@
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TeamGopher/burrow/plugin/gocode"
+)
+
+func podmanProject(src string) gocode.Project {
+	return gocode.Project{Files: map[string][]byte{
+		"go.mod":  []byte("module probe\n\ngo 1.27\n"),
+		"main.go": []byte(src),
+	}}
+}
+
+func needPodman(t *testing.T) {
+	t.Helper()
+	if os.Getenv("BURROW_SANDBOX_TESTS") != "1" {
+		t.Skip("BURROW_SANDBOX_TESTS not set")
+	}
+}
+
+func runProbe(t *testing.T, timeout time.Duration, src string, stdin string) (string, error) {
+	t.Helper()
+	needPodman(t)
+	out, err := Runner{Timeout: timeout}.Run(context.Background(), podmanProject(src), []byte(stdin))
+	return string(out), err
+}
+
+func noBurrowContainers(t *testing.T) {
+	t.Helper()
+	out, err := exec.Command("podman", "ps", "-a", "--format", "{{.Names}}").Output()
+	if err != nil {
+		t.Fatalf("podman ps: %v", err)
+	}
+	if strings.Contains(string(out), "burrow-") {
+		t.Fatalf("leftover containers: %s", out)
+	}
+}
+
+func TestPodmanHello(t *testing.T) {
+	out, err := runProbe(t, 80*time.Second, `package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+)
+
+func main() {
+	b, _ := io.ReadAll(os.Stdin)
+	fmt.Printf("hello %s", b)
+}
+`, "world")
+	if err != nil || out != "hello world" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	noBurrowContainers(t)
+}
+
+func TestPodmanNoNetwork(t *testing.T) {
+	_, err := runProbe(t, 80*time.Second, `package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+)
+
+func main() {
+	c, err := net.Dial("tcp", "1.1.1.1:80")
+	if err == nil {
+		c.Close()
+		fmt.Println("DIALED")
+		return
+	}
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(2)
+}
+`, "")
+	if err == nil || !strings.HasPrefix(err.Error(), "harness exit 2: ") {
+		t.Fatalf("dial must fail, got %v", err)
+	}
+}
+
+func TestPodmanOnlyLoopback(t *testing.T) {
+	out, err := runProbe(t, 80*time.Second, `package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	es, err := os.ReadDir("/sys/class/net")
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(3)
+	}
+	for _, e := range es {
+		fmt.Println(e.Name())
+	}
+}
+`, "")
+	if err != nil || out != "lo\n" {
+		t.Fatalf("interfaces %q err %v", out, err)
+	}
+}
+
+func TestPodmanReadOnlyFilesystem(t *testing.T) {
+	out, err := runProbe(t, 80*time.Second, `package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	for _, p := range []string{"/outside", "/work/x", "/etc/x", "/usr/x", "/tmp/x"} {
+		err := os.WriteFile(p, []byte("x"), 0o644)
+		fmt.Printf("%s %v\n", p, err == nil)
+	}
+}
+`, "")
+	want := "/outside false\n/work/x false\n/etc/x false\n/usr/x false\n/tmp/x true\n"
+	if err != nil || out != want {
+		t.Fatalf("out %q err %v", out, err)
+	}
+}
+
+func TestPodmanHostFilesInvisible(t *testing.T) {
+	out, err := runProbe(t, 80*time.Second, `package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	_, err := os.ReadFile("/etc/burrow/env")
+	fmt.Println("env", err == nil)
+	_, err = os.Stat("/etc/burrow")
+	fmt.Println("etcburrow", err == nil)
+	es, _ := os.ReadDir("/home")
+	fmt.Println("home", len(es))
+	_, err = os.Stat("/var/lib/burrow")
+	fmt.Println("runhome", err == nil)
+	_, err = os.Stat("/srv/burrow")
+	fmt.Println("optburrow", err == nil)
+}
+`, "")
+	want := "env false\netcburrow false\nhome 0\nrunhome false\noptburrow false\n"
+	if err != nil || out != want {
+		t.Fatalf("out %q err %v", out, err)
+	}
+}
+
+func TestPodmanCompileError(t *testing.T) {
+	_, err := runProbe(t, 80*time.Second, "package main\n\nfunc main() { undefinedThing() }\n", "")
+	if err == nil || !strings.HasPrefix(err.Error(), "compile error: ") || !strings.Contains(err.Error(), "undefined: undefinedThing") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestPodmanOutputTooLarge(t *testing.T) {
+	_, err := runProbe(t, 80*time.Second, `package main
+
+import "os"
+
+func main() {
+	b := make([]byte, 1<<20)
+	for i := 0; i < 2; i++ {
+		os.Stdout.Write(b)
+	}
+}
+`, "")
+	if !errors.Is(err, ErrOutputTooLarge) {
+		t.Fatalf("err %v", err)
+	}
+	noBurrowContainers(t)
+}
+
+func TestPodmanInfiniteLoopTimesOut(t *testing.T) {
+	needPodman(t)
+	start := time.Now()
+	_, err := Runner{}.Run(context.Background(), podmanProject("package main\n\nfunc main() {\n\tfor {\n\t}\n}\n"), nil)
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v", err)
+	}
+	if d := time.Since(start); d > 100*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	noBurrowContainers(t)
+}
+
+func TestPodmanShortTimeoutLeavesNoContainer(t *testing.T) {
+	_, err := runProbe(t, 40*time.Second, "package main\n\nimport \"time\"\n\nfunc main() { time.Sleep(time.Hour) }\n", "")
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v", err)
+	}
+	noBurrowContainers(t)
+}
+
+func TestPodmanForkBombContained(t *testing.T) {
+	start := time.Now()
+	out, err := runProbe(t, 80*time.Second, `package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"time"
+)
+
+func main() {
+	if len(os.Args) > 1 {
+		time.Sleep(3 * time.Second)
+		return
+	}
+	failed := 0
+	for i := 0; i < 1000; i++ {
+		if err := exec.Command("/proc/self/exe", "child").Start(); err != nil {
+			failed++
+		}
+	}
+	fmt.Println("limited", failed > 0)
+}
+`, "")
+	if err != nil || out != "limited true\n" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	if d := time.Since(start); d > 80*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	noBurrowContainers(t)
+}
+
+func TestPodmanMemoryHogKilled(t *testing.T) {
+	out, err := runProbe(t, 80*time.Second, `package main
+
+import "fmt"
+
+func main() {
+	b := make([]byte, 2<<30)
+	for i := range b {
+		b[i] = 1
+	}
+	fmt.Println("survived", len(b))
+}
+`, "")
+	if err == nil || !strings.HasPrefix(err.Error(), "harness exit ") {
+		t.Fatalf("hog must be killed, out %q err %v", out, err)
+	}
+	noBurrowContainers(t)
+}
