@@ -636,3 +636,10 @@ func TestNewWithLimitSetsBothTimeouts(t *testing.T) {
 		t.Fatalf("limit %v", c.limit)
 	}
 }
+
+func TestLimitAccessor(t *testing.T) {
+	c, err := NewWithLimit("http://example.invalid", "m", 9*time.Second)
+	if err != nil || c.Limit() != 9*time.Second {
+		t.Fatalf("limit %v, %v", c.Limit(), err)
+	}
+}

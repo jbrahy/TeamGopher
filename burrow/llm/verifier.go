@@ -113,6 +113,9 @@ func NewWithLimit(rawURL, model string, limit time.Duration) (*Chat, error) {
 	}, nil
 }
 
+// Limit returns the per-call limit, which also bounds the wait for response headers.
+func (c *Chat) Limit() time.Duration { return c.limit }
+
 // Model returns the model name sent with every request.
 func (c *Chat) Model() string { return c.model }
 

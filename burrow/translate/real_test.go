@@ -42,7 +42,7 @@ func TestRealTranslate(t *testing.T) {
 		"Allowed modules: re, string."
 	start := time.Now()
 	code, err := Translator{Chat: chat}.Translate(context.Background(), Request{
-		Lang: "python", Contract: c, Conventions: conv, Reference: string(ref),
+		Lang: "python", Attempt: 1, Contract: c, Conventions: conv, Reference: string(ref),
 	})
 	if err != nil {
 		t.Fatal(err)
