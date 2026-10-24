@@ -56,7 +56,7 @@ type Result struct {
 
 // Lookup finds an existing function for want: an exact intent key hit, else
 // the first of the 3 nearest embeddings that v verifies, else OutcomeNone.
-// The exact path never calls e or v. A non-nil e with an invalid model name
+// The exact path never calls e.Embed or v.Verify. A non-nil e with an invalid model name
 // is rejected before the store is touched. Any error from the store, e or v is
 // returned, never treated as "no match".
 func (s *Store) Lookup(ctx context.Context, e Embedder, v Verifier, want contract.Contract) (Result, error) {
