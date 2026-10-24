@@ -680,6 +680,8 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 
 func upstreamClass(err error) string {
 	switch {
+	case errors.Is(err, errBuildsNotConfigured):
+		return "builds_not_configured"
 	case errors.Is(err, catalog.ErrEmbedderTimeout):
 		return "embedder_timeout"
 	case errors.Is(err, catalog.ErrEmbedder):

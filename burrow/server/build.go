@@ -28,6 +28,10 @@ var buildIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // errBuildsBusy is ErrBusy for a full build queue.
 var errBuildsBusy = fmt.Errorf("%w: builds", ErrBusy)
 
+// errBuildsNotConfigured is returned by StartBuild when the service has no
+// builder; the HTTP layer classes it as upstream:builds_not_configured.
+var errBuildsNotConfigured = errors.New("builds are not configured")
+
 // BuildStart is the answer to StartBuild. ID is empty when the language
 // already has a served verified rendering (Status verified, Rendering set);
 // otherwise Status is queued or running and Rendering is nil.
@@ -218,7 +222,7 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 	}
 	b := s.builder()
 	if b == nil {
-		return BuildStart{}, errors.New("builds are not configured")
+		return BuildStart{}, errBuildsNotConfigured
 	}
 	hash, err := s.Catalog.ResolveKey(ctx, ref)
 	if err != nil {

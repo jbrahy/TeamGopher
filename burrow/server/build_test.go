@@ -462,3 +462,14 @@ func TestBuildTimeoutCoversWorstCase(t *testing.T) {
 		t.Fatalf("buildTimeout %v", buildTimeout)
 	}
 }
+
+func TestStartBuildNotConfigured(t *testing.T) {
+	svc := New(nil, nil, nil, sandbox.Runner{})
+	_, err := svc.StartBuild(context.Background(), "hmac/signature/validate@bc103e9a75b9", "python")
+	if !errors.Is(err, errBuildsNotConfigured) {
+		t.Fatalf("err = %v, want errBuildsNotConfigured", err)
+	}
+	if got := upstreamClass(err); got != "builds_not_configured" {
+		t.Errorf("class %q", got)
+	}
+}

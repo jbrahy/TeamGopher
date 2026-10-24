@@ -1214,6 +1214,7 @@ func TestBuildRouteErrors(t *testing.T) {
 		{fmt.Errorf("x: %w", catalog.ErrNotFound), 404, "not_found", "not found"},
 		{fmt.Errorf("x: %w", verify.ErrNoReference), 409, "conflict", "function has no verified go rendering to translate from"},
 		{errBuildsBusy, 429, "busy", "too many builds queued, retry later"},
+		{errBuildsNotConfigured, 502, "upstream", "upstream failure"},
 		{errors.New("dial tcp " + marker), 502, "upstream", "upstream failure"},
 	} {
 		api := buildAPI()
@@ -1229,6 +1230,9 @@ func TestBuildRouteErrors(t *testing.T) {
 		}
 		if strings.Contains(rec.Body.String(), marker) || strings.Contains(logs.String(), marker) {
 			t.Errorf("marker leaked: %s %s", rec.Body, logs.String())
+		}
+		if errors.Is(tc.err, errBuildsNotConfigured) && !strings.Contains(logs.String(), "class=upstream:builds_not_configured") {
+			t.Errorf("class missing: %s", logs.String())
 		}
 	}
 }
