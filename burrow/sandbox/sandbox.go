@@ -178,6 +178,7 @@ func (r Runner) args(name, dir string) []string {
 		"run", "--rm", "-i", "--name", name,
 		"--network=none", "--read-only", "--cap-drop=all",
 		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=512m", "--cpus=1",
+		"--cpu-shares=128",
 		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=256m",
 		"-v", dir + ":/work:ro,Z", "-w", "/work",
 		"-e", "GOCACHE=/tmp/gocache", "-e", "GOFLAGS=-mod=mod", "-e", "GOPROXY=off", "-e", "CGO_ENABLED=0",

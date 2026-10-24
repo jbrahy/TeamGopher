@@ -19,7 +19,7 @@ func TestArgs(t *testing.T) {
 	r := Runner{}
 	got := strings.Join(r.args("burrow-0123456789abcdef", "/tmp/burrow-x"), " ")
 	want := "run --rm -i --name burrow-0123456789abcdef --network=none --read-only --cap-drop=all " +
-		"--security-opt=no-new-privileges --pids-limit=256 --memory=512m --cpus=1 --user=65534:65534 " +
+		"--security-opt=no-new-privileges --pids-limit=256 --memory=512m --cpus=1 --cpu-shares=128 --user=65534:65534 " +
 		"--tmpfs /tmp:rw,exec,size=256m -v /tmp/burrow-x:/work:ro,Z -w /work " +
 		"-e GOCACHE=/tmp/gocache -e GOFLAGS=-mod=mod -e GOPROXY=off -e CGO_ENABLED=0 " +
 		"localhost/burrow-go:1 sh -c " + script
