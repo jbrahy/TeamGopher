@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,7 +43,9 @@ const (
 	maxKeyBytes     = 512
 	retryAfter      = "30"
 	keySuffix       = "/go"
+	vectorsSuffix   = "/vectors"
 	keyRoute        = "GET /v1/functions/{key}/go"
+	vectorsRoute    = "GET /v1/functions/{key}/vectors"
 )
 
 // API is what the HTTP handler needs from the service. *Service implements it.
@@ -50,6 +53,7 @@ type API interface {
 	Lookup(ctx context.Context, c contract.Contract) (LookupResult, error)
 	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (StoreResult, error)
 	Get(ctx context.Context, ref string) (key string, info RenderingInfo, found bool, err error)
+	Vectors(ctx context.Context, ref string) (key string, suite vector.Suite, err error)
 }
 
 // NewHandler returns the HTTP API over api. Every route except GET /healthz
@@ -108,10 +112,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("X-Request-Id", id)
 	_, pattern := h.mux.Handler(r)
-	label := routeLabel(pattern, r.Method)
+	label := routeLabel(pattern, r.Method, r.URL.Path)
 	defer func() {
 		if p := recover(); p != nil {
 			rec.class = "panic"
+			h.logger.Printf("panic id=%s route=%s\n%s", id, label, debug.Stack())
 			if rec.status == 0 {
 				writeError(rec, http.StatusInternalServerError, "internal", "internal error")
 			}
@@ -133,7 +138,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mux.ServeHTTP(rec, r.WithContext(ctx))
 }
 
-func routeLabel(pattern, method string) string {
+func routeLabel(pattern, method, path string) string {
 	switch pattern {
 	case "", "/":
 		switch method {
@@ -142,6 +147,9 @@ func routeLabel(pattern, method string) string {
 		}
 		return "OTHER -"
 	case "GET /v1/functions/{rest...}":
+		if strings.HasSuffix(path, vectorsSuffix) {
+			return vectorsRoute
+		}
 		return keyRoute
 	}
 	return pattern
@@ -306,6 +314,7 @@ type storeResponse struct {
 	Behavior string        `json:"behavior"`
 	Embedded bool          `json:"embedded"`
 	Reused   bool          `json:"reused"`
+	Served   bool          `json:"served"`
 	Failures []failureJSON `json:"failures"`
 }
 
@@ -345,7 +354,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	}
 	out := storeResponse{
 		Key: res.Key, Created: res.Created, Status: res.Status, Version: res.Version,
-		Behavior: res.Behavior, Embedded: res.Embedded, Reused: res.Reused, Failures: []failureJSON{},
+		Behavior: res.Behavior, Embedded: res.Embedded, Reused: res.Reused, Served: res.Served, Failures: []failureJSON{},
 	}
 	for _, f := range res.Failures {
 		out.Failures = append(out.Failures, failureJSON(f))
@@ -354,10 +363,15 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
-	key, ok := strings.CutSuffix(r.PathValue("rest"), keySuffix)
+	rest := r.PathValue("rest")
+	if _, ok := strings.CutSuffix(rest, vectorsSuffix); ok {
+		h.vectors(w, r, rest)
+		return
+	}
+	key, ok := strings.CutSuffix(rest, keySuffix)
 	if !ok || key == "" || strings.Contains(key, "%") || !validKeyText(key) {
 		setClass(w, "invalid_request")
-		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go")
+		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go or /vectors")
 		return
 	}
 	k, info, found, err := h.api.Get(r.Context(), key)
@@ -374,6 +388,24 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		Key       string         `json:"key"`
 		Rendering *renderingJSON `json:"rendering"`
 	}{k, renderingOf(&info)})
+}
+
+func (h *handler) vectors(w http.ResponseWriter, r *http.Request, rest string) {
+	key, _ := strings.CutSuffix(rest, vectorsSuffix)
+	if key == "" || strings.Contains(key, "%") || !validKeyText(key) {
+		setClass(w, "invalid_request")
+		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go or /vectors")
+		return
+	}
+	k, suite, err := h.api.Vectors(r.Context(), key)
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Key     string       `json:"key"`
+		Vectors vector.Suite `json:"vectors"`
+	}{k, suite})
 }
 
 // validKeyText reports whether ref is valid UTF-8 of at most 512 bytes with no
@@ -480,6 +512,9 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, catalog.ErrVectorsExist):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "vectors differ from the stored suite")
+	case errors.Is(err, catalog.ErrMatchedMissing):
+		setClass(w, "internal:matched_function_missing")
+		writeError(w, http.StatusInternalServerError, "internal", "internal error")
 	case errors.Is(err, catalog.ErrNotFound):
 		setClass(w, "not_found")
 		writeError(w, http.StatusNotFound, "not_found", "not found")

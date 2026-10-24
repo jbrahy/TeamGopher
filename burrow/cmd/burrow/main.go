@@ -24,7 +24,7 @@ const usage = `usage: burrow <command>
   key <contract.json>
   store <contract.json>
   find <contract.json>
-  vectors <key> <vectors.json>
+  vectors [--replace] <key> <vectors.json>
   verify <key> <body.go>
   get <key> <lang>
   embed <key | --all>
@@ -78,8 +78,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return findOutput(ctx, pool, args[1])
 		})
 	case "vectors":
+		replace, rest := args[1] == "--replace", args[1:]
+		if replace {
+			rest = args[2:]
+		}
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-			return vectorsOutput(ctx, pool, args[1], args[2])
+			return vectorsOutput(ctx, pool, rest[0], rest[1], replace)
 		})
 	case "verify":
 		out, err = withPoolTimeout(verifyTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
@@ -119,7 +123,12 @@ func validArgs(args []string) bool {
 	switch args[0] {
 	case "key", "store", "find":
 		return len(args) == 2
-	case "vectors", "verify", "get":
+	case "vectors":
+		if len(args) == 4 {
+			return args[1] == "--replace"
+		}
+		return len(args) == 3 && args[1] != "--replace"
+	case "verify", "get":
 		return len(args) == 3
 	case "embed":
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
@@ -217,7 +226,10 @@ func resolveKey(ctx context.Context, st *catalog.Store, ref string) (contract.In
 	return contract.IntentKey{Path: stored.Path, Hash: hash}, c, nil
 }
 
-func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (string, error) {
+// vectorsOutput stores the suite in path for ref. With replace it overwrites
+// the stored suite, which is only allowed while the function has no verified
+// rendering in any language.
+func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string, replace bool) (string, error) {
 	st := catalog.NewStore(pool)
 	key, c, err := resolveKey(ctx, st, ref)
 	if err != nil {
@@ -234,6 +246,15 @@ func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (s
 	}
 	if err := suite.Validate(c); err != nil {
 		return "", err
+	}
+	if replace {
+		if err := st.ReplaceVectors(ctx, key.Hash, suite); err != nil {
+			if errors.Is(err, catalog.ErrVerifiedExists) {
+				return "", errors.New("function has a verified rendering; vectors are fixed")
+			}
+			return "", err
+		}
+		return "replaced " + key.String() + "\n", nil
 	}
 	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
 		if errors.Is(err, catalog.ErrVectorsExist) {

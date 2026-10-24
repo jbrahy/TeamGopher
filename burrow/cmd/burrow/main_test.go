@@ -33,7 +33,10 @@ func TestRun(t *testing.T) {
 		{"find missing file arg", []string{"find"}, 2, "", "  find <contract.json>"},
 		{"migrate extra arg", []string{"migrate", "x"}, 2, "", "  migrate"},
 		{"usage lists key", nil, 2, "", "  key <contract.json>"},
-		{"vectors missing arg", []string{"vectors", "k"}, 2, "", "  vectors <key> <vectors.json>"},
+		{"vectors missing arg", []string{"vectors", "k"}, 2, "", "  vectors [--replace] <key> <vectors.json>"},
+		{"vectors replace missing arg", []string{"vectors", "--replace", "k"}, 2, "", "  vectors [--replace] <key> <vectors.json>"},
+		{"vectors replace extra arg", []string{"vectors", "--replace", "k", "v.json", "x"}, 2, "", "usage: burrow <command>"},
+		{"vectors four args without flag", []string{"vectors", "k", "v.json", "x"}, 2, "", "usage: burrow <command>"},
 		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify <key> <body.go>"},
 		{"get missing arg", []string{"get", "k"}, 2, "", "  get <key> <lang>"},
 		{"verdicts bad flag", []string{"verdicts", "--nope"}, 2, "", "  verdicts [--clear] [--verifier NAME]"},
@@ -74,6 +77,7 @@ func TestRunDSN(t *testing.T) {
 		{"store unset", "", []string{"store", "does-not-exist.json"}, "burrow: BURROW_DSN not set"},
 		{"find unset", "", []string{"find", "does-not-exist.json"}, "burrow: BURROW_DSN not set"},
 		{"vectors unset", "", []string{"vectors", "k", "v.json"}, "burrow: BURROW_DSN not set"},
+		{"vectors replace unset", "", []string{"vectors", "--replace", "k", "v.json"}, "burrow: BURROW_DSN not set"},
 		{"verify unset", "", []string{"verify", "k", "b.go"}, "burrow: BURROW_DSN not set"},
 		{"get unset", "", []string{"get", "k", "go"}, "burrow: BURROW_DSN not set"},
 		{"migrate bad dsn", "not-a-dsn", []string{"migrate"}, "burrow: "},
@@ -336,4 +340,64 @@ func TestRunVerdictsDB(t *testing.T) {
 	if _, out, _ := do("verdicts"); out != "" {
 		t.Errorf("after clear: %q", out)
 	}
+}
+
+func TestRunVectorsReplaceDB(t *testing.T) {
+	_, admin, schema := embedEnv(t)
+	const (
+		contractFile = "../../examples/hmac/contract.json"
+		vectorsFile  = "../../examples/hmac/vectors.json"
+		key          = "hmac/signature/validate@bc103e9a75b9"
+	)
+	var suite []json.RawMessage
+	raw, err := os.ReadFile(vectorsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &suite); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string, v any) string {
+		b, _ := json.Marshal(v)
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	other := write("other.json", []json.RawMessage{suite[0], suite[5]})
+	invalid := write("invalid.json", []json.RawMessage{suite[0]})
+	run1 := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	check := func(wantCode int, wantOut, wantErr string, args ...string) {
+		t.Helper()
+		code, out, errs := run1(args...)
+		if code != wantCode || out != wantOut || !strings.HasPrefix(errs, wantErr) {
+			t.Errorf("%v: code %d out %q err %q", args, code, out, errs)
+		}
+	}
+	check(0, "migrated\n", "", "migrate")
+	check(0, "created "+key+"\n", "", "store", contractFile)
+	check(0, "replaced "+key+"\n", "", "vectors", "--replace", key, vectorsFile)
+	check(0, "replaced "+key+"\n", "", "vectors", "--replace", key, other)
+	check(1, "", "burrow: vectors differ from the stored suite\n", "vectors", key, vectorsFile)
+	check(1, "", "burrow: suite needs at least one failure vector", "vectors", "--replace", key, invalid)
+	// a candidate rendering does not freeze the suite
+	q := "insert into " + schema + ".renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status) " +
+		"select intent_hash, 'go', 1, 'package x', repeat('a', 64), repeat('b', 64), 'candidate' from " + schema + ".functions"
+	if _, err := admin.Exec(context.Background(), q); err != nil {
+		t.Fatal("insert candidate failed")
+	}
+	check(0, "replaced "+key+"\n", "", "vectors", "--replace", key, vectorsFile)
+	verifyAll2 := "insert into " + schema + ".renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) " +
+		"select intent_hash, 'go', 2, 'package y', repeat('a', 64), repeat('b', 64), 'verified', now() from " + schema + ".functions"
+	if _, err := admin.Exec(context.Background(), verifyAll2); err != nil {
+		t.Fatal("insert verified failed")
+	}
+	check(1, "", "burrow: function has a verified rendering; vectors are fixed\n", "vectors", "--replace", key, other)
+	check(0, "stored "+key+"\n", "", "vectors", key, vectorsFile)
 }

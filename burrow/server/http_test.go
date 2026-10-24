@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -35,6 +36,7 @@ type fakeAPI struct {
 	lookup func(context.Context, contract.Contract) (LookupResult, error)
 	store  func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error)
 	get    func(context.Context, string) (string, RenderingInfo, bool, error)
+	vecs   func(context.Context, string) (string, vector.Suite, error)
 }
 
 func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract) (LookupResult, error) {
@@ -47,6 +49,10 @@ func (f fakeAPI) Store(ctx context.Context, c contract.Contract, s vector.Suite,
 
 func (f fakeAPI) Get(ctx context.Context, ref string) (string, RenderingInfo, bool, error) {
 	return f.get(ctx, ref)
+}
+
+func (f fakeAPI) Vectors(ctx context.Context, ref string) (string, vector.Suite, error) {
+	return f.vecs(ctx, ref)
 }
 
 type syncBuf struct {
@@ -135,6 +141,9 @@ func okAPI() fakeAPI {
 		},
 		store: func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
 			return StoreResult{Key: "hmac/signature/validate@bc103e9a75b9", Created: true, Status: "verified", Version: 1, Behavior: "0123456789ab", Embedded: true}, nil
+		},
+		vecs: func(context.Context, string) (string, vector.Suite, error) {
+			return "", nil, catalog.ErrNotFound
 		},
 		get: func(context.Context, string) (string, RenderingInfo, bool, error) {
 			return "", RenderingInfo{}, false, catalog.ErrNotFound
@@ -431,7 +440,7 @@ func TestStoreSuccessAndCandidate(t *testing.T) {
 	var gotVectors int
 	api.store = func(_ context.Context, _ contract.Contract, s vector.Suite, b []byte) (StoreResult, error) {
 		gotBody, gotVectors = string(b), len(s)
-		return StoreResult{Key: "k@bc103e9a75b9", Created: true, Status: "verified", Version: 3, Behavior: "0123456789ab", Embedded: true}, nil
+		return StoreResult{Key: "k@bc103e9a75b9", Created: true, Status: "verified", Version: 3, Behavior: "0123456789ab", Embedded: true, Served: true}, nil
 	}
 	h, _ := testHandler(api)
 	rec := do(h, "POST", "/v1/store", storeBody("package main\nfunc Run() {}"), nil)
@@ -444,7 +453,7 @@ func TestStoreSuccessAndCandidate(t *testing.T) {
 	}
 	var out map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	want := map[string]any{"key": "k@bc103e9a75b9", "created": true, "status": "verified", "version": float64(3), "behavior": "0123456789ab", "embedded": true, "reused": false}
+	want := map[string]any{"key": "k@bc103e9a75b9", "created": true, "status": "verified", "version": float64(3), "behavior": "0123456789ab", "embedded": true, "reused": false, "served": true}
 	for k, v := range want {
 		if out[k] != v {
 			t.Errorf("%s = %v, want %v", k, out[k], v)
@@ -463,6 +472,9 @@ func TestStoreSuccessAndCandidate(t *testing.T) {
 	fl := out["failures"].([]any)
 	if rec.Code != 200 || out["status"] != "candidate" || len(fl) != 1 {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	if out["served"] != false {
+		t.Fatalf("served = %v, want false", out["served"])
 	}
 	f0 := fl[0].(map[string]any)
 	if f0["vector"] != "v1" || f0["expected"] != "true" || f0["actual"] != "false" {
@@ -491,6 +503,11 @@ func TestErrorMapping(t *testing.T) {
 			}
 		}},
 		{"not found", fmt.Errorf("x: %w", catalog.ErrNotFound), 404, "not_found", nil},
+		{"matched function missing", fmt.Errorf("lookup candidate abc: %w", catalog.ErrMatchedMissing), 500, "internal", func(t *testing.T, _ *httptest.ResponseRecorder, msg string) {
+			if msg != "internal error" {
+				t.Errorf("msg %q", msg)
+			}
+		}},
 		{"embedder", fmt.Errorf("x %s: %w", marker, catalog.ErrEmbedder), 502, "upstream", nil},
 		{"timeout", fmt.Errorf("verify: run sandbox: %w", sandbox.ErrTimeout), 502, "upstream", nil},
 		{"too large", fmt.Errorf("verify: %w", sandbox.ErrOutputTooLarge), 502, "upstream", nil},
@@ -555,6 +572,65 @@ func TestPanicRecovered(t *testing.T) {
 	if !strings.Contains(logs.String(), "500") || strings.Contains(logs.String(), marker) {
 		t.Fatalf("log %q", logs.String())
 	}
+}
+
+func TestPanicLogsStackWithoutRequestData(t *testing.T) {
+	api := okAPI()
+	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) { panic("boom " + marker) }
+	h, logs := testHandler(api)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	wantError(t, rec, 500, "internal")
+	id := rec.Header().Get("X-Request-Id")
+	out := logs.String()
+	for _, want := range []string{"panic id=" + id, "route=POST /v1/lookup", "goroutine", "TestPanicLogsStackWithoutRequestData"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log missing %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{marker, "Hmac.Signature", testToken} {
+		if strings.Contains(out, bad) {
+			t.Errorf("log leaks %q", bad)
+		}
+	}
+}
+
+func TestGetVectors(t *testing.T) {
+	api := okAPI()
+	var refs []string
+	suite := vector.Suite{{Name: "a", Category: "happy", Input: []json.RawMessage{json.RawMessage(`"x"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`true`)}}}}
+	api.vecs = func(_ context.Context, ref string) (string, vector.Suite, error) {
+		refs = append(refs, ref)
+		switch ref {
+		case "http/request/retry@2199fcd9ca20":
+			return ref, suite, nil
+		case "bad":
+			return "", nil, fmt.Errorf("%w: key must be 64 hex characters or path@hash-prefix", ErrInvalid)
+		}
+		return "", nil, fmt.Errorf("vectors: %w", catalog.ErrNotFound)
+	}
+	h, logs := testHandler(api)
+	rec := do(h, "GET", "/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/vectors", "", nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	checkHeaders(t, rec)
+	var out struct {
+		Key     string
+		Vectors vector.Suite
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.Key != "http/request/retry@2199fcd9ca20" || !reflect.DeepEqual(out.Vectors, suite) {
+		t.Fatalf("body %s, %v", rec.Body, err)
+	}
+	if !strings.Contains(logs.String(), "GET /v1/functions/{key}/vectors 200") {
+		t.Errorf("log %q", logs.String())
+	}
+	wantError(t, do(h, "GET", "/v1/functions/nope%402199fcd9ca20/vectors", "", nil), 404, "not_found")
+	wantError(t, do(h, "GET", "/v1/functions/bad/vectors", "", nil), 400, "invalid_request")
+	wantError(t, do(h, "GET", "/v1/functions/http%252Frequest%402199fcd9ca20/vectors", "", nil), 400, "invalid_request")
+	wantError(t, do(h, "GET", "/v1/functions/a%00b%40aaaaaaaaaaaa/vectors", "", nil), 400, "invalid_request")
+	rec = do(h, "GET", "/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/vectors", "", map[string]string{"Authorization": ""})
+	wantError(t, rec, 401, "unauthorized")
+	wantError(t, do(h, "POST", "/v1/functions/a%40aaaaaaaaaaaa/vectors", "{}", nil), 405, "invalid_request")
 }
 
 func TestRequestValidation(t *testing.T) {
