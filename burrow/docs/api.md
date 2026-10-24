@@ -1,6 +1,6 @@
 # Burrow HTTP API
 
-Burrow serves lookup, store and asynchronous builds over HTTP for GopherMind. Only loopback is supported: the service listens on
+Burrow serves lookup, store, asynchronous builds and asynchronous generate-from-contract jobs over HTTP for GopherMind. Only loopback is supported: the service listens on
 `127.0.0.1:8085` on devbox, next to GopherMind. There is no TLS and no public listener.
 
 All requests and responses are JSON, UTF-8. Every response carries `Content-Type: application/json; charset=utf-8`,
@@ -28,6 +28,9 @@ is 415 with code `invalid_request`.
 - A type string in a contract is at most 1024 bytes and nests at most 32 levels (`list`, `optional`, `map`, `record`); a longer or deeper one is 400.
 - Request JSON is strict: unknown fields, trailing data after the JSON object and a missing required field are 400.
 - Vectors: at most 1000 entries.
+- Duplicate keys in a JSON object are accepted and the last one wins, on every route (Go's decoder).
+- `POST /v1/generate` adds: a contract of at most 16384 bytes (as re-encoded), input names and the verb matching
+  `^[A-Za-z][A-Za-z0-9_]{0,63}$`, and `correlation` of 1 to 128 printable ASCII characters (see that section).
 - At most 4 stores run at once. A fifth gets 429.
 - At most 4 builds are held at once: one runs and three wait (one worker; at most one build uses the model and the
   database pool at a time). A build for a fifth distinct function and language gets 429 `busy`, `too many builds
@@ -47,14 +50,14 @@ Every non-2xx response has this shape:
 
 | Status | code | When | What to do |
 |---|---|---|---|
-| 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile | fix the request, do not retry as is |
+| 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile; generate: a contract with effects, an input name or other contract word that is not a plain identifier, a missing or non-`go` `lang`, an empty `vectors` array, a bad `correlation`; confirm: a missing or malformed `suite_sha256` | fix the request, do not retry as is |
 | 401 | `unauthorized` | missing or wrong token | check the token file |
 | 404 | `not_found` | unknown route, unknown key, unknown build id, or a known key with no verified Go rendering (key endpoint) or no stored suite (vectors endpoint) | treat as a miss |
 | 405 | `invalid_request` | wrong method for a known path | fix the call |
-| 409 | `conflict` | build: `function has no verified go rendering to translate from` (store the Go body first); store: the function already has a different vector suite, or the stored suite was replaced while the body was being verified (`stored vectors changed during verification; retry`; nothing was stored as verified, resend the same request) | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
+| 409 | `conflict` | generate: `a generate job for this function is running; retry when it ends` (vectors that differ from the running job's, or a job that just ended), or `vectors differ from the stored suite`; confirm: `stored vectors differ from suite_sha256; fetch them again`; build: `function has no verified go rendering to translate from` (store the Go body first); store: the function already has a different vector suite, or the stored suite was replaced while the body was being verified (`stored vectors changed during verification; retry`; nothing was stored as verified, resend the same request) | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
 | 413 | `invalid_request` | body over 4 MiB | send less |
 | 415 | `invalid_request` | wrong content type | send `application/json` |
-| 429 | `busy` | too many stores in flight (`too many stores in flight, retry later`) or too many builds queued (`too many builds queued, retry later`); carries `Retry-After: 30` | retry after 30 seconds |
+| 429 | `busy` | too many stores in flight (`too many stores in flight, retry later`) or too many builds or generate jobs queued (`too many builds queued, retry later`; builds and generates share one queue); carries `Retry-After: 30` | retry after 30 seconds |
 | 500 | `internal` | a bug (panic, or a matched function that vanished); message is generic | report with the `X-Request-Id` |
 | 502 | `upstream` | embedder, LLM, sandbox (podman error, timeout, output too large) or database failure; message is always `upstream failure`, details only in the server log | retry with backoff (for example 5 s, 15 s, 45 s, then give up); a lookup that keeps failing is a miss |
 
@@ -97,7 +100,7 @@ Response 200, a hit with a verified Go rendering:
 {"outcome":"exact","key":"hmac/signature/validate@bc103e9a75b9",
  "contract":{"verb":"Verify","object":"HMAC.Signature","inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"},{"name":"signature","type":"bytes"}],"outputs":["bool"],"effects":[],"traits":["constant time","sha256"],"failures":["invalid_input"]},
  "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"},
- "considered":[],"eligible":true}
+ "considered":[],"eligible":true,"awaiting_confirmation":false}
 ```
 
 - `outcome` is `exact` (same intent key), `similar` (a near match the verifier approved) or `none`.
@@ -106,6 +109,9 @@ Response 200, a hit with a verified Go rendering:
   `unknown language "<lang>"`). `rendering` is the served rendering in that language.
 - `rendering` is `null` when the function is known but has no verified rendering in the requested language. Treat it as a miss.
 - `considered` is always an array, never `null`.
+- `awaiting_confirmation` is always present. It is `true` only for a hit in `go` with `rendering: null` when a body
+  that Burrow generated exists but its model-written test vectors are not confirmed yet (see "Trust model for
+  generated code"). Such a body is never returned. `false` in every other case.
 - `verified_at` is RFC 3339 in UTC with `Z`.
 - `eligible` is `false` when the queried or the stored contract has a non-empty `effects` list. It is informational:
   lookups are never blocked.
@@ -119,7 +125,7 @@ Response 200, a hit with a verified Go rendering:
   that differs is stored as verified but not served until a promotion step exists (Phase 6).
 
 ```json
-{"outcome":"none","key":null,"contract":null,"rendering":null,"considered":["hmac/signature/validate@bc103e9a75b9"],"eligible":true}
+{"outcome":"none","key":null,"contract":null,"rendering":null,"considered":["hmac/signature/validate@bc103e9a75b9"],"eligible":true,"awaiting_confirmation":false}
 ```
 
 ### Use the stored contract's parameter order
@@ -134,7 +140,7 @@ order and read results in the stored `contract.outputs` order.
 | Situation | origin |
 |---|---|
 | `exact` or `similar`, and `rendering` is not null | `reused` |
-| `none`, or a hit with `rendering: null` | `lookup_missed` |
+| `none`, or a hit with `rendering: null` (including a hit with `awaiting_confirmation: true`) | `lookup_missed` |
 | the contract has a non-empty `effects` list (`eligible: false`) | `not_eligible` |
 
 ## POST /v1/store
@@ -191,6 +197,13 @@ before the body is checked. Vectors are write-once, so a retry with the same con
 409: retry with the same vectors and a fixed body. A contract with effects can therefore later be returned by lookup
 with `rendering: null` and `eligible: false`.
 
+A function whose stored suite was written by the model and is not confirmed yet (see "Trust model for generated code")
+is the one exception to write-once vectors. A store that sends the identical suite confirms it (the model's body
+stays the served v1, and this store's own body is stored as the next version with `served: false`). A store that
+sends a different suite supersedes it: the suite becomes the caller's, every rendering of the function in every
+language is retired (status `retired`, not deleted) and the stored body is verified against the new suite. A
+suite that is confirmed, or came from a caller, is fixed: a different one is 409 as above.
+
 ### Pure-leaf eligibility (what the Go plug-in accepts)
 
 - The contract's `effects` must be empty. A contract with effects is rejected by store (400) and reported
@@ -243,7 +256,7 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
 - `status` is `queued` or `running` (202) or `verified` (200). `key` is the canonical `path@12hex` key.
 - 400: missing or empty `key` or `lang`, unknown field, malformed or ambiguous key, unknown language
   (`unknown language "<lang>"`). 404: unknown key. 409 `conflict`: `function has no verified go rendering to
-  translate from`. 429 `busy`: the build queue is full. 502 `upstream`: database failure.
+  translate from`. 429 `busy`: the queue is full (translate builds and generate jobs share one queue of 4 and one worker). 502 `upstream`: database failure.
 - A build is held in memory by one `burrow serve` process. Run a single `burrow serve` per database: at startup the
   server marks every build of origin `http` that is still `queued` or `running` as failed with class `interrupted`
   (a crash or restart lost it), so a second live instance would have its builds failed. A graceful shutdown (SIGINT
@@ -256,40 +269,198 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
   row's real state: a verified build answers 200 with the rendering, a failed one 202 with `"status":"failed"` and the
   same id.
 
+## POST /v1/generate
+
+Asks Burrow to write the Go body for a contract, test it in the sandbox and store it. It is asynchronous like
+`POST /v1/build`: the call returns at once, then poll `GET /v1/builds/{id}`. Only `go` can be generated. The contract must
+be a pure function (no effects). Use it after a lookup missed and before writing the function yourself.
+
+Request (strict JSON, 4 MiB limit, `Content-Type: application/json`). Unknown fields, trailing data and a missing
+required field are 400; a duplicate key is accepted and the last one wins:
+
+| field | required | meaning |
+|---|---|---|
+| `contract` | yes | a `burrow-contract/v1` object, as in lookup |
+| `lang` | yes | must be `"go"`; anything else is 400 `only go can be generated` |
+| `vectors` | no | a vector suite, the same format as `POST /v1/store`. Omitted or `null`: Burrow proposes a suite. `[]` is 400 |
+| `correlation` | no | your own label for the job, 1 to 128 printable ASCII characters (`!` to `~`, no spaces). Echoed in responses and kept on the job, never logged. The value of the first POST stays with the job |
+
+```json
+{"contract":{"verb":"Clamp","object":"Number.Range","inputs":[{"name":"value","type":"int64"},{"name":"low","type":"int64"},{"name":"high","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["inclusive bounds","low above high is invalid input"],"failures":["invalid_input"]},
+ "lang":"go",
+ "vectors":[
+  {"name":"inside","category":"happy","input":[5,0,10],"expect":{"output":[5]}},
+  {"name":"below","category":"edge","input":[-3,0,10],"expect":{"output":[0]}},
+  {"name":"low above high","category":"failure","input":[1,10,0],"expect":{"failure":"invalid_input"}}],
+ "correlation":"gm-42/leaf-7"}
+```
+
+### Validation
+
+Everything is checked before anything is written, so a 400 stores nothing (unlike `POST /v1/store`, which saves the
+contract and vectors before it checks the body). A 409 may still follow a contract write. A 400 is the caller's fault;
+do not retry as is. The rules are those of lookup and store, plus these, because the contract text is shown to the model:
+
+- `effects` must be empty.
+- The contract as re-encoded must be at most 16384 bytes.
+- `verb` and every failure kind match `^[A-Za-z][A-Za-z0-9_]{0,63}$`. `object` is dotted identifiers (each
+  `[A-Za-z][A-Za-z0-9_]*`) of at most 128 characters.
+- Every input `name` matches `^[A-Za-z][A-Za-z0-9_]{0,63}$` (names are also unique ignoring case). Input types, output
+  types and traits are each one printable line of at most 200 characters (a type is also limited to 1024 bytes and
+  32 levels as everywhere; a trait has no comma and no control characters).
+- The Go plug-in must be able to render the contract (a type it cannot render is 400 `contract: ...`).
+- `vectors`, when sent: 1 to 1000 entries, each valid for the contract (non-empty unique `name`, `category` `happy`,
+  `edge` or `failure`, positional `input` and `expect.output` matching the contract, bytes as base64, integers within
+  2^53), and at least one failure vector when the contract lists failures.
+- `correlation` as in the table; an empty string is 400.
+
+### Responses
+
+202 with `Location: /v1/builds/<id>`: a job was queued, or one is already queued or running for this function (you get its
+id and real status back; no second job is created). `vectors_source` is the source of the suite the job will use when one
+is stored already (`caller`, or `model` for an earlier model-written suite) and `null` while Burrow is still to propose
+one; the job row gets it when the suite is settled, so read it from `GET /v1/builds/{id}`:
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"queued","vectors_source":"caller","rendering":null,"correlation":"gm-42/leaf-7"}
+```
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"running","vectors_source":null,"rendering":null,"correlation":null}
+```
+
+200 with `status` `verified`: the function already has a served Go rendering (or the repeated POST found the job just
+verified). `id` is `null`, nothing was queued, and `rendering` is the served body:
+
+```json
+{"id":null,"key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"verified","vectors_source":"caller",
+ "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-25T18:30:00Z"},
+ "correlation":null}
+```
+
+200 with `status` `unconfirmed`: a body exists that passed only a model-written suite that nobody has confirmed. There is
+never a body in this answer. `id` is the latest unconfirmed job (or `null` if none can be found). Confirm the suite or
+send a different one (see "Trust model for generated code"); sending the same request again changes nothing:
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"unconfirmed","vectors_source":"model","rendering":null,"correlation":"gm-42/leaf-7"}
+```
+
+Errors (envelope as above):
+
+- 400 `invalid_request`: see "Validation".
+- 409 `conflict`: the request sent `vectors` that differ from the function's stored suite and cannot replace it. Either a job
+  for the function is waiting or running (`a generate job for this function is running; retry when it ends`, also
+  returned in the short window where a job has just ended and its slot is not released yet), or the stored suite is a
+  caller's or a confirmed one (`vectors differ from the stored suite`; fetch it with `GET /v1/functions/{key}/vectors`).
+  A different suite replaces only an UNCONFIRMED model suite, and only when no job is active.
+- 429 `busy`, `Retry-After: 30`: the queue holds 4 jobs and this request would need a new one.
+  A full queue still answers a request that needs no new job: `verified` (200) or `unconfirmed` (200).
+  Different `vectors` on a full queue are 409 when a body is served or unconfirmed and 429 when a new job would be needed.
+- 502 `upstream`: database failure, or the service has no model server configured.
+
+A repeated POST for a function whose last job `failed` starts a new job (202). At most one generate job exists per
+function at a time.
+
+### What a job does
+
+1. Takes the stored suite. With no stored suite and no `vectors`, calls the model to propose one (at most 12 vectors, at
+   most 2 calls) and keeps the vectors that pass Burrow's checks. With `vectors` or a stored suite no proposer call is made.
+   Zero acceptable vectors ends the job `no_vectors`.
+2. Asks the model for a body (up to 4 attempts), shows it the suite as examples and, after a failed attempt, feedback
+   from the sandbox. Each body must pass a stricter lint, then the sandbox runs every vector. A passing body is run a
+   second time with the vector order reversed and must pass again (`nondeterministic` otherwise).
+3. A body that verified against a caller suite (or a confirmed model suite) is stored as verified and served: status
+   `verified`. A body that verified only against an unconfirmed model suite is stored but not served: status
+   `unconfirmed`.
+
+The import allowlist for generated bodies (standard library only): `bytes`, `cmp`, `container/heap`, `container/list`,
+`crypto/hmac`, `crypto/md5`, `crypto/sha1`, `crypto/sha256`, `crypto/sha512`, `crypto/subtle`, `encoding/base64`,
+`encoding/binary`, `encoding/hex`, `encoding/json`, `errors`, `fmt`, `hash/crc32`, `hash/fnv`, `maps`, `math`, `math/big`,
+`math/bits`, `regexp`, `slices`, `sort`, `strconv`, `strings`, `unicode`, `unicode/utf16`, `unicode/utf8`. Also no
+goroutines, channels, printing or reading standard input, function literals in package variable initializers, or writes to
+package variables. The lint is not a sandbox: it makes generated code pure only to the extent of those rules. The container
+is the real boundary, and nondeterminism is checked by the second, reverse-order run, which is a weak sample for
+map-order effects. Bodies stored with `POST /v1/store` keep the older, wider import rules.
+
+### Timing and the queue
+
+- A job makes up to 6 model calls (2 proposer, 4 writer), each stopped after 300 seconds. Typical calls take 20 to 250
+  seconds on the shared model. The worst case is about 41 minutes of the 45 minute budget; waiting for the model slot or the
+  build lock counts against the 45 minutes, and a job that passes the budget ends `failed` with class `canceled`.
+- Generate jobs and translate builds share one queue of 4 held jobs and one worker. A burst of generates delays builds and
+  the other way round. The model slot is shared with lookup verification too (see the note under `POST /v1/build`).
+- Poll as described under `GET /v1/builds/{id}`: every 10 seconds, until `verified`, `unconfirmed` or `failed`, with a
+  client-side cap of about 185 minutes.
+
 ## GET /v1/builds/{id}
 
-`{id}` is the 32 lowercase hex characters returned by `POST /v1/build`; anything else is 400, an unknown id 404.
+`{id}` is the 32 lowercase hex characters returned by `POST /v1/build` or `POST /v1/generate`; anything else is 400, an unknown id 404.
+It reports translate builds and generate jobs alike.
 
 ```json
 {"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"running",
- "attempts":1,"error":null,"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":null}
+ "attempts":1,"error":null,"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":null,
+ "kind":"translate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,
+ "history":[{"attempt":1,"status":"candidate","duration_ms":81234}]}
 ```
 
 ```json
 {"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"failed",
- "attempts":4,"error":{"class":"attempts_exhausted"},"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":"2026-10-25T18:41:12Z"}
+ "attempts":4,"error":{"class":"attempts_exhausted"},"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":"2026-10-25T18:41:12Z",
+ "kind":"translate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,"history":[]}
 ```
 
-- `status` is `queued`, `running`, `verified` or `failed`. `attempts` is the number of attempts recorded so far (0 to 4).
+A generate job that ended `unconfirmed` (no body is shown):
+
+```json
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","status":"unconfirmed",
+ "attempts":2,"error":null,"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":"2026-10-25T18:36:40Z",
+ "kind":"generate","vectors_source":"model","vectors_proposed":7,"vectors_accepted":6,"correlation":"gm-42/leaf-7",
+ "history":[{"attempt":1,"status":"candidate","duration_ms":81234},{"attempt":2,"status":"verified","duration_ms":5000}]}
+```
+
+- `status` is `queued`, `running`, `verified`, `unconfirmed` or `failed`. `unconfirmed` only occurs for generate jobs.
+  `attempts` is the number of attempts recorded so far (0 to 4; for a generate job these are body-writing attempts,
+  the proposer calls are not counted).
 - `error` is `null` unless `status` is `failed`, then `{"class":"<class>"}` (a machine word, never free text).
-- `rendering` is filled only for `verified`, and is the rendering lookups serve in that language (the same object as
-  in `GET /v1/functions/{key}/{lang}`), so it is the first verified body even if another build verified earlier.
-- `created_at` and `finished_at` are RFC 3339 in UTC; `finished_at` is `null` until the build ends.
-- Error classes: `attempts_exhausted` (four attempts, none verified), `contract` (the contract cannot be rendered in
+- `rendering` is filled only for `verified` and `unconfirmed`, and only with the rendering THIS job produced, when it is
+  the one lookups serve now (the same object as in `GET /v1/functions/{key}/{lang}`). An `unconfirmed` job shows `rendering: null`
+  until its suite is confirmed; after the confirmation the status stays `unconfirmed` (terminal) and `rendering` is the
+  served body. If a later store replaced the served body, or the suite was superseded, `rendering` is `null`.
+- `kind` is `translate` or `generate`. For translate builds `vectors_source`, `vectors_proposed`, `vectors_accepted` and
+  `correlation` are `null`.
+- `vectors_source` is `caller` or `model` once the job has settled which suite it checks bodies against, else `null`.
+  `vectors_proposed` and `vectors_accepted` are set only when the proposer ran: how many vectors the model proposed and
+  how many Burrow kept after its own checks (at most 12 proposed, at least 1 accepted or the job ends `no_vectors`).
+- `correlation` is the string sent with `POST /v1/generate`, or `null`.
+- `history` is always an array (never `null`), one entry per recorded attempt in order: `attempt`, `status` and
+  `duration_ms`. Attempt statuses: `verified`, `candidate`, `behavior_mismatch`, `compile_error`, `lint_error`, `timeout`,
+  `sandbox_error`, `translator_error` (translate), `generator_error` (generate). No code, prompt or error text.
+- `created_at` and `finished_at` are RFC 3339 in UTC; `finished_at` is `null` until the job ends.
+- Error classes, translate: `attempts_exhausted` (four attempts, none verified), `contract` (the contract cannot be rendered in
   this language), `translator_transport`, `translator_parse`, `translator_timeout`, `translator_canceled`,
   `translator_too_large`, `translator_error` (two translator calls failed in a row), `suite_changed` (the stored
   vectors were replaced during the build), `canceled` (server shutdown or the 45 minute limit), `interrupted` (the
   server restarted or crashed while the build was queued or running), `upstream` (database, sandbox or model-slot
   failure), `internal`, `lock_timeout` (another build of the same function and language held the lock for 15
   minutes), `no_reference` (the Go rendering vanished), `invariant` (a verifier reported a success that does not hold).
-- Polling: poll every 10 seconds until `status` is `verified` or `failed`; those are the only terminal statuses.
-  The 45 minute limit starts when the single worker picks the build up, not when it is queued. At most 4 builds are
-  held, so a build can wait behind 3 others for up to 3 x 45 = 135 minutes before it starts and then run for up to
-  45 more: 180 minutes from the request at the very worst. Set a client-side cap on polling of about 185 minutes
-  (180 plus a few minutes of slack) and treat hitting it as an unknown outcome, not a failure; the build row still
-  ends in `verified` or `failed` (class `interrupted` after a restart). A
-  `failed` build is a miss for that language; the caller may start a new build later, since a failed build leaves
-  nothing served.
+- Error classes, generate: `no_vectors` (no vectors were supplied and the model proposed none Burrow could accept),
+  `vectors_rejected` (the stored suite is not valid for the contract), `generation_exhausted` (four writing attempts, none
+  verified), `nondeterministic` (a body passed every vector once and did not pass a second run in reverse order),
+  `generator_transport`, `generator_parse`, `generator_timeout`, `generator_canceled`, `generator_too_large`,
+  `generator_error` (two model calls in a row failed to produce usable code), `proposer_transport`, `proposer_parse`,
+  `proposer_timeout`, `proposer_canceled`, `proposer_too_large`, `proposer_error` (both proposer calls failed),
+  plus these shared with translate: `contract`, `suite_changed`, `canceled`, `interrupted`, `upstream`, `internal`,
+  `lock_timeout`, `invariant`. A deadline (the 45 minute limit) is recorded as `canceled`.
+- Polling: poll every 10 seconds until `status` is `verified`, `unconfirmed` or `failed`; those are the only terminal
+  statuses. The 45 minute limit starts when the single worker picks the job up, not when it is queued. At most 4 jobs
+  (builds and generates together) are held, so a job can wait behind 3 others for up to 3 x 45 = 135 minutes before it
+  starts and then run for up to 45 more: 180 minutes from the request at the very worst. Set a client-side cap on
+  polling of about 185 minutes (180 plus a few minutes of slack) and treat hitting it as an unknown outcome, not a
+  failure; the row still ends in a terminal status (class `interrupted` after a restart). A `failed` job is a miss for that
+  language; the caller may start a new one later, since a failed job leaves nothing served. Typical times are far
+  shorter (see "Timing" under `POST /v1/generate`).
 
 ## GET /v1/functions/{key}/{lang}
 
@@ -319,8 +490,15 @@ Returns the stored vector suite for a function, semantically as stored (the suit
 
 ```
 GET /v1/functions/hmac%2Fsignature%2Fvalidate%40bc103e9a75b9/vectors
-200 {"key":"hmac/signature/validate@bc103e9a75b9","vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":[...],"expect":{"output":[true]}}, ...]}
+200 {"key":"hmac/signature/validate@bc103e9a75b9","vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":[...],"expect":{"output":[true]}}, ...],
+     "source":"caller","confirmed":true,"suite_sha256":"<64 hex>"}
 ```
+
+- `source` is `caller` or `model` (who wrote the suite). `confirmed` is `true` for every caller suite and for a model suite
+  that was confirmed; `false` for a model suite nobody has confirmed. `suite_sha256` is the sha256 (64 lowercase hex) of the
+  JSON encoding of the stored suite, taken from the database copy, so it does not depend on the key order or whitespace
+  you sent. Pass it to `POST /v1/functions/{key}/vectors/confirm`. The digest is read before the suite, so a suite replaced
+  in between gives a digest that the confirm refuses as stale.
 
 400 for a malformed or ambiguous key, 404 for an unknown key or a function with no stored suite.
 
@@ -329,6 +507,62 @@ Recovering from a 409: fetch the stored suite here and resubmit your body agains
 stored suite with `burrow vectors --replace <key> <vectors.json>`; that is refused once any language has a verified
 rendering. This is best effort for GopherMind: an agent that gets a 409 should use the fetched suite, and fall back
 to a new contract if the suite cannot test its body.
+
+## POST /v1/functions/{key}/vectors/confirm
+
+Confirms the model-written suite of a function so that its generated body can be served. Same `{key}` forms, URL
+encoding and validation as `GET /v1/functions/{key}/vectors`, with `/vectors/confirm` as the suffix. Same bearer token as
+every route: any token holder can confirm a suite, so confirming is the caller's responsibility.
+
+Request, one required field: the `suite_sha256` of the suite you fetched with `GET /v1/functions/{key}/vectors`
+(64 lowercase hex characters). The server confirms only if the stored suite still has that digest, so you cannot confirm a
+suite you did not read.
+
+```json
+{"suite_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+```
+
+Response 200:
+
+```json
+{"key":"number/range/clamp@4dc240937753","source":"model","confirmed":true,"served":true,"embedded":true}
+```
+
+- `source` is the suite's source, `confirmed` is `true` afterwards. Confirming an already confirmed suite, or a caller
+  suite, changes nothing and answers 200 as well.
+- `served` is `true` when a verified Go rendering is served after the confirmation (the model-written body that passed the
+  suite, now returned by lookup and `GET /v1/functions/{key}/go`). `false` when no rendering exists yet (a job is still running).
+- `embedded` is `true` when the function now has an embedding, so similarity lookups can find it. It is best effort:
+  `false` with `served: true` means the embedder failed; `burrow embed --all` repairs it.
+- 400: bad key, a missing or malformed `suite_sha256`, unknown field. 404: unknown key or no stored suite. 409 `conflict`:
+  `stored vectors differ from suite_sha256; fetch them again` (the suite was replaced since you fetched it).
+  Other statuses as in the error table. `POST` on any other `/v1/functions/...` path is 405 with `Allow: GET`.
+
+## Trust model for generated code
+
+In plain words. Burrow never serves code that was checked only by tests nobody trusts.
+
+- Vectors you send are trusted. The suite stays write-once: a stored suite from a caller (`POST /v1/store`,
+  `POST /v1/generate` or `burrow vectors`) is fixed, and a different one is 409.
+- With no vectors anywhere, Burrow asks the model to propose a suite. That suite is `source: "model"`, low trust and
+  unconfirmed. Caller and model vectors are never mixed in one suite.
+- A body that passed only an unconfirmed model suite is stored but hidden. The job ends `unconfirmed`, a terminal status.
+  Lookup does not return it (`rendering: null`, `awaiting_confirmation: true`), similarity search does not offer it, and
+  `GET /v1/functions/{key}/go` is 404. No response carries its body, and a job status shows no `rendering` for it until
+  the suite is confirmed.
+- To get the body, read the suite (`GET /v1/functions/{key}/vectors` returns `source`, `confirmed` and `suite_sha256`), decide
+  whether it is a fair test of the contract, and then do one of:
+  1. Confirm it: `POST /v1/functions/{key}/vectors/confirm` with the digest. The body that passed it is served from then on.
+  2. Send the identical suite through `POST /v1/store` or `POST /v1/generate`. That also confirms it, and the model-written
+     v1 stays the served rendering (a store of your own body then returns `served: false` for it).
+  3. Send a different suite. It supersedes the model suite: it becomes the caller's suite and every rendering of the function,
+     in every language, is retired (status `retired`, not deleted). A store verifies your body against it; a generate starts
+     a new job. This works only while the suite is unconfirmed and no job is active.
+- A confirmed model suite is as fixed as a caller suite. After a confirmation the build job's status stays `unconfirmed`
+  and its `rendering` becomes the served body.
+- The operator can do the same from the box: `burrow vectors --show <key>` and `burrow vectors --confirm <key> <digest>`.
+- For GopherMind: a lookup hit with `awaiting_confirmation: true` still counts as `lookup_missed` (origin `lookup_missed`);
+  there is nothing to reuse yet. Do not wait on it silently: confirm, or supersede, or write the function yourself.
 
 ## Operating notes
 
@@ -360,6 +594,23 @@ to a new contract if the suite cannot test its body.
   a dead one, so the operator must make sure no `burrow build` is running first.
 - `burrow build` does not share the model slot with a running `burrow serve`, so a CLI translation and a server
   translation or lookup verification may call the model at the same time. Use the HTTP API while `burrow serve` is up.
+- `burrow generate <contract.json> [<vectors.json>]` runs the same job in the foreground with origin `cli` (timeout 45
+  minutes) after the same validation as the HTTP route; nothing is written when it is invalid. It reads `BURROW_LLM_URL` and
+  `BURROW_LLM_MODEL` like `burrow build`, shares no model slot with a running `burrow serve`, and does not embed (run
+  `burrow embed --all`). Stdout is one line, stderr carries `vectors: proposed <n> accepted <m>` (only when the model proposed)
+  and one `attempt <n>: <status>` line per attempt:
+  `generated <key> go v<N> behavior <12 hex> attempts <n> vectors <caller|model>` (a body verified and served),
+  `exists <key> go v<N>` (a rendering was already served), or
+  `unconfirmed <key> go v<N> vectors model suite <64 hex>` (exit 3, stderr
+  `confirm with: burrow vectors --confirm <key> <digest>`). A failure prints `burrow: generate failed: <class> after <n> attempts (build <id>)`
+  and exits 1. SIGINT or SIGTERM cancels the job: `burrow: build canceled (build <id>)`, exit 130. A second active generate
+  job for the function (for example one killed with SIGKILL) fails with a hint to run `burrow build --sweep`, which also
+  fails stray `cli` generate rows.
+- `burrow vectors --show <key>` prints the stored suite as JSON on stdout and `source <s> confirmed <bool> suite <64 hex>` on stderr.
+  `burrow vectors --confirm <key> <64 hex digest>` confirms the model suite when the digest matches and prints
+  `confirmed <key> suite <12 hex> served go v<N>` or `confirmed <key> suite <12 hex> not served`; a stale digest is
+  `burrow: stored vectors differ from the given digest; run burrow vectors --show again`. Exit codes of the CLI: 0 success,
+  1 failure, 3 generate ended `unconfirmed`, 130 canceled.
 - A panic is logged with its request id, route and stack trace, never request data.
 - Manual maintenance on the box (nothing schedules these; run them by hand or add a timer):
   `burrow prune [<key>] [--keep N]` deletes old candidate renderings, `burrow sweep-test-schemas` drops leftover
