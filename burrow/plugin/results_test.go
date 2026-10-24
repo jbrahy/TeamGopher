@@ -1,4 +1,4 @@
-package gocode
+package plugin
 
 import (
 	"strings"

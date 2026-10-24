@@ -14,6 +14,7 @@ import (
 	"text/template"
 
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin"
 )
 
 //go:embed templates/*.tmpl
@@ -22,7 +23,7 @@ var templateFS embed.FS
 var templates = template.Must(template.ParseFS(templateFS, "templates/*.tmpl"))
 
 // Project is a buildable Go module keyed by file name.
-type Project struct{ Files map[string][]byte }
+type Project = plugin.Project
 
 type inputField struct {
 	Field, Type, Tag string
@@ -40,21 +41,10 @@ type templateData struct {
 // ErrInput is matched by errors.Is for a Generate failure caused by its
 // inputs: a contract with effects or unsupported types, or a body that breaks
 // the rules. The error text is unchanged.
-var ErrInput = errors.New("invalid generator input")
+var ErrInput = plugin.ErrInput
 
 // ErrContract is also matched when the contract, not the body, is at fault.
-var ErrContract = errors.New("invalid contract for generator")
-
-type inputError struct {
-	err      error
-	contract bool
-}
-
-func (e inputError) Error() string { return e.err.Error() }
-func (e inputError) Unwrap() error { return e.err }
-func (e inputError) Is(target error) bool {
-	return target == ErrInput || (e.contract && target == ErrContract)
-}
+var ErrContract = plugin.ErrContract
 
 // Generate returns the Go project that runs body against the contract: go.mod,
 // types.go, body.go (the body verbatim) and main.go (the stdin/stdout harness).
@@ -62,14 +52,14 @@ func (e inputError) Is(target error) bool {
 // bytes as an empty string at any depth; optional outputs stay null.
 func Generate(c contract.Contract, body []byte) (Project, error) {
 	if len(c.Effects) > 0 {
-		return Project{}, inputError{errors.New("effects not supported"), true}
+		return Project{}, plugin.InputError(errors.New("effects not supported"), true)
 	}
 	data, err := buildData(c)
 	if err != nil {
-		return Project{}, inputError{err, true}
+		return Project{}, plugin.InputError(err, true)
 	}
 	if err := checkBody(body); err != nil {
-		return Project{}, inputError{err, false}
+		return Project{}, plugin.InputError(err, false)
 	}
 	files := map[string][]byte{"body.go": append([]byte(nil), body...)}
 	for out, tmpl := range map[string]string{"go.mod": "go.mod.tmpl", "types.go": "types.go.tmpl", "main.go": "main.go.tmpl"} {
