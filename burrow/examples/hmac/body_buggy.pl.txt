@@ -1,0 +1,8 @@
+use Digest::SHA qw(sha256);
+
+sub run {
+    my ($key, $message, $signature) = @_;
+    # Deliberately wrong: it ignores the key and compares with eq.
+    # RFC 4231 case 1 and the empty-key vector expose it.
+    return sha256($message) eq $signature ? 1 : '';
+}

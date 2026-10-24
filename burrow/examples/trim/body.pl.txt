@@ -1,0 +1,10 @@
+# The set matches Go's unicode.IsSpace, which differs from \s. The text is
+# trimmed with two anchored matches, so the cost is linear.
+my $SPACE = '[\t\n\x{0b}\x{0c}\r \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]';
+
+sub run {
+    my ($text) = @_;
+    return '' unless $text =~ /[^\t\n\x{0b}\x{0c}\r \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]/;
+    $text =~ /\A$SPACE*(.*[^\t\n\x{0b}\x{0c}\r \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}])/s;
+    return $1;
+}
