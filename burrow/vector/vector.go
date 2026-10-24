@@ -104,7 +104,7 @@ func (s Suite) Validate(c contract.Contract) error {
 			}
 		}
 		for j, raw := range v.Expect.Output {
-			if err := checkShape(raw, outTypes[j]); err != nil {
+			if err := checkExpected(raw, outTypes[j]); err != nil {
 				return fmt.Errorf("vectors[%d] %q output[%d] %w", i, v.Name, j, err)
 			}
 		}

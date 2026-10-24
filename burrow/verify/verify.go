@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -299,17 +301,26 @@ func normalize(v any) any {
 	return v
 }
 
+// normNumber gives every number one spelling. Integer literals are kept as
+// written, except -0 which is 0. Other literals go through float64: an integral
+// value becomes its exact integer digits at any magnitude (so 1e20, 1e+21 and
+// the long digit forms agree, as encoding/json prints the former), -0 and 0.0
+// become 0, and the rest use the shortest round-trip form.
 func normNumber(n json.Number) json.Number {
 	lit := n.String()
 	if !strings.ContainsAny(lit, ".eE") {
+		if lit == "-0" {
+			return "0"
+		}
 		return n
 	}
 	f, err := strconv.ParseFloat(lit, 64)
 	if err != nil {
 		return n
 	}
-	if f == float64(int64(f)) && f > -vector.MaxSafeInteger && f < vector.MaxSafeInteger {
-		return json.Number(strconv.FormatInt(int64(f), 10))
+	if f == math.Trunc(f) {
+		i, _ := new(big.Float).SetFloat64(f).Int(nil)
+		return json.Number(i.String())
 	}
 	return json.Number(strconv.FormatFloat(f, 'g', -1, 64))
 }

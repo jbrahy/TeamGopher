@@ -31,6 +31,18 @@ func TestCanonical(t *testing.T) {
 		{"1 vs 1e0", `1`, `1e0`, true},
 		{"100 vs 1e2", `100`, `1e2`, true},
 		{"different numbers", `1`, `2`, false},
+		{"1e20 vs written out", `1e20`, `100000000000000000000`, true},
+		{"1e21 vs written out", `1e21`, `1000000000000000000000`, true},
+		{"1e+21 as Go prints it vs written out", `1e+21`, `1000000000000000000000`, true},
+		{"1e20 float vs Go output", `1e20`, `100000000000000000000.0`, true},
+		{"negative zero vs zero", `-0`, `0`, true},
+		{"negative zero float vs zero", `-0.0`, `0`, true},
+		{"0.0 vs 0", `0.0`, `0`, true},
+		{"1.5 vs 1.50", `1.5`, `1.50`, true},
+		{"3.0e-5 vs 0.00003", `3.0e-5`, `0.00003`, true},
+		{"large exact integral float", `1e22`, `1` + strings.Repeat("0", 22), true},
+		{"float 1e300 is its exact value, not 10^300", `1e300`, `1` + strings.Repeat("0", 300), false},
+		{"1e20 not 1e21", `1e20`, `1e21`, false},
 		{"0.5 formats", `0.5`, `5e-1`, true},
 		{"big ints stay exact", `9007199254740993`, `9007199254740992`, false},
 		{"string vs number", `"1"`, `1`, false},
@@ -207,5 +219,33 @@ func TestCap(t *testing.T) {
 	got = capText(strings.Repeat("é", 300))
 	if !utf8.ValidString(got) {
 		t.Error("split a rune")
+	}
+}
+
+func TestCanonicalNumberForms(t *testing.T) {
+	tests := map[string]string{
+		`1e20`:                   `100000000000000000000`,
+		`100000000000000000000`:  `100000000000000000000`,
+		`1e21`:                   `1000000000000000000000`,
+		`1e+21`:                  `1000000000000000000000`,
+		`1000000000000000000000`: `1000000000000000000000`,
+		`-0`:                     `0`,
+		`0`:                      `0`,
+		`0.0`:                    `0`,
+		`-0.0`:                   `0`,
+		`1.5`:                    `1.5`,
+		`1.50`:                   `1.5`,
+		`3.0e-5`:                 `3e-05`,
+		`-2e22`:                  `-20000000000000000000000`,
+		`9007199254740993`:       `9007199254740993`,
+	}
+	for in, want := range tests {
+		got, err := canonical(json.RawMessage(in))
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		if got != want {
+			t.Errorf("canonical(%s) = %s, want %s", in, got, want)
+		}
 	}
 }

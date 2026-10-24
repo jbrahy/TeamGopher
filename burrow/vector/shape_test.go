@@ -144,3 +144,55 @@ func TestShippedVectorsStillValidate(t *testing.T) {
 		t.Fatalf("hmac vectors: %v", err)
 	}
 }
+
+func TestValidateRejectsUnmatchableExpected(t *testing.T) {
+	tests := []struct {
+		name    string
+		typ     string
+		val     string
+		wantErr string // empty means valid
+	}{
+		{"float overflow", "float64", `1e400`, "overflows float64"},
+		{"float negative overflow", "float64", `-1e400`, "overflows float64"},
+		{"float max ok", "float64", `1.7976931348623157e308`, ""},
+		{"float underflow ok", "float64", `1e-400`, ""},
+		{"float negative zero ok", "float64", `-0`, ""},
+		{"int negative zero", "int64", `-0`, "negative zero"},
+		{"int zero ok", "int64", `0`, ""},
+		{"bytes trailing bits", "bytes", `"aGl="`, "not canonical base64"},
+		{"bytes newline", "bytes", `"aGk=\n"`, "not canonical base64"},
+		{"bytes canonical ok", "bytes", `"aGk="`, ""},
+		{"nested overflow", "list<float64>", `[1,1e400]`, "at $[1]: float64 value 1e400 overflows float64"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := contract.Contract{Verb: "Get", Object: "Value", Inputs: []contract.Param{{Name: "x", Type: "string"}},
+				Outputs: []string{tt.typ}}
+			s := Suite{{Name: "only", Category: "happy", Input: raws(`"a"`), Expect: Expect{Output: raws(tt.val)}}}
+			err := s.Validate(c)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			for _, want := range []string{`vectors[0]`, `"only"`, `output[0]`} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q lacks %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestInputsAreNotHeldToExpectedRules(t *testing.T) {
+	if err := checkShape(json.RawMessage(`-0`), mustType(t, "int64")); err != nil {
+		t.Fatalf("input -0: %v", err)
+	}
+	if err := checkShape(json.RawMessage(`"aGl="`), mustType(t, "bytes")); err != nil {
+		t.Fatalf("input non-canonical bytes: %v", err)
+	}
+}

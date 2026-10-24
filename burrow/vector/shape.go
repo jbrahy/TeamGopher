@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
+	"strconv"
 	"strings"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -18,6 +20,17 @@ var maxSafeBig = big.NewInt(MaxSafeInteger)
 // The error starts with "at <path>:" where the path is $ plus the field and
 // index steps down to the offending value.
 func checkShape(raw json.RawMessage, t contract.Type) error {
+	return checkValue(raw, t, false)
+}
+
+// checkExpected is checkShape for an expected output value, which must also be
+// something a correct body can produce: a float64 within range, an int64 that
+// is not -0 and bytes in canonical base64.
+func checkExpected(raw json.RawMessage, t contract.Type) error {
+	return checkValue(raw, t, true)
+}
+
+func checkValue(raw json.RawMessage, t contract.Type, expected bool) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
@@ -27,7 +40,7 @@ func checkShape(raw json.RawMessage, t contract.Type) error {
 	if dec.More() {
 		return errors.New("at $: trailing data after value")
 	}
-	if err := walkShape(v, t); err != nil {
+	if err := walkShape(v, t, expected); err != nil {
 		var pe *pathError
 		if errors.As(err, &pe) {
 			return fmt.Errorf("at $%s: %s", pe.path, pe.msg)
@@ -72,12 +85,12 @@ func jsonKind(v any) string {
 	return "object"
 }
 
-func walkShape(v any, t contract.Type) error {
+func walkShape(v any, t contract.Type, expected bool) error {
 	if t.Kind == contract.KindOptional {
 		if v == nil {
 			return nil
 		}
-		return walkShape(v, *t.Elem)
+		return walkShape(v, *t.Elem, expected)
 	}
 	if v == nil {
 		return shapeErr("null for non-optional %s", t)
@@ -92,22 +105,37 @@ func walkShape(v any, t contract.Type) error {
 			return shapeErr("want boolean, got %s", jsonKind(v))
 		}
 	case contract.KindFloat64:
-		if _, ok := v.(json.Number); !ok {
+		n, ok := v.(json.Number)
+		if !ok {
 			return shapeErr("want number, got %s", jsonKind(v))
+		}
+		if expected {
+			if f, _ := strconv.ParseFloat(n.String(), 64); math.IsInf(f, 0) {
+				return shapeErr("float64 value %s overflows float64", n)
+			}
 		}
 	case contract.KindInt64:
 		n, ok := v.(json.Number)
 		if !ok {
 			return shapeErr("want integer, got %s", jsonKind(v))
 		}
-		return checkInt(n.String())
+		if err := checkInt(n.String()); err != nil {
+			return err
+		}
+		if expected && n.String() == "-0" {
+			return shapeErr("int64 value -0 is negative zero, which no body produces")
+		}
 	case contract.KindBytes:
 		s, ok := v.(string)
 		if !ok {
 			return shapeErr("want base64 string, got %s", jsonKind(v))
 		}
-		if _, err := base64.StdEncoding.DecodeString(s); err != nil {
+		dec, err := base64.StdEncoding.DecodeString(s)
+		if err != nil {
 			return shapeErr("bytes value is not padded standard base64")
+		}
+		if expected && base64.StdEncoding.EncodeToString(dec) != s {
+			return shapeErr("bytes value is not canonical base64, re-encoding it gives %q", base64.StdEncoding.EncodeToString(dec))
 		}
 	case contract.KindList:
 		arr, ok := v.([]any)
@@ -115,7 +143,7 @@ func walkShape(v any, t contract.Type) error {
 			return shapeErr("want array, got %s", jsonKind(v))
 		}
 		for i, e := range arr {
-			if err := walkShape(e, *t.Elem); err != nil {
+			if err := walkShape(e, *t.Elem, expected); err != nil {
 				return prefixPath(fmt.Sprintf("[%d]", i), err)
 			}
 		}
@@ -128,7 +156,7 @@ func walkShape(v any, t contract.Type) error {
 			return shapeErr("want object, got %s", jsonKind(v))
 		}
 		for k, e := range obj {
-			if err := walkShape(e, *t.Elem); err != nil {
+			if err := walkShape(e, *t.Elem, expected); err != nil {
 				return prefixPath("."+k, err)
 			}
 		}
@@ -142,7 +170,7 @@ func walkShape(v any, t contract.Type) error {
 			if !present {
 				return shapeErr("missing field %q", f.Name)
 			}
-			if err := walkShape(e, f.Type); err != nil {
+			if err := walkShape(e, f.Type, expected); err != nil {
 				return prefixPath("."+f.Name, err)
 			}
 		}
