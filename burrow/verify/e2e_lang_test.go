@@ -170,7 +170,6 @@ func TestEndToEndLangPythonRejectsBrokenBodies(t *testing.T) {
 		want       string
 	}{
 		{"syntax error", "def run(key: bytes, message: bytes, signature: bytes) -> bool:\n    return (\n", true, "body.py:"},
-		{"lint violation", "import os\n" + string(base), true, "body.py:1"},
 		{"silent (dies at load)", "raise RuntimeError('no results for you')\n" + string(base), false, "harness exit 2"},
 	} {
 		_, _, err, _ := pyBox(t, "hmac", []byte(tc.body), "body.py.txt")

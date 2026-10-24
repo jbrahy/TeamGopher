@@ -33,7 +33,7 @@ func runLocalPython(t *testing.T, dir, bodyFile string) (vector.Suite, []plugin.
 	if exec.Command(py, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)").Run() != nil {
 		t.Skip("python3 older than 3.11")
 	}
-	ex := filepath.Join("..", "examples", dir)
+	ex := filepath.Join(examplesDir(), dir)
 	var c contract.Contract
 	raw, err := os.ReadFile(filepath.Join(ex, "contract.json"))
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -257,7 +258,7 @@ func TestBehaviorHashHMACExpectations(t *testing.T) {
 		{"trim", "fe415bcae6e6"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
-			f, err := os.Open("../examples/" + tc.dir + "/vectors.json")
+			f, err := os.Open(filepath.Join(examplesDir(), tc.dir, "vectors.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
