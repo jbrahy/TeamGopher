@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
