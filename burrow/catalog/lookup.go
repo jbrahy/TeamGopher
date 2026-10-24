@@ -56,9 +56,15 @@ type Result struct {
 
 // Lookup finds an existing function for want: an exact intent key hit, else
 // the first of the 3 nearest embeddings that v verifies, else OutcomeNone.
-// The exact path never touches e or v. Any error from the store, e or v is
+// The exact path never calls e or v. A non-nil e with an invalid model name
+// is rejected before the store is touched. Any error from the store, e or v is
 // returned, never treated as "no match".
 func (s *Store) Lookup(ctx context.Context, e Embedder, v Verifier, want contract.Contract) (Result, error) {
+	if e != nil {
+		if err := validateModel(e.Model()); err != nil {
+			return Result{}, fmt.Errorf("lookup embedder: %w", err)
+		}
+	}
 	key, err := want.Key()
 	if err != nil {
 		return Result{}, fmt.Errorf("lookup key: %w", err)
@@ -81,11 +87,11 @@ func (s *Store) Lookup(ctx context.Context, e Embedder, v Verifier, want contrac
 	if err != nil {
 		return Result{}, fmt.Errorf("lookup canonical: %w", err)
 	}
-	vec, err := e.Embed(ctx, text)
+	vec, err := e.Embed(ctx, text, RoleQuery)
 	if err != nil {
 		return Result{}, fmt.Errorf("lookup embed: %w", err)
 	}
-	matches, err := s.Nearest(ctx, vec, lookupCandidates)
+	matches, err := s.Nearest(ctx, vec, lookupCandidates, e.Model())
 	if err != nil {
 		return Result{}, fmt.Errorf("lookup nearest: %w", err)
 	}

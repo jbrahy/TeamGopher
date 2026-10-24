@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/TeamGopher/burrow/contract"
 )
 
-const epsilon = 1e-6
+const (
+	epsilon  = 1e-6
+	zeroHash = "0000000000000000000000000000000000000000000000000000000000000000"
+)
 
 // vec builds an EmbeddingDim vector from leading values, zeros elsewhere.
 func vec(lead ...float32) []float32 {
@@ -39,18 +43,18 @@ func TestSearchRejectsBadInputWithoutDB(t *testing.T) {
 	}
 	for _, tc := range setCases {
 		t.Run("set "+tc.name, func(t *testing.T) {
-			if err := s.SetEmbedding(ctx, "abc", tc.v); err == nil {
+			if err := s.SetEmbedding(ctx, zeroHash, tc.v, fakeModel); err == nil {
 				t.Fatal("expected error")
 			}
 		})
 		t.Run("nearest "+tc.name, func(t *testing.T) {
-			if _, err := s.Nearest(ctx, tc.v, 1); err == nil {
+			if _, err := s.Nearest(ctx, tc.v, 1, fakeModel); err == nil {
 				t.Fatal("expected error")
 			}
 		})
 	}
 	for _, n := range []int{0, -1} {
-		if _, err := s.Nearest(ctx, vec(1), n); err == nil {
+		if _, err := s.Nearest(ctx, vec(1), n, fakeModel); err == nil {
 			t.Fatalf("n = %d: expected error", n)
 		}
 	}
@@ -92,12 +96,12 @@ func TestNearestOrderAndDistance(t *testing.T) {
 		{kc.Hash, vec(1, 1, 0)},
 		{kp.Hash, vec(-1, 0, 0)},
 	} {
-		if err := s.SetEmbedding(ctx, e.hash, e.v); err != nil {
+		if err := s.SetEmbedding(ctx, e.hash, e.v, fakeModel); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	got, err := s.Nearest(ctx, vec(1, 0, 0), 10)
+	got, err := s.Nearest(ctx, vec(1, 0, 0), 10, fakeModel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +123,7 @@ func TestNearestOrderAndDistance(t *testing.T) {
 	}
 
 	t.Run("n limits", func(t *testing.T) {
-		got, err := s.Nearest(ctx, vec(1, 0, 0), 2)
+		got, err := s.Nearest(ctx, vec(1, 0, 0), 2, fakeModel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +133,7 @@ func TestNearestOrderAndDistance(t *testing.T) {
 	})
 
 	t.Run("orthogonal is distance 1", func(t *testing.T) {
-		got, err := s.Nearest(ctx, vec(0, 1, 0), 3)
+		got, err := s.Nearest(ctx, vec(0, 1, 0), 3, fakeModel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,10 +143,10 @@ func TestNearestOrderAndDistance(t *testing.T) {
 	})
 
 	t.Run("replace embedding", func(t *testing.T) {
-		if err := s.SetEmbedding(ctx, kp.Hash, vec(1, 0, 0)); err != nil {
+		if err := s.SetEmbedding(ctx, kp.Hash, vec(1, 0, 0), fakeModel); err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.Nearest(ctx, vec(1, 0, 0), 3)
+		got, err := s.Nearest(ctx, vec(1, 0, 0), 3, fakeModel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,9 +162,89 @@ func TestNearestOrderAndDistance(t *testing.T) {
 
 func TestSetEmbeddingUnknownHash(t *testing.T) {
 	s, _ := newTestStore(t)
-	err := s.SetEmbedding(context.Background(),
-		"0000000000000000000000000000000000000000000000000000000000000000", vec(1))
+	err := s.SetEmbedding(context.Background(), zeroHash, vec(1), fakeModel)
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
+}
+
+var badModels = []string{"", "Upper", "has space", "-lead", ".lead", "bad/slash", strings.Repeat("a", 65)}
+
+func TestSetEmbeddingRejectsBadModelAndHashWithoutDB(t *testing.T) {
+	s := NewStore(nil)
+	ctx := context.Background()
+	for _, m := range badModels {
+		if err := s.SetEmbedding(ctx, zeroHash, vec(1), m); err == nil {
+			t.Fatalf("model %q: expected error", m)
+		}
+		if _, err := s.Nearest(ctx, vec(1), 1, m); err == nil {
+			t.Fatalf("nearest model %q: expected error", m)
+		}
+	}
+	for _, h := range []string{"", "abc", "A" + zeroHash[1:], zeroHash + "0"} {
+		if err := s.SetEmbedding(ctx, h, vec(1), fakeModel); err == nil {
+			t.Fatalf("hash %q: expected error", h)
+		}
+	}
+}
+
+func TestNearestIgnoresOtherModels(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	k, _, err := s.Put(ctx, loadFixture(t, "retry_a.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEmbedding(ctx, k.Hash, vec(1, 0, 0), "model-a"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Nearest(ctx, vec(1, 0, 0), 5, "model-b")
+	if err != nil || len(got) != 0 {
+		t.Fatalf("model-b: got %v, err %v, want nothing", got, err)
+	}
+	got, err = s.Nearest(ctx, vec(1, 0, 0), 5, "model-a")
+	if err != nil || len(got) != 1 || got[0].Key != k {
+		t.Fatalf("model-a: got %v, err %v", got, err)
+	}
+}
+
+func TestReEmbedUnderNewModelReplacesBothColumns(t *testing.T) {
+	s, pool := newTestStore(t)
+	ctx := context.Background()
+	k, _, err := s.Put(ctx, loadFixture(t, "retry_a.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"model-a", "model-b"} {
+		v := vec(1, 0, 0)
+		if m == "model-b" {
+			v = vec(0, 1, 0)
+		}
+		if err := s.SetEmbedding(ctx, k.Hash, v, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var model string
+	var dist float64
+	err = pool.QueryRow(ctx,
+		`select embedding_model, (embedding <=> $1::vector)::float8 from functions where intent_hash = $2`,
+		mustVectorText(t, vec(0, 1, 0)), k.Hash).Scan(&model, &dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if model != "model-b" || math.Abs(dist) > epsilon {
+		t.Fatalf("model %q distance %v, want model-b 0", model, dist)
+	}
+	if got, err := s.Nearest(ctx, vec(1, 0, 0), 5, "model-a"); err != nil || len(got) != 0 {
+		t.Fatalf("model-a after re-embed: %v, %v", got, err)
+	}
+}
+
+func mustVectorText(t *testing.T, v []float32) string {
+	t.Helper()
+	text, err := vectorText(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
 }

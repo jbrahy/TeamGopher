@@ -131,3 +131,31 @@ func TestMigrateTwiceIsNoop(t *testing.T) {
 		t.Fatalf("second run applied %d files, want 0", n)
 	}
 }
+
+func TestMigration0003EmbeddingModel(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	cases := []struct {
+		name  string
+		query string
+	}{
+		{"column", `select count(*) from information_schema.columns where table_schema = current_schema() and table_name = 'functions' and column_name = 'embedding_model' and data_type = 'text' and is_nullable = 'YES'`},
+		{"index", `select count(*) from pg_indexes where schemaname = current_schema() and indexname = 'functions_embedding_model_idx'`},
+		{"recorded", `select count(*) from schema_migrations where version = '0003_embedding_model.sql'`},
+	}
+	for _, c := range cases {
+		var got int
+		if err := pool.QueryRow(ctx, c.query).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != 1 {
+			t.Fatalf("%s: count = %d, want 1", c.name, got)
+		}
+	}
+}

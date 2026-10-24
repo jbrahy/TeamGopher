@@ -4,19 +4,33 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/TeamGopher/burrow/contract"
 )
 
+const fakeModel = "fake-model"
+
 type fakeEmbedder struct {
 	calls int
+	model string
 	vec   []float32
 	err   error
+	role  Role
+	text  string
 }
 
-func (f *fakeEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
+func (f *fakeEmbedder) Model() string {
+	if f.model == "" {
+		return fakeModel
+	}
+	return f.model
+}
+
+func (f *fakeEmbedder) Embed(ctx context.Context, text string, role Role) ([]float32, error) {
 	f.calls++
+	f.role, f.text = role, text
 	return f.vec, f.err
 }
 
@@ -51,7 +65,7 @@ func seedCandidates(t *testing.T, s *Store) []contract.IntentKey {
 		if err != nil || !created {
 			t.Fatalf("put: created=%v err=%v", created, err)
 		}
-		if err := s.SetEmbedding(ctx, k.Hash, v); err != nil {
+		if err := s.SetEmbedding(ctx, k.Hash, v, fakeModel); err != nil {
 			t.Fatal(err)
 		}
 		keys = append(keys, k)
@@ -112,6 +126,13 @@ func TestLookupVerifiedStopsAtFirstApproval(t *testing.T) {
 	}
 	if v.calls != 2 || e.calls != 1 {
 		t.Fatalf("calls: verifier %d embedder %d, want 2 1", v.calls, e.calls)
+	}
+	canonical, err := wantNotInCatalog(t).Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.role != RoleQuery || e.text != canonical {
+		t.Fatalf("embedded %q with role %d, want canonical form with RoleQuery", e.text, e.role)
 	}
 }
 
@@ -176,6 +197,29 @@ func TestLookupErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLookupRejectsBadModelBeforeDB(t *testing.T) {
+	s := NewStore(nil) // a nil pool panics if touched
+	for _, m := range []string{"Upper", "has space", "-lead", strings.Repeat("a", 65)} {
+		e := &fakeEmbedder{model: m, vec: vec(1)}
+		if _, err := s.Lookup(context.Background(), e, &fakeVerifier{}, wantNotInCatalog(t)); err == nil {
+			t.Fatalf("model %q: expected error", m)
+		}
+		if e.calls != 0 {
+			t.Fatalf("model %q: embedder called", m)
+		}
+	}
+	if _, err := s.Lookup(context.Background(), emptyModelEmbedder{}, &fakeVerifier{}, wantNotInCatalog(t)); err == nil {
+		t.Fatal("empty model: expected error")
+	}
+}
+
+type emptyModelEmbedder struct{}
+
+func (emptyModelEmbedder) Model() string { return "" }
+func (emptyModelEmbedder) Embed(context.Context, string, Role) ([]float32, error) {
+	return vec(1), nil
 }
 
 func TestOutcomeString(t *testing.T) {
