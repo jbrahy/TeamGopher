@@ -10,7 +10,7 @@ server log, so a failure can be matched to a log line).
 ## Authentication
 
 Every endpoint except `GET /healthz` needs `Authorization: Bearer <token>`. The token is the contents of
-`/etc/burrow/token` by default (override with `BURROW_TOKEN_FILE`; on devbox the token file is `/etc/burrow-token/token`, root:gophermind 640, readable by the `gophermind` user; the service reads its own private copy through systemd `LoadCredential`). The scheme name is case-insensitive (`Bearer`, `bearer`), followed by exactly one space or tab. A missing,
+`/etc/burrow-token/token` by default (override with `BURROW_TOKEN_FILE`; on devbox the token file is `/etc/burrow-token/token`, root:gophermind 640, readable by the `gophermind` user; the service reads its own private copy through systemd `LoadCredential`). The scheme name is case-insensitive (`Bearer`, `bearer`), followed by exactly one space or tab. A missing,
 malformed or wrong token gets 401 with `WWW-Authenticate: Bearer`. A wrong method on a known path is 405 with an
 `Allow` header; callers without a valid token get 401 first.
 
@@ -193,7 +193,7 @@ ambiguous prefix is 400. An unknown key, or one without a verified Go rendering,
 
 ## Operating notes
 
-- `burrow serve` reads `BURROW_DSN`, `BURROW_TOKEN_FILE` (default `/etc/burrow/token`), `BURROW_ADDR` (default
+- `burrow serve` reads `BURROW_DSN`, `BURROW_TOKEN_FILE` (default `/etc/burrow-token/token`), `BURROW_ADDR` (default
   `127.0.0.1:8085`), `BURROW_EMBED_URL` and `BURROW_EMBED_MODEL`, `BURROW_LLM_URL` and `BURROW_LLM_MODEL`. It refuses
   to start, before touching the database or the port, when the token file is missing, empty, under 32 bytes, readable
   by other users or a symlink, or when the address is not a loopback IP literal with a numeric port

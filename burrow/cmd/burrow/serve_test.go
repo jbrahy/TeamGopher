@@ -212,3 +212,9 @@ func (s *syncBuffer) String() string {
 	defer s.mu.Unlock()
 	return s.b.String()
 }
+
+func TestDefaultTokenFile(t *testing.T) {
+	if defaultTokenFile != "/etc/burrow-token/token" {
+		t.Fatalf("defaultTokenFile = %q", defaultTokenFile)
+	}
+}

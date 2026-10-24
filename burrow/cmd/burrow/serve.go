@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	defaultTokenFile = "/etc/burrow/token"
+	defaultTokenFile = "/etc/burrow-token/token"
 	defaultAddr      = "127.0.0.1:8085"
 	defaultLLMURL    = "http://10.20.0.2:8082"
 	defaultLLMModel  = "qwen3.6-35b-a3b"
