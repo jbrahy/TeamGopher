@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +18,80 @@ import (
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/vector"
 )
+
+// goModDirective returns the version of the go directive in a go.mod, or "".
+func goModDirective(mod []byte) string {
+	for _, line := range strings.Split(string(mod), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 && f[0] == "go" {
+			return f[1]
+		}
+	}
+	return ""
+}
+
+// goVersionParts reads the leading numeric fields of a version such as
+// "go1.26.8", "1.27" or "go1.27rc1" (a pre-release suffix is ignored).
+func goVersionParts(v string) ([]int, bool) {
+	v = strings.TrimPrefix(v, "go")
+	var parts []int
+	for _, p := range strings.Split(v, ".") {
+		end := 0
+		for end < len(p) && p[end] >= '0' && p[end] <= '9' {
+			end++
+		}
+		if end == 0 {
+			break
+		}
+		n, _ := strconv.Atoi(p[:end])
+		parts = append(parts, n)
+		if end < len(p) {
+			break
+		}
+	}
+	return parts, len(parts) >= 2
+}
+
+// goOlderThan reports whether toolchain version have (GOVERSION) is older than
+// want (a go.mod directive). ok is false when either cannot be parsed.
+func goOlderThan(have, want string) (older, ok bool) {
+	h, hok := goVersionParts(have)
+	w, wok := goVersionParts(want)
+	if !hok || !wok {
+		return false, false
+	}
+	for i := 0; i < 3; i++ {
+		var a, b int
+		if i < len(h) {
+			a = h[i]
+		}
+		if i < len(w) {
+			b = w[i]
+		}
+		if a != b {
+			return a < b, true
+		}
+	}
+	return false, true
+}
+
+// skipIfGoTooOld skips when the local go is older than go.mod's go directive:
+// the generated project cannot build with it.
+func skipIfGoTooOld(t *testing.T, goBin string) {
+	t.Helper()
+	mod, err := os.ReadFile(filepath.Join("..", "go.mod"))
+	if err != nil {
+		return
+	}
+	out, err := exec.Command(goBin, "env", "GOVERSION").Output()
+	if err != nil {
+		return
+	}
+	have, want := strings.TrimSpace(string(out)), goModDirective(mod)
+	if older, ok := goOlderThan(have, want); ok && older {
+		t.Skipf("local go %s is older than go.mod's go %s", have, want)
+	}
+}
 
 // runLocalGo generates the Go project for an example body, builds and runs it
 // with the laptop's go toolchain and returns the suite and results. It runs only
@@ -29,6 +105,7 @@ func runLocalGo(t *testing.T, dir string, body []byte) (vector.Suite, []plugin.R
 	if err != nil {
 		t.Skip("go not found")
 	}
+	skipIfGoTooOld(t, goBin)
 	ex := filepath.Join(examplesDir(), dir)
 	raw, err := os.ReadFile(filepath.Join(ex, "contract.json"))
 	if err != nil {
