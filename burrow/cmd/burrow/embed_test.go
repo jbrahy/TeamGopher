@@ -1,0 +1,221 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestRunEmbedUsage(t *testing.T) {
+	for _, args := range [][]string{
+		{"embed"},
+		{"embed", "k", "--all"},
+		{"embed", "--all", "k"},
+		{"embed", "k", "j"},
+		{"embed", "--bogus"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 2 {
+			t.Errorf("%v: exit %d", args, code)
+		}
+		if !strings.Contains(errb.String(), "  embed <key | --all>") || out.Len() != 0 {
+			t.Errorf("%v: stdout %q stderr %q", args, out.String(), errb.String())
+		}
+	}
+}
+
+func TestRunEmbedBadConfigBeforeDB(t *testing.T) {
+	t.Setenv("BURROW_DSN", "")
+	for _, tt := range []struct{ url, model string }{
+		{"ftp://10.0.0.1:1", "nomic-embed-text"},
+		{"not a url", "nomic-embed-text"},
+		{"http://127.0.0.1:1", "BAD MODEL"},
+	} {
+		t.Setenv("BURROW_EMBED_URL", tt.url)
+		t.Setenv("BURROW_EMBED_MODEL", tt.model)
+		for _, arg := range []string{"--all", "k"} {
+			var out, errb bytes.Buffer
+			if code := run([]string{"embed", arg}, &out, &errb); code != 1 {
+				t.Fatalf("%v %s: exit %d", tt, arg, code)
+			}
+			if !strings.HasPrefix(errb.String(), "burrow: embed ") || strings.Contains(errb.String(), "BURROW_DSN") || out.Len() != 0 {
+				t.Errorf("%v %s: stdout %q stderr %q", tt, arg, out.String(), errb.String())
+			}
+		}
+	}
+}
+
+// embedServer speaks the /v1/embeddings shape with a deterministic 768-float
+// vector per input and fails inputs that contain any marker in fail.
+type embedServer struct {
+	*httptest.Server
+	calls atomic.Int32
+	fail  atomic.Value
+}
+
+func newEmbedServer(t *testing.T) *embedServer {
+	t.Helper()
+	s := &embedServer{}
+	s.fail.Store("")
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.calls.Add(1)
+		var req struct{ Input string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		if m := s.fail.Load().(string); m != "" && strings.Contains(req.Input, m) {
+			http.Error(w, "boom "+req.Input, 500)
+			return
+		}
+		sum := sha256.Sum256([]byte(req.Input))
+		parts := make([]string, catalog.EmbeddingDim)
+		for i := range parts {
+			parts[i] = fmt.Sprintf("%d", int(sum[i%32])+i%7+1)
+		}
+		fmt.Fprintf(w, `{"data":[{"embedding":[%s]}]}`, strings.Join(parts, ","))
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestRunEmbedDB(t *testing.T) {
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+	t.Setenv("BURROW_DSN", dsn)
+	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
+
+	srv := newEmbedServer(t)
+	t.Setenv("BURROW_EMBED_URL", srv.URL)
+	t.Setenv("BURROW_EMBED_MODEL", "model-one")
+
+	do := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		if strings.Contains(out.String()+errb.String(), dsn) {
+			t.Fatalf("%v: output contains the DSN", args)
+		}
+		return code, out.String(), errb.String()
+	}
+	count := func(model string) int {
+		var n int
+		q := "select count(*) from " + schema + ".functions where embedding is not null and embedding_model = $1"
+		if err := admin.QueryRow(ctx, q, model).Scan(&n); err != nil {
+			t.Fatal("count embedded rows failed")
+		}
+		return n
+	}
+
+	if code, _, e := do("migrate"); code != 0 {
+		t.Fatalf("migrate: %d %q", code, e)
+	}
+	files := []string{"../../contract/testdata/retry_a.json", "../../contract/testdata/retry_c.json", "../../examples/hmac/contract.json"}
+	for _, f := range files {
+		if code, _, e := do("store", f); code != 0 {
+			t.Fatalf("store %s: %d %q", f, code, e)
+		}
+	}
+	const (
+		keyA = "http/request/retry@2199fcd9ca20"
+		keyH = "hmac/signature/validate@bc103e9a75b9"
+	)
+
+	code, out, errs := do("embed", "--all")
+	if code != 0 || errs != "" || !strings.HasSuffix(out, "embedded 3, failed 0\n") || strings.Count(out, "embedded ") != 4 || !strings.Contains(out, "embedded "+keyA+"\n") {
+		t.Fatalf("first --all: %d %q %q", code, out, errs)
+	}
+	if n := count("model-one"); n != 3 {
+		t.Errorf("model-one rows = %d", n)
+	}
+
+	calls := srv.calls.Load()
+	if code, out, errs := do("embed", "--all"); code != 0 || out != "embedded 0, failed 0\n" || errs != "" || srv.calls.Load() != calls {
+		t.Errorf("second --all: %d %q %q calls %d->%d", code, out, errs, calls, srv.calls.Load())
+	}
+
+	t.Setenv("BURROW_EMBED_MODEL", "model-two")
+	if code, out, _ := do("embed", "--all"); code != 0 || !strings.HasSuffix(out, "embedded 3, failed 0\n") {
+		t.Errorf("model change --all: %d %q", code, out)
+	}
+	if count("model-one") != 0 || count("model-two") != 3 {
+		t.Errorf("rows after model change: one %d two %d", count("model-one"), count("model-two"))
+	}
+
+	// One failing row: the others are still embedded, the failure is
+	// reported by class only, and the exit code is 1.
+	f, err := os.Open(files[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	hc, err := contract.Load(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	canon, err := hc.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.fail.Store(canon)
+	t.Setenv("BURROW_EMBED_MODEL", "model-three")
+	code, out, errs = do("embed", "--all")
+	if code != 1 || !strings.HasSuffix(out, "embedded 2, failed 1\n") || errs != "failed "+keyH+": embedder error\n" {
+		t.Fatalf("failing --all: %d %q %q", code, out, errs)
+	}
+	if strings.Contains(out+errs, canon) || strings.Contains(errs, "boom") {
+		t.Error("failure output quotes contract or server text")
+	}
+	if n := count("model-three"); n != 2 {
+		t.Errorf("model-three rows = %d, want 2", n)
+	}
+	srv.fail.Store("")
+	if code, out, _ := do("embed", "--all"); code != 0 || !strings.HasSuffix(out, "embedded 1, failed 0\n") || count("model-three") != 3 {
+		t.Errorf("retry --all: %d %q", code, out)
+	}
+
+	t.Setenv("BURROW_EMBED_MODEL", "model-four")
+	if code, out, e := do("embed", keyH); code != 0 || out != "embedded "+keyH+"\n" || e != "" {
+		t.Errorf("embed key: %d %q %q", code, out, e)
+	}
+	if n := count("model-four"); n != 1 {
+		t.Errorf("model-four rows = %d, want 1", n)
+	}
+	if code, out, e := do("embed", "hmac/signature/validate@000000000000"); code != 1 || out != "" || !strings.HasPrefix(e, "burrow: resolve key") {
+		t.Errorf("unknown key: %d %q %q", code, out, e)
+	}
+}

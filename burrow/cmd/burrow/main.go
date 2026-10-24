@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/TeamGopher/burrow/catalog"
@@ -24,11 +25,13 @@ const usage = `usage: burrow <command>
   vectors <key> <vectors.json>
   verify <key> <body.go>
   get <key> <lang>
+  embed <key | --all>
   migrate`
 
 const (
-	commandTimeout = 30 * time.Second
-	verifyTimeout  = 3 * time.Minute
+	commandTimeout  = 30 * time.Second
+	verifyTimeout   = 3 * time.Minute
+	embedAllTimeout = 10 * time.Minute
 )
 
 func main() {
@@ -40,6 +43,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if !validArgs(args) {
 		fmt.Fprintln(stderr, usage)
 		return 2
+	}
+	if args[0] == "embed" {
+		return runEmbed(args[1], stdout, stderr)
 	}
 	var out string
 	var err error
@@ -91,6 +97,8 @@ func validArgs(args []string) bool {
 		return len(args) == 2
 	case "vectors", "verify", "get":
 		return len(args) == 3
+	case "embed":
+		return len(args) == 2 && (args[1] == "--all" || !strings.HasPrefix(args[1], "-"))
 	case "migrate":
 		return len(args) == 1
 	}
