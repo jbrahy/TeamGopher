@@ -14,7 +14,8 @@
 // execution-free check. The real boundaries are the scan, the absence of
 // BEGIN-like blocks and the container (no network, read-only, capabilities
 // dropped, pid and memory limits). Frame introspection (caller, B, PadWalker)
-// is refused by the lint and absent from the image.
+// is refused by the lint only (B is core Perl and is
+// present in the image).
 //
 // Input decoding versus Go: unknown keys of a record input are ignored (Go
 // ignores them too). A null for a non-optional value and a missing
