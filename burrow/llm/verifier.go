@@ -30,7 +30,6 @@ var (
 const (
 	defaultTimeout = 120 * time.Second
 	maxBodyBytes   = 1 << 20
-	maxErrBody     = 200
 	maxModelBytes  = 128
 	maxTokens      = 400
 )
@@ -155,8 +154,7 @@ func (c *Chat) Complete(ctx context.Context, system, user string, format json.Ra
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
-		return "", fmt.Errorf("llm: status %d: %s", resp.StatusCode, sanitize(snippet))
+		return "", fmt.Errorf("llm: status %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {
@@ -382,15 +380,6 @@ func stripThink(s string) string {
 		}
 	}
 	return s
-}
-
-func sanitize(b []byte) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, string(b))
 }
 
 // StripThink removes closed think blocks from model text; a lone closing tag

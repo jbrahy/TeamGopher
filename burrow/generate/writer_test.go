@@ -414,3 +414,20 @@ func TestErrorsDoNotEchoModelText(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestWriteErrorsCarryNoModelText(t *testing.T) {
+	for name, text := range map[string]string{
+		"unknown field": `{"code":"package main","SECRETMODELTEXT":1}`,
+		"wrong type":    `{"code":SECRETMODELTEXT}`,
+		"bad key":       `{"SECRETMODELTEXT":"x"}`,
+	} {
+		f := newFake(t, 200, reply(text))
+		_, err := f.model(t).Write(context.Background(), sampleReq())
+		if !errors.Is(err, ErrBadAnswer) {
+			t.Errorf("%s: err %v", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "SECRETMODELTEXT") {
+			t.Errorf("%s: error carries model text: %v", name, err)
+		}
+	}
+}

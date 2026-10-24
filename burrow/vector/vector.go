@@ -136,7 +136,7 @@ func (s Suite) Validate(c contract.Contract) error {
 		if err := v.validate(c, inTypes, outTypes); err != nil {
 			return fmt.Errorf("vectors[%d] %w", i, err)
 		}
-		if v.Category == "failure" {
+		if v.Category == "failure" && v.Expect.Failure != "" {
 			hasFailure = true
 		}
 	}

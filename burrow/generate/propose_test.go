@@ -228,3 +228,20 @@ func TestProposeInjectionStaysData(t *testing.T) {
 		t.Fatalf("fields %v", m)
 	}
 }
+
+func TestProposeErrorsCarryNoModelText(t *testing.T) {
+	for name, text := range map[string]string{
+		"unknown field": `{"vectors":[{"name":"a","category":"happy","input":[],"expect":{},"SECRETMODELTEXT":"x"}]}`,
+		"wrong type":    `{"vectors":[{"name":"SECRETMODELTEXT","category":1}]}`,
+		"syntax":        `{"vectors":[SECRETMODELTEXT]}`,
+	} {
+		f := newFake(t, 200, reply(text))
+		_, err := f.model(t).Propose(context.Background(), ProposeRequest{Contract: clampContract()})
+		if !errors.Is(err, ErrBadAnswer) || !errors.Is(err, ErrProposer) || Class(err) != "proposer_parse" {
+			t.Errorf("%s: err %v", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "SECRETMODELTEXT") {
+			t.Errorf("%s: error carries model text: %v", name, err)
+		}
+	}
+}

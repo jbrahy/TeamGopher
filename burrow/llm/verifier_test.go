@@ -264,7 +264,7 @@ func TestSystemPromptContent(t *testing.T) {
 }
 
 func TestErrorsDoNotLeakContract(t *testing.T) {
-	f := newFake(t, 500, "boom\x00\x07 internal")
+	f := newFake(t, 500, "boom\x00\x07 internal SECRETBODYTEXT")
 	want := base()
 	want.Object = "Secret.Thing"
 	cand := want
@@ -275,6 +275,9 @@ func TestErrorsDoNotLeakContract(t *testing.T) {
 	msg := err.Error()
 	if !strings.Contains(msg, "500") {
 		t.Fatalf("no status: %v", msg)
+	}
+	if strings.Contains(msg, "SECRETBODYTEXT") || strings.Contains(msg, "boom") || strings.Contains(msg, "internal") {
+		t.Fatalf("error carries response body text: %v", msg)
 	}
 	for _, s := range []string{"secret.thing", "Secret.Thing", "hmac", "burrow-contract"} {
 		if strings.Contains(strings.ToLower(msg), strings.ToLower(s)) {

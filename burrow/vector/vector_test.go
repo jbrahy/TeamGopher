@@ -57,6 +57,7 @@ func TestValidateRejects(t *testing.T) {
 		{"output count", func(s Suite) Suite { s[0].Expect.Output = raws(`1`, `2`); return s }, nil, "output count"},
 		{"unknown failure", func(s Suite) Suite { s[2].Expect.Failure = "nope"; return s }, nil, "not one of the contract failures"},
 		{"no failure vector", func(s Suite) Suite { return s[:2] }, nil, "at least one failure vector"},
+		{"failure category without expected failure", func(s Suite) Suite { s[2].Expect = Expect{Output: raws(`1`)}; return s }, nil, "at least one failure vector"},
 		{"int beyond 2^53 in input", func(s Suite) Suite { s[0].Input = raws(`"42"`, `9007199254740993`); return s }, nil, "exceeds 2^53"},
 		{"negative int beyond 2^53 in output", func(s Suite) Suite { s[0].Expect.Output = raws(`-9007199254740993`); return s }, nil, "exceeds 2^53"},
 	}

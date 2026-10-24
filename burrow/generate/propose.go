@@ -110,6 +110,8 @@ func (m Model) Propose(ctx context.Context, req ProposeRequest) (vector.Suite, e
 	return s, nil
 }
 
+var errVectorsDecode = errors.New("vectors list does not decode")
+
 var errVectorsShape = errors.New(`answer is not exactly {"vectors":[...]}`)
 
 // parseVectors reads {"vectors":[...]}: think blocks stripped, at most 64 KiB,
@@ -132,7 +134,7 @@ func parseVectors(text string) (vector.Suite, error) {
 	}
 	var s vector.Suite
 	if err := dec.Decode(&s); err != nil {
-		return nil, fmt.Errorf("vectors: %w", err)
+		return nil, errVectorsDecode
 	}
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
 		return nil, errVectorsShape
