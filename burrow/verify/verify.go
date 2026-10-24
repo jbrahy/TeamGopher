@@ -1,0 +1,305 @@
+// Package verify runs a candidate body against a function's stored test
+// vectors in the sandbox and records the outcome as a rendering.
+package verify
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+)
+
+const (
+	langGo     = "go"
+	maxText    = 200
+	maxExactIn = 1 << 53
+)
+
+// Outcome describes a stored rendering produced by Verify.
+type Outcome struct {
+	// Version is the rendering version assigned by the catalog.
+	Version int
+	// Status is "verified" or "candidate".
+	Status string
+	// BehaviorHash is the hash of the results; see behaviorHash.
+	BehaviorHash string
+	// Failing lists the vectors that did not match, for a candidate.
+	Failing []VectorFailure
+}
+
+// VectorFailure is one vector whose result did not match its expectation.
+type VectorFailure struct {
+	Name     string
+	Expected string
+	Actual   string
+}
+
+// Failures is returned by Verify when the body ran but at least one vector
+// did not match. The body was stored as a candidate.
+type Failures struct {
+	Items []VectorFailure
+}
+
+// Error lists each failing vector with its expected and actual result, each
+// capped at 200 bytes.
+func (f *Failures) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d vectors failed", len(f.Items))
+	for _, it := range f.Items {
+		fmt.Fprintf(&b, "\n  %s: expected %s, actual %s", it.Name, capText(it.Expected), capText(it.Actual))
+	}
+	return b.String()
+}
+
+// capText limits s to maxText bytes without splitting a UTF-8 sequence and
+// marks a cut with "...".
+func capText(s string) string {
+	if len(s) <= maxText {
+		return s
+	}
+	cut := maxText
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
+}
+
+// Verify builds body for the function stored under hash, runs it in r against
+// the stored vectors and stores the result as the next go rendering: verified
+// when every vector passes, otherwise candidate with a *Failures error. A
+// compile, sandbox or output-parsing error stores nothing.
+func Verify(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (Outcome, error) {
+	c, err := st.Get(ctx, hash)
+	if err != nil {
+		return Outcome{}, err
+	}
+	suite, err := st.Vectors(ctx, hash)
+	if err != nil {
+		return Outcome{}, err
+	}
+	proj, err := gocode.Generate(c, body)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("generate project: %w", err)
+	}
+	nonce, err := newNonce()
+	if err != nil {
+		return Outcome{}, err
+	}
+	stdin, err := buildStdin(nonce, suite)
+	if err != nil {
+		return Outcome{}, err
+	}
+	stdout, err := r.Run(ctx, proj, stdin)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("run sandbox: %w", err)
+	}
+	results, err := gocode.ParseResults(stdout, nonce)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("parse results: %w", err)
+	}
+	behavior, fails, err := evaluate(suite, results)
+	if err != nil {
+		return Outcome{}, err
+	}
+	rend := catalog.Rendering{IntentHash: hash, Lang: langGo, Body: string(body), BehaviorHash: behavior, Status: "candidate"}
+	if len(fails) == 0 {
+		now := time.Now().UTC()
+		rend.Status, rend.VerifiedAt = "verified", &now
+	}
+	version, err := st.PutRendering(ctx, rend)
+	if err != nil {
+		return Outcome{}, err
+	}
+	out := Outcome{Version: version, Status: rend.Status, BehaviorHash: behavior, Failing: fails}
+	if len(fails) > 0 {
+		return out, &Failures{Items: fails}
+	}
+	return out, nil
+}
+
+// newNonce returns 16 random bytes as hex. The harness echoes it, which is how
+// ParseResults rejects output forged by the function under test.
+func newNonce() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("random nonce: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// buildStdin encodes the harness request from the vectors' inputs only; the
+// expectations never reach the sandbox.
+func buildStdin(nonce string, suite vector.Suite) ([]byte, error) {
+	type vec struct {
+		Input []json.RawMessage `json:"input"`
+	}
+	req := struct {
+		Nonce   string `json:"nonce"`
+		Vectors []vec  `json:"vectors"`
+	}{Nonce: nonce, Vectors: make([]vec, 0, len(suite))}
+	for _, v := range suite {
+		req.Vectors = append(req.Vectors, vec{Input: v.Input})
+	}
+	b, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("encode harness request: %w", err)
+	}
+	return b, nil
+}
+
+// evaluate compares results to the suite in order. It returns the behavior
+// hash and the failing vectors. A result count different from the vector
+// count is an error.
+func evaluate(suite vector.Suite, results []gocode.Result) (string, []VectorFailure, error) {
+	if len(results) != len(suite) {
+		return "", nil, fmt.Errorf("harness returned %d results for %d vectors", len(results), len(suite))
+	}
+	var fails []VectorFailure
+	for i, v := range suite {
+		f, err := compare(v, results[i])
+		if err != nil {
+			return "", nil, err
+		}
+		if f != nil {
+			fails = append(fails, *f)
+		}
+	}
+	hash, err := behaviorHash(results)
+	if err != nil {
+		return "", nil, err
+	}
+	return hash, fails, nil
+}
+
+// compare returns nil when got matches the vector's expectation, otherwise
+// the failure. Values are compared as canonical JSON. An error result never
+// matches.
+func compare(v vector.Vector, got gocode.Result) (*VectorFailure, error) {
+	want, err := describe(v.Expect.Output, v.Expect.Failure, "")
+	if err != nil {
+		return nil, err
+	}
+	have, err := describe(got.Output, got.Failure, got.Error)
+	if err != nil {
+		return nil, err
+	}
+	if got.Error == "" && want == have {
+		return nil, nil
+	}
+	return &VectorFailure{Name: v.Name, Expected: want, Actual: have}, nil
+}
+
+// describe renders a result as text that is equal exactly when the results
+// are equal: "error: <text>", "failure <kind>" or "output <canonical array>".
+func describe(output []json.RawMessage, failure, errText string) (string, error) {
+	switch {
+	case errText != "":
+		return "error: " + errText, nil
+	case failure != "":
+		return "failure " + failure, nil
+	}
+	arr, err := outputArray(output)
+	if err != nil {
+		return "", fmt.Errorf("encode output: %w", err)
+	}
+	canon, err := canonical(arr)
+	if err != nil {
+		return "", err
+	}
+	return "output " + canon, nil
+}
+
+func outputArray(items []json.RawMessage) (json.RawMessage, error) {
+	if items == nil {
+		items = []json.RawMessage{}
+	}
+	return json.Marshal(items)
+}
+
+// behaviorHash is the lowercase hex sha256 of the canonical JSON (sorted keys,
+// normalized numbers, no whitespace) of the array of result objects in vector
+// order. Each element is the harness result as {"output":[...]},
+// {"failure":"..."} or {"error":"..."}.
+func behaviorHash(results []gocode.Result) (string, error) {
+	if results == nil {
+		results = []gocode.Result{}
+	}
+	raw, err := json.Marshal(results)
+	if err != nil {
+		return "", fmt.Errorf("encode results: %w", err)
+	}
+	canon, err := canonical(raw)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(canon))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// canonical re-encodes JSON with sorted object keys and normalized numbers, so
+// key order, whitespace and number formatting never decide a comparison.
+// Integer literals are kept as written; other numbers go through float64.
+func canonical(raw json.RawMessage) (string, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return "", fmt.Errorf("decode json: %w", err)
+	}
+	if dec.More() {
+		return "", errors.New("decode json: trailing data")
+	}
+	b, err := json.Marshal(normalize(v))
+	if err != nil {
+		return "", fmt.Errorf("encode json: %w", err)
+	}
+	return string(b), nil
+}
+
+func normalize(v any) any {
+	switch x := v.(type) {
+	case json.Number:
+		return normNumber(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = normalize(e)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = normalize(e)
+		}
+		return out
+	}
+	return v
+}
+
+func normNumber(n json.Number) json.Number {
+	lit := n.String()
+	if !strings.ContainsAny(lit, ".eE") {
+		return n
+	}
+	f, err := strconv.ParseFloat(lit, 64)
+	if err != nil {
+		return n
+	}
+	if f == float64(int64(f)) && f > -maxExactIn && f < maxExactIn {
+		return json.Number(strconv.FormatInt(int64(f), 10))
+	}
+	return json.Number(strconv.FormatFloat(f, 'g', -1, 64))
+}

@@ -1,0 +1,211 @@
+package verify
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/vector"
+)
+
+func raws(vals ...string) []json.RawMessage {
+	var out []json.RawMessage
+	for _, v := range vals {
+		out = append(out, json.RawMessage(v))
+	}
+	return out
+}
+
+func TestCanonical(t *testing.T) {
+	tests := []struct {
+		name string
+		a, b string
+		same bool
+	}{
+		{"key order", `{"a":1,"b":[2,3]}`, `{"b":[2,3],"a":1}`, true},
+		{"whitespace", `{"a": 1}`, `{"a":1}`, true},
+		{"1 vs 1.0", `1`, `1.0`, true},
+		{"1 vs 1e0", `1`, `1e0`, true},
+		{"100 vs 1e2", `100`, `1e2`, true},
+		{"different numbers", `1`, `2`, false},
+		{"0.5 formats", `0.5`, `5e-1`, true},
+		{"big ints stay exact", `9007199254740993`, `9007199254740992`, false},
+		{"string vs number", `"1"`, `1`, false},
+		{"nested", `{"x":{"b":1.0,"a":[1]}}`, `{"x":{"a":[1],"b":1}}`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, err := canonical(json.RawMessage(tt.a))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := canonical(json.RawMessage(tt.b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (a == b) != tt.same {
+				t.Errorf("canonical(%s)=%s canonical(%s)=%s same=%v want %v", tt.a, a, tt.b, b, a == b, tt.same)
+			}
+		})
+	}
+	if _, err := canonical(json.RawMessage(`{`)); err == nil {
+		t.Error("want error for invalid json")
+	}
+}
+
+func TestCompare(t *testing.T) {
+	tests := []struct {
+		name   string
+		expect vector.Expect
+		got    gocode.Result
+		pass   bool
+	}{
+		{"output equal", vector.Expect{Output: raws(`true`)}, gocode.Result{Output: raws(`true`)}, true},
+		{"output number format", vector.Expect{Output: raws(`{"a":1,"b":2}`)}, gocode.Result{Output: raws(`{"b":2.0,"a":1}`)}, true},
+		{"output differs", vector.Expect{Output: raws(`true`)}, gocode.Result{Output: raws(`false`)}, false},
+		{"output count differs", vector.Expect{Output: raws(`1`, `2`)}, gocode.Result{Output: raws(`1`)}, false},
+		{"output vs failure", vector.Expect{Output: raws(`true`)}, gocode.Result{Failure: "invalid_input"}, false},
+		{"failure equal", vector.Expect{Failure: "invalid_input"}, gocode.Result{Failure: "invalid_input"}, true},
+		{"failure differs", vector.Expect{Failure: "invalid_input"}, gocode.Result{Failure: "other"}, false},
+		{"failure expected got output", vector.Expect{Failure: "invalid_input"}, gocode.Result{Output: raws(`true`)}, false},
+		{"error is a failure", vector.Expect{Output: raws(`true`)}, gocode.Result{Error: "boom"}, false},
+		{"error against expected failure", vector.Expect{Failure: "invalid_input"}, gocode.Result{Error: "boom"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := vector.Vector{Name: "n", Expect: tt.expect}
+			f, err := compare(v, tt.got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (f == nil) != tt.pass {
+				t.Fatalf("failure = %+v, want pass=%v", f, tt.pass)
+			}
+			if f != nil && (f.Name != "n" || f.Expected == "" || f.Actual == "") {
+				t.Errorf("incomplete failure %+v", f)
+			}
+		})
+	}
+	f, _ := compare(vector.Vector{Name: "n", Expect: vector.Expect{Output: raws(`true`)}}, gocode.Result{Error: "boom"})
+	if f == nil || !strings.Contains(f.Actual, "boom") {
+		t.Errorf("error text not recorded: %+v", f)
+	}
+}
+
+func TestBehaviorHash(t *testing.T) {
+	a := []gocode.Result{{Output: raws(`true`)}, {Failure: "invalid_input"}}
+	b := []gocode.Result{{Output: raws(`true`)}, {Failure: "invalid_input"}}
+	h1, err := behaviorHash(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, _ := behaviorHash(b)
+	if h1 != h2 || len(h1) != 64 {
+		t.Errorf("hashes %q %q", h1, h2)
+	}
+	// Number formatting does not change the hash.
+	h3, _ := behaviorHash([]gocode.Result{{Output: raws(`true`)}, {Failure: "invalid_input"}})
+	if h3 != h1 {
+		t.Error("same results hash differently")
+	}
+	n1, _ := behaviorHash([]gocode.Result{{Output: raws(`1`)}})
+	n2, _ := behaviorHash([]gocode.Result{{Output: raws(`1.0`)}})
+	if n1 != n2 {
+		t.Error("number formatting changed the hash")
+	}
+	// Order and content matter.
+	h4, _ := behaviorHash([]gocode.Result{{Failure: "invalid_input"}, {Output: raws(`true`)}})
+	if h4 == h1 {
+		t.Error("order does not matter")
+	}
+	h5, _ := behaviorHash([]gocode.Result{{Output: raws(`false`)}, {Failure: "invalid_input"}})
+	if h5 == h1 {
+		t.Error("content does not matter")
+	}
+}
+
+func TestEvaluate(t *testing.T) {
+	suite := vector.Suite{
+		{Name: "one", Expect: vector.Expect{Output: raws(`true`)}},
+		{Name: "two", Expect: vector.Expect{Failure: "invalid_input"}},
+	}
+	hash, fails, err := evaluate(suite, []gocode.Result{{Output: raws(`true`)}, {Failure: "invalid_input"}})
+	if err != nil || len(fails) != 0 || len(hash) != 64 {
+		t.Fatalf("hash=%q fails=%v err=%v", hash, fails, err)
+	}
+	_, fails, err = evaluate(suite, []gocode.Result{{Output: raws(`false`)}, {Failure: "invalid_input"}})
+	if err != nil || len(fails) != 1 || fails[0].Name != "one" {
+		t.Fatalf("fails=%v err=%v", fails, err)
+	}
+	if _, _, err := evaluate(suite, []gocode.Result{{Output: raws(`true`)}}); err == nil {
+		t.Error("want error for result count mismatch")
+	}
+}
+
+func TestBuildStdin(t *testing.T) {
+	suite := vector.Suite{
+		{Name: "one", Input: raws(`"a"`, `1`), Expect: vector.Expect{Output: raws(`true`)}},
+	}
+	b, err := buildStdin("abc", suite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != `{"nonce":"abc","vectors":[{"input":["a",1]}]}` {
+		t.Errorf("stdin = %s", b)
+	}
+	if strings.Contains(string(b), "expect") || strings.Contains(string(b), "true") {
+		t.Error("expectations leaked into stdin")
+	}
+}
+
+func TestNewNonce(t *testing.T) {
+	a, err := newNonce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := newNonce()
+	if len(a) != 32 || a == b {
+		t.Errorf("nonces %q %q", a, b)
+	}
+}
+
+func TestFailuresError(t *testing.T) {
+	long := strings.Repeat("é", 300)
+	err := error(&Failures{Items: []VectorFailure{
+		{Name: "v1", Expected: "output [true]", Actual: "output [false]"},
+		{Name: "v2", Expected: long, Actual: "error: boom"},
+	}})
+	var f *Failures
+	if !errors.As(err, &f) {
+		t.Fatal("not *Failures")
+	}
+	msg := err.Error()
+	for _, want := range []string{"2 vectors failed", "v1", "expected output [true]", "actual output [false]", "v2", "boom"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message missing %q: %s", want, msg)
+		}
+	}
+	if !utf8.ValidString(msg) {
+		t.Error("message is not valid utf-8")
+	}
+	if strings.Contains(msg, long) {
+		t.Error("long text not capped")
+	}
+}
+
+func TestCap(t *testing.T) {
+	if got := capText("short"); got != "short" {
+		t.Errorf("got %q", got)
+	}
+	got := capText(strings.Repeat("a", 500))
+	if len(got) > maxText+3 || !strings.HasSuffix(got, "...") {
+		t.Errorf("len %d: %q", len(got), got)
+	}
+	got = capText(strings.Repeat("é", 300))
+	if !utf8.ValidString(got) {
+		t.Error("split a rune")
+	}
+}
