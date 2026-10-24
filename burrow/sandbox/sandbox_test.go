@@ -329,8 +329,14 @@ func TestRunDoesNotPassBurrowEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := string(b)
-	if strings.Contains(env, "marker-dsn-value") || strings.Contains(env, "marker-token-path") || strings.Contains(env, "BURROW_") {
-		t.Fatal("a BURROW_ variable reached podman")
+	if strings.Contains(env, "marker-dsn-value") || strings.Contains(env, "marker-token-path") {
+		t.Fatal("a BURROW_ value reached podman")
+	}
+	// Only variable names count: sudo puts the whole command line, BURROW_ words included, into SUDO_COMMAND.
+	for _, line := range strings.Split(env, "\n") {
+		if strings.HasPrefix(line, "BURROW_") {
+			t.Fatalf("a BURROW_ variable reached podman: %.12s", line)
+		}
 	}
 	if !strings.Contains(env, "\nPATH="+d) && !strings.HasPrefix(env, "PATH="+d) {
 		t.Errorf("PATH missing or changed")
