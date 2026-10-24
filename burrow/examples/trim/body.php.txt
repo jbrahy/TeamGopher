@@ -1,0 +1,26 @@
+<?php
+// The set matches Go's unicode.IsSpace, which differs from PHP's trim() (that
+// handles ASCII only and also strips NUL). Code points are walked one by one,
+// so the cost is linear.
+const SPACE = [
+    "\t" => true, "\n" => true, "\v" => true, "\f" => true, "\r" => true, ' ' => true,
+    "\u{0085}" => true, "\u{00a0}" => true, "\u{1680}" => true,
+    "\u{2000}" => true, "\u{2001}" => true, "\u{2002}" => true, "\u{2003}" => true, "\u{2004}" => true,
+    "\u{2005}" => true, "\u{2006}" => true, "\u{2007}" => true, "\u{2008}" => true, "\u{2009}" => true,
+    "\u{200a}" => true, "\u{2028}" => true, "\u{2029}" => true, "\u{202f}" => true, "\u{205f}" => true,
+    "\u{3000}" => true,
+];
+
+function run(string $text): string
+{
+    $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY);
+    $start = 0;
+    $end = count($chars);
+    while ($start < $end && isset(SPACE[$chars[$start]])) {
+        $start++;
+    }
+    while ($end > $start && isset(SPACE[$chars[$end - 1]])) {
+        $end--;
+    }
+    return implode('', array_slice($chars, $start, $end - $start));
+}
