@@ -11,6 +11,7 @@ import (
 	"github.com/TeamGopher/burrow/plugin/perlcode"
 	"github.com/TeamGopher/burrow/plugin/phpcode"
 	"github.com/TeamGopher/burrow/plugin/pycode"
+	"github.com/TeamGopher/burrow/plugin/rustcode"
 )
 
 // Default is the language used when a request names none.
@@ -25,6 +26,7 @@ var registry = map[string]plugin.Language{
 	"perl":   perlcode.Lang{},
 	"php":    phpcode.Lang{},
 	"python": pycode.Lang{},
+	"rust":   rustcode.Lang{},
 }
 
 // Get returns the language registered under name.

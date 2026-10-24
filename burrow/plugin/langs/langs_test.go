@@ -107,3 +107,20 @@ func TestRegistryHasPerl(t *testing.T) {
 		t.Fatalf("Names() = %v", Names())
 	}
 }
+
+func TestRegistryHasRust(t *testing.T) {
+	l, err := Get("rust")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "rust" || l.BodyFile() != "body.rs" {
+		t.Fatalf("got %q %q", l.Name(), l.BodyFile())
+	}
+	found := false
+	for _, n := range Names() {
+		found = found || n == "rust"
+	}
+	if !found {
+		t.Fatalf("Names() = %v", Names())
+	}
+}
