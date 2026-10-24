@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -476,9 +478,9 @@ function run(int $big, ?int $opt, string $data, float $f, bool $flag, array $rec
 		`{"error":"decode input 3: float64 out of range"}`,
 		`{"error":"decode input 2: invalid base64"}`,
 		`{"output":[9007199254740993,null,"YQ==",1.5,true,{"max_attempts":3,"tag":"x"}]}`,
+		`{"output":[9007199254740993,null,"YQ==",1.5,true,{"max_attempts":3,"tag":"x"}]}`,
 		`{"error":"decode input 2: invalid base64"}`,
-		`{"error":"decode input 2: invalid base64"}`,
-		`{"error":"decode input 2: invalid base64"}`,
+		`{"output":[9007199254740993,null,"YQ==",1.5,true,{"max_attempts":3,"tag":"x"}]}`,
 		`{"error":"decode input 2: invalid base64"}`,
 		`{"error":"decode input 5: missing field max_attempts"}`,
 		`{"error":"decode input 5: expected object, got array"}`,
@@ -678,29 +680,71 @@ func TestPhpHarnessMemoryHeavyResults(t *testing.T) {
 // body the Go lint accepts (with the test signature) must pass it.
 func TestPhpLintAndCheckAgree(t *testing.T) {
 	bin := phpBin(t)
+	const workers = 4
 	c := contract.Contract{Verb: "Echo", Object: "Value.Set",
 		Inputs: []contract.Param{{Name: "x", Type: "string"}}, Outputs: []string{"string"}}
-	dir := writeProject(t, c, "<?php\nfunction run(string $x): string\n{\n    return $x;\n}\n")
-	check := func(body string) int {
-		if err := os.WriteFile(filepath.Join(dir, "body.php"), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		_, _, code := runPhp(t, bin, dir, "", "check.php")
-		return code
+	type job struct {
+		name, body string
+		want       int
 	}
+	var jobs []job
 	for _, tc := range lintCases() {
-		if code := check(tc.body); code != 97 {
-			t.Errorf("reject %s: check.php exit %d, Go lint rejects it", tc.name, code)
-		}
+		jobs = append(jobs, job{"reject " + tc.name, tc.body, 97})
 	}
 	for name, body := range lintAccepts(t) {
-		if !strings.Contains(body, "function run(string $x)") {
-			continue
-		}
-		if code := check(body); code != 0 {
-			t.Errorf("accept %s: check.php exit %d, Go lint accepts it", name, code)
+		if strings.Contains(body, "function run(string $x)") {
+			jobs = append(jobs, job{"accept " + name, body, 0})
 		}
 	}
+	dirs := make([]string, workers)
+	for i := range dirs {
+		dirs[i] = writeProject(t, c, "<?php\nfunction run(string $x): string\n{\n    return $x;\n}\n")
+	}
+	ch := make(chan job)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var problems []string
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(dir string) {
+			defer wg.Done()
+			for j := range ch {
+				code, err := checkCode(bin, dir, j.body)
+				if err != nil || code != j.want {
+					mu.Lock()
+					problems = append(problems, fmt.Sprintf("%s: check.php exit %d (%v), want %d", j.name, code, err, j.want))
+					mu.Unlock()
+				}
+			}
+		}(dirs[w])
+	}
+	for _, j := range jobs {
+		ch <- j
+	}
+	close(ch)
+	wg.Wait()
+	for _, p := range problems {
+		t.Error(p)
+	}
+}
+
+// checkCode writes body to dir and returns the exit code of php -n check.php.
+// It never calls t, so worker goroutines may use it.
+func checkCode(bin, dir, body string) (int, error) {
+	if err := os.WriteFile(filepath.Join(dir, "body.php"), []byte(body), 0o600); err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "-n", "check.php")
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + dir}
+	err := cmd.Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode(), nil
+	}
+	return 0, err
 }
 
 func TestPhpHarnessLargeBytes(t *testing.T) {
@@ -714,4 +758,73 @@ func TestPhpHarnessLargeBytes(t *testing.T) {
 	if len(got) != 1 || got[0] != `{"output":[`+b64(big)+`]}` {
 		t.Fatalf("large bytes not echoed intact (%d results)", len(got))
 	}
+}
+
+// scopeBody runs a body written to the project after generation (check.php
+// would reject most of these) and returns stdout, stderr and the exit code.
+func scopeRun(t *testing.T, body string) (string, string, int) {
+	t.Helper()
+	bin := phpBin(t)
+	c := echoContract("string", "string")
+	dir := writeProject(t, c, echoBody)
+	if err := os.WriteFile(filepath.Join(dir, "body.php"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return runPhp(t, bin, dir, request(vec(`"a"`)), harnessArgs...)
+}
+
+// TestPhpHarnessScope: the body is loaded from a plain function, so its top-level
+// code sees none of the harness locals and cannot reach the harness class.
+func TestPhpHarnessScope(t *testing.T) {
+	stdout, stderr, code := scopeRun(t, `<?php
+$seen = json_encode([isset($out), isset($nonce), isset($vectors), isset($req), isset($input), isset($results)]);
+$keys = json_encode(array_keys($GLOBALS));
+define('SEEN', $seen);
+define('KEYS', $keys);
+$out = [];
+$nonce = 5;
+function run(string $v): string
+{
+    return SEEN . KEYS;
+}
+`)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	got := rawResults(t, stdout)
+	if len(got) != 1 || !strings.HasPrefix(got[0], `{"output":["[false,false,false,false,false,false]`) {
+		t.Fatalf("body saw harness locals: %v", got)
+	}
+	for _, name := range []string{`"out"`, `"nonce"`, `"req"`, `"input"`, `"vectors"`, `"results"`, `"doc"`} {
+		if strings.Contains(strings.ReplaceAll(got[0], `\"`, `"`), name+",") || strings.Contains(strings.ReplaceAll(got[0], `\"`, `"`), ","+name+"]") {
+			t.Errorf("harness variable %s is a global: %s", name, got[0])
+		}
+	}
+	for name, body := range map[string]string{
+		"self quit":    "<?php\nself::quit(0, '');\nfunction run(string $v): string\n{\n    return $v;\n}\n",
+		"class quit":   "<?php\nBurrowHarness::quit(0, '');\nfunction run(string $v): string\n{\n    return $v;\n}\n",
+		"static done":  "<?php\nBurrowHarness::$done = true;\nexit(0);\nfunction run(string $v): string\n{\n    return $v;\n}\n",
+		"forged write": "<?php\narray_map('fwr' . 'ite', [$out], ['{\"nonce\":\"n0nce-123\",\"results\":[]}']);\nself::quit(0, '');\nfunction run(string $v): string\n{\n    return $v;\n}\n",
+		"write null":   "<?php\nfwrite($out, '{\"nonce\":\"n0nce-123\",\"results\":[]}');\nexit(0);\nfunction run(string $v): string\n{\n    return $v;\n}\n",
+	} {
+		stdout, stderr, code := scopeRun(t, body)
+		if code != 2 || stdout != "" {
+			t.Errorf("%s: exit %d stdout %q stderr %q, want exit 2 and empty stdout", name, code, stdout, stderr)
+		}
+	}
+}
+
+func TestPhpHarnessGoParity(t *testing.T) {
+	stdout, stderr, code := runHarness(t, echoContract("string", "string"), echoBody, request(
+		vec(`"\ud800x"`), vec(`"a\udc00"`), vec(`"\ud83d\ude00"`), vec(`"\\ud800"`)))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	expect(t, rawResults(t, stdout), []string{
+		"{\"output\":[\"\uFFFDx\"]}", "{\"output\":[\"a\uFFFD\"]}", "{\"output\":[\"\U0001F600\"]}", `{"output":["\\ud800"]}`})
+	stdout, stderr, code = runHarness(t, echoContract("bytes", "bytes"), echoBody, request(vec(`"YQ\r\n=="`), vec(`"Y\nWJj"`)))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	expect(t, rawResults(t, stdout), []string{`{"output":["YQ=="]}`, `{"output":["YWJj"]}`})
 }

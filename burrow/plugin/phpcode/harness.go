@@ -77,6 +77,7 @@ var callPrefixes = []string{
 var forbiddenWords = []string{
 	"include", "require", "include_once", "require_once", "exit", "die", "eval", "echo", "print", "namespace",
 	"global", "stdin", "stdout", "stderr", "bindto", "call", "fromcallable", "__halt_compiler",
+	"burrowharness", "burrow_load_body",
 }
 
 // forbiddenVars are variable names (lower case, no dollar sign) a body may not use.
@@ -110,8 +111,8 @@ var literalCalls = []string{
 var allowedMagic = []string{"__construct", "__tostring"}
 
 // reservedNames are the functions and classes the harness declares; a body
-// may not declare them at the top level.
-var reservedNames = []string{"fail", "burrowfailure", "burrowharness"}
+// may not declare them at any depth.
+var reservedNames = []string{"fail", "burrowfailure", "burrowharness", "burrow_load_body"}
 
 // castWords are the type names of PHP cast operators such as (int).
 var castWords = []string{"int", "integer", "bool", "boolean", "float", "double", "real", "string", "binary", "array", "object", "unset"}
@@ -546,6 +547,39 @@ func isMember(prev *token) bool {
 	return false
 }
 
+// newBefore reports whether the class keyword at toks[i] follows new, past any
+// readonly modifier and attribute groups.
+func newBefore(toks []token, i int) bool {
+	j := i - 1
+	for j >= 0 {
+		tk := toks[j]
+		if tk.kind == 'i' && strings.EqualFold(tk.text, "readonly") {
+			j--
+			continue
+		}
+		if tk.kind == 'p' && tk.text == "]" {
+			depth := 0
+			for ; j >= 0; j-- {
+				if toks[j].kind != 'p' {
+					continue
+				}
+				if toks[j].text == "]" {
+					depth++
+				} else if toks[j].text == "[" || toks[j].text == "#[" {
+					depth--
+					if depth == 0 {
+						break
+					}
+				}
+			}
+			j--
+			continue
+		}
+		break
+	}
+	return j >= 0 && toks[j].kind == 'i' && strings.EqualFold(toks[j].text, "new")
+}
+
 func hasPrefixAny(s string, prefixes []string) bool {
 	for _, p := range prefixes {
 		if strings.HasPrefix(s, p) {
@@ -622,7 +656,7 @@ func lint(body []byte) error {
 			case "}":
 				depth--
 			case "(":
-				if prev != nil && (prev.kind == 'v' || prev.kind == 'p' && (prev.text == ")" || prev.text == "]")) {
+				if prev != nil && (prev.kind == 'v' || prev.kind == 'p' && (prev.text == ")" || prev.text == "]" || prev.text == "}")) {
 					add(t.line, "dynamic call not allowed")
 				}
 			}
@@ -643,13 +677,16 @@ func lint(body []byte) error {
 				}
 			}
 			last := segs[len(segs)-1]
-			if prev != nil && prev.kind == 'i' && strings.EqualFold(prev.text, "new") && last == "class" {
+			if last == "class" && len(segs) == 1 && newBefore(toks, i) {
 				add(t.line, "anonymous classes not allowed")
+			}
+			if depth == 0 && strings.EqualFold(t.text, "use") && !(next != nil && next.kind == 'p' && next.text == "(") {
+				add(t.line, "use statements not allowed")
 			}
 			if next != nil && next.kind == 'p' && next.text == "(" && !isMember(prev) && (callSet[last] || hasPrefixAny(last, callPrefixes)) {
 				add(t.line, "call not allowed: %s", last)
 			}
-			if depth == 0 && prev != nil && prev.kind == 'i' && reservedSet[last] {
+			if prev != nil && prev.kind == 'i' && reservedSet[last] {
 				switch strings.ToLower(prev.text) {
 				case "function", "class", "interface", "trait", "enum":
 					add(t.line, "name reserved by the harness: %s", last)

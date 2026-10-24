@@ -192,6 +192,16 @@ func lintCases() []lintCase {
 		{"data wrapper", wrap("$y = 'data://text/plain,x';"), "stream wrapper"},
 		{"http wrapper", wrap(`$y = "http://example.com";`), "stream wrapper"},
 		{"heredoc wrapper", wrap("$y = <<<EOT\nsee php://stdout here\nEOT;\n"), "stream wrapper"},
+		{"use function", "<?php\nuse function exec as e;\nfunction run(string $x): string\n{\n    return $x;\n}\n", "use"},
+		{"use const", "<?php\nuse const PHP_EOL as E;\nfunction run(string $x): string\n{\n    return $x;\n}\n", "use"},
+		{"group use", "<?php\nuse Foo\\{function exec as e};\nfunction run(string $x): string\n{\n    return $x;\n}\n", "use"},
+		{"anonymous attribute", wrap("$o = new #[A] class {};"), "anonymous"},
+		{"anonymous readonly", wrap("$o = new readonly class {};"), "anonymous"},
+		{"anonymous attribute group", wrap("$o = new #[A([1]), B] #[C] class {};"), "anonymous"},
+		{"brace method call", wrap("$o = new stdClass(); $y = $o->{'m'}();"), "dynamic call"},
+		{"conditional fail", "<?php\nif (true) {\n    function fail(string $k) { return $k; }\n}\nfunction run(string $x): string\n{\n    return $x;\n}\n", "fail"},
+		{"method fail", "<?php\nclass A { function fail() {} }\nfunction run(string $x): string\n{\n    return $x;\n}\n", "fail"},
+		{"nested harness class", "<?php\nif (true) {\n    class BurrowFailure {}\n}\nfunction run(string $x): string\n{\n    return $x;\n}\n", "burrowfailure"},
 		{"reserved fail", "<?php\nfunction fail(string $k) { return $k; }\nfunction run(string $x): string\n{\n    return $x;\n}\n", "fail"},
 		{"reserved class", "<?php\nfinal class BurrowFailure {}\nfunction run(string $x): string\n{\n    return $x;\n}\n", "burrowfailure"},
 		{"reserved harness", "<?php\nclass BurrowHarness {}\nfunction run(string $x): string\n{\n    return $x;\n}\n", "burrowharness"},
@@ -340,12 +350,15 @@ func TestPhpConventions(t *testing.T) {
 		"array_is_list",
 		"$$name",
 		"closures",
+		"$GLOBALS", "$_SERVER", "$_FILES", "bindTo", "fromCallable", "STDIN", "STDOUT", "STDERR", "__halt_compiler",
+		"deprecations", "BurrowHarness", "use statements",
+		"may not be exactly one of these function names",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("conventions missing %q:\n%s", want, got)
 		}
 	}
-	for _, n := range []string{"exec", "file_get_contents", "register_shutdown_function", "$globals"} {
+	for _, n := range []string{"exec", "file_get_contents", "register_shutdown_function", "$GLOBALS"} {
 		if !strings.Contains(got, n) {
 			t.Errorf("conventions do not list %q", n)
 		}

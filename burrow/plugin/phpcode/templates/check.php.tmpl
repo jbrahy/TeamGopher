@@ -22,6 +22,37 @@ function bail(int $line, string $message): never
     exit(97);
 }
 
+// newBefore reports whether the class keyword at $toks[$i] follows new, past any
+// readonly modifier and attribute groups.
+function newBefore(array $toks, int $i): bool
+{
+    $j = $i - 1;
+    while ($j >= 0) {
+        $tk = $toks[$j];
+        if ($tk[0] !== 0 && strtolower($tk[1]) === 'readonly') {
+            $j--;
+            continue;
+        }
+        if ($tk[0] === 0 && $tk[1] === ']') {
+            $depth = 0;
+            for (; $j >= 0; $j--) {
+                if ($toks[$j][0] === T_ATTRIBUTE || ($toks[$j][0] === 0 && $toks[$j][1] === '[')) {
+                    $depth--;
+                    if ($depth === 0) {
+                        break;
+                    }
+                } elseif ($toks[$j][0] === 0 && $toks[$j][1] === ']') {
+                    $depth++;
+                }
+            }
+            $j--;
+            continue;
+        }
+        break;
+    }
+    return $j >= 0 && $toks[$j][0] === T_NEW;
+}
+
 function lineAt(string $src, int $pos): int
 {
     return substr_count(substr($src, 0, $pos), "\n") + 1;
@@ -152,7 +183,7 @@ for ($i = 0; $i < $n; $i++) {
             $depth++;
         } elseif ($text === '}') {
             $depth--;
-        } elseif ($text === '(' && $prev !== null && ($prev[0] === T_VARIABLE || ($prev[0] === 0 && ($prev[1] === ')' || $prev[1] === ']')))) {
+        } elseif ($text === '(' && $prev !== null && ($prev[0] === T_VARIABLE || ($prev[0] === 0 && ($prev[1] === ')' || $prev[1] === ']' || $prev[1] === '}')))) {
             bail($ln, 'dynamic call not allowed');
         }
         continue;
@@ -193,8 +224,11 @@ for ($i = 0; $i < $n; $i++) {
         }
     }
     $last = $segs[count($segs) - 1];
-    if ($prev !== null && $prev[0] === T_NEW && $id === T_CLASS) {
+    if ($id === T_CLASS && newBefore($toks, $i)) {
         bail($ln, 'anonymous classes not allowed');
+    }
+    if ($id === T_USE && $depth === 0 && !($next !== null && $next[0] === 0 && $next[1] === '(')) {
+        bail($ln, 'use statements not allowed');
     }
     $isCall = $next !== null && $next[0] === 0 && $next[1] === '(';
     $isMember = $prev !== null && in_array($prev[0], $memberOps, true);
@@ -202,7 +236,7 @@ for ($i = 0; $i < $n; $i++) {
         bail($ln, 'call not allowed: ' . $last);
     }
     $declares = $prev !== null && in_array($prev[0], [T_FUNCTION, T_CLASS, T_INTERFACE, T_TRAIT, $enumTok], true);
-    if ($depth === 0 && $declares && in_array($last, $RESERVED, true)) {
+    if ($declares && in_array($last, $RESERVED, true)) {
         bail($ln, 'name reserved by the harness: ' . $last);
     }
     if ($depth === 0 && $prev !== null && $prev[0] === T_FUNCTION && $last === 'run' && count($segs) === 1) {

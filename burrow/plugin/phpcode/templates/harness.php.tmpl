@@ -17,6 +17,14 @@ function fail(string $kind): BurrowFailure
     return new BurrowFailure($kind);
 }
 
+// The body is loaded from this plain function so that its top-level code runs in
+// a scope with no harness variable and no class scope. Nothing the body must not
+// see is stored in a global, a constant or a public static.
+function burrow_load_body(): void
+{
+    require __DIR__ . '/body.php';
+}
+
 final class BurrowHarness
 {
     private const IN_TYPES = {{.InTypes}};
@@ -43,8 +51,24 @@ final class BurrowHarness
         throw new UnexpectedValueException('expected ' . $what . ', got ' . self::kindOf($v));
     }
 
+    // Go replaces a lone surrogate escape with U+FFFD; json_decode rejects the whole request instead.
+    private static function repairSurrogates(string $json): string
+    {
+        $out = preg_replace_callback(
+            '/\\\\(?:u(d[89ab][0-9a-f]{2})\\\\u(d[c-f][0-9a-f]{2})|u(d[89a-f][0-9a-f]{2})|.)/is',
+            static fn (array $m): string => ($m[3] ?? null) !== null ? '\\ufffd' : $m[0],
+            $json,
+            -1,
+            $count,
+            PREG_UNMATCHED_AS_NULL
+        );
+        return $out ?? $json;
+    }
+
     private static function fromBase64(string $s): string
     {
+        // Go ignores carriage returns and newlines inside base64.
+        $s = str_replace(["\r", "\n"], '', $s);
         // base64_decode in strict mode skips whitespace and accepts missing padding, so check the shape first.
         // The pattern has no nested repetition: a long input would exhaust the PCRE backtrack or JIT limits.
         if (strlen($s) % 4 !== 0 || preg_match('/\A[A-Za-z0-9+\/]*={0,2}\z/', $s) !== 1) {
@@ -350,7 +374,15 @@ final class BurrowHarness
     {
         // Keep the real stdout private: output printed by the body goes to
         // stderr through the output buffer, and the document is written to the
-        // handle saved here, which lives in this frame only.
+        // handle saved here, a local of this frame. The body is loaded from
+        // burrow_load_body, so its top-level code cannot read this frame's
+        // variables (the nonce, the request, this handle) by name, and self::
+        // or the private members of this class are not reachable from it.
+        // What remains: a hostile body could still introspect the call stack
+        // (debug_backtrace, Reflection) or build a function name at run time
+        // and call it; the lint bans those, and the container (no network,
+        // read-only filesystem, disable_functions in burrow.ini) is the real
+        // boundary. A forged document also needs the nonce, which the body never sees.
         $out = STDOUT;
         ob_start(static function (string $buffer): string {
             fwrite(STDERR, $buffer);
@@ -367,7 +399,7 @@ final class BurrowHarness
             self::quit(2, 'decode request: cannot read stdin');
         }
         try {
-            $req = json_decode($input, false, 512, JSON_THROW_ON_ERROR);
+            $req = json_decode(self::repairSurrogates($input), false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
             self::quit(2, 'decode request: ' . $e->getMessage());
         }
@@ -383,7 +415,7 @@ final class BurrowHarness
             self::quit(2, 'decode request: vectors is not a list');
         }
         try {
-            require __DIR__ . '/body.php';
+            burrow_load_body();
         } catch (ParseError $e) {
             self::quit(97, 'body.php:' . $e->getLine() . ': ' . $e->getMessage());
         } catch (Throwable $e) {

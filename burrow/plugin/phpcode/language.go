@@ -91,26 +91,33 @@ func (Lang) Conventions(c contract.Contract) (string, error) {
 		for _, f := range data.Failures {
 			fmt.Fprintf(&b, "    const %s = %s;\n", f.Const, f.Value)
 		}
-		b.WriteString("fail and the FAIL_ constants are predefined; do not declare them, and do not declare a function named fail or a class named BurrowFailure or BurrowHarness.\n")
+		b.WriteString("fail and the FAIL_ constants are predefined; do not declare them, and do not declare a function, method or class named fail, BurrowFailure, BurrowHarness or burrow_load_body, not even conditionally.\n")
 	} else {
 		b.WriteString("\nThe contract declares no failures; do not call fail.\n")
 	}
 	b.WriteString("\nRules: core PHP only (string and array functions, math, ctype, mb_*, hash, hash_hmac, hash_equals, crc32, json_*, preg_*, base64_*, bin2hex, pack, unpack), no output, no exit, no I/O. ")
-	b.WriteString("Do not use echo, print, exit, die, include, require, eval, global or namespace, backticks or ?>, and do not call a closure or a callable string through a variable ($f(...)); closures can be passed to array_map, usort and similar. ")
-	b.WriteString("Do not use variable variables ($$name or ${...}), anonymous classes, the Reflection classes, Closure, or any name starting with two underscores except __construct and __toString. ")
-	b.WriteString("Do not use the variables " + dollarList(forbiddenVars) + ".\n")
+	b.WriteString("Do not use echo, print, exit, die, include, require, eval, global or namespace, backticks or ?>, and no use statements (use function, use const and imports); a use clause on a closure is fine. Do not call a closure or a callable string through a variable ($f(...), $o->{'m'}(...)); closures can be passed to array_map, usort and similar. ")
+	b.WriteString("Do not use variable variables ($$name or ${...}), anonymous classes, the Reflection classes, Closure, or any name starting with two underscores except __construct and __toString (__halt_compiler is rejected). ")
+	b.WriteString("Also rejected as names: call, bindTo, fromCallable, STDIN, STDOUT, STDERR, BurrowHarness, burrow_load_body.\n")
+	b.WriteString("Do not use the variables " + strings.Join(varDisplay(forbiddenVars), ", ") + ".\n")
 	b.WriteString("Do not use the functions " + strings.Join(callNames, ", ") + ", or any function starting with " + strings.Join(prefixStars(callPrefixes), ", ") + ".\n")
-	b.WriteString("Do not use the classes " + strings.Join(forbiddenClasses, ", ") + ". A string literal may not name one of these functions or contain a scheme such as php:// or file://.\n")
-	b.WriteString("Note that any exception other than fail counts as an error, not as a contract failure; PHP warnings and notices raised while run executes are errors too.\n")
+	b.WriteString("Do not use the classes " + strings.Join(forbiddenClasses, ", ") + ".\n")
+	b.WriteString("A string literal (a fixed string, escapes decoded, case ignored) may not be exactly one of these function names: " + strings.Join(literalCalls, ", ") +
+		"; nor exactly one of the class names above, a name starting with Reflection, or Class::method of those; nor contain a scheme such as php:// or file://.\n")
+	b.WriteString("Note that any exception other than fail counts as an error, not as a contract failure; PHP warnings, notices and deprecations raised while run executes are errors too.\n")
 	return b.String(), nil
 }
 
-func dollarList(names []string) string {
+// varDisplay writes the forbidden variables as PHP spells them: superglobals in upper case.
+func varDisplay(names []string) []string {
 	out := make([]string, len(names))
 	for i, n := range names {
+		if n == "globals" || strings.HasPrefix(n, "_") {
+			n = strings.ToUpper(n)
+		}
 		out[i] = "$" + n
 	}
-	return strings.Join(out, ", ")
+	return out
 }
 
 func prefixStars(prefixes []string) []string {
