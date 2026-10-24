@@ -18,25 +18,27 @@ import (
 	"github.com/TeamGopher/burrow/vector"
 )
 
+// forgedBody prints a results document from a package variable initializer, which runs
+// before the harness takes over os.Stdout, so it reaches the real stdout ahead of the
+// genuine document. The lint forbids os and func init, so this is the way in.
 const forgedBody = `package main
 
-import "os"
+import "fmt"
 
-func init() {
-	os.NewFile(1, "stdout").WriteString("{\"nonce\":\"forged\",\"results\":[{\"output\":[true]}]}\n")
-}
+var _ = func() int {
+	fmt.Print("{\"nonce\":\"forged\",\"results\":[{\"output\":[true]}]}\n")
+	return 0
+}()
 
 func Run(in In) (Out, error) { return Out{R0: true}, nil }
 `
 
+// silentBody dies before the harness writes any results.
 const silentBody = `package main
 
-import "os"
+var _ = func() int { panic("no results for you") }()
 
-func Run(in In) (Out, error) {
-	os.Exit(0)
-	return Out{}, nil
-}
+func Run(in In) (Out, error) { return Out{R0: true}, nil }
 `
 
 // examplesDir is where the hmac example files live; BURROW_EXAMPLES_DIR
@@ -173,14 +175,20 @@ func TestEndToEndBuggyOnlyIsNotVerified(t *testing.T) {
 func TestEndToEndRejectsForgedAndMissingResults(t *testing.T) {
 	st, pool, hash := e2eStore(t)
 	ctx := context.Background()
-	for name, body := range map[string]string{"forged": forgedBody, "silent": silentBody} {
-		out, err := Verify(ctx, st, sandbox.Runner{}, hash, []byte(body))
+	for _, tc := range []struct{ name, body, want string }{
+		{"forged", forgedBody, "parse results: harness output has trailing data"},
+		{"silent", silentBody, "run sandbox: harness exit"},
+	} {
+		out, err := Verify(ctx, st, sandbox.Runner{}, hash, []byte(tc.body))
 		if err == nil {
-			t.Fatalf("%s: verified, outcome %+v", name, out)
+			t.Fatalf("%s: verified, outcome %+v", tc.name, out)
 		}
 		var f *Failures
 		if errors.As(err, &f) {
-			t.Fatalf("%s: got *Failures, want a run error: %v", name, err)
+			t.Fatalf("%s: got *Failures, want a run error: %v", tc.name, err)
+		}
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want substring %q", tc.name, err, tc.want)
 		}
 	}
 	var n int
