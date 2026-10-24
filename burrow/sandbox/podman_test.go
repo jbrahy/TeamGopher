@@ -350,7 +350,7 @@ func timeContainer(t *testing.T, p gocode.Project, timeout time.Duration, sh str
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := Runner{}.args(name, writeProject(t, p))
+	args := Runner{}.args(name, writeProject(t, p), Runner{}.goSpec())
 	args[len(args)-1] = sh
 	t.Cleanup(func() { exec.Command("podman", "rm", "-f", "--time=0", name).Run() })
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

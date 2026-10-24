@@ -1,4 +1,4 @@
-// Package sandbox runs a generated Go project in a locked-down rootless podman container.
+// Package sandbox runs a generated project in a locked-down rootless podman container.
 package sandbox
 
 import (
@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/plugin"
 )
 
 const (
@@ -26,6 +28,10 @@ const (
 	maxStderr      = 8 << 10
 	compileExit    = 97
 	cleanupTimeout = 20 * time.Second
+	minTimeout     = time.Second
+	maxTimeout     = 300 * time.Second
+	maxMemoryMiB   = 1024
+	maxTmpfsMiB    = 512
 	lockPoll       = 100 * time.Millisecond
 	lockName       = "burrow-sandbox.lock"
 )
@@ -33,6 +39,12 @@ const (
 // script builds the project and execs the binary. A failed build exits compileExit
 // with the compiler output on stderr, so build and run output stay separable.
 const script = "go build -o /tmp/h . || exit 97; exec /tmp/h"
+
+var (
+	imagePattern = regexp.MustCompile(`^localhost/burrow-[a-z0-9-]+:[0-9]+$`)
+	sizePattern  = regexp.MustCompile(`^([0-9]+)([mg])$`)
+	envPattern   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*=[^\n]*$`)
+)
 
 // ErrTimeout is returned when compile plus run exceeds the time limit.
 var ErrTimeout = errors.New("sandbox timeout")
@@ -58,10 +70,72 @@ type Runner struct {
 	LockPath string
 }
 
-// Run writes p to a temporary directory, builds and runs it in a container with stdin
-// on its standard input, and returns its stdout. A failed build is a "compile error"
-// carrying up to 8 KiB of compiler output; a failed run carries up to 8 KiB of stderr.
-func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte, error) {
+// goSpec is the run spec for Go projects with the Runner's Image override applied.
+func (r Runner) goSpec() plugin.RunSpec {
+	image := r.Image
+	if image == "" {
+		image = defaultImage
+	}
+	return plugin.RunSpec{
+		Image:     image,
+		Script:    script,
+		Env:       []string{"GOCACHE=/tmp/gocache", "GOFLAGS=-mod=mod", "GOPROXY=off", "CGO_ENABLED=0"},
+		Timeout:   defaultTimeout,
+		Memory:    "512m",
+		TmpfsSize: "256m",
+	}
+}
+
+// Run runs a Go project: RunSpec with the Go defaults and the Runner's Image override.
+func (r Runner) Run(ctx context.Context, p plugin.Project, stdin []byte) ([]byte, error) {
+	return r.RunSpec(ctx, r.goSpec(), p, stdin)
+}
+
+// validSize reports whether v is digits plus m or g and at most maxMiB mebibytes.
+func validSize(v string, maxMiB int) bool {
+	m := sizePattern.FindStringSubmatch(v)
+	if m == nil || len(m[1]) > 6 {
+		return false
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return false
+	}
+	if m[2] == "g" {
+		n *= 1024
+	}
+	return n >= 1 && n <= maxMiB
+}
+
+// validateSpec rejects a spec that could widen the container's limits or reach the service's environment.
+func validateSpec(s plugin.RunSpec) error {
+	switch {
+	case !imagePattern.MatchString(s.Image):
+		return errors.New("invalid run spec: image")
+	case !validSize(s.Memory, maxMemoryMiB):
+		return errors.New("invalid run spec: memory")
+	case !validSize(s.TmpfsSize, maxTmpfsMiB):
+		return errors.New("invalid run spec: tmpfs size")
+	case s.Timeout < minTimeout || s.Timeout > maxTimeout:
+		return errors.New("invalid run spec: timeout")
+	}
+	for _, e := range s.Env {
+		if !envPattern.MatchString(e) || strings.HasPrefix(e, "BURROW_") {
+			return errors.New("invalid run spec: env")
+		}
+	}
+	return nil
+}
+
+// RunSpec writes p to a temporary directory, builds and runs it in a container described by
+// spec with stdin on its standard input, and returns its stdout. A failed build (exit 97) is a
+// "compile error" carrying up to 8 KiB of compiler output; a failed run carries up to 8 KiB of
+// stderr. An invalid spec is rejected before anything runs. Runner.Timeout, when set,
+// overrides spec.Timeout.
+func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Project, stdin []byte) ([]byte, error) {
+	if err := validateSpec(spec); err != nil {
+		return nil, err
+	}
 	for name := range p.Files {
 		if !validName(name) {
 			return nil, errors.New("invalid project file name")
@@ -77,9 +151,9 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 	if podman == "" {
 		podman = defaultPodman
 	}
-	timeout := r.Timeout
-	if timeout <= 0 {
-		timeout = defaultTimeout
+	timeout := spec.Timeout
+	if r.Timeout > 0 {
+		timeout = r.Timeout
 	}
 	name, err := newName()
 	if err != nil {
@@ -108,7 +182,7 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 	defer cancel()
 	stdout := &limitWriter{max: maxStdout, cancel: cancel}
 	stderr := &limitWriter{max: maxStderr, discard: true}
-	cmd := exec.CommandContext(runCtx, podman, r.args(name, dir)...)
+	cmd := exec.CommandContext(runCtx, podman, r.args(name, dir, spec)...)
 	cmd.Env = podmanEnv(os.Environ())
 	cmd.Stdin = bytes.NewReader(stdin)
 	cmd.Stdout = stdout
@@ -210,21 +284,19 @@ func defaultLockPath() (string, error) {
 	return filepath.Join(dir, lockName), nil
 }
 
-func (r Runner) args(name, dir string) []string {
-	image := r.Image
-	if image == "" {
-		image = defaultImage
-	}
-	return []string{
+func (r Runner) args(name, dir string, spec plugin.RunSpec) []string {
+	a := []string{
 		"run", "--rm", "-i", "--name", name,
 		"--network=none", "--read-only", "--cap-drop=all",
-		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=512m", "--cpus=1",
+		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=" + spec.Memory, "--cpus=1",
 		"--cpu-shares=128",
-		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=256m",
+		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=" + spec.TmpfsSize,
 		"-v", dir + ":/work:ro,Z", "-w", "/work",
-		"-e", "GOCACHE=/tmp/gocache", "-e", "GOFLAGS=-mod=mod", "-e", "GOPROXY=off", "-e", "CGO_ENABLED=0",
-		image, "sh", "-c", script,
 	}
+	for _, e := range spec.Env {
+		a = append(a, "-e", e)
+	}
+	return append(a, spec.Image, "sh", "-c", spec.Script)
 }
 
 // podmanEnv returns env without any BURROW_ variable (the service's DSN and token path must not

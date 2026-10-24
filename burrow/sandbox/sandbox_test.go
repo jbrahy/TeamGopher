@@ -12,12 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 )
 
 func TestArgs(t *testing.T) {
 	r := Runner{}
-	got := strings.Join(r.args("burrow-0123456789abcdef", "/tmp/burrow-x"), " ")
+	got := strings.Join(r.args("burrow-0123456789abcdef", "/tmp/burrow-x", r.goSpec()), " ")
 	want := "run --rm -i --name burrow-0123456789abcdef --network=none --read-only --cap-drop=all " +
 		"--security-opt=no-new-privileges --pids-limit=256 --memory=512m --cpus=1 --cpu-shares=128 --user=65534:65534 " +
 		"--tmpfs /tmp:rw,exec,size=256m -v /tmp/burrow-x:/work:ro,Z -w /work " +
@@ -26,7 +27,7 @@ func TestArgs(t *testing.T) {
 	if got != want {
 		t.Fatalf("args:\n got %s\nwant %s", got, want)
 	}
-	if got := (Runner{Image: "img:2"}).args("n", "/d"); !contains(got, "img:2") {
+	if got := (Runner{Image: "img:2"}).args("n", "/d", Runner{Image: "img:2"}.goSpec()); !contains(got, "img:2") {
 		t.Fatalf("custom image missing: %v", got)
 	}
 }
@@ -416,5 +417,78 @@ func TestRunUsesDefaultLockPath(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(xdg, "burrow", lockName)); err != nil {
 		t.Fatalf("default lock file missing: %v", err)
+	}
+}
+
+func TestArgsGoSpecUnchanged(t *testing.T) {
+	want := []string{
+		"run", "--rm", "-i", "--name", "n",
+		"--network=none", "--read-only", "--cap-drop=all",
+		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=512m", "--cpus=1",
+		"--cpu-shares=128",
+		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=256m",
+		"-v", "/d:/work:ro,Z", "-w", "/work",
+		"-e", "GOCACHE=/tmp/gocache", "-e", "GOFLAGS=-mod=mod", "-e", "GOPROXY=off", "-e", "CGO_ENABLED=0",
+		"localhost/burrow-go:1", "sh", "-c", "go build -o /tmp/h . || exit 97; exec /tmp/h",
+	}
+	got := Runner{}.args("n", "/d", gocode.Lang{}.Spec())
+	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("args:\n got %q\nwant %q", got, want)
+	}
+	if got := (Runner{}).goSpec(); got.Image != "localhost/burrow-go:1" || got.Timeout != 90*time.Second {
+		t.Fatalf("go spec %+v", got)
+	}
+}
+
+func pySpec() plugin.RunSpec {
+	return plugin.RunSpec{
+		Image: "localhost/burrow-python:1", Script: "python3 main.py", Timeout: 60 * time.Second,
+		Memory: "1g", TmpfsSize: "64m", Env: []string{"PYTHONDONTWRITEBYTECODE=1", "HOME=/tmp"},
+	}
+}
+
+func TestArgsCustomSpec(t *testing.T) {
+	got := strings.Join(Runner{}.args("n", "/d", pySpec()), " ")
+	for _, w := range []string{"--memory=1g ", "--tmpfs /tmp:rw,exec,size=64m ",
+		"-e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp localhost/burrow-python:1 sh -c python3 main.py"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("args missing %q: %s", w, got)
+		}
+	}
+	if strings.Contains(got, "GOCACHE") {
+		t.Errorf("go env leaked into a custom spec: %s", got)
+	}
+}
+
+func TestRunSpecRejects(t *testing.T) {
+	d := fakePodman(t, "ok")
+	mod := func(f func(*plugin.RunSpec)) plugin.RunSpec { s := pySpec(); f(&s); return s }
+	cases := map[string]plugin.RunSpec{
+		"bad image":      mod(func(s *plugin.RunSpec) { s.Image = "docker.io/library/python:3" }),
+		"image no tag":   mod(func(s *plugin.RunSpec) { s.Image = "localhost/burrow-python" }),
+		"memory 2g":      mod(func(s *plugin.RunSpec) { s.Memory = "2g" }),
+		"memory 1025m":   mod(func(s *plugin.RunSpec) { s.Memory = "1025m" }),
+		"memory junk":    mod(func(s *plugin.RunSpec) { s.Memory = "lots" }),
+		"tmpfs 513m":     mod(func(s *plugin.RunSpec) { s.TmpfsSize = "513m" }),
+		"tmpfs 1g":       mod(func(s *plugin.RunSpec) { s.TmpfsSize = "1g" }),
+		"env BURROW_DSN": mod(func(s *plugin.RunSpec) { s.Env = []string{"BURROW_DSN=x"} }),
+		"env newline":    mod(func(s *plugin.RunSpec) { s.Env = []string{"A=b\nc"} }),
+		"env lowercase":  mod(func(s *plugin.RunSpec) { s.Env = []string{"a=b"} }),
+		"env no equals":  mod(func(s *plugin.RunSpec) { s.Env = []string{"AB"} }),
+		"timeout 0":      mod(func(s *plugin.RunSpec) { s.Timeout = 0 }),
+		"timeout 301s":   mod(func(s *plugin.RunSpec) { s.Timeout = 301 * time.Second }),
+		"timeout 999ms":  mod(func(s *plugin.RunSpec) { s.Timeout = 999 * time.Millisecond }),
+	}
+	for name, spec := range cases {
+		_, err := Runner{LockPath: filepath.Join(t.TempDir(), "lock")}.RunSpec(context.Background(), spec, proj(), nil)
+		if err == nil || !strings.Contains(err.Error(), "invalid run spec") {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(d, "calls")); !os.IsNotExist(err) {
+		t.Fatal("podman ran for a rejected spec")
+	}
+	if _, err := (Runner{LockPath: filepath.Join(t.TempDir(), "lock")}).RunSpec(context.Background(), pySpec(), proj(), nil); err != nil {
+		t.Fatalf("valid spec rejected: %v", err)
 	}
 }
