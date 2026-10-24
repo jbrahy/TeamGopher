@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/contract"
 )
@@ -469,5 +470,43 @@ func TestStrayCharacterStillError(t *testing.T) {
 	f := newFake(t, 200, reply(`{"match":true,"reason":"same op")}`))
 	if _, err := f.verifier(t).Verify(context.Background(), base(), base()); err == nil {
 		t.Fatal("stray character must be an error")
+	}
+}
+
+func TestVerifyWithReasonReturnsReason(t *testing.T) {
+	f := newFake(t, 200, reply(`{"match":false,"reason":"ordering\nguarantee differs"}`))
+	ok, reason, err := f.verifier(t).VerifyWithReason(context.Background(), base(), base())
+	if err != nil || ok || reason != "orderingguarantee differs" {
+		t.Fatalf("got %v %q %v", ok, reason, err)
+	}
+}
+
+func TestVerifyWithReasonTruncates(t *testing.T) {
+	long := strings.Repeat("é", 150)
+	f := newFake(t, 200, reply(`{"match":true,"reason":"`+long+`"}`))
+	_, reason, err := f.verifier(t).VerifyWithReason(context.Background(), base(), base())
+	if err != nil || len(reason) != 200 || !utf8.ValidString(reason) {
+		t.Fatalf("len %d err %v", len(reason), err)
+	}
+}
+
+func TestPreCheckReasons(t *testing.T) {
+	cases := map[string]func(c *contract.Contract){
+		"precheck: effects differ":  func(c *contract.Contract) { c.Effects = []string{"network"} },
+		"precheck: failures differ": func(c *contract.Contract) { c.Failures = []string{"timeout"} },
+		"precheck: outputs differ":  func(c *contract.Contract) { c.Outputs = []string{"string"} },
+		"precheck: inputs differ":   func(c *contract.Contract) { c.Inputs = c.Inputs[:2] },
+	}
+	for want, mut := range cases {
+		t.Run(want, func(t *testing.T) {
+			f := newFake(t, 200, reply(`{"match":true,"reason":"x"}`))
+			cand := base()
+			cand.Inputs = append([]contract.Param(nil), cand.Inputs...)
+			mut(&cand)
+			ok, reason, err := f.verifier(t).VerifyWithReason(context.Background(), base(), cand)
+			if err != nil || ok || reason != want {
+				t.Fatalf("got %v %q %v", ok, reason, err)
+			}
+		})
 	}
 }

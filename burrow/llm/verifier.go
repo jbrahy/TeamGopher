@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 )
 
@@ -152,65 +153,84 @@ type ContractVerifier struct {
 // without calling the model; the model judges verb, object and traits. Any
 // unparsable or failed model answer is an error, never a match.
 func (v ContractVerifier) Verify(ctx context.Context, want, candidate contract.Contract) (bool, error) {
+	ok, _, err := v.VerifyWithReason(ctx, want, candidate)
+	return ok, err
+}
+
+// VerifyWithReason is Verify plus the model's reason, cleaned of control
+// characters and cut to 200 bytes. A local pre-check mismatch returns a fixed
+// reason starting with "precheck:" and never calls the model.
+func (v ContractVerifier) VerifyWithReason(ctx context.Context, want, candidate contract.Contract) (bool, string, error) {
 	if v.Chat == nil {
-		return false, errors.New("llm verifier has no chat client")
+		return false, "", errors.New("llm verifier has no chat client")
 	}
 	wantText, err := want.Canonical()
 	if err != nil {
-		return false, fmt.Errorf("want contract: %w", err)
+		return false, "", fmt.Errorf("want contract: %w", err)
 	}
 	candText, err := candidate.Canonical()
 	if err != nil {
-		return false, fmt.Errorf("candidate contract: %w", err)
+		return false, "", fmt.Errorf("candidate contract: %w", err)
 	}
-	same, err := preCheck(want, candidate)
-	if err != nil || !same {
-		return false, err
+	diff, err := preCheck(want, candidate)
+	if err != nil {
+		return false, "", err
+	}
+	if diff != "" {
+		return false, catalog.PrecheckReasonPrefix + " " + diff + " differ", nil
 	}
 	wantJSON, err := json.Marshal(wantText)
 	if err != nil {
-		return false, fmt.Errorf("llm request: %w", err)
+		return false, "", fmt.Errorf("llm request: %w", err)
 	}
 	candJSON, err := json.Marshal(candText)
 	if err != nil {
-		return false, fmt.Errorf("llm request: %w", err)
+		return false, "", fmt.Errorf("llm request: %w", err)
 	}
 	user := "WANT:\n" + string(wantJSON) + "\n\nCANDIDATE:\n" + string(candJSON) +
 		"\n\nAnswer with ONLY the JSON object {\"match\":true|false,\"reason\":\"...\"}"
 	text, err := v.Chat.complete(ctx, systemPrompt, user)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	return parseVerdict(text)
+	ok, reason, err := parseVerdict(text)
+	return ok, catalog.CleanReason(reason), err
 }
 
-func preCheck(a, b contract.Contract) (bool, error) {
-	if !equalStrings(lowerSet(a.Effects), lowerSet(b.Effects)) || !equalStrings(lowerSet(a.Failures), lowerSet(b.Failures)) {
-		return false, nil
+// preCheck names the first trait group that differs, or "" when none does.
+func preCheck(a, b contract.Contract) (string, error) {
+	if !equalStrings(lowerSet(a.Effects), lowerSet(b.Effects)) {
+		return "effects", nil
+	}
+	if !equalStrings(lowerSet(a.Failures), lowerSet(b.Failures)) {
+		return "failures", nil
 	}
 	ao, err := typeForms(a.Outputs)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	bo, err := typeForms(b.Outputs)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	// Output order is enforced only here: Canonical() sorts outputs, so the model never sees their order.
 	if !equalStrings(ao, bo) {
-		return false, nil
+		return "outputs", nil
 	}
 	ai, err := typeForms(paramTypes(a.Inputs))
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	bi, err := typeForms(paramTypes(b.Inputs))
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	sort.Strings(ai)
 	sort.Strings(bi)
-	return equalStrings(ai, bi), nil
+	if !equalStrings(ai, bi) {
+		return "inputs", nil
+	}
+	return "", nil
 }
 
 func paramTypes(ps []contract.Param) []string {
@@ -259,24 +279,24 @@ func equalStrings(a, b []string) bool {
 	return true
 }
 
-func parseVerdict(text string) (bool, error) {
+func parseVerdict(text string) (bool, string, error) {
 	text = stripThink(text)
 	if strings.Contains(text, "<think>") {
-		return false, errors.New("llm answer: unterminated think block")
+		return false, "", errors.New("llm answer: unterminated think block")
 	}
 	text = strings.TrimSpace(text)
 	i := strings.IndexByte(text, '{')
 	if i < 0 {
-		return false, errors.New("llm answer: no json object")
+		return false, "", errors.New("llm answer: no json object")
 	}
 	dec := json.NewDecoder(strings.NewReader(text[i:]))
 	var raw json.RawMessage
 	if err := dec.Decode(&raw); err != nil {
-		return false, fmt.Errorf("llm answer: %w", err)
+		return false, "", fmt.Errorf("llm answer: %w", err)
 	}
 	rest := strings.TrimSpace(text[i+int(dec.InputOffset()):])
 	if rest != "" && rest != "```" {
-		return false, errors.New("llm answer: text after the json object")
+		return false, "", errors.New("llm answer: text after the json object")
 	}
 	var verdict struct {
 		Match  *bool  `json:"match"`
@@ -286,12 +306,12 @@ func parseVerdict(text string) (bool, error) {
 	strict := json.NewDecoder(bytes.NewReader(raw))
 	strict.DisallowUnknownFields()
 	if err := strict.Decode(&verdict); err != nil {
-		return false, fmt.Errorf("llm answer: %w", err)
+		return false, "", fmt.Errorf("llm answer: %w", err)
 	}
 	if verdict.Match == nil {
-		return false, errors.New("llm answer: match is missing")
+		return false, "", errors.New("llm answer: match is missing")
 	}
-	return *verdict.Match, nil
+	return *verdict.Match, verdict.Reason, nil
 }
 
 // stripThink removes closed think blocks. A lone closing tag means the

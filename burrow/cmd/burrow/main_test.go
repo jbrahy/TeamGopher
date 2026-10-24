@@ -35,6 +35,11 @@ func TestRun(t *testing.T) {
 		{"vectors missing arg", []string{"vectors", "k"}, 2, "", "  vectors <key> <vectors.json>"},
 		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify <key> <body.go>"},
 		{"get missing arg", []string{"get", "k"}, 2, "", "  get <key> <lang>"},
+		{"verdicts bad flag", []string{"verdicts", "--nope"}, 2, "", "  verdicts [--clear] [--verifier NAME]"},
+		{"verdicts verifier without name", []string{"verdicts", "--verifier"}, 2, "", "usage: burrow <command>"},
+		{"verdicts bad name", []string{"verdicts", "--verifier", "Bad Name"}, 2, "", "usage: burrow <command>"},
+		{"verdicts repeated clear", []string{"verdicts", "--clear", "--clear"}, 2, "", "usage: burrow <command>"},
+		{"verdicts positional", []string{"verdicts", "x"}, 2, "", "usage: burrow <command>"},
 		{"get extra arg", []string{"get", "k", "go", "x"}, 2, "", "  get <key> <lang>"},
 	}
 	for _, tt := range tests {
@@ -252,5 +257,82 @@ func TestRunDB(t *testing.T) {
 		if after != publicBefore {
 			t.Errorf("public.functions rows changed: %d -> %d", publicBefore, after)
 		}
+	}
+}
+
+func TestRunVerdictsDB(t *testing.T) {
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	schema := "burrow_test_" + hex.EncodeToString(buf)
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal("create test schema failed")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+	t.Setenv("BURROW_DSN", dsn)
+	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
+
+	do := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	if code, _, e := do("migrate"); code != 0 {
+		t.Fatalf("migrate: %d %s", code, e)
+	}
+	if code, out, _ := do("verdicts"); code != 0 || out != "" {
+		t.Fatalf("empty list: %d %q", code, out)
+	}
+	if code, _, e := do("store", "../../contract/testdata/retry_a.json"); code != 0 {
+		t.Fatalf("store: %d %s", code, e)
+	}
+	candHash := strings.Repeat("0", 64)
+	if err := admin.QueryRow(ctx, "select intent_hash from "+schema+".functions").Scan(&candHash); err != nil {
+		t.Fatal(err)
+	}
+	wantHash := strings.Repeat("ab", 32)
+	for _, v := range []struct{ name, reason string }{{"m/p1", "old"}, {"m/p2", "same operation"}} {
+		if _, err := admin.Exec(ctx, "insert into "+schema+".verifier_verdicts (want_hash, candidate_hash, verifier, matched, reason) values ($1,$2,$3,$4,$5)",
+			wantHash, candHash, v.name, v.name == "m/p2", v.reason); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out, _ := do("verdicts")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 2 {
+		t.Fatalf("list: %d %q", code, out)
+	}
+	if !strings.HasPrefix(lines[0], "want:abababababab http/request/retry@"+candHash[:12]+" m/p2 match same operation 20") {
+		t.Errorf("newest line = %q", lines[0])
+	}
+	if !strings.Contains(lines[1], " m/p1 nomatch old ") {
+		t.Errorf("second line = %q", lines[1])
+	}
+	if _, out, _ := do("verdicts", "--verifier", "m/p1"); strings.Count(out, "\n") != 1 || !strings.Contains(out, "m/p1") {
+		t.Errorf("filtered list = %q", out)
+	}
+	if code, out, _ := do("verdicts", "--clear", "--verifier", "m/p1"); code != 0 || out != "cleared 1\n" {
+		t.Errorf("clear one: %d %q", code, out)
+	}
+	if code, out, _ := do("verdicts", "--clear"); code != 0 || out != "cleared 1\n" {
+		t.Errorf("clear all: %d %q", code, out)
+	}
+	if _, out, _ := do("verdicts"); out != "" {
+		t.Errorf("after clear: %q", out)
 	}
 }

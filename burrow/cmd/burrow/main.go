@@ -29,6 +29,7 @@ const usage = `usage: burrow <command>
   get <key> <lang>
   embed <key | --all>
   serve
+  verdicts [--clear] [--verifier NAME]
   migrate`
 
 const (
@@ -86,6 +87,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return getOutput(ctx, pool, args[1], args[2])
 		})
+	case "verdicts":
+		opts, _ := parseVerdictsArgs(args[1:])
+		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			return verdictsOutput(ctx, catalog.NewStore(pool), opts)
+		})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "burrow: %v\n", err)
@@ -108,6 +114,9 @@ func validArgs(args []string) bool {
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
 	case "migrate", "serve":
 		return len(args) == 1
+	case "verdicts":
+		_, ok := parseVerdictsArgs(args[1:])
+		return ok
 	}
 	return false
 }

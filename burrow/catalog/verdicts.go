@@ -25,6 +25,16 @@ const (
 
 var verifierNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*$`)
 
+// ValidateVerifierName checks name against the verifier-name rule: a first
+// lowercase letter or digit then lowercase letters, digits, dots, slashes
+// and dashes, at most 128 bytes.
+func ValidateVerifierName(name string) error {
+	if len(name) > maxVerifierNameBytes || !verifierNameRE.MatchString(name) {
+		return fmt.Errorf("verifier name must match %s and be at most %d bytes", verifierNameRE, maxVerifierNameBytes)
+	}
+	return nil
+}
+
 // ReasonVerifier is a Verifier that can also explain its verdict.
 type ReasonVerifier interface {
 	Verifier
@@ -47,8 +57,8 @@ type CachedVerifier struct {
 // a successful answer. Verdicts decided by local pre-checks and errors from
 // Inner are not stored.
 func (c *CachedVerifier) Verify(ctx context.Context, want, candidate contract.Contract) (bool, error) {
-	if len(c.Name) > maxVerifierNameBytes || !verifierNameRE.MatchString(c.Name) {
-		return false, fmt.Errorf("verifier name must match %s and be at most %d bytes", verifierNameRE, maxVerifierNameBytes)
+	if err := ValidateVerifierName(c.Name); err != nil {
+		return false, err
 	}
 	wk, err := want.Key()
 	if err != nil {

@@ -72,9 +72,14 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err != nil {
 		return fail(err)
 	}
-	chat, err := llm.New(envOr("BURROW_LLM_URL", defaultLLMURL), envOr("BURROW_LLM_MODEL", defaultLLMModel))
+	chatModel := envOr("BURROW_LLM_MODEL", defaultLLMModel)
+	chat, err := llm.New(envOr("BURROW_LLM_URL", defaultLLMURL), chatModel)
 	if err != nil {
 		return fail(err)
+	}
+	cacheName := chatModel + "/" + llm.PromptVersion
+	if err := catalog.ValidateVerifierName(cacheName); err != nil {
+		return fail(fmt.Errorf("llm model: %w", err))
 	}
 	dsn := os.Getenv("BURROW_DSN")
 	if dsn == "" {
@@ -90,6 +95,7 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 		return fail(errors.New("cannot listen on " + addr))
 	}
 	svc := server.New(store, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})
+	svc.CacheName = cacheName
 	logger := log.New(stderr, "", log.LstdFlags)
 	h := server.NewHandler(svc, token, logger)
 	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())

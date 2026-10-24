@@ -609,3 +609,52 @@ func TestStoreContractProblemLabelled(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestLookupCacheSitsOutsideSerialSlot(t *testing.T) {
+	st := newTestStore(t)
+	stored := otherContract("Slugify")
+	h := putVerified(t, st, stored, "body")
+	embedStored(t, st, h, 3)
+	fv := &fakeVerifier{ok: true}
+	svc := New(st, vecEmbedder{vec: unitVec(3)}, fv, sandbox.Runner{})
+	svc.CacheName = "fake-model/p2"
+	want := otherContract("Slug")
+
+	if res, err := svc.Lookup(context.Background(), want); err != nil || res.Outcome != "similar" {
+		t.Fatalf("first lookup: %+v, %v", res, err)
+	}
+	svc.verifier <- struct{}{}
+	defer func() { <-svc.verifier }()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		res, err := svc.Lookup(ctx, want)
+		if err == nil && res.Outcome != "similar" {
+			err = errors.New("outcome " + res.Outcome)
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cache hit waited for the verifier slot")
+	}
+	if n := fv.n.Load(); n != 1 {
+		t.Fatalf("verifier calls = %d, want 1", n)
+	}
+}
+
+func TestLookupBadCacheNameIsError(t *testing.T) {
+	st := newTestStore(t)
+	h := putVerified(t, st, otherContract("Slugify"), "body")
+	embedStored(t, st, h, 3)
+	svc := New(st, vecEmbedder{vec: unitVec(3)}, &fakeVerifier{ok: true}, sandbox.Runner{})
+	svc.CacheName = "Bad Name"
+	if _, err := svc.Lookup(context.Background(), otherContract("Slug")); err == nil {
+		t.Fatal("bad cache name accepted")
+	}
+}

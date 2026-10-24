@@ -40,6 +40,10 @@ type Service struct {
 	Embed    catalog.Embedder
 	Verifier catalog.Verifier
 	Runner   sandbox.Runner
+	// CacheName, when set, remembers verifier verdicts in the catalog under
+	// this name (model and prompt version) and answers repeats without the
+	// verifier slot.
+	CacheName string
 
 	waiting  func()
 	stores   chan struct{}
@@ -84,8 +88,14 @@ type LookupResult struct {
 type serialVerifier struct{ s *Service }
 
 func (v serialVerifier) Verify(ctx context.Context, want, cand contract.Contract) (bool, error) {
+	ok, _, err := v.VerifyWithReason(ctx, want, cand)
+	return ok, err
+}
+
+// VerifyWithReason lets a cache above the slot store the verifier's reason.
+func (v serialVerifier) VerifyWithReason(ctx context.Context, want, cand contract.Contract) (bool, string, error) {
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return false, "", err
 	}
 	select {
 	case v.s.verifier <- struct{}{}:
@@ -96,11 +106,15 @@ func (v serialVerifier) Verify(ctx context.Context, want, cand contract.Contract
 		select {
 		case v.s.verifier <- struct{}{}:
 		case <-ctx.Done():
-			return false, ctx.Err()
+			return false, "", ctx.Err()
 		}
 	}
 	defer func() { <-v.s.verifier }()
-	return v.s.Verifier.Verify(ctx, want, cand)
+	if rv, ok := v.s.Verifier.(catalog.ReasonVerifier); ok {
+		return rv.VerifyWithReason(ctx, want, cand)
+	}
+	ok, err := v.s.Verifier.Verify(ctx, want, cand)
+	return ok, "", err
 }
 
 // Lookup finds an existing function for c. Embedder and verifier errors are
@@ -109,6 +123,9 @@ func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult
 	var v catalog.Verifier
 	if s.Verifier != nil {
 		v = serialVerifier{s}
+		if s.CacheName != "" {
+			v = &catalog.CachedVerifier{Store: s.Catalog, Inner: v, Name: s.CacheName}
+		}
 	}
 	res, err := s.Catalog.Lookup(ctx, s.Embed, v, c)
 	if err != nil {

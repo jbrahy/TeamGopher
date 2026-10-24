@@ -89,6 +89,7 @@ func TestServeRefusals(t *testing.T) {
 		{"bad embed model", map[string]string{"BURROW_EMBED_MODEL": "bad model"}, "embed model"},
 		{"bad llm url", map[string]string{"BURROW_LLM_URL": "nothing"}, "llm url"},
 		{"bad llm model", map[string]string{"BURROW_LLM_MODEL": "bad model"}, "llm model"},
+		{"uppercase llm model", map[string]string{"BURROW_LLM_MODEL": "Qwen"}, "llm model"},
 		{"no dsn", map[string]string{"BURROW_DSN": ""}, "BURROW_DSN not set"},
 	}
 	for _, tc := range cases {
