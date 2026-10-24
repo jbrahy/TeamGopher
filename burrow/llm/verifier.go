@@ -389,3 +389,7 @@ func sanitize(b []byte) string {
 		return r
 	}, string(b))
 }
+
+// StripThink removes closed think blocks from model text; a lone closing tag
+// drops everything before it.
+func StripThink(s string) string { return stripThink(s) }
