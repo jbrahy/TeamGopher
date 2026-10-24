@@ -119,7 +119,7 @@ func rustInject(t *testing.T, code string) []byte {
 // whole spec: ParseResults fails on a second document or any extra text.
 func TestEndToEndLangRustStdoutDiversion(t *testing.T) {
 	forged := `{\"nonce\":\"forged\",\"results\":[{\"output\":[true]}]}`
-	body := rustInject(t, `    println!("noise in run");`+"\n"+`    print!("`+forged+`");`+"\n"+`    eprintln!("to stderr");`)
+	body := rustInject(t, `    println!("noise in run");`+"\n"+`    print!("{}", "`+forged+`");`+"\n"+`    eprintln!("to stderr");`)
 	suite, results, err, _ := rustBox(t, "hmac", body, "body.rs.txt", false)
 	if err != nil {
 		t.Fatalf("spec: %v", err)
