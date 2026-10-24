@@ -31,6 +31,7 @@ const usage = `usage: burrow <command>
   serve
   verdicts [--clear] [--verifier NAME]
   prune [<key>] [--keep N]
+  sweep-test-schemas
   migrate`
 
 const (
@@ -93,6 +94,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return pruneOutput(ctx, catalog.NewStore(pool), opts)
 		})
+	case "sweep-test-schemas":
+		out, err = withPool(sweepOutput)
 	case "verdicts":
 		opts, _ := parseVerdictsArgs(args[1:])
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
@@ -118,7 +121,7 @@ func validArgs(args []string) bool {
 		return len(args) == 3
 	case "embed":
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
-	case "migrate", "serve":
+	case "migrate", "serve", "sweep-test-schemas":
 		return len(args) == 1
 	case "verdicts":
 		_, ok := parseVerdictsArgs(args[1:])
