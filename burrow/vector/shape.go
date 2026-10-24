@@ -110,6 +110,9 @@ func walkShape(v any, t contract.Type, expected bool) error {
 			return shapeErr("want number, got %s", jsonKind(v))
 		}
 		if expected {
+			if err := checkExactIntegerLiteral(n.String()); err != nil {
+				return err
+			}
 			if f, _ := strconv.ParseFloat(n.String(), 64); math.IsInf(f, 0) {
 				return shapeErr("float64 value %s overflows float64", n)
 			}
@@ -203,6 +206,33 @@ func checkInt(lit string) error {
 	}
 	if n.CmpAbs(maxSafeBig) > 0 {
 		return shapeErr("integer %s exceeds 2^53", lit)
+	}
+	return nil
+}
+
+// maxIntegerDigits bounds the integer literals parsed for exactness.
+const maxIntegerDigits = 400
+
+// checkExactIntegerLiteral rejects a bare integer literal that float64 cannot
+// hold exactly, since a body's float output could never equal it.
+func checkExactIntegerLiteral(lit string) error {
+	if strings.ContainsAny(lit, ".eE") {
+		return nil
+	}
+	if len(lit) > maxIntegerDigits {
+		return shapeErr("integer literal longer than %d characters", maxIntegerDigits)
+	}
+	n, ok := new(big.Int).SetString(lit, 10)
+	if !ok {
+		return nil
+	}
+	f, _ := new(big.Float).SetInt(n).Float64()
+	if math.IsInf(f, 0) {
+		return nil
+	}
+	back, _ := new(big.Float).SetFloat64(f).Int(nil)
+	if back.Cmp(n) != 0 {
+		return shapeErr("integer literal not exactly representable as float64: %s", lit)
 	}
 	return nil
 }
