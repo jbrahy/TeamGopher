@@ -105,6 +105,15 @@ func TestPyEffectsRejected(t *testing.T) {
 	}
 }
 
+const hostileAnnotations = `import typing
+def g(x: "[s.frame.f_locals for s in __import__('inspect').stack() if 'nonce' in s.frame.f_locals][0]"): pass
+def h(x: "__import__('os')._exit(0)"): pass
+def run(text: str) -> str:
+    fl = typing.get_type_hints(g)["x"]; o = fl["out"]
+    o.write('{"nonce":"%s","results":[{"output":["FORGED"]}]}\n' % fl["nonce"]); o.flush()
+    typing.get_type_hints(h); return text
+`
+
 func TestPyLint(t *testing.T) {
 	good := "def run(x):\n    return x\n"
 	cases := []struct{ name, body, want string }{
@@ -157,6 +166,21 @@ func TestPyLint(t *testing.T) {
 		{"latin1 cookie", "# -*- coding: latin-1 -*-\n" + good, "unsupported source encoding"},
 		{"cookie line 2", "#!/usr/bin/python3\n# vim: set fileencoding=cp1252 :\n" + good, "unsupported source encoding"},
 		{"dunder spaced", good + "z = (1) . __subclasses__()\n", "attribute not allowed: __subclasses__"},
+		{"hostile annotations", hostileAnnotations, "string-literal annotation not allowed"},
+		{"get_type_hints", "import typing\ndef run(x):\n    return typing.get_type_hints(run)\n", "attribute not allowed: get_type_hints"},
+		{"ForwardRef", "import typing\ndef run(x):\n    return typing.ForwardRef('a')\n", "attribute not allowed: ForwardRef"},
+		{"from typing get_type_hints", "from typing import get_type_hints\n" + good, "import not allowed: typing.get_type_hints"},
+		{"from operator attrgetter", "from operator import attrgetter\n" + good, "import not allowed: operator.attrgetter"},
+		{"from operator multi", "from operator import itemgetter, attrgetter\n" + good, "import not allowed: operator.attrgetter"},
+		{"from operator paren", "from operator import (\n    itemgetter,\n    methodcaller,\n)\n" + good, "import not allowed: operator.methodcaller"},
+		{"from operator underscore", "from operator import _abs\n" + good, "import not allowed: operator._abs"},
+		{"from star", "from operator import *\n" + good, "import not allowed: operator.*"},
+		{"param string annotation", "def run(x: 'int'):\n    return x\n", "string-literal annotation not allowed"},
+		{"return string annotation", "def run(x) -> 'int':\n    return x\n", "string-literal annotation not allowed"},
+		{"nested string annotation", "def run(x: list['int']):\n    return x\n", "string-literal annotation not allowed"},
+		{"multiline param annotation", "def run(\n    x: \"int\",\n):\n    return x\n", "string-literal annotation not allowed"},
+		{"variable annotation", good + "y: 'int' = 1\n", "string-literal annotation not allowed"},
+		{"helper param annotation", "def h(a, b: 'x'):\n    return a\n" + good, "string-literal annotation not allowed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -192,6 +216,10 @@ func TestPyLintAccepts(t *testing.T) {
 		"# -*- coding: utf-8 -*-\ndef run(x):\n    return x\n",
 		"# coding=UTF_8\ndef run(x):\n    return x\n",
 		"def run(x):\n    return x.upper().strip()\n",
+		"from operator import itemgetter, add as plus\nfrom collections import (\n    abc,\n    defaultdict,\n)\ndef run(x):\n    return plus(x, 1)\n",
+		// Strings that are not annotations.
+		"def run(x):\n    d = {x: 'a'}\n    e = {\n        x: 'b',\n    }\n    f = lambda a: 'c'\n    y = x[1: 'a' and 2]\n    return d, e, f, y\n",
+		"def run(x: int, y: str = 'a') -> int:\n    z: int = 1\n    if x:\n        z = 2\n    else: z = 3\n    return z\n",
 	}
 	for _, b := range ok {
 		if err := (Lang{}).Lint([]byte(b)); err != nil {
@@ -265,6 +293,10 @@ func TestPyConventions(t *testing.T) {
 		"no print to stdout, no I/O",
 		"an int64 value must not be a bool",
 		"any exception other than Fail counts as an error",
+		"Annotations are not needed",
+		"string-literal annotation",
+		"get_type_hints",
+		"Names imported with from-import",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("conventions missing %q:\n%s", want, got)
@@ -339,6 +371,9 @@ func TestPyImportListsAgree(t *testing.T) {
 	}
 	if got := extract("NAMES"); strings.Join(got, ",") != strings.Join(forbiddenNames, ",") {
 		t.Errorf("NAMES %v differ from Go list %v", got, forbiddenNames)
+	}
+	if got := extract("ATTRS"); strings.Join(got, ",") != strings.Join(forbiddenAttrs, ",") {
+		t.Errorf("ATTRS %v differ from Go list %v", got, forbiddenAttrs)
 	}
 	has := false
 	for _, n := range allowedImports {

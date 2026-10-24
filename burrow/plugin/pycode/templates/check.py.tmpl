@@ -28,6 +28,20 @@ def module_bindings(stmts):
         stack.extend(ast.iter_child_nodes(n))
 
 
+def annotations(tree):
+    # Every annotation expression: parameters, returns and variable annotations.
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = n.args
+            for arg in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg]:
+                if arg is not None and arg.annotation is not None:
+                    yield arg.annotation
+            if n.returns is not None:
+                yield n.returns
+        elif isinstance(n, ast.AnnAssign):
+            yield n.annotation
+
+
 def main():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "body.py")
     with open(path, "rb") as f:
@@ -56,12 +70,20 @@ def main():
             name = "." * node.level + (node.module or "")
             if node.level or name not in IMPORTS:
                 bad(node, "import not allowed: " + name)
+            else:
+                for alias in node.names:
+                    if alias.name == "*" or alias.name in NAMES or alias.name in ATTRS or alias.name.startswith("_"):
+                        bad(node, "import not allowed: " + name + "." + alias.name)
         elif isinstance(node, ast.Name):
             if node.id in NAMES or (node.id.startswith("__") and node.id.endswith("__")):
                 bad(node, "name not allowed: " + node.id)
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("_") or node.attr in ATTRS:
                 bad(node, "attribute not allowed: " + node.attr)
+    for ann in annotations(tree):
+        for sub in ast.walk(ann):
+            if isinstance(sub, ast.JoinedStr) or (isinstance(sub, ast.Constant) and isinstance(sub.value, str)):
+                bad(sub, "string-literal annotation not allowed")
     want = "(" + ", ".join(PARAMS) + ")"
     run = None
     for node in tree.body:

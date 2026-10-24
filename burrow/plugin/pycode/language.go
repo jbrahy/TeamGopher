@@ -95,6 +95,8 @@ func (Lang) Conventions(c contract.Contract) (string, error) {
 	b.WriteString("\nRules: standard library only, no print to stdout, no I/O. A body may import only these modules: " + strings.Join(allowedImports, ", ") + ".\n")
 	b.WriteString("Note that any exception other than Fail counts as an error, not as a contract failure.\n")
 	b.WriteString("Do not use the names " + strings.Join(forbiddenNames, ", ") + " or any __dunder__ attribute.\n")
+	b.WriteString("Do not use these attribute names: " + strings.Join(forbiddenAttrs, ", ") + ", or any attribute starting with an underscore. Names imported with from-import are held to the same lists, and a star import is rejected.\n")
+	b.WriteString("Annotations are not needed; leave them off. A string-literal annotation (a quoted type in a parameter, return or variable annotation) is rejected, so is typing.get_type_hints; plain names such as int or list[str] are fine.\n")
 	return b.String(), nil
 }
 

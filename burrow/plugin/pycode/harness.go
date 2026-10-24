@@ -52,11 +52,20 @@ var forbiddenNames = []string{
 var forbiddenAttrs = []string{
 	"sys", "os", "modules", "builtins", "attrgetter", "methodcaller", "Formatter", "get_field",
 	"f_locals", "f_globals", "gi_frame", "cr_frame",
+	"get_type_hints", "ForwardRef", "evaluate_forward_ref",
 }
 
 var allowedSet = func() map[string]bool {
 	m := map[string]bool{}
 	for _, n := range allowedImports {
+		m[n] = true
+	}
+	return m
+}()
+
+var forbiddenAttrSet = func() map[string]bool {
+	m := map[string]bool{}
+	for _, n := range forbiddenAttrs {
 		m[n] = true
 	}
 	return m
@@ -193,6 +202,8 @@ var (
 	runDefRe     = regexp.MustCompile(`(?m)^def\s+run\s*\(`)
 	runOtherRe   = regexp.MustCompile(`(?m)^(?:run\s*(?:=[^=]|:|,|[-+*/|&@%]=)|(?:async\s+def|class)\s+run\b|import\s+run\b|(?:import|from)\b.*\bas\s+run\b|from\s+\S+\s+import\b.*\brun\b)`)
 	identHead    = regexp.MustCompile(`^\s*(\*{0,2}[A-Za-z_]\w*)`)
+	defRe        = regexp.MustCompile(`^\s*(?:async\s+)?def\s+\w+\s*\(`)
+	varAnnRe     = regexp.MustCompile(`^\s*([A-Za-z_][\w.]*)\s*:\s*(\S.*)$`)
 	encodingRe   = regexp.MustCompile(`^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)`)
 )
 
@@ -213,8 +224,21 @@ func lint(body []byte) error {
 	if enc := sourceEncoding(body); enc != "" && enc != "utf-8" && enc != "utf8" {
 		return fmt.Errorf("unsupported source encoding %q", enc)
 	}
-	for i, line := range codeLines(body) {
+	lines := codeLines(body)
+	if n, ok := stringAnnotation(lines); ok {
+		return fmt.Errorf("body.py:%d: string-literal annotation not allowed", n)
+	}
+	fromMod := "" // set while a parenthesized from-import spans lines
+	for i, line := range lines {
 		prefix := fmt.Sprintf("body.py:%d: ", i+1)
+		if fromMod != "" {
+			if err := checkImported(prefix, fromMod, line); err != nil {
+				return err
+			}
+			if strings.Contains(line, ")") {
+				fromMod = ""
+			}
+		}
 		if m := importRe.FindStringSubmatchIndex(line); m != nil {
 			clause := line[m[2]:m[3]]
 			rest := ""
@@ -232,6 +256,14 @@ func lint(body []byte) error {
 		if m := fromRe.FindStringSubmatchIndex(line); m != nil {
 			if mod := line[m[2]:m[3]]; !allowedSet[mod] {
 				return fmt.Errorf("%simport not allowed: %s", prefix, mod)
+			} else {
+				clause := line[m[1]:]
+				if err := checkImported(prefix, mod, clause); err != nil {
+					return err
+				}
+				if strings.Contains(clause, "(") && !strings.Contains(clause, ")") {
+					fromMod = mod
+				}
 			}
 			line = line[:m[2]] + line[m[3]:]
 		}
@@ -249,6 +281,133 @@ func lint(body []byte) error {
 		}
 	}
 	return nil
+}
+
+// checkImported rejects names a from-import brings in from mod that are
+// forbidden attributes, start with an underscore or are a star import.
+func checkImported(prefix, mod, clause string) error {
+	if semi := strings.Index(clause, ";"); semi >= 0 {
+		clause = clause[:semi]
+	}
+	clause = strings.NewReplacer("(", " ", ")", " ").Replace(clause)
+	for _, part := range strings.Split(clause, ",") {
+		fields := strings.Fields(part)
+		if len(fields) == 0 {
+			continue
+		}
+		if n := fields[0]; n == "*" || forbiddenAttrSet[n] || strings.HasPrefix(n, "_") {
+			return fmt.Errorf("%simport not allowed: %s.%s", prefix, mod, n)
+		}
+	}
+	return nil
+}
+
+// stringAnnotation reports the line of the first annotation that holds a
+// string literal: a parameter, return or variable annotation. Strings are
+// already blanked to "" in lines, so any double quote is a string.
+func stringAnnotation(lines []string) (int, bool) {
+	depth := 0
+	for i, line := range lines {
+		if depth == 0 {
+			if loc := defRe.FindStringIndex(line); loc != nil {
+				if sigHasString(lines, i, loc[1]-1) {
+					return i + 1, true
+				}
+			} else if m := varAnnRe.FindStringSubmatch(line); m != nil && !stmtKeywords[m[1]] {
+				if annotationHasString(m[2]) {
+					return i + 1, true
+				}
+			}
+		}
+		depth += bracketDelta(line)
+		if depth < 0 {
+			depth = 0
+		}
+	}
+	return 0, false
+}
+
+var stmtKeywords = map[string]bool{
+	"if": true, "elif": true, "else": true, "try": true, "except": true, "finally": true, "while": true,
+	"for": true, "with": true, "class": true, "lambda": true, "match": true, "case": true, "async": true, "def": true,
+}
+
+func bracketDelta(line string) int {
+	d := 0
+	for _, c := range line {
+		switch c {
+		case '(', '[', '{':
+			d++
+		case ')', ']', '}':
+			d--
+		}
+	}
+	return d
+}
+
+// annotationHasString reports a string in a variable annotation, which ends
+// at the first = outside brackets.
+func annotationHasString(s string) bool {
+	depth := 0
+	for _, c := range s {
+		switch {
+		case c == '(' || c == '[' || c == '{':
+			depth++
+		case c == ')' || c == ']' || c == '}':
+			depth--
+		case c == '=' && depth <= 0:
+			return false
+		case c == '"':
+			return true
+		}
+	}
+	return false
+}
+
+// sigHasString scans a def whose opening parenthesis is at lines[i][col] for a
+// string in a parameter annotation (after a colon at the top level of the
+// parameter list, up to the next comma or =) or in the return annotation.
+func sigHasString(lines []string, i, col int) bool {
+	depth, inAnno := 0, false
+	for ; i < len(lines); i, col = i+1, 0 {
+		line := lines[i]
+		for j := col; j < len(line); j++ {
+			switch c := line[j]; {
+			case c == '(' || c == '[' || c == '{':
+				depth++
+			case c == ')' || c == ']' || c == '}':
+				depth--
+				if depth == 0 {
+					rest := line[j+1:]
+					arrow := strings.Index(rest, "->")
+					if arrow < 0 {
+						return false
+					}
+					d := 0
+					for _, r := range rest[arrow+2:] {
+						switch {
+						case r == '(' || r == '[' || r == '{':
+							d++
+						case r == ')' || r == ']' || r == '}':
+							d--
+						case r == ':' && d == 0:
+							return false
+						case r == '"':
+							return true
+						}
+					}
+					return false
+				}
+			case c == ':' && depth == 1:
+				inAnno = true
+			case (c == ',' || c == '=') && depth == 1:
+				inAnno = false
+			case c == '"' && inAnno:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sourceEncoding returns the normalized encoding named by a PEP 263 cookie in
