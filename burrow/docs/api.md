@@ -61,7 +61,7 @@ Every non-2xx response has this shape:
 Requests with unusual paths such as `//` or `..` may get a 307 redirect with an empty body from the Go router.
 Clients should not generate such paths. Keys over 512 bytes, keys that are not valid UTF-8 and keys containing
 control characters (including NUL and newline) are 400 `invalid_request`. A client that disconnects gets no
-response; the server logs it as status 499, class `canceled`. A request that runs past the 4 minute limit is 502
+response; the server logs it as status 499, class `canceled`. A request that runs past the 6 minute limit (the handler timeout) is 502
 `upstream`.
 
 A body that fails to compile is the caller's fault, so it is 400 with the compiler output (capped at 2048 bytes,
@@ -277,7 +277,12 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
   server restarted or crashed while the build was queued or running), `upstream` (database, sandbox or model-slot
   failure), `internal`, `lock_timeout` (another build of the same function and language held the lock for 15
   minutes), `no_reference` (the Go rendering vanished), `invariant` (a verifier reported a success that does not hold).
-- Polling: poll every 10 seconds and give up after 60 minutes (a build is bounded at 45 minutes plus queue time). A
+- Polling: poll every 10 seconds until `status` is `verified` or `failed`; those are the only terminal statuses.
+  The 45 minute limit starts when the single worker picks the build up, not when it is queued. At most 4 builds are
+  held, so a build can wait behind 3 others for up to 3 x 45 = 135 minutes before it starts and then run for up to
+  45 more: 180 minutes from the request at the very worst. Set a client-side cap on polling of about 185 minutes
+  (180 plus a few minutes of slack) and treat hitting it as an unknown outcome, not a failure; the build row still
+  ends in `verified` or `failed` (class `interrupted` after a restart). A
   `failed` build is a miss for that language; the caller may start a new build later, since a failed build leaves
   nothing served.
 
