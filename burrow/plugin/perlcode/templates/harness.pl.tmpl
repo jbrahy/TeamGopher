@@ -3,6 +3,14 @@ use warnings;
 use Scalar::Util ();
 use MIME::Base64 ();
 use Encode ();
+# The modules whose qualified names the lint lets a body call. Loaded here with
+# an empty import list (no names enter any package), before the body is loaded,
+# so Digest::SHA::hmac_sha256(...) works without a use line in the body.
+use Digest::SHA ();
+use List::Util ();
+use Unicode::Normalize ();
+use Math::BigInt ();
+use Math::BigFloat ();
 
 # Everything the harness keeps private (the real stdout, the nonce, the parsed
 # request, the helpers) lives in file scoped lexicals of this file. The body is

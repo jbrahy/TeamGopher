@@ -24,6 +24,16 @@ import (
 // untrusted code. Skips without perl.
 func runLocalPerl(t *testing.T, dir, bodyFile string) (vector.Suite, []plugin.Result) {
 	t.Helper()
+	body, err := os.ReadFile(filepath.Join(examplesDir(), dir, bodyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runLocalPerlBody(t, dir, body)
+}
+
+// runLocalPerlBody is runLocalPerl with the body text given directly.
+func runLocalPerlBody(t *testing.T, dir string, body []byte) (vector.Suite, []plugin.Result) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("short mode")
 	}
@@ -49,10 +59,6 @@ func runLocalPerl(t *testing.T, dir, bodyFile string) (vector.Suite, []plugin.Re
 	}
 	defer f.Close()
 	suite, err := vector.Load(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(filepath.Join(ex, bodyFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,5 +136,32 @@ func TestPerlBuggyHMACFails(t *testing.T) {
 	}
 	if len(fails) == 0 {
 		t.Fatal("buggy body passed every vector")
+	}
+}
+
+// TestPerlQualifiedHelperNeedsNoUse: a body that calls an allowed qualified
+// helper without any use line must work, because the harness loads the
+// allowed modules (with an empty import list) before it loads the body.
+func TestPerlQualifiedHelperNeedsNoUse(t *testing.T) {
+	body := []byte(`sub run {
+    my ($key, $message, $signature) = @_;
+    die fail(FAIL_INVALID_INPUT) if $key eq '';
+    my $want = Digest::SHA::hmac_sha256($message, $key);
+    return '' if length($want) != length($signature);
+    my $diff = 0;
+    $diff |= ord(substr($want, $_, 1)) ^ ord(substr($signature, $_, 1)) for 0 .. length($want) - 1;
+    return $diff == 0 ? 1 : '';
+}
+`)
+	suite, results := runLocalPerlBody(t, "hmac", body)
+	hash, fails, err := evaluate(suite, results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fails) != 0 {
+		t.Fatalf("failing vectors: %+v", fails)
+	}
+	if !strings.HasPrefix(hash, "e85f251f9958") {
+		t.Fatalf("behavior hash %s, want prefix e85f251f9958", hash)
 	}
 }
