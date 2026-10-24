@@ -481,7 +481,7 @@ func TestExactBodyLimit(t *testing.T) {
 }
 
 func TestPromptVersion(t *testing.T) {
-	if PromptVersion != "p3" {
+	if PromptVersion != "p4" {
 		t.Fatalf("PromptVersion %q", PromptVersion)
 	}
 }
