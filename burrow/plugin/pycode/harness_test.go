@@ -77,7 +77,7 @@ func runHarness(t *testing.T, c contract.Contract, body, stdin string) (string, 
 	t.Helper()
 	bin := pythonBin(t)
 	dir := writeProject(t, c, body)
-	if _, errOut, code := runPy(t, bin, dir, "check.py", ""); code != 0 {
+	if _, errOut, code := runPy(t, bin, dir, "check.py", "", "-P"); code != 0 {
 		t.Fatalf("check.py exit %d: %s", code, errOut)
 	}
 	return runPy(t, bin, dir, "harness.py", stdin, "-P")
@@ -201,7 +201,7 @@ func TestPyHarnessSyntaxError(t *testing.T) {
 	bin := pythonBin(t)
 	c := trimContractX()
 	dir := writeProject(t, c, "def run(x):\n    return x +\n")
-	_, errOut, code := runPy(t, bin, dir, "check.py", "")
+	_, errOut, code := runPy(t, bin, dir, "check.py", "", "-P")
 	if code != 97 || !strings.Contains(errOut, "body.py:2:") {
 		t.Errorf("check.py: exit %d %q", code, errOut)
 	}
@@ -222,6 +222,24 @@ func TestPyCheckRules(t *testing.T) {
 		{"def run(x):\n    return f'{x.__class__}'\n", "attribute not allowed: __class__"},
 		{"def run(x):\n    import os; return x\n", "import not allowed: os"},
 		{"import collections.abc\nimport json\ndef run(x):\n    return x\n", ""},
+		{"x = __builtins__['__import__']('os')\ndef run(x):\n    return x\n", "body.py:1: name not allowed: __builtins__"},
+		{"def run(x):\n    return __loader__\n", "name not allowed: __loader__"},
+		{"import typing\ndef run(x):\n    return typing.sys.modules['os']\n", "attribute not allowed: sys"},
+		{"import collections\ndef run(x):\n    return collections._sys.modules['os']\n", "attribute not allowed: _sys"},
+		{"import operator\ndef run(x):\n    return operator.attrgetter('__globals__')(run)\n", "attribute not allowed: attrgetter"},
+		{"import string\ndef run(x):\n    return string.Formatter().get_field('0.__class__.__mro__', (), {})\n", "attribute not allowed: Formatter"},
+		{"import typing\ndef run(x):\n    return typing.sys._getframe(0).f_locals\n", "attribute not allowed: _getframe"},
+		{"def run(x):\n    return type(x)\n", "name not allowed: type"},
+		{"def run(x):\n    return dir(x)\n", "name not allowed: dir"},
+		{"def run(x):\n    return memoryview(x)\n", "name not allowed: memoryview"},
+		{"from __future__ import annotations\nfrom dataclasses import dataclass\n@dataclass\nclass P:\n    x: int\ndef run(x: str) -> str:\n    return x\n", ""},
+		{"def run(x):\n    return x\nrun = None\n", "run must be defined exactly once"},
+		{"def run(x):\n    return x\ndef run(x):\n    return x\n", "run must be defined exactly once"},
+		{"def run(x):\n    return x\nfrom json import dumps as run\n", "run must be defined exactly once"},
+		{"def run(x):\n    return x\nclass run:\n    pass\n", "run must be defined exactly once"},
+		{"def run(x):\n    return x\nif x:\n    run = 1\n", "run must be defined exactly once"},
+		{"class A:\n    def run(self):\n        return 1\ndef run(x):\n    return x\n", ""},
+		{"x = " + strings.Repeat("-", 200000) + "1\ndef run(x):\n    return x\n", "body.py:"},
 		{"def helper(x):\n    return x\n", "body must define top-level def run(x)"},
 		{"def run(y):\n    return y\n", "def run parameters (y) must be (x)"},
 	}
@@ -237,7 +255,7 @@ func TestPyCheckRules(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "check.py"), p.Files["check.py"], 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, errOut, code := runPy(t, bin, dir, "check.py", "")
+		_, errOut, code := runPy(t, bin, dir, "check.py", "", "-P")
 		if tc.want == "" {
 			if code != 0 {
 				t.Errorf("%q: exit %d %s", tc.body, code, errOut)
@@ -374,4 +392,19 @@ func TestPyHarnessUnicode(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	expect(t, rawResults(t, stdout), []string{"{\"output\":[\"héllo 世\U00010348\"]}", `{"error":"encode result: *`})
+}
+
+func TestPyHarnessFailureKind(t *testing.T) {
+	body := `def run(x):
+    if x == "int":
+        raise Failure(123)
+    if x == "none":
+        raise Failure(None)
+    raise Fail("custom_kind")
+`
+	stdout, stderr, code := runHarness(t, trimContractX(), body, request(vec(`"int"`), vec(`"none"`), vec(`"z"`)))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	expect(t, rawResults(t, stdout), []string{`{"error":"invalid failure kind"}`, `{"error":"invalid failure kind"}`, `{"failure":"custom_kind"}`})
 }

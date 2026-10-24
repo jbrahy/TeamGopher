@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -127,6 +128,34 @@ func TestPyLint(t *testing.T) {
 		{"globals", good + "globals()\n", "name not allowed: globals"},
 		{"exit", good + "exit(1)\n", "name not allowed: exit"},
 		{"dunder attr", good + "z = (1).__class__\n", "attribute not allowed: __class__"},
+		{"builtins name", "x = __builtins__['__import__']('os')\n" + good, "name not allowed: __builtins__"},
+		{"loader", good + "y = __loader__\n", "name not allowed: __loader__"},
+		{"spec", good + "y = __spec__\n", "name not allowed: __spec__"},
+		{"build class", good + "y = __build_class__\n", "name not allowed: __build_class__"},
+		{"typing sys", "import typing\n" + good + "y = typing.sys.modules['os']\n", "attribute not allowed: sys"},
+		{"collections _sys", "import collections\n" + good + "y = collections._sys.modules['os']\n", "attribute not allowed: _sys"},
+		{"attrgetter", "import operator\n" + good + "y = operator.attrgetter('__globals__')(run)\n", "attribute not allowed: attrgetter"},
+		{"methodcaller", "import operator\n" + good + "y = operator.methodcaller('x')\n", "attribute not allowed: methodcaller"},
+		{"formatter", "import string\n" + good + "y = string.Formatter().get_field('0.__class__.__mro__', (), {})\n", "attribute not allowed: Formatter"},
+		{"get_field", good + "y = f.get_field('a', (), {})\n", "attribute not allowed: get_field"},
+		{"getframe", "import typing\n" + good + "y = typing.sys._getframe(0).f_locals\n", "attribute not allowed: sys"},
+		{"underscore attr", good + "y = x._getframe(0)\n", "attribute not allowed: _getframe"},
+		{"f_locals", good + "y = fr.f_locals\n", "attribute not allowed: f_locals"},
+		{"f_globals", good + "y = fr.f_globals\n", "attribute not allowed: f_globals"},
+		{"gi_frame", good + "y = g.gi_frame\n", "attribute not allowed: gi_frame"},
+		{"cr_frame", good + "y = g.cr_frame\n", "attribute not allowed: cr_frame"},
+		{"modules attr", good + "y = m.modules\n", "attribute not allowed: modules"},
+		{"builtins attr", good + "y = m.builtins\n", "attribute not allowed: builtins"},
+		{"os attr", good + "y = m.os\n", "attribute not allowed: os"},
+		{"dir", good + "y = dir(x)\n", "name not allowed: dir"},
+		{"type", good + "y = type(x)\n", "name not allowed: type"},
+		{"vars", good + "y = vars(x)\n", "name not allowed: vars"},
+		{"setattr", good + "setattr(x, 'a', 1)\n", "name not allowed: setattr"},
+		{"delattr", good + "delattr(x, 'a')\n", "name not allowed: delattr"},
+		{"memoryview", good + "y = memoryview(b'')\n", "name not allowed: memoryview"},
+		{"bad utf8", "# \xff\n" + good, "body must be valid UTF-8"},
+		{"latin1 cookie", "# -*- coding: latin-1 -*-\n" + good, "unsupported source encoding"},
+		{"cookie line 2", "#!/usr/bin/python3\n# vim: set fileencoding=cp1252 :\n" + good, "unsupported source encoding"},
 		{"dunder spaced", good + "z = (1) . __subclasses__()\n", "attribute not allowed: __subclasses__"},
 	}
 	for _, tc := range cases {
@@ -159,6 +188,10 @@ func TestPyLintAccepts(t *testing.T) {
 		"def run(x):\n    '''\n    open() eval() import os x.__class__\n    '''\n    return x.open\n",
 		"def run(x):\n    return x.exec(1)\n",
 		"def run(x):\n    return reopen(x) + compile_all(x) + inputs\n",
+		"from __future__ import annotations\nfrom dataclasses import dataclass\n\n@dataclass\nclass P:\n    x: int\n\ndef run(x: int) -> int:\n    return P(x).x\n",
+		"# -*- coding: utf-8 -*-\ndef run(x):\n    return x\n",
+		"# coding=UTF_8\ndef run(x):\n    return x\n",
+		"def run(x):\n    return x.upper().strip()\n",
 	}
 	for _, b := range ok {
 		if err := (Lang{}).Lint([]byte(b)); err != nil {
@@ -181,6 +214,10 @@ func TestPyRunDeclaration(t *testing.T) {
 		{"wrong order", "def run(message, key, signature):\n    return True\n", "must be (key, message, signature)"},
 		{"too few", "def run(key, message):\n    return True\n", "must be (key, message, signature)"},
 		{"star", "def run(*key):\n    return True\n", "must be (key, message, signature)"},
+		{"second def", "def run(key, message, signature):\n    return True\ndef run(key, message, signature):\n    return False\n", "run must be defined exactly once"},
+		{"rebound", "def run(key, message, signature):\n    return True\nrun = None\n", "run must be defined exactly once"},
+		{"alias import", "from json import dumps as run\ndef run(key, message, signature):\n    return True\n", "run must be defined exactly once"},
+		{"class run", "def run(key, message, signature):\n    return True\nclass run:\n    pass\n", "run must be defined exactly once"},
 		{"default", "def run(key, message, signature=None):\n    return True\n", "must be (key, message, signature)"},
 	}
 	for _, tc := range cases {
@@ -204,6 +241,18 @@ func TestPyRunDeclaration(t *testing.T) {
 }
 
 func TestPyConventions(t *testing.T) {
+	rec := contract.Contract{Verb: "Echo", Object: "Value.Set",
+		Inputs:  []contract.Param{{Name: "cfg", Type: "record{max_attempts:int64,tag:optional<string>}"}},
+		Outputs: []string{"list<record{ok:bool}>"}}
+	rc, err := Lang{}.Conventions(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"cfg is a dict with keys: max_attempts: int, tag: str | None", "output 0 items are dicts with keys: ok: bool"} {
+		if !strings.Contains(rc, want) {
+			t.Errorf("record conventions missing %q:\n%s", want, rc)
+		}
+	}
 	got, err := Lang{}.Conventions(hmacContract(t))
 	if err != nil {
 		t.Fatal(err)
@@ -214,6 +263,8 @@ func TestPyConventions(t *testing.T) {
 		`FAIL_INVALID_INPUT = "invalid_input"`,
 		"hashlib", "hmac", "unicodedata", "collections.abc",
 		"no print to stdout, no I/O",
+		"an int64 value must not be a bool",
+		"any exception other than Fail counts as an error",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("conventions missing %q:\n%s", want, got)
@@ -253,7 +304,7 @@ func TestPySpec(t *testing.T) {
 	}
 	want := plugin.RunSpec{
 		Image:     "localhost/burrow-python:1",
-		Script:    "python3 -B -s check.py || exit 97; exec python3 -B -s -P harness.py",
+		Script:    "python3 -B -s -P check.py || exit 97; exec python3 -B -s -P harness.py",
 		Env:       []string{"PYTHONHASHSEED=0", "PYTHONDONTWRITEBYTECODE=1", "PYTHONIOENCODING=utf-8"},
 		Timeout:   60 * time.Second,
 		Memory:    "512m",
@@ -263,5 +314,40 @@ func TestPySpec(t *testing.T) {
 	if got.Image != want.Image || got.Script != want.Script || strings.Join(got.Env, " ") != strings.Join(want.Env, " ") ||
 		got.Timeout != want.Timeout || got.Memory != want.Memory || got.TmpfsSize != want.TmpfsSize {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestPyImportListsAgree(t *testing.T) {
+	p, err := Lang{}.Generate(trimContractX(), []byte("def run(x):\n    return x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := string(p.Files["check.py"])
+	extract := func(name string) []string {
+		m := regexp.MustCompile(`(?m)^` + name + ` = \((.*)\)$`).FindStringSubmatch(check)
+		if m == nil {
+			t.Fatalf("check.py has no %s", name)
+		}
+		var out []string
+		for _, q := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(m[1], -1) {
+			out = append(out, q[1])
+		}
+		return out
+	}
+	if got := extract("IMPORTS"); strings.Join(got, ",") != strings.Join(allowedImports, ",") {
+		t.Errorf("IMPORTS %v differ from Go list %v", got, allowedImports)
+	}
+	if got := extract("NAMES"); strings.Join(got, ",") != strings.Join(forbiddenNames, ",") {
+		t.Errorf("NAMES %v differ from Go list %v", got, forbiddenNames)
+	}
+	has := false
+	for _, n := range allowedImports {
+		has = has || n == "__future__"
+	}
+	if !has {
+		t.Error("__future__ not allowed")
+	}
+	if len(allowedImports) != 27 {
+		t.Errorf("allowed imports changed beyond __future__: %d", len(allowedImports))
 	}
 }

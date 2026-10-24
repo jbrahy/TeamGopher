@@ -103,6 +103,32 @@ func TestSnakeNames(t *testing.T) {
 	}
 }
 
+func TestSnakeForbiddenNames(t *testing.T) {
+	for _, n := range []string{"open", "input", "vars", "compile", "help", "exit", "quit", "eval", "exec", "globals",
+		"locals", "getattr", "setattr", "delattr", "breakpoint", "dir", "type", "memoryview"} {
+		if got := Snake(n); got != n+"_" {
+			t.Errorf("Snake(%q) = %q, want %q", n, got, n+"_")
+		}
+	}
+}
+
+func TestInputNamedInput(t *testing.T) {
+	c := contract.Contract{Verb: "Echo", Object: "Value.Set",
+		Inputs:  []contract.Param{{Name: "input", Type: "string"}, {Name: "type", Type: "int64"}},
+		Outputs: []string{"string"}}
+	body := "def run(input_: str, type_: int) -> str:\n    return input_ * type_\n"
+	if _, err := Generate(c, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Generate(c, []byte("def run(input, type):\n    return input\n")); err == nil {
+		t.Fatal("body using the forbidden name as parameter accepted")
+	}
+	conv, err := Lang{}.Conventions(c)
+	if err != nil || !strings.Contains(conv, "def run(input_: str, type_: int) -> str:") {
+		t.Fatalf("%v\n%s", err, conv)
+	}
+}
+
 func TestSnakeDuplicates(t *testing.T) {
 	c := contract.Contract{Verb: "Echo", Object: "Value.Set",
 		Inputs:  []contract.Param{{Name: "max-attempts", Type: "int64"}, {Name: "max_attempts", Type: "int64"}},

@@ -30,7 +30,7 @@ func (Lang) Generate(c contract.Contract, body []byte) (plugin.Project, error) {
 func (Lang) Spec() plugin.RunSpec {
 	return plugin.RunSpec{
 		Image:     "localhost/burrow-python:1",
-		Script:    "python3 -B -s check.py || exit 97; exec python3 -B -s -P harness.py",
+		Script:    "python3 -B -s -P check.py || exit 97; exec python3 -B -s -P harness.py",
 		Env:       []string{"PYTHONHASHSEED=0", "PYTHONDONTWRITEBYTECODE=1", "PYTHONIOENCODING=utf-8"},
 		Timeout:   60 * time.Second,
 		Memory:    "512m",
@@ -68,7 +68,21 @@ func (Lang) Conventions(c contract.Contract) (string, error) {
 	default:
 		fmt.Fprintf(&b, "It returns a tuple of %d values in this order.\n", len(data.Outputs))
 	}
-	b.WriteString("Values: bytes are Python bytes, optionals are None or a value, records are dicts keyed by the contract field names, int64 is a Python int, float64 a float.\n")
+	b.WriteString("Values: bytes are Python bytes, optionals are None or a value, records are dicts keyed by the contract field names, int64 is a Python int (an int64 value must not be a bool), float64 a float.\n")
+	var notes []string
+	for i, in := range c.Inputs {
+		if t, err := contract.ParseType(in.Type); err == nil {
+			recordNotes(&notes, data.Params[i], t)
+		}
+	}
+	for i, o := range c.Outputs {
+		if t, err := contract.ParseType(o); err == nil {
+			recordNotes(&notes, fmt.Sprintf("output %d", i), t)
+		}
+	}
+	for _, n := range notes {
+		b.WriteString(n + "\n")
+	}
 	if len(data.Failures) > 0 {
 		b.WriteString("\nReport a contract failure with `raise Fail(FAIL_XXX)` using one of these constants, for example `raise Fail(" + data.Failures[0].Const + ")`:\n")
 		for _, f := range data.Failures {
@@ -79,6 +93,41 @@ func (Lang) Conventions(c contract.Contract) (string, error) {
 		b.WriteString("\nThe contract declares no failures; do not call Fail.\n")
 	}
 	b.WriteString("\nRules: standard library only, no print to stdout, no I/O. A body may import only these modules: " + strings.Join(allowedImports, ", ") + ".\n")
+	b.WriteString("Note that any exception other than Fail counts as an error, not as a contract failure.\n")
 	b.WriteString("Do not use the names " + strings.Join(forbiddenNames, ", ") + " or any __dunder__ attribute.\n")
 	return b.String(), nil
+}
+
+// recordNotes appends one line per record type found under t, listing its
+// fields and their Python types. label names where the type sits.
+func recordNotes(notes *[]string, label string, t contract.Type) {
+	noun := "is a dict"
+	rec := t
+	switch t.Kind {
+	case contract.KindList, contract.KindMap, contract.KindOptional:
+		if t.Elem == nil {
+			return
+		}
+		rec = *t.Elem
+		if rec.Kind != contract.KindRecord {
+			recordNotes(notes, label, rec)
+			return
+		}
+		noun = map[contract.Kind]string{contract.KindList: "items are dicts", contract.KindMap: "values are dicts", contract.KindOptional: "value is a dict"}[t.Kind]
+	case contract.KindRecord:
+	default:
+		return
+	}
+	parts := make([]string, 0, len(rec.Fields))
+	for _, f := range rec.Fields {
+		ann, err := PyType(f.Type)
+		if err != nil {
+			return
+		}
+		parts = append(parts, f.Name+": "+ann)
+	}
+	*notes = append(*notes, label+" "+noun+" with keys: "+strings.Join(parts, ", "))
+	for _, f := range rec.Fields {
+		recordNotes(notes, label+"."+f.Name, f.Type)
+	}
 }

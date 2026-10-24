@@ -130,7 +130,8 @@ var pyKeywords = map[string]bool{
 // Snake converts a kebab-case, camelCase or snake_case name to a Python
 // identifier in lower snake case. Characters other than ASCII letters and
 // digits separate words. A leading digit gets an x_ prefix, an empty result
-// becomes x, and a Python keyword gets a trailing underscore.
+// becomes x, and a Python keyword or a name the body lint forbids gets a
+// trailing underscore.
 func Snake(name string) string {
 	var words []string
 	var cur []byte
@@ -168,7 +169,7 @@ func Snake(name string) string {
 	if isDigit(s[0]) {
 		s = "x_" + s
 	}
-	if pyKeywords[s] {
+	if pyKeywords[s] || forbiddenSet[s] {
 		s += "_"
 	}
 	return s

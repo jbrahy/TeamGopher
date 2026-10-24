@@ -217,7 +217,13 @@ def result(run, raw):
     try:
         ret = run(*args)
     except Failure as f:
-        return {"failure": f.kind}
+        try:
+            kind = f.kind
+        except BaseException:
+            kind = None
+        if type(kind) is not str:
+            return {"error": "invalid failure kind"}
+        return {"failure": kind}
     except BaseException as e:
         return {"error": panic_text(e)}
     try:
@@ -250,8 +256,10 @@ def fatal(msg):
 
 def main():
     # Keep the real stdout private so output printed by run does not pollute the document.
-    # This does not stop a hostile body: import-time code can read the request and write to
-    # the real stdout before this swap. The container is the boundary, not this.
+    # The swap and the stdin read both happen before the body is executed. This does not stop
+    # a hostile body: frame introspection can reach this function's locals, including the saved
+    # real stdout handle and the nonce, and forge a document. The body lint rules make that
+    # hard; the container is the boundary, not this.
     out = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
     os.dup2(2, 1)
     sys.stdout = sys.stderr
@@ -271,8 +279,8 @@ def main():
     try:
         with open(path, "rb") as f:
             code = compile(f.read(), "body.py", "exec")
-    except (SyntaxError, ValueError) as e:
-        print("body.py:%s: %s" % (getattr(e, "lineno", 1), getattr(e, "msg", e)), file=sys.stderr)
+    except (SyntaxError, ValueError, MemoryError, RecursionError) as e:
+        print("body.py:%s: %s" % (getattr(e, "lineno", 1), getattr(e, "msg", "parse error")), file=sys.stderr)
         sys.exit(97)
     ns = {"__name__": "body", "Fail": Fail, "Failure": Failure}
 {{- range .Failures}}

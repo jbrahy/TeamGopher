@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin"
@@ -30,11 +31,12 @@ type templateData struct {
 	ParamsLit   string
 	Imports     string
 	Names       string
+	Attrs       string
 }
 
 // allowedImports are the standard-library modules a body may import.
 var allowedImports = []string{
-	"base64", "binascii", "bisect", "collections", "collections.abc", "copy", "dataclasses", "decimal", "enum",
+	"__future__", "base64", "binascii", "bisect", "collections", "collections.abc", "copy", "dataclasses", "decimal", "enum",
 	"fractions", "functools", "hashlib", "heapq", "hmac", "itertools", "json", "math", "operator", "re",
 	"statistics", "string", "struct", "textwrap", "typing", "unicodedata", "zlib",
 }
@@ -42,7 +44,14 @@ var allowedImports = []string{
 // forbiddenNames are builtins a body may not mention.
 var forbiddenNames = []string{
 	"__import__", "eval", "exec", "compile", "open", "input", "breakpoint", "globals", "locals", "vars",
-	"getattr", "setattr", "delattr", "exit", "quit", "help",
+	"getattr", "setattr", "delattr", "exit", "quit", "help", "dir", "type", "memoryview",
+}
+
+// forbiddenAttrs are attribute names, beyond any starting with an underscore,
+// that give access to modules, frames or dynamic attribute lookup.
+var forbiddenAttrs = []string{
+	"sys", "os", "modules", "builtins", "attrgetter", "methodcaller", "Formatter", "get_field",
+	"f_locals", "f_globals", "gi_frame", "cr_frame",
 }
 
 var allowedSet = func() map[string]bool {
@@ -152,6 +161,7 @@ func buildData(c contract.Contract) (templateData, error) {
 	d.ParamsLit = tupleLiteral(quoted)
 	d.Imports = tupleLiteral(quoteAll(allowedImports))
 	d.Names = tupleLiteral(quoteAll(forbiddenNames))
+	d.Attrs = tupleLiteral(quoteAll(forbiddenAttrs))
 	return d, nil
 }
 
@@ -174,12 +184,16 @@ func tupleLiteral(items []string) string {
 }
 
 var (
-	importRe  = regexp.MustCompile(`^\s*import\s+(.+)$`)
-	fromRe    = regexp.MustCompile(`^\s*from\s+(\.*[A-Za-z_][\w.]*|\.+)\s+import\b`)
-	dunderRe  = regexp.MustCompile(`\.\s*(__\w+__)`)
-	nameRes   = compileNames()
-	runDefRe  = regexp.MustCompile(`(?m)^def\s+run\s*\(`)
-	identHead = regexp.MustCompile(`^\s*(\*{0,2}[A-Za-z_]\w*)`)
+	importRe     = regexp.MustCompile(`^\s*import\s+(.+)$`)
+	fromRe       = regexp.MustCompile(`^\s*from\s+(\.*[A-Za-z_][\w.]*|\.+)\s+import\b`)
+	attrRe       = regexp.MustCompile(`\.\s*(_\w*|(?:` + strings.Join(forbiddenAttrs, "|") + `)\b)`)
+	attrAccessRe = regexp.MustCompile(`\.\s*\w+`)
+	dunderName   = regexp.MustCompile(`(?:^|[^.\w])(__\w+__)`)
+	nameRes      = compileNames()
+	runDefRe     = regexp.MustCompile(`(?m)^def\s+run\s*\(`)
+	runOtherRe   = regexp.MustCompile(`(?m)^(?:run\s*(?:=[^=]|:|,|[-+*/|&@%]=)|(?:async\s+def|class)\s+run\b|import\s+run\b|(?:import|from)\b.*\bas\s+run\b|from\s+\S+\s+import\b.*\brun\b)`)
+	identHead    = regexp.MustCompile(`^\s*(\*{0,2}[A-Za-z_]\w*)`)
+	encodingRe   = regexp.MustCompile(`^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)`)
 )
 
 func compileNames() map[string]*regexp.Regexp {
@@ -193,29 +207,62 @@ func compileNames() map[string]*regexp.Regexp {
 // lint is the line-based defense-in-depth check. check.py, which runs in the
 // sandbox over the AST, is authoritative.
 func lint(body []byte) error {
+	if !utf8.Valid(body) {
+		return errors.New("body must be valid UTF-8")
+	}
+	if enc := sourceEncoding(body); enc != "" && enc != "utf-8" && enc != "utf8" {
+		return fmt.Errorf("unsupported source encoding %q", enc)
+	}
 	for i, line := range codeLines(body) {
 		prefix := fmt.Sprintf("body.py:%d: ", i+1)
-		if m := importRe.FindStringSubmatch(line); m != nil {
-			for _, part := range strings.Split(m[1], ",") {
+		if m := importRe.FindStringSubmatchIndex(line); m != nil {
+			clause := line[m[2]:m[3]]
+			rest := ""
+			if semi := strings.Index(clause, ";"); semi >= 0 {
+				clause, rest = clause[:semi], clause[semi+1:]
+			}
+			for _, part := range strings.Split(clause, ",") {
 				fields := strings.Fields(part)
 				if len(fields) > 0 && !allowedSet[fields[0]] {
 					return fmt.Errorf("%simport not allowed: %s", prefix, fields[0])
 				}
 			}
+			line = rest
 		}
-		if m := fromRe.FindStringSubmatch(line); m != nil && !allowedSet[m[1]] {
-			return fmt.Errorf("%simport not allowed: %s", prefix, m[1])
+		if m := fromRe.FindStringSubmatchIndex(line); m != nil {
+			if mod := line[m[2]:m[3]]; !allowedSet[mod] {
+				return fmt.Errorf("%simport not allowed: %s", prefix, mod)
+			}
+			line = line[:m[2]] + line[m[3]:]
 		}
+		bare := attrAccessRe.ReplaceAllString(line, ".")
 		for _, n := range forbiddenNames {
-			if nameRes[n].MatchString(line) {
+			if nameRes[n].MatchString(bare) {
 				return fmt.Errorf("%sname not allowed: %s", prefix, n)
 			}
 		}
-		if m := dunderRe.FindStringSubmatch(line); m != nil {
+		if m := dunderName.FindStringSubmatch(bare); m != nil {
+			return fmt.Errorf("%sname not allowed: %s", prefix, m[1])
+		}
+		if m := attrRe.FindStringSubmatch(line); m != nil {
 			return fmt.Errorf("%sattribute not allowed: %s", prefix, m[1])
 		}
 	}
 	return nil
+}
+
+// sourceEncoding returns the normalized encoding named by a PEP 263 cookie in
+// the first two lines, or "".
+func sourceEncoding(body []byte) string {
+	for i, line := range strings.SplitN(string(body), "\n", 3) {
+		if i == 2 {
+			break
+		}
+		if m := encodingRe.FindStringSubmatch(line); m != nil {
+			return strings.ReplaceAll(strings.ToLower(m[1]), "_", "-")
+		}
+	}
+	return ""
 }
 
 // codeLines returns the body's lines with comments and the contents of string
@@ -275,6 +322,9 @@ func checkRun(body []byte, want []string) error {
 	src := strings.Join(codeLines(body), "\n")
 	loc := runDefRe.FindStringIndex(src)
 	wantList := "(" + strings.Join(want, ", ") + ")"
+	if loc != nil && len(runDefRe.FindAllStringIndex(src, -1))+len(runOtherRe.FindAllStringIndex(src, -1)) > 1 {
+		return errors.New("run must be defined exactly once, as a top-level def")
+	}
 	if loc == nil {
 		return fmt.Errorf("body must define top-level def run%s", wantList)
 	}
