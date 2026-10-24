@@ -216,6 +216,9 @@ func (s *Store) SetBuildVectors(ctx context.Context, id, source string, proposed
 			return fmt.Errorf("vector count %d out of range 0 to 12", *n)
 		}
 	}
+	if proposed != nil && accepted != nil && *accepted > *proposed {
+		return fmt.Errorf("accepted vectors %d exceed proposed %d", *accepted, *proposed)
+	}
 	tag, err := s.pool.Exec(ctx,
 		`update builds set vectors_source = $2, vectors_proposed = $3, vectors_accepted = $4
 		 where id = $1 and kind = 'generate' and status = 'running'`, id, source, proposed, accepted)

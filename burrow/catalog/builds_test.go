@@ -936,6 +936,9 @@ func TestStartGenerateOnlyGenerate(t *testing.T) {
 	if err := s.SetBuildVectors(ctx, gid, "model", intp(1), intp(-1)); err == nil {
 		t.Error("accepted -1 accepted")
 	}
+	if err := s.SetBuildVectors(ctx, gid, "model", intp(2), intp(3)); err == nil {
+		t.Error("accepted above proposed accepted")
+	}
 	if err := s.FinishBuild(ctx, gid, "failed", nil, "x"); err != nil {
 		t.Fatal(err)
 	}

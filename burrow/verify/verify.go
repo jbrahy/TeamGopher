@@ -31,7 +31,17 @@ const maxText = 200
 type Options struct {
 	// ExpectBehavior, when non-empty, is the behavior hash a passing body must have.
 	ExpectBehavior string
+	// Repeat, when true, runs the whole suite a second time before a passing
+	// body is stored and requires every vector to pass again with the same
+	// behavior hash. A body that differs between runs (map order, pointer
+	// values) is refused with ErrNondeterministic and nothing is stored.
+	Repeat bool
 }
+
+// ErrNondeterministic is wrapped by the error VerifyLang returns when
+// Options.Repeat is set and the second run of a passing body did not pass
+// with the same behavior hash.
+var ErrNondeterministic = errors.New("results differ between two runs")
 
 // ErrBehaviorMismatch is wrapped by the error VerifyLang returns when every
 // vector passes but the behavior hash differs from Options.ExpectBehavior.
@@ -140,28 +150,21 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 	if err != nil {
 		return Outcome{}, fmt.Errorf("generate project: %w", err)
 	}
-	nonce, err := newNonce()
-	if err != nil {
-		return Outcome{}, err
-	}
-	stdin, err := buildStdin(nonce, suite)
-	if err != nil {
-		return Outcome{}, err
-	}
-	stdout, err := r.RunSpec(ctx, lang.Spec(), proj, stdin)
-	if err != nil {
-		return Outcome{}, fmt.Errorf("run sandbox: %w", err)
-	}
-	results, err := plugin.ParseResults(stdout, nonce)
-	if err != nil {
-		return Outcome{}, fmt.Errorf("parse results: %w", err)
-	}
-	behavior, fails, err := evaluate(suite, results)
+	behavior, fails, err := runSuite(ctx, r, lang, proj, suite)
 	if err != nil {
 		return Outcome{}, err
 	}
 	rend := catalog.Rendering{IntentHash: hash, Lang: lang.Name(), Body: string(body), BehaviorHash: behavior, Status: "candidate"}
 	status, decideErr := decide(behavior, opt.ExpectBehavior, fails)
+	if status == "verified" && opt.Repeat {
+		again, againFails, err := runSuite(ctx, r, lang, proj, suite)
+		if err != nil {
+			return Outcome{}, err
+		}
+		if len(againFails) > 0 || again != behavior {
+			return Outcome{}, ErrNondeterministic
+		}
+	}
 	if status == "verified" {
 		now := time.Now().UTC()
 		suiteJSON, err := json.Marshal(suite)
@@ -182,6 +185,28 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 		return out, fmt.Errorf("%w: got %s, reference %s", decideErr, behavior, opt.ExpectBehavior)
 	}
 	return out, nil
+}
+
+// runSuite runs proj once in r with a fresh nonce and evaluates the results
+// against suite. A compile, sandbox or output-parsing error is returned as is.
+func runSuite(ctx context.Context, r sandbox.Runner, lang plugin.Language, proj plugin.Project, suite vector.Suite) (string, []VectorFailure, error) {
+	nonce, err := newNonce()
+	if err != nil {
+		return "", nil, err
+	}
+	stdin, err := buildStdin(nonce, suite)
+	if err != nil {
+		return "", nil, err
+	}
+	stdout, err := r.RunSpec(ctx, lang.Spec(), proj, stdin)
+	if err != nil {
+		return "", nil, fmt.Errorf("run sandbox: %w", err)
+	}
+	results, err := plugin.ParseResults(stdout, nonce)
+	if err != nil {
+		return "", nil, fmt.Errorf("parse results: %w", err)
+	}
+	return evaluate(suite, results)
 }
 
 // newNonce returns 16 random bytes as hex. The harness echoes it, which is how

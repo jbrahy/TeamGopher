@@ -1117,3 +1117,54 @@ func TestLogfOnRecordFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGeneratedBodyBecomesReference(t *testing.T) {
+	g := newGenEnv(t)
+	ctx := context.Background()
+	w := &fakeWriter{}
+	fv := newFV(t, genPass(), storeAs("python", "verified", goodBehavior, nil))
+	b := g.genBuilder(w, fv)
+	tr := &fakeTranslator{}
+	b.Translator = tr
+	res, err := b.Generate(ctx, g.req(g.suite))
+	if err != nil || !res.Built {
+		t.Fatalf("%+v %v", res, err)
+	}
+	served, id, err := b.Prepare(ctx, g.hash, "python", "cli")
+	if err != nil || served != nil || id == "" {
+		t.Fatalf("%v %q %v", served, id, err)
+	}
+	out, err := b.Run(ctx, id)
+	if err != nil || !out.Built {
+		t.Fatalf("%+v %v", out, err)
+	}
+	bd := g.build(t, id)
+	if bd.ReferenceVersion == nil || *bd.ReferenceVersion != res.Rendering.Version {
+		t.Fatalf("%+v", bd)
+	}
+	if got := tr.reqs[0].Reference; got != goodCode {
+		t.Fatalf("reference %q", got)
+	}
+	if last := fv.calls[len(fv.calls)-1]; last.lang != "python" || last.opt.ExpectBehavior != goodBehavior || last.opt.Repeat {
+		t.Fatalf("%+v", last)
+	}
+}
+
+func TestTranslateFromUnconfirmedIsNoReference(t *testing.T) {
+	g := newGenEnv(t)
+	ctx := context.Background()
+	w := &fakeWriter{}
+	w.proposeScript = g.proposeAll()
+	b := g.genBuilder(w, newFV(t, genPass()))
+	b.Translator = &fakeTranslator{}
+	res, err := b.Generate(ctx, g.req(nil))
+	if err != nil || !res.Unconfirmed {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, id, err := b.Prepare(ctx, g.hash, "python", "cli"); !errors.Is(err, verify.ErrNoReference) || id != "" {
+		t.Fatalf("%q %v", id, err)
+	}
+	if _, id, err := b.Prepare(ctx, g.hash, "go", "cli"); !errors.Is(err, verify.ErrNoReference) || id != "" {
+		t.Fatalf("go: %q %v", id, err)
+	}
+}

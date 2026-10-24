@@ -25,10 +25,32 @@
 //	no_reference         the function has no verified Go rendering
 //	invariant            a verifier reported success that does not hold
 //
+// Generate jobs (RunGenerate) add these classes:
+//
+//	no_vectors           no stored suite and no acceptable proposed vector
+//	vectors_rejected     the stored suite fails validation against the
+//	                     contract at job time
+//	generation_exhausted four attempts ran and none verified
+//	generator_transport, generator_parse, generator_timeout,
+//	generator_canceled, generator_too_large, generator_error
+//	                     two generator calls failed in a row; the name is
+//	                     generate.Class of the second failure
+//	proposer_transport, proposer_parse, proposer_timeout,
+//	proposer_canceled, proposer_too_large, proposer_error
+//	                     two vector proposer calls failed in a row
+//	nondeterministic     a body passed every vector once and did not pass
+//	                     them all again with the same behavior hash on a
+//	                     second run; nothing was stored
+//
 // The status of one attempt row is limited by the build_attempts check:
 // verified, candidate (some vector failed), behavior_mismatch, compile_error,
-// lint_error, timeout, sandbox_error and translator_error. For a translator
-// error the row detail is translate.Class plus a fixed text, never the error.
+// lint_error, timeout, sandbox_error, translator_error and generator_error.
+// For a translator or generator error the row detail is the class plus a
+// fixed text, never the error.
+//
+// A generate build that verified a body against a model-written suite no one
+// has confirmed ends with the status unconfirmed (generate only): the body is
+// stored but served to no one, and the job returns no body.
 //
 // # Notes for callers
 //
@@ -95,6 +117,17 @@ type store interface {
 	PutBuildAttempt(ctx context.Context, id string, a catalog.BuildAttempt) error
 	FinishBuild(ctx context.Context, id, status string, version *int, errorClass string) error
 	LockBuild(ctx context.Context, hash, lang string, wait time.Duration) (unlock func(), err error)
+
+	// used by generate jobs
+	Put(ctx context.Context, c contract.Contract) (contract.IntentKey, bool, error)
+	PutVectors(ctx context.Context, hash string, v vector.Suite) error
+	PutModelVectors(ctx context.Context, hash string, v vector.Suite, proposer string) (bool, error)
+	VectorsInfo(ctx context.Context, hash string) (catalog.SuiteInfo, error)
+	PendingBody(ctx context.Context, hash, lang string) (catalog.Rendering, error)
+	LatestBuild(ctx context.Context, hash, lang, kind, status string) (string, error)
+	CreateGenerateBuild(ctx context.Context, hash, origin, generator, correlation string) (string, error)
+	StartGenerate(ctx context.Context, id string) error
+	SetBuildVectors(ctx context.Context, id, source string, proposed, accepted *int) error
 }
 
 // Builder builds renderings on demand. Store and Translator are required.
@@ -102,6 +135,8 @@ type Builder struct {
 	Store      *catalog.Store
 	Runner     sandbox.Runner
 	Translator Translator
+	// Writer is the model side of generate jobs; nil means generate is not configured.
+	Writer Writer
 	// Slot takes the shared model slot and returns its release; nil means no slot.
 	Slot func(ctx context.Context) (release func(), err error)
 	// LockWait is how long to wait for the (hash, lang) build lock; zero means 15 minutes.
@@ -123,13 +158,26 @@ type Result struct {
 	Rendering catalog.Rendering
 	// Attempts is the number of translate and verify rounds this call ran.
 	Attempts int
+	// The fields below are set by generate jobs. Unconfirmed is true when a
+	// body verified against a model suite that is not confirmed: Rendering is
+	// empty, and Version is the rendering that waits for confirmation.
+	Unconfirmed bool
+	Version     int
+	// VectorsSource is "caller" or "model"; VectorsProposed and
+	// VectorsAccepted count the proposer's vectors and the ones kept.
+	VectorsSource                    string
+	VectorsProposed, VectorsAccepted int
+	// ModelCalls counts every proposer and generator call started.
+	ModelCalls int
 }
 
 // Failed is the error of a build that ended failed.
 type Failed struct {
 	BuildID, Class string
 	Attempts       int
-	cause          error
+	// ModelCalls counts the proposer and generator calls of a generate job.
+	ModelCalls int
+	cause      error
 }
 
 // Error names the failure class and the attempts used.
@@ -228,6 +276,9 @@ func (b *Builder) Run(ctx context.Context, buildID string) (Result, error) {
 	bd, err := b.st().GetBuild(ctx, buildID)
 	if err != nil {
 		return Result{}, err
+	}
+	if bd.Kind == "generate" {
+		return Result{}, fmt.Errorf("build %s is a generate build", buildID)
 	}
 	if bd.Status != "queued" {
 		return Result{}, fmt.Errorf("build %s is %s, not queued", buildID, bd.Status)
@@ -461,13 +512,19 @@ func (r *run) succeed(res Result, out verify.Outcome) (Result, error) {
 // empty status means the build aborts with the returned class and records no
 // attempt; a non-empty status with a class also aborts, after recording.
 func classify(out verify.Outcome, err error, refBehavior string) (status, abort string) {
-	var fails *verify.Failures
-	switch {
-	case err == nil:
+	if err == nil {
 		if out.Status != "verified" || out.BehaviorHash != refBehavior || out.Version < 1 {
 			return "", "invariant"
 		}
 		return "verified", ""
+	}
+	return classifyErr(err)
+}
+
+// classifyErr maps a verification error to the attempt status and abort class.
+func classifyErr(err error) (status, abort string) {
+	var fails *verify.Failures
+	switch {
 	case errors.As(err, &fails):
 		return "candidate", ""
 	case errors.Is(err, verify.ErrBehaviorMismatch):
