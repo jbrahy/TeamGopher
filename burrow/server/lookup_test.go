@@ -15,6 +15,8 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin"
+	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
@@ -132,7 +134,7 @@ func TestLookupExactWithRendering(t *testing.T) {
 	c, _ := hmacFixture(t)
 	putVerified(t, st, c, "func Run() {}")
 	svc := New(st, nil, nil, sandbox.Runner{})
-	res, err := svc.Lookup(context.Background(), c)
+	res, err := svc.Lookup(context.Background(), c, "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +161,7 @@ func TestLookupExactWithoutRendering(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := New(st, nil, nil, sandbox.Runner{})
-	res, err := svc.Lookup(context.Background(), c)
+	res, err := svc.Lookup(context.Background(), c, "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +184,7 @@ func TestLookupSimilar(t *testing.T) {
 	embedStored(t, st, h, 3)
 	want := otherContract("Slug")
 	svc := New(st, vecEmbedder{vec: unitVec(3)}, &fakeVerifier{ok: true}, sandbox.Runner{})
-	res, err := svc.Lookup(context.Background(), want)
+	res, err := svc.Lookup(context.Background(), want, "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +208,7 @@ func TestLookupNoneListsConsidered(t *testing.T) {
 		keys = append(keys, k.String())
 	}
 	svc := New(st, vecEmbedder{vec: unitVec(0)}, &fakeVerifier{ok: false}, sandbox.Runner{})
-	res, err := svc.Lookup(context.Background(), otherContract("Slug"))
+	res, err := svc.Lookup(context.Background(), otherContract("Slug"), "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +223,7 @@ func TestLookupNoneListsConsidered(t *testing.T) {
 func TestLookupNoneEmptyConsideredNotNil(t *testing.T) {
 	st := newTestStore(t)
 	svc := New(st, vecEmbedder{vec: unitVec(0)}, &fakeVerifier{}, sandbox.Runner{})
-	res, err := svc.Lookup(context.Background(), otherContract("Slug"))
+	res, err := svc.Lookup(context.Background(), otherContract("Slug"), "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,11 +240,11 @@ func TestLookupErrorsPropagate(t *testing.T) {
 
 	verr := errors.New("verifier down")
 	svc := New(st, vecEmbedder{vec: unitVec(1)}, &fakeVerifier{err: verr}, sandbox.Runner{})
-	if _, err := svc.Lookup(context.Background(), want); !errors.Is(err, verr) {
+	if _, err := svc.Lookup(context.Background(), want, "go"); !errors.Is(err, verr) {
 		t.Fatalf("verifier err = %v", err)
 	}
 	svc = New(st, vecEmbedder{err: catalog.ErrEmbedder}, &fakeVerifier{}, sandbox.Runner{})
-	if _, err := svc.Lookup(context.Background(), want); !errors.Is(err, catalog.ErrEmbedder) {
+	if _, err := svc.Lookup(context.Background(), want, "go"); !errors.Is(err, catalog.ErrEmbedder) {
 		t.Fatalf("embedder err = %v", err)
 	}
 }
@@ -265,7 +267,7 @@ func TestLookupSerializesVerifier(t *testing.T) {
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		go func() {
-			_, err := svc.Lookup(context.Background(), otherContract("Slug"))
+			_, err := svc.Lookup(context.Background(), otherContract("Slug"), "go")
 			errs <- err
 		}()
 	}
@@ -303,7 +305,7 @@ func TestLookupCancelledWhileWaitingForVerifier(t *testing.T) {
 	svc.waiting = func() { waiting <- struct{}{} }
 	first := make(chan error, 1)
 	go func() {
-		_, err := svc.Lookup(context.Background(), otherContract("Slug"))
+		_, err := svc.Lookup(context.Background(), otherContract("Slug"), "go")
 		first <- err
 	}()
 	select {
@@ -316,7 +318,7 @@ func TestLookupCancelledWhileWaitingForVerifier(t *testing.T) {
 	defer cancel()
 	second := make(chan error, 1)
 	go func() {
-		_, err := svc.Lookup(ctx, otherContract("Slug"))
+		_, err := svc.Lookup(ctx, otherContract("Slug"), "go")
 		second <- err
 	}()
 	select {
@@ -367,8 +369,8 @@ func TestSerialVerifierCancelledNeverVerifies(t *testing.T) {
 	}
 }
 
-func stubVerify(out verify.Outcome, err error) func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
-	return func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+func stubVerify(out verify.Outcome, err error) func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error) {
+	return func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error) {
 		return out, err
 	}
 }
@@ -378,7 +380,7 @@ func TestStoreGoodBody(t *testing.T) {
 	c, suite := hmacFixture(t)
 	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("ab", 32)}, nil)
-	res, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	res, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +397,7 @@ func TestStoreGoodBody(t *testing.T) {
 		t.Fatalf("needs embedding %v %v", need, err)
 	}
 	// second store: same suite is a no-op, not created
-	res, err = svc.Store(context.Background(), c, suite, []byte("body"))
+	res, err = svc.Store(context.Background(), c, suite, []byte("body"), "go")
 	if err != nil || res.Created {
 		t.Fatalf("second store %+v %v", res, err)
 	}
@@ -410,7 +412,7 @@ func TestStoreBadBodyCandidate(t *testing.T) {
 	}
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{Version: 2, Status: "candidate", Failing: items}, &verify.Failures{Items: items})
-	res, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	res, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
 	if err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -431,15 +433,15 @@ func TestStoreDifferentVectors(t *testing.T) {
 	c, suite := hmacFixture(t)
 	svc := New(st, nil, nil, sandbox.Runner{})
 	calls := 0
-	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error) {
 		calls++
 		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("c", 64)}, nil
 	}
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body"), "go"); err != nil {
 		t.Fatal(err)
 	}
 	other := append(vector.Suite(nil), suite[:len(suite)-1]...)
-	_, err := svc.Store(context.Background(), c, other, []byte("body2"))
+	_, err := svc.Store(context.Background(), c, other, []byte("body2"), "go")
 	if !errors.Is(err, catalog.ErrVectorsExist) {
 		t.Fatalf("err = %v", err)
 	}
@@ -451,7 +453,7 @@ func TestStoreDifferentVectors(t *testing.T) {
 func TestStoreRejectsBeforeDB(t *testing.T) {
 	// a nil store would panic if touched
 	svc := New(nil, nil, nil, sandbox.Runner{})
-	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error) {
 		t.Fatal("verify reached")
 		return verify.Outcome{}, nil
 	}
@@ -474,7 +476,7 @@ func TestStoreRejectsBeforeDB(t *testing.T) {
 		{"too many vectors", c, big, []byte("b"), "vectors must not exceed 1000 entries"},
 	}
 	for _, tc := range cases {
-		_, err := svc.Store(context.Background(), tc.c, tc.suite, tc.body)
+		_, err := svc.Store(context.Background(), tc.c, tc.suite, tc.body, "go")
 		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v", tc.name, err)
 		}
@@ -496,7 +498,7 @@ func TestStoreEmbedderDown(t *testing.T) {
 	} {
 		svc := New(st, vecEmbedder{err: tc.err}, nil, sandbox.Runner{})
 		svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("d", 64)}, nil)
-		res, err := svc.Store(context.Background(), c, suite, []byte("body"))
+		res, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -512,7 +514,7 @@ func TestStoreVerifyErrorReturned(t *testing.T) {
 	boom := errors.New("compile failed")
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{}, boom)
-	_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	_, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
 	if !errors.Is(err, boom) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v", err)
 	}
@@ -526,7 +528,7 @@ func assertSlotsFree(t *testing.T, svc *Service, c contract.Contract, suite vect
 	defer func() { svc.verifyFn = saved }()
 	block := make(chan struct{})
 	entered := make(chan struct{}, maxStores)
-	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error) {
 		entered <- struct{}{}
 		<-block
 		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("f", 64)}, nil
@@ -534,7 +536,7 @@ func assertSlotsFree(t *testing.T, svc *Service, c contract.Contract, suite vect
 	errs := make(chan error, maxStores)
 	for i := 0; i < maxStores; i++ {
 		go func() {
-			_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+			_, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
 			errs <- err
 		}()
 	}
@@ -550,7 +552,7 @@ func assertSlotsFree(t *testing.T, svc *Service, c contract.Contract, suite vect
 		}
 	}
 	start := time.Now()
-	_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	_, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
 	if !errors.Is(err, ErrBusy) || errors.Is(err, ErrInvalid) {
 		close(block)
 		t.Fatalf("extra store err = %v", err)
@@ -587,7 +589,7 @@ func TestStoreReleasesSlotOnEveryPath(t *testing.T) {
 	cases := []struct {
 		name  string
 		suite vector.Suite
-		fn    func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error)
+		fn    func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error)
 		check func(error) bool
 	}{
 		{"validation error", nil, stubVerify(ok, nil), func(e error) bool { return errors.Is(e, ErrInvalid) }},
@@ -598,12 +600,12 @@ func TestStoreReleasesSlotOnEveryPath(t *testing.T) {
 	}
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(ok, nil)
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body"), "go"); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range cases {
 		svc.verifyFn = tc.fn
-		_, err := svc.Store(context.Background(), c, tc.suite, []byte("body"))
+		_, err := svc.Store(context.Background(), c, tc.suite, []byte("body"), "go")
 		if !tc.check(err) {
 			t.Fatalf("%s: err = %v", tc.name, err)
 		}
@@ -616,7 +618,7 @@ func TestStoreForbiddenImportIsInvalid(t *testing.T) {
 	c, suite := hmacFixture(t)
 	svc := New(st, nil, nil, sandbox.Runner{})
 	body := "package main\nimport \"os\"\nfunc Run(in In) (Out, error) { _ = os.Args; return Out{}, nil }"
-	_, err := svc.Store(context.Background(), c, suite, []byte(body))
+	_, err := svc.Store(context.Background(), c, suite, []byte(body), "go")
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "import not allowed: os") {
 		t.Fatalf("got %v", err)
 	}
@@ -627,7 +629,7 @@ func TestStoreContractProblemLabelled(t *testing.T) {
 	c, suite := hmacFixture(t)
 	c.Effects = []string{"fs"}
 	svc := New(st, nil, nil, sandbox.Runner{})
-	_, err := svc.Store(context.Background(), c, suite, []byte("package main\nfunc Run(in In) (Out, error) { return Out{}, nil }"))
+	_, err := svc.Store(context.Background(), c, suite, []byte("package main\nfunc Run(in In) (Out, error) { return Out{}, nil }"), "go")
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "invalid request: contract: generate project: effects not supported") || strings.Contains(err.Error(), "body:") {
 		t.Fatalf("got %v", err)
 	}
@@ -643,7 +645,7 @@ func TestLookupCacheSitsOutsideSerialSlot(t *testing.T) {
 	svc.CacheName = "fake-model/p2"
 	want := otherContract("Slug")
 
-	if res, err := svc.Lookup(context.Background(), want); err != nil || res.Outcome != "similar" {
+	if res, err := svc.Lookup(context.Background(), want, "go"); err != nil || res.Outcome != "similar" {
 		t.Fatalf("first lookup: %+v, %v", res, err)
 	}
 	svc.verifier <- struct{}{}
@@ -652,7 +654,7 @@ func TestLookupCacheSitsOutsideSerialSlot(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		res, err := svc.Lookup(ctx, want)
+		res, err := svc.Lookup(ctx, want, "go")
 		if err == nil && res.Outcome != "similar" {
 			err = errors.New("outcome " + res.Outcome)
 		}
@@ -677,7 +679,7 @@ func TestLookupBadCacheNameIsError(t *testing.T) {
 	embedStored(t, st, h, 3)
 	svc := New(st, vecEmbedder{vec: unitVec(3)}, &fakeVerifier{ok: true}, sandbox.Runner{})
 	svc.CacheName = "Bad Name"
-	if _, err := svc.Lookup(context.Background(), otherContract("Slug")); err == nil {
+	if _, err := svc.Lookup(context.Background(), otherContract("Slug"), "go"); err == nil {
 		t.Fatal("bad cache name accepted")
 	}
 }
@@ -699,7 +701,7 @@ func TestLookupPreCheckFailsOutsideSerialSlot(t *testing.T) {
 	defer func() { <-svc.verifier }()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	res, err := svc.Lookup(ctx, otherContract("Slug"))
+	res, err := svc.Lookup(ctx, otherContract("Slug"), "go")
 	if err != nil || res.Outcome != "none" || pv.n.Load() != 0 {
 		t.Fatalf("%+v %v calls %d", res, err, pv.n.Load())
 	}
@@ -707,11 +709,11 @@ func TestLookupPreCheckFailsOutsideSerialSlot(t *testing.T) {
 
 // recordingVerify returns a verifyFn that stores body as a rendering with the
 // given status, as the real verify does, and counts its calls.
-func recordingVerify(n *atomic.Int32, status string) func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
-	return func(ctx context.Context, st *catalog.Store, _ sandbox.Runner, hash string, body []byte) (verify.Outcome, error) {
+func recordingVerify(n *atomic.Int32, status string) func(context.Context, *catalog.Store, sandbox.Runner, plugin.Language, string, []byte, verify.Options) (verify.Outcome, error) {
+	return func(ctx context.Context, st *catalog.Store, _ sandbox.Runner, lang plugin.Language, hash string, body []byte, _ verify.Options) (verify.Outcome, error) {
 		n.Add(1)
 		beh := strings.Repeat("ab", 32)
-		r := catalog.Rendering{IntentHash: hash, Lang: "go", Body: string(body), BehaviorHash: beh, Status: status}
+		r := catalog.Rendering{IntentHash: hash, Lang: lang.Name(), Body: string(body), BehaviorHash: beh, Status: status}
 		if status == "verified" {
 			now := time.Now()
 			r.VerifiedAt = &now
@@ -742,11 +744,11 @@ func TestStoreIdenticalBodyIsReused(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	first, err := svc.Store(ctx, c, suite, []byte("body"))
+	first, err := svc.Store(ctx, c, suite, []byte("body"), "go")
 	if err != nil || first.Reused || calls.Load() != 1 {
 		t.Fatalf("first %+v %v calls %d", first, err, calls.Load())
 	}
-	second, err := svc.Store(ctx, c, suite, []byte("body"))
+	second, err := svc.Store(ctx, c, suite, []byte("body"), "go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -761,7 +763,7 @@ func TestStoreIdenticalBodyIsReused(t *testing.T) {
 		t.Fatalf("first body must be served: %+v %+v", first, second)
 	}
 	// a changed body runs verify and gets a new version
-	third, err := svc.Store(ctx, c, suite, []byte("body2"))
+	third, err := svc.Store(ctx, c, suite, []byte("body2"), "go")
 	if err != nil || third.Reused || calls.Load() != 2 || third.Version != first.Version+1 {
 		t.Fatalf("third %+v %v calls %d", third, err, calls.Load())
 	}
@@ -774,20 +776,20 @@ func TestStoreSecondPassingBodyIsVerifiedButNotServed(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	first, err := svc.Store(ctx, c, suite, []byte("body"))
+	first, err := svc.Store(ctx, c, suite, []byte("body"), "go")
 	if err != nil || first.Version != 1 || !first.Served || first.Reused {
 		t.Fatalf("first %+v %v", first, err)
 	}
-	second, err := svc.Store(ctx, c, suite, []byte("body2"))
+	second, err := svc.Store(ctx, c, suite, []byte("body2"), "go")
 	if err != nil || second.Status != "verified" || second.Version != 2 || second.Served || second.Reused {
 		t.Fatalf("second %+v %v", second, err)
 	}
 	// lookups still return the first body
-	res, err := svc.Lookup(ctx, c)
+	res, err := svc.Lookup(ctx, c, "go")
 	if err != nil || res.Rendering == nil || res.Rendering.Version != 1 || res.Rendering.Body != "body" {
 		t.Fatalf("lookup %+v %v", res.Rendering, err)
 	}
-	k, info, found, err := svc.Get(ctx, first.Key)
+	k, info, found, err := svc.Get(ctx, first.Key, "go")
 	if err != nil || !found || k != first.Key || info.Version != 1 || info.Body != "body" {
 		t.Fatalf("get %+v %v", info, err)
 	}
@@ -797,7 +799,7 @@ func TestStoreSecondPassingBodyIsVerifiedButNotServed(t *testing.T) {
 		version int
 		served  bool
 	}{{"body2", 2, false}, {"body", 1, true}} {
-		r, err := svc.Store(ctx, c, suite, []byte(tc.body))
+		r, err := svc.Store(ctx, c, suite, []byte(tc.body), "go")
 		if err != nil || !r.Reused || r.Version != tc.version || r.Served != tc.served || r.Behavior == "" || calls.Load() != 2 {
 			t.Fatalf("%s: %+v %v calls %d", tc.body, r, err, calls.Load())
 		}
@@ -811,7 +813,7 @@ func TestStoreCandidateOnlyFunctionIsNotEmbedded(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "candidate")
 	ctx := context.Background()
-	res, err := svc.Store(ctx, c, suite, []byte("bad"))
+	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
 	if err != nil || res.Status != "candidate" || res.Embedded || res.EmbedError != "" || res.Served {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -821,7 +823,7 @@ func TestStoreCandidateOnlyFunctionIsNotEmbedded(t *testing.T) {
 	}
 	// once a body passes the function is embedded
 	svc.verifyFn = recordingVerify(&calls, "verified")
-	res, err = svc.Store(ctx, c, suite, []byte("good"))
+	res, err = svc.Store(ctx, c, suite, []byte("good"), "go")
 	if err != nil || !res.Embedded || !res.Served {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -837,12 +839,12 @@ func TestStoreCandidateOfVerifiedFunctionEmbeds(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	if _, err := svc.Store(ctx, c, suite, []byte("good")); err != nil {
+	if _, err := svc.Store(ctx, c, suite, []byte("good"), "go"); err != nil {
 		t.Fatal(err)
 	}
 	svc.Embed = vecEmbedder{vec: unitVec(2)}
 	svc.verifyFn = recordingVerify(&calls, "candidate")
-	res, err := svc.Store(ctx, c, suite, []byte("bad"))
+	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
 	if err != nil || res.Status != "candidate" || !res.Embedded {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -855,14 +857,14 @@ func TestStoreReuseEmbedsFunctionWithoutEmbedding(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	if _, err := svc.Store(ctx, c, suite, []byte("body")); err != nil {
+	if _, err := svc.Store(ctx, c, suite, []byte("body"), "go"); err != nil {
 		t.Fatal(err)
 	}
 	if need, _ := st.NeedsEmbedding(ctx, "fake-model"); len(need) != 1 {
 		t.Fatalf("needs embedding = %v", need)
 	}
 	svc.Embed = vecEmbedder{vec: unitVec(2)}
-	res, err := svc.Store(ctx, c, suite, []byte("body"))
+	res, err := svc.Store(ctx, c, suite, []byte("body"), "go")
 	if err != nil || !res.Reused || !res.Embedded || calls.Load() != 1 {
 		t.Fatalf("res %+v %v calls %d", res, err, calls.Load())
 	}
@@ -871,7 +873,7 @@ func TestStoreReuseEmbedsFunctionWithoutEmbedding(t *testing.T) {
 	}
 	// already embedded: the embedder is not called again
 	svc.Embed = vecEmbedder{err: errors.New("must not be called")}
-	res, err = svc.Store(ctx, c, suite, []byte("body"))
+	res, err = svc.Store(ctx, c, suite, []byte("body"), "go")
 	if err != nil || !res.Reused || !res.Embedded || res.EmbedError != "" {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -885,14 +887,14 @@ func TestStoreCandidateBodyNeverReused(t *testing.T) {
 	svc.verifyFn = recordingVerify(&calls, "candidate")
 	ctx := context.Background()
 	for i := 1; i <= 2; i++ {
-		res, err := svc.Store(ctx, c, suite, []byte("bad"))
+		res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
 		if err != nil || res.Reused || res.Status != "candidate" || res.Version != i || int(calls.Load()) != i {
 			t.Fatalf("store %d: %+v %v calls %d", i, res, err, calls.Load())
 		}
 	}
 	// the same body, now passing, is verified rather than reused
 	svc.verifyFn = recordingVerify(&calls, "verified")
-	res, err := svc.Store(ctx, c, suite, []byte("bad"))
+	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
 	if err != nil || res.Reused || res.Status != "verified" || res.Version != 3 || calls.Load() != 3 {
 		t.Fatalf("res %+v %v calls %d", res, err, calls.Load())
 	}
@@ -911,7 +913,7 @@ func TestStoreConcurrentIdenticalStores(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res[i], errs[i] = svc.Store(context.Background(), c, suite, []byte("body"))
+			res[i], errs[i] = svc.Store(context.Background(), c, suite, []byte("body"), "go")
 		}()
 	}
 	wg.Wait()
@@ -920,7 +922,7 @@ func TestStoreConcurrentIdenticalStores(t *testing.T) {
 			t.Fatalf("store %d: %+v %v", i, res[i], errs[i])
 		}
 	}
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body"), "go"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -965,5 +967,170 @@ func TestServiceVectors(t *testing.T) {
 	}
 	if _, _, err := svc.Vectors(ctx, "nope@aaaaaaaaaaaa"); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
+	}
+}
+
+// fakeLang is a language registered only in tests, through the Service hooks.
+type fakeLang struct{}
+
+func (fakeLang) Name() string         { return "fake/x" }
+func (fakeLang) BodyFile() string     { return "body.x" }
+func (fakeLang) Lint([]byte) error    { return nil }
+func (fakeLang) Spec() plugin.RunSpec { return plugin.RunSpec{} }
+func (fakeLang) Conventions(contract.Contract) (string, error) {
+	return "", nil
+}
+func (fakeLang) Generate(contract.Contract, []byte) (plugin.Project, error) {
+	return plugin.Project{}, nil
+}
+
+// withFakeLang registers fake/x next to the real languages on svc.
+func withFakeLang(svc *Service) {
+	svc.langFn = func(name string) (plugin.Language, error) {
+		if name == "fake/x" {
+			return fakeLang{}, nil
+		}
+		return langs.Get(name)
+	}
+	svc.langNames = func() []string { return append(langs.Names(), "fake/x") }
+}
+
+// putVerifiedLang stores c with suite and a verified rendering in lang with behavior beh.
+func putVerifiedLang(t *testing.T, st *catalog.Store, c contract.Contract, suite vector.Suite, lang, body, beh string) string {
+	t.Helper()
+	ctx := context.Background()
+	key, _, err := st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
+		t.Fatal(err)
+	}
+	sj, err := json.Marshal(suite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if _, err := st.PutRendering(ctx, catalog.Rendering{IntentHash: key.Hash, Lang: lang, Body: body, BehaviorHash: beh, Status: "verified", VerifiedAt: &now, SuiteJSON: sj}); err != nil {
+		t.Fatal(err)
+	}
+	return key.Hash
+}
+
+func TestLookupLangUnknown(t *testing.T) {
+	svc := New(nil, nil, nil, sandbox.Runner{})
+	c, _ := hmacFixture(t)
+	_, err := svc.Lookup(context.Background(), c, "cobol")
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `unknown language "cobol"`) {
+		t.Fatalf("got %v", err)
+	}
+	_, err = svc.Store(context.Background(), c, nil, []byte("x"), "cobol")
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `unknown language "cobol"`) {
+		t.Fatalf("store: %v", err)
+	}
+	_, _, _, err = svc.Get(context.Background(), strings.Repeat("a", 64), "cobol")
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `unknown language "cobol"`) {
+		t.Fatalf("get: %v", err)
+	}
+}
+
+func TestLookupAndGetFakeLang(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	hash := putVerifiedLang(t, st, c, suite, "go", "gobody", strings.Repeat("a", 64))
+	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
+	withFakeLang(svc)
+	res, err := svc.Lookup(context.Background(), c, "fake/x")
+	if err != nil || res.Outcome != "exact" || res.Rendering != nil {
+		t.Fatalf("no fake rendering: %+v %v", res, err)
+	}
+	now := time.Now().UTC()
+	if _, err := st.PutRendering(context.Background(), catalog.Rendering{IntentHash: hash, Lang: "fake/x", Body: "xbody", BehaviorHash: strings.Repeat("a", 64), Status: "verified", VerifiedAt: &now, SuiteJSON: storedSuiteJSON(t, st, hash)}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = svc.Lookup(context.Background(), c, "fake/x")
+	if err != nil || res.Rendering == nil || res.Rendering.Lang != "fake/x" || res.Rendering.Body != "xbody" {
+		t.Fatalf("fake rendering: %+v %v", res, err)
+	}
+	res, err = svc.Lookup(context.Background(), c, "go")
+	if err != nil || res.Rendering == nil || res.Rendering.Body != "gobody" {
+		t.Fatalf("go rendering: %+v %v", res, err)
+	}
+	_, info, found, err := svc.Get(context.Background(), hash, "fake/x")
+	if err != nil || !found || info.Body != "xbody" {
+		t.Fatalf("get: %+v %v %v", info, found, err)
+	}
+}
+
+func TestStoreNonGoNeedsReference(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	withFakeLang(svc)
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	_, err := svc.Store(context.Background(), c, suite, []byte("body"), "fake/x")
+	if !errors.Is(err, verify.ErrNoReference) {
+		t.Fatalf("got %v, want ErrNoReference", err)
+	}
+	if calls.Load() != 0 {
+		t.Fatal("verify ran without a reference")
+	}
+}
+
+func TestStoreNonGoUsesReferenceBehavior(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	ref := strings.Repeat("a", 64)
+	putVerifiedLang(t, st, c, suite, "go", "gobody", ref)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	withFakeLang(svc)
+	var gotLang, gotExpect string
+	svc.verifyFn = func(_ context.Context, _ *catalog.Store, _ sandbox.Runner, lang plugin.Language, _ string, _ []byte, opt verify.Options) (verify.Outcome, error) {
+		gotLang, gotExpect = lang.Name(), opt.ExpectBehavior
+		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: ref}, nil
+	}
+	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
+	if err != nil || res.Status != "verified" || res.Behavior != ref[:12] {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if gotLang != "fake/x" || gotExpect != ref {
+		t.Fatalf("verify saw lang %q expect %q", gotLang, gotExpect)
+	}
+}
+
+func TestStoreBehaviorMismatchIsCandidate(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	putVerifiedLang(t, st, c, suite, "go", "gobody", strings.Repeat("a", 64))
+	svc := New(st, nil, nil, sandbox.Runner{})
+	withFakeLang(svc)
+	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "candidate", BehaviorHash: strings.Repeat("b", 64)},
+		fmt.Errorf("%w: got x, reference y", verify.ErrBehaviorMismatch))
+	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
+	if err != nil || res.Status != "candidate" || res.Version != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	want := FailureInfo{Vector: "(behavior)", Expected: strings.Repeat("a", 12), Actual: strings.Repeat("b", 12)}
+	if len(res.Failures) != 1 || res.Failures[0] != want {
+		t.Fatalf("failures %+v, want %+v", res.Failures, want)
+	}
+}
+
+func TestStoreNonGoReusesIdenticalBody(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	hash := putVerifiedLang(t, st, c, suite, "go", "gobody", strings.Repeat("a", 64))
+	now := time.Now().UTC()
+	if _, err := st.PutRendering(context.Background(), catalog.Rendering{IntentHash: hash, Lang: "fake/x", Body: "xbody", BehaviorHash: strings.Repeat("a", 64), Status: "verified", VerifiedAt: &now, SuiteJSON: storedSuiteJSON(t, st, hash)}); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(st, nil, nil, sandbox.Runner{})
+	withFakeLang(svc)
+	var calls atomic.Int32
+	svc.verifyFn = recordingVerify(&calls, "verified")
+	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
+	if err != nil || !res.Reused || calls.Load() != 0 {
+		t.Fatalf("%+v %v calls %d", res, err, calls.Load())
 	}
 }

@@ -26,8 +26,10 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
 )
 
 const (
@@ -42,17 +44,18 @@ const (
 	maxMessageBytes = 1024
 	maxKeyBytes     = 512
 	retryAfter      = "30"
-	keySuffix       = "/go"
 	vectorsSuffix   = "/vectors"
-	keyRoute        = "GET /v1/functions/{key}/go"
+	keyRoute        = "GET /v1/functions/{key}/{lang}"
 	vectorsRoute    = "GET /v1/functions/{key}/vectors"
 )
 
 // API is what the HTTP handler needs from the service. *Service implements it.
+// An API that also has LangNames() []string decides which language suffixes
+// GET /v1/functions accepts; otherwise the registered languages do.
 type API interface {
-	Lookup(ctx context.Context, c contract.Contract) (LookupResult, error)
-	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (StoreResult, error)
-	Get(ctx context.Context, ref string) (key string, info RenderingInfo, found bool, err error)
+	Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error)
+	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte, lang string) (StoreResult, error)
+	Get(ctx context.Context, ref, lang string) (key string, info RenderingInfo, found bool, err error)
 	Vectors(ctx context.Context, ref string) (key string, suite vector.Suite, err error)
 }
 
@@ -274,15 +277,20 @@ type lookupResponse struct {
 func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Contract json.RawMessage `json:"contract"`
+		Lang     *string         `json:"lang"`
 	}
 	if !decodeRequest(w, r, &req) {
+		return
+	}
+	lang, ok := requestLang(w, req.Lang)
+	if !ok {
 		return
 	}
 	c, ok := loadContract(w, req.Contract)
 	if !ok {
 		return
 	}
-	res, err := h.api.Lookup(r.Context(), c)
+	res, err := h.api.Lookup(r.Context(), c, lang)
 	if err != nil {
 		replyError(w, r, err)
 		return
@@ -323,8 +331,13 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		Contract json.RawMessage `json:"contract"`
 		Vectors  json.RawMessage `json:"vectors"`
 		Body     *string         `json:"body"`
+		Lang     *string         `json:"lang"`
 	}
 	if !decodeRequest(w, r, &req) {
+		return
+	}
+	lang, ok := requestLang(w, req.Lang)
+	if !ok {
 		return
 	}
 	c, ok := loadContract(w, req.Contract)
@@ -344,7 +357,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		writeInvalid(w, "body is required")
 		return
 	}
-	res, err := h.api.Store(r.Context(), c, suite, []byte(*req.Body))
+	res, err := h.api.Store(r.Context(), c, suite, []byte(*req.Body), lang)
 	if err != nil {
 		replyError(w, r, err)
 		return
@@ -368,20 +381,20 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		h.vectors(w, r, rest)
 		return
 	}
-	key, ok := strings.CutSuffix(rest, keySuffix)
+	key, lang, ok := splitLangSuffix(rest, h.langNames())
 	if !ok || key == "" || strings.Contains(key, "%") || !validKeyText(key) {
 		setClass(w, "invalid_request")
-		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go or /vectors")
+		writeInvalid(w, badKeyMessage)
 		return
 	}
-	k, info, found, err := h.api.Get(r.Context(), key)
+	k, info, found, err := h.api.Get(r.Context(), key, lang)
 	if err != nil {
 		replyError(w, r, err)
 		return
 	}
 	if !found {
 		setClass(w, "not_found")
-		writeError(w, http.StatusNotFound, "not_found", "no verified go rendering")
+		writeError(w, http.StatusNotFound, "not_found", "no verified "+lang+" rendering")
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -390,11 +403,34 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	}{k, renderingOf(&info)})
 }
 
+const badKeyMessage = "key must be path@prefix or a full hash, URL-encoded once, followed by /<lang> or /vectors"
+
+// langNames returns the language names GET /v1/functions accepts.
+func (h *handler) langNames() []string {
+	if n, ok := h.api.(langNamer); ok {
+		return n.LangNames()
+	}
+	return langs.Names()
+}
+
+// requestLang returns the request's language, "go" when absent. It writes a
+// 400 and returns false for an empty one.
+func requestLang(w http.ResponseWriter, lang *string) (string, bool) {
+	if lang == nil {
+		return langs.Default, true
+	}
+	if *lang == "" {
+		writeInvalid(w, "lang must not be empty")
+		return "", false
+	}
+	return *lang, true
+}
+
 func (h *handler) vectors(w http.ResponseWriter, r *http.Request, rest string) {
 	key, _ := strings.CutSuffix(rest, vectorsSuffix)
 	if key == "" || strings.Contains(key, "%") || !validKeyText(key) {
 		setClass(w, "invalid_request")
-		writeInvalid(w, "key must be path@prefix or a full hash, URL-encoded once, followed by /go or /vectors")
+		writeInvalid(w, badKeyMessage)
 		return
 	}
 	k, suite, err := h.api.Vectors(r.Context(), key)
@@ -512,6 +548,9 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, catalog.ErrVectorsExist):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "vectors differ from the stored suite")
+	case errors.Is(err, verify.ErrNoReference):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "function has no verified go rendering; store the go body first")
 	case errors.Is(err, catalog.ErrSuiteChanged):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "stored vectors changed during verification; retry")

@@ -11,7 +11,8 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
-	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/plugin"
+	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
@@ -23,7 +24,6 @@ const (
 	maxVectors      = 1000
 	maxFailureBytes = 200
 	embedTimeout    = 60 * time.Second
-	langGo          = "go"
 )
 
 // ErrBusy is returned by Store when the maximum number of stores is already
@@ -50,7 +50,10 @@ type Service struct {
 	waiting  func()
 	stores   chan struct{}
 	verifier chan struct{}
-	verifyFn func(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (verify.Outcome, error)
+	verifyFn func(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang plugin.Language, hash string, body []byte, opt verify.Options) (verify.Outcome, error)
+	// langFn and langNames default to the language registry; tests replace them.
+	langFn    func(string) (plugin.Language, error)
+	langNames func() []string
 }
 
 // New returns a Service over the given parts. Embed and Verifier may be nil
@@ -60,7 +63,8 @@ func New(store *catalog.Store, e catalog.Embedder, v catalog.Verifier, r sandbox
 		Catalog: store, Embed: e, Verifier: v, Runner: r,
 		stores:   make(chan struct{}, maxStores),
 		verifier: make(chan struct{}, 1),
-		verifyFn: verify.Verify,
+		verifyFn: verify.VerifyLang,
+		langFn:   langs.Get, langNames: langs.Names,
 	}
 }
 
@@ -76,7 +80,8 @@ type RenderingInfo struct {
 
 // LookupResult is the answer to a Lookup. Outcome is exact, similar or none.
 // Key, Contract and Rendering describe the matched function and are empty
-// for none; Rendering is also nil for a hit with no verified Go rendering.
+// for none; Rendering is also nil for a hit with no verified rendering in the
+// requested language.
 // Considered lists the candidate keys checked for none.
 type LookupResult struct {
 	Outcome    string
@@ -128,9 +133,13 @@ func (v serialVerifier) PreCheck(want, cand contract.Contract) (bool, error) {
 	return true, nil
 }
 
-// Lookup finds an existing function for c. Embedder and verifier errors are
+// Lookup finds an existing function for c and returns its verified rendering
+// in lang. An unknown lang wraps ErrInvalid. Embedder and verifier errors are
 // returned, never turned into a none outcome.
-func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult, error) {
+func (s *Service) Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error) {
+	if _, err := s.language(lang); err != nil {
+		return LookupResult{}, err
+	}
 	var v catalog.Verifier
 	if s.Verifier != nil {
 		v = serialVerifier{s}
@@ -165,7 +174,7 @@ func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult
 		return LookupResult{}, fmt.Errorf("lookup load contract: %w", err)
 	}
 	out.Contract = &stored
-	r, err := s.Catalog.VerifiedBody(ctx, res.Key.Hash, langGo)
+	r, err := s.Catalog.VerifiedBody(ctx, res.Key.Hash, lang)
 	switch {
 	case err == nil:
 		info := &RenderingInfo{Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash}
@@ -188,8 +197,8 @@ type FailureInfo struct {
 
 // StoreResult describes the outcome of a Store. Status is verified or
 // candidate; a candidate lists up to 10 Failures. Reused is true when the
-// body was byte-identical to the any verified Go rendering and no verify
-// ran. EmbedError is an error class, never the embedder's own text.
+// body was byte-identical to a verified rendering in the language and no
+// verify ran. EmbedError is an error class, never the embedder's own text.
 type StoreResult struct {
 	Key        string
 	Created    bool
@@ -203,11 +212,19 @@ type StoreResult struct {
 	Failures   []FailureInfo
 }
 
-// Store saves the contract and vectors, verifies body against them and
-// embeds the function. A body that fails vectors is a candidate, not an
-// error. An embedding failure does not fail the store. It returns ErrBusy at
-// once when too many stores are in flight.
-func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (StoreResult, error) {
+// Store saves the contract and vectors, verifies body, written in lang,
+// against them and embeds the function. A body that fails vectors is a
+// candidate, not an error. A non-Go body must also reproduce the behavior of
+// the function's verified Go rendering, and a function without one returns an
+// error wrapping verify.ErrNoReference before anything is stored; a different
+// behavior is a candidate with one "(behavior)" failure. An embedding failure
+// does not fail the store. It returns ErrBusy at once when too many stores are
+// in flight.
+func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte, lang string) (StoreResult, error) {
+	l, err := s.language(lang)
+	if err != nil {
+		return StoreResult{}, err
+	}
 	select {
 	case s.stores <- struct{}{}:
 		defer func() { <-s.stores }()
@@ -229,6 +246,21 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 	if len(body) >= catalog.MaxBodyBytes {
 		return StoreResult{}, fmt.Errorf("%w: body must be under %d bytes", ErrInvalid, catalog.MaxBodyBytes)
 	}
+	var opt verify.Options
+	if lang != langs.Default {
+		k, err := c.Key()
+		if err != nil {
+			return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
+		}
+		ref, err := s.Catalog.VerifiedBody(ctx, k.Hash, langs.Default)
+		if errors.Is(err, catalog.ErrNotFound) {
+			return StoreResult{}, fmt.Errorf("store %s: %w", lang, verify.ErrNoReference)
+		}
+		if err != nil {
+			return StoreResult{}, fmt.Errorf("store load reference: %w", err)
+		}
+		opt.ExpectBehavior = ref.BehaviorHash
+	}
 	key, created, err := s.Catalog.Put(ctx, c)
 	if err != nil {
 		return StoreResult{}, fmt.Errorf("store contract: %w", err)
@@ -237,20 +269,20 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 		return StoreResult{}, fmt.Errorf("store vectors: %w", err)
 	}
 	res := StoreResult{Key: key.String(), Created: created}
-	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, langGo, body)
+	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, lang, body)
 	switch {
 	case err == nil:
 		res.Status, res.Version, res.Reused = prev.Status, prev.Version, true
 		if len(prev.BehaviorHash) >= 12 {
 			res.Behavior = prev.BehaviorHash[:12]
 		}
-		res.Served = s.served(ctx, key.Hash, prev.Version)
+		res.Served = s.served(ctx, key.Hash, lang, prev.Version)
 		s.embed(ctx, key.Hash, &res)
 		return res, nil
 	case !errors.Is(err, catalog.ErrNotFound):
 		return StoreResult{}, fmt.Errorf("store load rendering: %w", err)
 	}
-	out, err := s.verifyFn(ctx, s.Catalog, s.Runner, key.Hash, body)
+	out, err := s.verifyFn(ctx, s.Catalog, s.Runner, l, key.Hash, body, opt)
 	var fails *verify.Failures
 	switch {
 	case errors.As(err, &fails):
@@ -265,9 +297,16 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 			s.embed(ctx, key.Hash, &res)
 		}
 		return res, nil
-	case errors.Is(err, gocode.ErrContract):
+	case errors.Is(err, verify.ErrBehaviorMismatch):
+		res.Status, res.Version = "candidate", out.Version
+		res.Failures = []FailureInfo{{Vector: "(behavior)", Expected: short12(opt.ExpectBehavior), Actual: short12(out.BehaviorHash)}}
+		if has, err := s.Catalog.HasVerified(ctx, key.Hash); err == nil && has {
+			s.embed(ctx, key.Hash, &res)
+		}
+		return res, nil
+	case errors.Is(err, plugin.ErrContract):
 		return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
-	case errors.Is(err, gocode.ErrInput):
+	case errors.Is(err, plugin.ErrInput):
 		return StoreResult{}, fmt.Errorf("%w: body: %w", ErrInvalid, err)
 	case err != nil:
 		return StoreResult{}, fmt.Errorf("verify: %w", err)
@@ -276,14 +315,22 @@ func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.S
 	if len(out.BehaviorHash) >= 12 {
 		res.Behavior = out.BehaviorHash[:12]
 	}
-	res.Served = s.served(ctx, key.Hash, out.Version)
+	res.Served = s.served(ctx, key.Hash, lang, out.Version)
 	s.embed(ctx, key.Hash, &res)
 	return res, nil
 }
 
-// served reports whether version is the one lookups return for hash.
-func (s *Service) served(ctx context.Context, hash string, version int) bool {
-	r, err := s.Catalog.VerifiedBody(ctx, hash, langGo)
+// short12 returns the first 12 characters of a behavior hash.
+func short12(h string) string {
+	if len(h) > 12 {
+		return h[:12]
+	}
+	return h
+}
+
+// served reports whether version is the one lookups return for hash in lang.
+func (s *Service) served(ctx context.Context, hash, lang string, version int) bool {
+	r, err := s.Catalog.VerifiedBody(ctx, hash, lang)
 	return err == nil && r.Version == version
 }
 
@@ -338,12 +385,15 @@ func mapResolveError(err error) error {
 	return err
 }
 
-// Get returns the served verified Go rendering, the first that passed, for the function named by
+// Get returns the served verified rendering in lang, the first that passed, for the function named by
 // ref, either the full 64 hex hash or path@prefix, along with its
 // path@12hex key. found is false when the function exists but has no
-// verified Go rendering. A malformed or ambiguous ref wraps ErrInvalid and an
-// unknown one wraps catalog.ErrNotFound.
-func (s *Service) Get(ctx context.Context, ref string) (key string, info RenderingInfo, found bool, err error) {
+// verified rendering in lang. An unknown lang, a malformed or ambiguous ref
+// wraps ErrInvalid and an unknown ref wraps catalog.ErrNotFound.
+func (s *Service) Get(ctx context.Context, ref, lang string) (key string, info RenderingInfo, found bool, err error) {
+	if _, err := s.language(lang); err != nil {
+		return "", RenderingInfo{}, false, err
+	}
 	if !validKeyText(ref) || !keyRefRE.MatchString(ref) {
 		return "", RenderingInfo{}, false, fmt.Errorf("%w: key must be 64 hex characters or path@hash-prefix", ErrInvalid)
 	}
@@ -363,7 +413,7 @@ func (s *Service) Get(ctx context.Context, ref string) (key string, info Renderi
 		return "", RenderingInfo{}, false, fmt.Errorf("get derive key: %w", err)
 	}
 	k.Hash = hash
-	r, err := s.Catalog.VerifiedBody(ctx, hash, langGo)
+	r, err := s.Catalog.VerifiedBody(ctx, hash, lang)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
 		return k.String(), RenderingInfo{}, false, nil

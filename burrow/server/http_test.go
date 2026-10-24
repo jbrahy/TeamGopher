@@ -23,6 +23,7 @@ import (
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
 )
 
 const (
@@ -33,22 +34,22 @@ const (
 )
 
 type fakeAPI struct {
-	lookup func(context.Context, contract.Contract) (LookupResult, error)
-	store  func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error)
-	get    func(context.Context, string) (string, RenderingInfo, bool, error)
+	lookup func(context.Context, contract.Contract, string) (LookupResult, error)
+	store  func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error)
+	get    func(context.Context, string, string) (string, RenderingInfo, bool, error)
 	vecs   func(context.Context, string) (string, vector.Suite, error)
 }
 
-func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract) (LookupResult, error) {
-	return f.lookup(ctx, c)
+func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error) {
+	return f.lookup(ctx, c, lang)
 }
 
-func (f fakeAPI) Store(ctx context.Context, c contract.Contract, s vector.Suite, b []byte) (StoreResult, error) {
-	return f.store(ctx, c, s, b)
+func (f fakeAPI) Store(ctx context.Context, c contract.Contract, s vector.Suite, b []byte, lang string) (StoreResult, error) {
+	return f.store(ctx, c, s, b, lang)
 }
 
-func (f fakeAPI) Get(ctx context.Context, ref string) (string, RenderingInfo, bool, error) {
-	return f.get(ctx, ref)
+func (f fakeAPI) Get(ctx context.Context, ref, lang string) (string, RenderingInfo, bool, error) {
+	return f.get(ctx, ref, lang)
 }
 
 func (f fakeAPI) Vectors(ctx context.Context, ref string) (string, vector.Suite, error) {
@@ -136,16 +137,16 @@ func checkHeaders(t *testing.T, rec *httptest.ResponseRecorder) {
 
 func okAPI() fakeAPI {
 	return fakeAPI{
-		lookup: func(context.Context, contract.Contract) (LookupResult, error) {
+		lookup: func(context.Context, contract.Contract, string) (LookupResult, error) {
 			return LookupResult{Outcome: "none", Considered: []string{}}, nil
 		},
-		store: func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+		store: func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error) {
 			return StoreResult{Key: "hmac/signature/validate@bc103e9a75b9", Created: true, Status: "verified", Version: 1, Behavior: "0123456789ab", Embedded: true}, nil
 		},
 		vecs: func(context.Context, string) (string, vector.Suite, error) {
 			return "", nil, catalog.ErrNotFound
 		},
-		get: func(context.Context, string) (string, RenderingInfo, bool, error) {
+		get: func(context.Context, string, string) (string, RenderingInfo, bool, error) {
 			return "", RenderingInfo{}, false, catalog.ErrNotFound
 		},
 	}
@@ -275,7 +276,7 @@ func TestUnmatchedRouteLogsMethod(t *testing.T) {
 func TestGetKeyRejectsBadText(t *testing.T) {
 	called := false
 	api := okAPI()
-	api.get = func(_ context.Context, ref string) (string, RenderingInfo, bool, error) {
+	api.get = func(_ context.Context, ref string, _ string) (string, RenderingInfo, bool, error) {
 		called = true
 		return "", RenderingInfo{}, false, fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
 	}
@@ -303,7 +304,7 @@ func TestGetKeyRejectsBadText(t *testing.T) {
 
 func TestClientCancelNotUpstream(t *testing.T) {
 	api := okAPI()
-	api.lookup = func(ctx context.Context, _ contract.Contract) (LookupResult, error) {
+	api.lookup = func(ctx context.Context, _ contract.Contract, _ string) (LookupResult, error) {
 		return LookupResult{}, fmt.Errorf("lookup: %w", ctx.Err())
 	}
 	h, logs := testHandler(api)
@@ -324,7 +325,7 @@ func TestClientCancelNotUpstream(t *testing.T) {
 
 func TestDeadlineIsUpstreamTimeout(t *testing.T) {
 	api := okAPI()
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
 		return LookupResult{}, fmt.Errorf("x: %w", context.DeadlineExceeded)
 	}
 	h, logs := testHandler(api)
@@ -339,7 +340,7 @@ func TestLookupSuccess(t *testing.T) {
 	ver := time.Date(2026, 10, 24, 12, 30, 0, 0, time.FixedZone("x", 3600))
 	api := okAPI()
 	var got contract.Contract
-	api.lookup = func(_ context.Context, in contract.Contract) (LookupResult, error) {
+	api.lookup = func(_ context.Context, in contract.Contract, _ string) (LookupResult, error) {
 		got = in
 		return LookupResult{
 			Outcome: "exact", Key: "hmac/signature/validate@bc103e9a75b9", Contract: &c,
@@ -382,7 +383,7 @@ func TestLookupSuccess(t *testing.T) {
 
 func TestLookupNoneAndNullRendering(t *testing.T) {
 	api := okAPI()
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
 		return LookupResult{Outcome: "none", Considered: []string{"a/b@aaaaaaaaaaaa"}}, nil
 	}
 	h, _ := testHandler(api)
@@ -399,7 +400,7 @@ func TestLookupNoneAndNullRendering(t *testing.T) {
 		t.Fatalf("considered %v", c)
 	}
 	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}}
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
 		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
 	}
 	h, _ = testHandler(api)
@@ -422,7 +423,7 @@ func TestLookupEligibleFalseWithEffects(t *testing.T) {
 	}
 	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}, Effects: []string{"fs"}}
 	api := okAPI()
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
 		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
 	}
 	h, _ = testHandler(api)
@@ -438,7 +439,7 @@ func TestStoreSuccessAndCandidate(t *testing.T) {
 	api := okAPI()
 	var gotBody string
 	var gotVectors int
-	api.store = func(_ context.Context, _ contract.Contract, s vector.Suite, b []byte) (StoreResult, error) {
+	api.store = func(_ context.Context, _ contract.Contract, s vector.Suite, b []byte, _ string) (StoreResult, error) {
 		gotBody, gotVectors = string(b), len(s)
 		return StoreResult{Key: "k@bc103e9a75b9", Created: true, Status: "verified", Version: 3, Behavior: "0123456789ab", Embedded: true, Served: true}, nil
 	}
@@ -462,7 +463,7 @@ func TestStoreSuccessAndCandidate(t *testing.T) {
 	if f, ok := out["failures"].([]any); !ok || len(f) != 0 {
 		t.Fatalf("failures = %v, want []", out["failures"])
 	}
-	api.store = func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+	api.store = func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error) {
 		return StoreResult{Key: "k@bc103e9a75b9", Status: "candidate", Version: 4, Failures: []FailureInfo{{Vector: "v1", Expected: "true", Actual: "false"}}}, nil
 	}
 	h, _ = testHandler(api)
@@ -534,10 +535,10 @@ func TestErrorMapping(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			api := okAPI()
-			api.store = func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+			api.store = func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error) {
 				return StoreResult{}, tc.err
 			}
-			api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+			api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
 				return LookupResult{}, tc.err
 			}
 			h, logs := testHandler(api)
@@ -566,7 +567,7 @@ func TestErrorMapping(t *testing.T) {
 
 func TestPanicRecovered(t *testing.T) {
 	api := okAPI()
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) { panic(marker) }
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) { panic(marker) }
 	h, logs := testHandler(api)
 	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
 	msg := wantError(t, rec, 500, "internal")
@@ -581,7 +582,7 @@ func TestPanicRecovered(t *testing.T) {
 
 func TestPanicLogsStackWithoutRequestData(t *testing.T) {
 	api := okAPI()
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) { panic("boom " + marker) }
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) { panic("boom " + marker) }
 	h, logs := testHandler(api)
 	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
 	wantError(t, rec, 500, "internal")
@@ -697,7 +698,7 @@ func TestGetKey(t *testing.T) {
 	ver := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
 	api := okAPI()
 	var refs []string
-	api.get = func(_ context.Context, ref string) (string, RenderingInfo, bool, error) {
+	api.get = func(_ context.Context, ref string, _ string) (string, RenderingInfo, bool, error) {
 		refs = append(refs, ref)
 		switch ref {
 		case "http/request/retry@2199fcd9ca20", strings.Repeat("a", 64):
@@ -780,7 +781,7 @@ func TestUnknownRouteAndMethod(t *testing.T) {
 
 func TestLogLines(t *testing.T) {
 	api := okAPI()
-	api.get = func(context.Context, string) (string, RenderingInfo, bool, error) {
+	api.get = func(context.Context, string, string) (string, RenderingInfo, bool, error) {
 		return "", RenderingInfo{}, false, fmt.Errorf("resolve key: %w", catalog.ErrNotFound)
 	}
 	h, logs := testHandler(api)
@@ -800,7 +801,7 @@ func TestLogLines(t *testing.T) {
 	if len(lines) != 6 {
 		t.Fatalf("got %d log lines:\n%s", len(lines), out)
 	}
-	for _, want := range []string{"GET /healthz 200 ", "POST /v1/lookup 400 ", "POST /v1/store 200 ", "GET /v1/functions/{key}/go 404 ", "GET /v1/functions/{key}/go 401 "} {
+	for _, want := range []string{"GET /healthz 200 ", "POST /v1/lookup 400 ", "POST /v1/store 200 ", "GET /v1/functions/{key}/{lang} 404 ", "GET /v1/functions/{key}/{lang} 401 "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log missing %q:\n%s", want, out)
 		}
@@ -889,7 +890,7 @@ func TestServeGracefulShutdown(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	api := okAPI()
-	api.lookup = func(context.Context, contract.Contract) (LookupResult, error) {
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
 		close(started)
 		<-release
 		return LookupResult{Outcome: "none", Considered: []string{}}, nil
@@ -970,7 +971,7 @@ func TestServiceGet(t *testing.T) {
 	svc := New(st, nil, nil, sandbox.Runner{})
 	key, _ := c.Key()
 	for _, ref := range []string{key.String(), hash} {
-		got, r, found, err := svc.Get(context.Background(), ref)
+		got, r, found, err := svc.Get(context.Background(), ref, "go")
 		if err != nil || !found || got != key.String() || r.Body != "func Run() {}" || r.Lang != "go" {
 			t.Fatalf("%s: %q %+v %v %v", ref, got, r, found, err)
 		}
@@ -980,16 +981,16 @@ func TestServiceGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok2, _ := other.Key()
-	got, _, found, err := svc.Get(context.Background(), ok2.String())
+	got, _, found, err := svc.Get(context.Background(), ok2.String(), "go")
 	if err != nil || found || got != ok2.String() {
 		t.Fatalf("no rendering: %q %v %v", got, found, err)
 	}
-	_, _, _, err = svc.Get(context.Background(), "nothing/here@000000000000")
+	_, _, _, err = svc.Get(context.Background(), "nothing/here@000000000000", "go")
 	if !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 	for _, ref := range []string{"bad", "a@zz", "", "a@00000000000g"} {
-		if _, _, _, err := svc.Get(context.Background(), ref); !errors.Is(err, ErrInvalid) {
+		if _, _, _, err := svc.Get(context.Background(), ref, "go"); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v, want ErrInvalid", ref, err)
 		}
 	}
@@ -997,7 +998,7 @@ func TestServiceGet(t *testing.T) {
 
 func TestStoreReusedField(t *testing.T) {
 	api := okAPI()
-	api.store = func(context.Context, contract.Contract, vector.Suite, []byte) (StoreResult, error) {
+	api.store = func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error) {
 		return StoreResult{Key: "k@bc103e9a75b9", Status: "verified", Version: 3, Behavior: "0123456789ab", Reused: true}, nil
 	}
 	h, _ := testHandler(api)
@@ -1022,5 +1023,96 @@ func TestDeepContractTypeIs400(t *testing.T) {
 		if !strings.Contains(msg, "nesting deeper than 32") {
 			t.Errorf("%s message = %q", path, msg)
 		}
+	}
+}
+
+// namedAPI is a fakeAPI that also reports its language names.
+type namedAPI struct {
+	fakeAPI
+	names []string
+}
+
+func (n namedAPI) LangNames() []string { return n.names }
+
+func TestGetRouteLangSuffix(t *testing.T) {
+	api := okAPI()
+	var gotKey, gotLang string
+	api.get = func(_ context.Context, ref, lang string) (string, RenderingInfo, bool, error) {
+		gotKey, gotLang = ref, lang
+		if lang == "go" {
+			return "k@2199fcd9ca20", RenderingInfo{Lang: "go", Version: 1, Body: "b", VerifiedAt: time.Unix(0, 0)}, true, nil
+		}
+		return "k@2199fcd9ca20", RenderingInfo{}, false, nil
+	}
+	h, _ := testHandler(namedAPI{api, []string{"fake/x", "go", "postgres", "sql/postgres"}})
+	if rec := do(h, "GET", "/v1/functions/k%402199fcd9ca20/go", "", nil); rec.Code != 200 || gotLang != "go" || gotKey != "k@2199fcd9ca20" {
+		t.Fatalf("/go: %d %s lang %q key %q", rec.Code, rec.Body, gotLang, gotKey)
+	}
+	msg := wantError(t, do(h, "GET", "/v1/functions/k%402199fcd9ca20/fake/x", "", nil), 404, "not_found")
+	if msg != "no verified fake/x rendering" || gotLang != "fake/x" || gotKey != "k@2199fcd9ca20" {
+		t.Fatalf("/fake/x: %q lang %q key %q", msg, gotLang, gotKey)
+	}
+	wantError(t, do(h, "GET", "/v1/functions/k%402199fcd9ca20/sql/postgres", "", nil), 404, "not_found")
+	if gotLang != "sql/postgres" || gotKey != "k@2199fcd9ca20" {
+		t.Fatalf("longest suffix first: lang %q key %q", gotLang, gotKey)
+	}
+	msg = wantError(t, do(h, "GET", "/v1/functions/k%402199fcd9ca20/cobol", "", nil), 400, "invalid_request")
+	if msg != "key must be path@prefix or a full hash, URL-encoded once, followed by /<lang> or /vectors" {
+		t.Fatalf("message %q", msg)
+	}
+}
+
+func TestGetRouteVectorsStillWorks(t *testing.T) {
+	api := okAPI()
+	api.vecs = func(_ context.Context, ref string) (string, vector.Suite, error) {
+		return "k@2199fcd9ca20", vector.Suite{}, nil
+	}
+	h, logs := testHandler(namedAPI{api, []string{"go", "vectors2"}})
+	if rec := do(h, "GET", "/v1/functions/k%402199fcd9ca20/vectors", "", nil); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(logs.String(), "GET /v1/functions/{key}/vectors 200") {
+		t.Fatalf("log %q", logs.String())
+	}
+}
+
+func TestLangParamPlumbing(t *testing.T) {
+	api := okAPI()
+	var langs []string
+	api.lookup = func(_ context.Context, _ contract.Contract, lang string) (LookupResult, error) {
+		langs = append(langs, lang)
+		return LookupResult{Outcome: "none"}, nil
+	}
+	api.store = func(_ context.Context, _ contract.Contract, _ vector.Suite, _ []byte, lang string) (StoreResult, error) {
+		langs = append(langs, lang)
+		return StoreResult{Key: "k@bc103e9a75b9", Status: "verified", Version: 1}, nil
+	}
+	h, _ := testHandler(api)
+	lookupReq := func(extra string) string { return `{"contract":` + contractJSON + extra + `}` }
+	do(h, "POST", "/v1/lookup", lookupReq(""), nil)
+	do(h, "POST", "/v1/lookup", lookupReq(`,"lang":"rust"`), nil)
+	do(h, "POST", "/v1/store", storeBody("b"), nil)
+	do(h, "POST", "/v1/store", strings.Replace(storeBody("b"), `{"contract"`, `{"lang":"rust","contract"`, 1), nil)
+	if got := strings.Join(langs, ","); got != "go,rust,go,rust" {
+		t.Fatalf("langs %s", got)
+	}
+}
+
+func TestStoreLangEmptyIs400(t *testing.T) {
+	h, _ := testHandler(okAPI())
+	body := strings.Replace(storeBody("b"), `{"contract"`, `{"lang":"","contract"`, 1)
+	wantError(t, do(h, "POST", "/v1/store", body, nil), 400, "invalid_request")
+	wantError(t, do(h, "POST", "/v1/lookup", `{"lang":"","contract":`+contractJSON+`}`, nil), 400, "invalid_request")
+}
+
+func TestStoreNoReferenceIs409(t *testing.T) {
+	api := okAPI()
+	api.store = func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error) {
+		return StoreResult{}, fmt.Errorf("store: %w", verify.ErrNoReference)
+	}
+	h, logs := testHandler(api)
+	msg := wantError(t, do(h, "POST", "/v1/store", storeBody("b"), nil), 409, "conflict")
+	if msg != "function has no verified go rendering; store the go body first" || !strings.Contains(logs.String(), "class=conflict") {
+		t.Fatalf("message %q log %q", msg, logs.String())
 	}
 }
