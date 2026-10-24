@@ -756,7 +756,7 @@ func TestGetKey(t *testing.T) {
 		{"/v1/functions/bad/go", 400, "invalid_request"},
 		{"/v1/functions/http%252Frequest%252Fretry%25402199fcd9ca20/go", 400, "invalid_request"},
 		{"/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20", 400, "invalid_request"},
-		{"/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/rust", 400, "invalid_request"},
+		{"/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/cobol", 400, "invalid_request"},
 		{"/v1/functions//go", 400, "invalid_request"},
 		{"/v1/functions/", 400, "invalid_request"},
 	}
