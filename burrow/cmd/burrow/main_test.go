@@ -37,7 +37,11 @@ func TestRun(t *testing.T) {
 		{"vectors replace missing arg", []string{"vectors", "--replace", "k"}, 2, "", "  vectors [--replace] <key> <vectors.json>"},
 		{"vectors replace extra arg", []string{"vectors", "--replace", "k", "v.json", "x"}, 2, "", "usage: burrow <command>"},
 		{"vectors four args without flag", []string{"vectors", "k", "v.json", "x"}, 2, "", "usage: burrow <command>"},
-		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify <key> <body.go>"},
+		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify [--lang L] <key> <body>"},
+		{"verify lang three args", []string{"verify", "--lang", "go"}, 2, "", "usage: burrow <command>"},
+		{"verify lang four args", []string{"verify", "--lang", "go", "k"}, 2, "", "usage: burrow <command>"},
+		{"verify lang six args", []string{"verify", "--lang", "go", "k", "b", "x"}, 2, "", "usage: burrow <command>"},
+		{"verify lang empty", []string{"verify", "--lang", "", "k", "b"}, 2, "", "usage: burrow <command>"},
 		{"get missing arg", []string{"get", "k"}, 2, "", "  get <key> <lang>"},
 		{"verdicts bad flag", []string{"verdicts", "--nope"}, 2, "", "  verdicts [--clear] [--verifier NAME]"},
 		{"verdicts verifier without name", []string{"verdicts", "--verifier"}, 2, "", "usage: burrow <command>"},
@@ -400,4 +404,42 @@ func TestRunVectorsReplaceDB(t *testing.T) {
 	}
 	check(1, "", "burrow: function has a verified rendering; vectors are fixed\n", "vectors", "--replace", key, other)
 	check(0, "stored "+key+"\n", "", "vectors", key, vectorsFile)
+}
+
+func TestVerifyLangFlagParsing(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"verify", "k", "b"}, true},
+		{[]string{"verify", "--lang", "go", "k", "b"}, true},
+		{[]string{"verify", "--lang", "go"}, false},
+		{[]string{"verify", "--lang", "go", "k"}, false},
+		{[]string{"verify", "--lang", "go", "k", "b", "x"}, false},
+		{[]string{"verify", "--lang", "", "k", "b"}, false},
+		{[]string{"verify", "k", "--lang", "go", "b"}, false},
+	} {
+		if got := validArgs(tc.args); got != tc.ok {
+			t.Errorf("validArgs(%v) = %v, want %v", tc.args, got, tc.ok)
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"verify", "--lang", "go", "k"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "  verify [--lang L] <key> <body>") {
+		t.Fatalf("exit %d stderr %q", code, errb.String())
+	}
+}
+
+func TestGetUnknownLang(t *testing.T) {
+	// No DSN is set: an unknown language is rejected before the database is touched.
+	t.Setenv("BURROW_DSN", "")
+	for _, args := range [][]string{
+		{"get", "k@abcdefabcdef", "cobol"},
+		{"verify", "--lang", "cobol", "k@abcdefabcdef", "b.go"},
+	} {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		if code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), `unknown language "cobol"`) {
+			t.Errorf("%v: exit %d stdout %q stderr %q", args, code, out.String(), errb.String())
+		}
+	}
 }

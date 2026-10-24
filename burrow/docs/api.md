@@ -97,7 +97,9 @@ Response 200, a hit with a verified Go rendering:
 
 - `outcome` is `exact` (same intent key), `similar` (a near match the verifier approved) or `none`.
 - For `none`, `key`, `contract` and `rendering` are `null` and `considered` lists the candidate keys that were checked.
-- `rendering` is `null` when the function is known but has no verified Go rendering. Treat it as a miss.
+- The request may carry an optional `"lang"` (default `"go"`; an empty string or an unregistered language is 400,
+  `unknown language "<lang>"`). `rendering` is the served rendering in that language.
+- `rendering` is `null` when the function is known but has no verified rendering in the requested language. Treat it as a miss.
 - `considered` is always an array, never `null`.
 - `verified_at` is RFC 3339 in UTC with `Z`.
 - `eligible` is `false` when the queried or the stored contract has a non-empty `effects` list. It is informational:
@@ -129,7 +131,7 @@ order and read results in the stored `contract.outputs` order.
 
 ## POST /v1/store
 
-Request: the contract, a positional vector suite and the Go body as one JSON string.
+Request: the contract, a positional vector suite and the body as one JSON string. An optional `"lang"` names the body's language (default `"go"`; empty or unregistered is 400).
 
 ```json
 {"contract":{...},"vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":["CwsLCwsLCwsLCwsLCwsLCwsLCws=","SGkgVGhlcmU=","sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="],"expect":{"output":[true]}}],
@@ -166,8 +168,14 @@ language. A second, different body that also passes is stored as verified (`stat
 but lookups keep returning the first one; promotion of a later body is Phase 6. A candidate is never served. The live
 `hmac/signature/validate` function serves v1.
 
+A non-Go body (`"lang"` other than `go`) must reproduce the behavior of the function's verified Go rendering, so the Go
+body has to be stored first. It is verified against the same vectors, and its behavior hash must equal the Go one. A
+body that passes every vector but behaves differently is a normal 200 candidate with one failure
+`{"vector":"(behavior)","expected":"<12 hex>","actual":"<12 hex>"}`. A function with no verified Go rendering is 409
+`conflict`, `function has no verified go rendering; store the go body first`, and nothing is stored.
+
 Errors: 400 for an invalid contract, vectors or body (including a compile failure), 409 when vectors differ from the
-stored suite (see the 409 row above for how to recover), 429 when busy, 502 for upstream failures.
+stored suite (see the 409 row above for how to recover) or a non-Go store has no Go reference, 429 when busy, 502 for upstream failures.
 
 A store that is rejected with 400 for its body (compile failure, forbidden import, wrong `Run` signature) or for its
 contract (effects, an unsupported type) still leaves the contract and its vectors stored, because they are saved
@@ -190,9 +198,9 @@ with `rendering: null` and `eligible: false`.
   integers within 2^53 in magnitude. A vector that expects a failure uses `"expect":{"failure":"invalid_input"}`.
 - Vectors are write-once per function: re-sending the same suite is fine, a different suite is 409.
 
-## GET /v1/functions/{key}/go
+## GET /v1/functions/{key}/{lang}
 
-Returns the served verified Go rendering (the first verified body). `{key}` is `path@prefix` (a path, `@`, then 12 to 64 lowercase hex
+Returns the served verified rendering in `{lang}` (the first verified body). `{lang}` is a registered language name such as `go`, which may itself contain `/`; the longest registered name that ends the path wins. `{key}` is `path@prefix` (a path, `@`, then 12 to 64 lowercase hex
 characters) or the full 64 hex hash, URL-encoded once. The path contains `/` and the separator is `@`, so encode
 them as `%2F` and `%40`:
 
@@ -201,8 +209,10 @@ GET /v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/go
 GET /v1/functions/<64 hex characters>/go
 ```
 
-A key that still contains `%` after one decoding (double encoding), a missing `/go` suffix, a malformed key or an
-ambiguous prefix is 400. An unknown key, or one without a verified Go rendering, is 404.
+`/go` behaves exactly as it always has.
+
+A key that still contains `%` after one decoding (double encoding), a missing or unregistered language suffix, a malformed key or an
+ambiguous prefix is 400. An unknown key, or one without a verified rendering in that language, is 404 `no verified <lang> rendering`.
 
 ```json
 {"key":"hmac/signature/validate@bc103e9a75b9",
@@ -212,7 +222,7 @@ ambiguous prefix is 400. An unknown key, or one without a verified Go rendering,
 ## GET /v1/functions/{key}/vectors
 
 Returns the stored vector suite for a function, semantically as stored (the suite is kept as jsonb, so object key order may differ from what was sent). Same auth, same `{key}` forms and validation as the
-`/go` endpoint, with `/vectors` as the suffix.
+`/{lang}` endpoint, with `/vectors` as the suffix.
 
 ```
 GET /v1/functions/hmac%2Fsignature%2Fvalidate%40bc103e9a75b9/vectors
@@ -235,7 +245,7 @@ to a new contract if the suite cannot test its body.
   by other users or a symlink, or when the address is not a loopback IP literal with a numeric port
   (`BURROW_ALLOW_NONLOOPBACK=1` overrides the address check; it is not supported on devbox).
 - Each request logs one line: route, status, duration, remote address, request id and an error class. The key
-  endpoints are logged as `GET /v1/functions/{key}/go` and `GET /v1/functions/{key}/vectors`. Bodies, keys, contract text, the token and the DSN are never
+  endpoints are logged as `GET /v1/functions/{key}/{lang}` and `GET /v1/functions/{key}/vectors`. Bodies, keys, contract text, the token and the DSN are never
   logged.
 - SIGINT or SIGTERM shuts down gracefully: in-flight requests get 10 seconds to finish.
 - A panic is logged with its request id, route and stack trace, never request data.

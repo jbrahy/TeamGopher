@@ -14,6 +14,7 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
@@ -25,7 +26,7 @@ const usage = `usage: burrow <command>
   store <contract.json>
   find <contract.json>
   vectors [--replace] <key> <vectors.json>
-  verify <key> <body.go>
+  verify [--lang L] <key> <body>
   get <key> <lang>
   embed <key | --all>
   serve
@@ -86,10 +87,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return vectorsOutput(ctx, pool, rest[0], rest[1], replace)
 		})
 	case "verify":
+		lang, rest := langs.Default, args[1:]
+		if args[1] == "--lang" {
+			lang, rest = args[2], args[3:]
+		}
+		if _, lerr := langs.Get(lang); lerr != nil {
+			err = lerr
+			break
+		}
 		out, err = withPoolTimeout(verifyTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-			return verifyOutput(ctx, pool, args[1], args[2])
+			return verifyOutput(ctx, pool, rest[0], rest[1], lang)
 		})
 	case "get":
+		if _, lerr := langs.Get(args[2]); lerr != nil {
+			err = lerr
+			break
+		}
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return getOutput(ctx, pool, args[1], args[2])
 		})
@@ -128,7 +141,12 @@ func validArgs(args []string) bool {
 			return args[1] == "--replace"
 		}
 		return len(args) == 3 && args[1] != "--replace"
-	case "verify", "get":
+	case "verify":
+		if len(args) > 1 && args[1] == "--lang" {
+			return len(args) == 5 && args[2] != ""
+		}
+		return len(args) == 3
+	case "get":
 		return len(args) == 3
 	case "embed":
 		return len(args) == 2 && (args[1] == "--all" || (args[1] != "" && !strings.HasPrefix(args[1], "-")))
@@ -265,7 +283,13 @@ func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string, re
 	return "stored " + key.String() + "\n", nil
 }
 
-func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (string, error) {
+// verifyOutput verifies the body in path as the lang rendering of ref. A
+// non-Go body must reproduce the behavior of the verified Go rendering.
+func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang string) (string, error) {
+	l, err := langs.Get(lang)
+	if err != nil {
+		return "", err
+	}
 	st := catalog.NewStore(pool)
 	key, _, err := resolveKey(ctx, st, ref)
 	if err != nil {
@@ -275,9 +299,20 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (st
 	if err != nil {
 		return "", err
 	}
-	res, err := verify.Verify(ctx, st, sandbox.Runner{}, key.Hash, body)
+	var opt verify.Options
+	if lang != langs.Default {
+		r, err := st.VerifiedBody(ctx, key.Hash, langs.Default)
+		if errors.Is(err, catalog.ErrNotFound) {
+			return "", errors.New("no verified go rendering to compare with")
+		}
+		if err != nil {
+			return "", err
+		}
+		opt.ExpectBehavior = r.BehaviorHash
+	}
+	res, err := verify.VerifyLang(ctx, st, sandbox.Runner{}, l, key.Hash, body, opt)
 	var failures *verify.Failures
-	if errors.As(err, &failures) {
+	if errors.As(err, &failures) || errors.Is(err, verify.ErrBehaviorMismatch) {
 		return "", fmt.Errorf("%w\nstored as candidate v%d", err, res.Version)
 	}
 	if errors.Is(err, catalog.ErrNotFound) {
@@ -286,7 +321,7 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (st
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("verified %s go v%d behavior %s\n", key.String(), res.Version, res.BehaviorHash[:12]), nil
+	return fmt.Sprintf("verified %s %s v%d behavior %s\n", key.String(), lang, res.Version, res.BehaviorHash[:12]), nil
 }
 
 func getOutput(ctx context.Context, pool *pgxpool.Pool, ref, lang string) (string, error) {
