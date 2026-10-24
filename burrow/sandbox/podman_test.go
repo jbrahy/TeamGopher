@@ -264,6 +264,20 @@ func main() {
 	noBurrowContainers(t)
 }
 
+const hmacContractJSON = `{
+  "verb": "Verify",
+  "object": "HMAC.Signature",
+  "inputs": [
+    {"name": "key", "type": "bytes"},
+    {"name": "message", "type": "bytes"},
+    {"name": "signature", "type": "bytes"}
+  ],
+  "outputs": ["bool"],
+  "effects": [],
+  "traits": ["constant time"],
+  "failures": ["invalid_input"]
+}`
+
 const hmacTestBody = `package main
 
 import (
@@ -282,12 +296,7 @@ func Run(in In) (Out, error) {
 // compile-and-run time of each, to track the cold build cost.
 func TestPodmanGeneratedHMAC(t *testing.T) {
 	needPodman(t)
-	f, err := os.Open("../examples/hmac/contract.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	c, err := contract.Load(f)
+	c, err := contract.Load(strings.NewReader(hmacContractJSON))
 	if err != nil {
 		t.Fatal(err)
 	}
