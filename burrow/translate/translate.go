@@ -159,7 +159,7 @@ func (t Translator) Translate(ctx context.Context, req Request) (string, error) 
 	if err != nil {
 		return "", fmt.Errorf("%w: contract: %w", ErrTranslator, err)
 	}
-	feedback := sanitizeFeedback(req.Feedback)
+	feedback := SanitizeFeedback(req.Feedback)
 	switch {
 	case len(canon) > maxContractBytes:
 		return "", tooLarge("contract")
@@ -189,16 +189,16 @@ func (t Translator) Translate(ctx context.Context, req Request) (string, error) 
 	if err != nil {
 		return "", wrapChatError(err)
 	}
-	code, err := parseCode(text)
+	code, err := ParseCodeAnswer(text)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w: %w", ErrTranslator, ErrBadAnswer, err)
 	}
 	return code, nil
 }
 
-// sanitizeFeedback replaces invalid UTF-8 with U+FFFD and drops control
+// SanitizeFeedback replaces invalid UTF-8 with U+FFFD and drops control
 // characters other than newline and tab.
-func sanitizeFeedback(s string) string {
+func SanitizeFeedback(s string) string {
 	s = strings.ToValidUTF8(s, "\uFFFD")
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
@@ -210,7 +210,9 @@ func sanitizeFeedback(s string) string {
 
 var errShape = errors.New("invalid answer shape")
 
-func parseCode(text string) (string, error) {
+// ParseCodeAnswer extracts the code from a model answer of the form {"code":"..."}:
+// think blocks stripped, exactly one code key, size, UTF-8, control characters and one fence checked.
+func ParseCodeAnswer(text string) (string, error) {
 	text = llm.StripThink(text)
 	if strings.Contains(text, "<think>") {
 		return "", errors.New("unterminated think block")

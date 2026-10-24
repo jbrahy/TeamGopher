@@ -510,7 +510,7 @@ func TestAttemptValidated(t *testing.T) {
 }
 
 func TestFeedbackSanitized(t *testing.T) {
-	if got := sanitizeFeedback("a\x00b\x1b[31m\tc\nd\re\xffz\u007f"); got != "ab[31m\tc\nde\uFFFDz" {
+	if got := SanitizeFeedback("a\x00b\x1b[31m\tc\nd\re\xffz\u007f"); got != "ab[31m\tc\nde\uFFFDz" {
 		t.Fatalf("got %q", got)
 	}
 	f := newFake(t, 200, codeReply("x"))
