@@ -11,7 +11,6 @@ import (
 	"go/printer"
 	"go/token"
 	"strconv"
-	"strings"
 	"text/template"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -30,22 +29,18 @@ type inputField struct {
 	Optional         bool
 }
 
-type outputField struct {
-	Type string
-	// Nilable marks slice and map types that the harness encodes as empty instead of null.
-	Nilable bool
-}
-
 type failConst struct{ Const, Value string }
 
 type templateData struct {
 	Inputs   []inputField
-	Outputs  []outputField
+	Outputs  []string
 	Failures []failConst
 }
 
 // Generate returns the Go project that runs body against the contract: go.mod,
 // types.go, body.go (the body verbatim) and main.go (the stdin/stdout harness).
+// Output lists are never null: nil slices encode as [], nil maps as {} and nil
+// bytes as an empty string at any depth; optional outputs stay null.
 func Generate(c contract.Contract, body []byte) (Project, error) {
 	if len(c.Effects) > 0 {
 		return Project{}, errors.New("effects not supported")
@@ -103,7 +98,7 @@ func buildData(c contract.Contract) (templateData, error) {
 		if err != nil {
 			return d, fmt.Errorf("output %d: %w", i, err)
 		}
-		d.Outputs = append(d.Outputs, outputField{Type: gt, Nilable: strings.HasPrefix(gt, "[]") || strings.HasPrefix(gt, "map[")})
+		d.Outputs = append(d.Outputs, gt)
 	}
 	seen = map[string]bool{}
 	for _, f := range c.Failures {

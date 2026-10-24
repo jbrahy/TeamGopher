@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 )
 
@@ -58,13 +59,10 @@ func harnessResult(raw []json.RawMessage) (res json.RawMessage) {
 		}
 		return harnessEncode(map[string]any{"error": err.Error()})
 	}
-{{- range $i, $o := .Outputs}}
-{{- if $o.Nilable}}
-	if out.R{{$i}} == nil {
-		out.R{{$i}} = {{$o.Type}}{}
-	}
-{{- end}}
-{{- end}}
+	ov := reflect.New(reflect.TypeOf(out)).Elem()
+	ov.Set(reflect.ValueOf(out))
+	harnessNorm(ov)
+	out = ov.Interface().(Out)
 	b, err := json.Marshal(map[string]any{"output": []any{
 {{- range $i, $o := .Outputs}}
 		out.R{{$i}},
@@ -74,6 +72,48 @@ func harnessResult(raw []json.RawMessage) (res json.RawMessage) {
 		return harnessEncode(map[string]any{"error": "encode output: " + err.Error()})
 	}
 	return b
+}
+
+// harnessNorm replaces nil slices and maps with empty ones at any depth so
+// they encode as [] and {}. Nil pointers stay nil.
+func harnessNorm(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Slice:
+		if v.IsNil() {
+			v.Set(reflect.MakeSlice(v.Type(), 0, 0))
+			return
+		}
+		if v.Type().Elem().Kind() == reflect.Uint8 {
+			return
+		}
+		for i := 0; i < v.Len(); i++ {
+			harnessNorm(v.Index(i))
+		}
+	case reflect.Map:
+		if v.IsNil() {
+			v.Set(reflect.MakeMap(v.Type()))
+			return
+		}
+		m := reflect.MakeMapWithSize(v.Type(), v.Len())
+		it := v.MapRange()
+		for it.Next() {
+			e := reflect.New(v.Type().Elem()).Elem()
+			e.Set(it.Value())
+			harnessNorm(e)
+			m.SetMapIndex(it.Key(), e)
+		}
+		v.Set(m)
+	case reflect.Pointer:
+		if !v.IsNil() {
+			harnessNorm(v.Elem())
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if f := v.Field(i); f.CanSet() {
+				harnessNorm(f)
+			}
+		}
+	}
 }
 
 func harnessEncode(v map[string]any) json.RawMessage {

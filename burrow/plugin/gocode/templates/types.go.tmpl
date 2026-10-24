@@ -7,10 +7,12 @@ type In struct {
 {{- end}}
 }
 
-// Out holds the positional outputs of Run.
+// Out holds the positional outputs of Run. Output lists are never null: the
+// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty
+// string at any depth; optional (pointer) outputs stay null when nil.
 type Out struct {
 {{- range $i, $o := .Outputs}}
-	R{{$i}} {{$o.Type}}
+	R{{$i}} {{$o}}
 {{- end}}
 }
 

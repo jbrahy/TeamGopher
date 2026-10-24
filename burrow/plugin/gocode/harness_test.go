@@ -425,6 +425,46 @@ func Run(in In) (Out, error) { return Out{R0: in.Big, R1: in.Opt, R4: in.Data}, 
 	})
 }
 
+func TestHarnessNestedNils(t *testing.T) {
+	skipShort(t)
+	c := contract.Contract{
+		Verb: "Echo", Object: "Value.Set",
+		Inputs: []contract.Param{{Name: "x", Type: "int64"}},
+		Outputs: []string{
+			"list<list<int64>>",
+			"record{items:list<int64>,tags:map<string,bool>,data:bytes}",
+			"map<string,list<string>>",
+			"optional<list<int64>>",
+			"optional<list<int64>>",
+			"list<record{xs:list<string>}>",
+			"list<bytes>",
+		},
+	}
+	body := `package main
+
+func Run(in In) (Out, error) {
+	var nilList []int64
+	var out Out
+	out.R0 = [][]int64{{1}, nil}
+	out.R2 = map[string][]string{"a": nil, "b": {"x"}}
+	out.R4 = &nilList
+	out.R5 = []struct {
+		Xs []string ` + "`json:\"xs\"`" + `
+	}{{}}
+	out.R6 = [][]byte{nil, []byte("hi")}
+	return out, nil
+}
+`
+	bin := build(t, c, body)
+	stdout, _, code := runBin(t, bin, request(vec(`1`)))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	expect(t, rawResults(t, stdout), []string{
+		`{"output":[[[1],[]],{"data":"","items":[],"tags":{}},{"a":[],"b":["x"]},null,[],[{"xs":[]}],["","aGk="]]}`,
+	})
+}
+
 func TestHarnessZeroOutputs(t *testing.T) {
 	skipShort(t)
 	c := contract.Contract{Verb: "Store", Object: "Value.Item", Inputs: []contract.Param{{Name: "x", Type: "int64"}}}

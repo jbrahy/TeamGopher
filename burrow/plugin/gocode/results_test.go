@@ -22,6 +22,8 @@ func TestParseResults(t *testing.T) {
 		{"leading text", "hello\n" + doc, "n1", "decode harness output"},
 		{"empty", "", "n1", "empty"},
 		{"whitespace", " \n", "n1", "empty"},
+		{"bom", "\ufeff" + doc, "n1", "decode harness output"},
+		{"null results", `{"nonce":"n1","results":null}`, "n1", "no results"},
 		{"no results", `{"nonce":"n1"}`, "n1", "no results"},
 	}
 	for _, tc := range tests {
