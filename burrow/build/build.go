@@ -2,12 +2,54 @@
 // language: it translates the first verified Go body with the model, checks
 // each try in the sandbox against the stored vectors and the Go behavior
 // hash, and records every build and attempt in the catalog.
+//
+// # Build error classes
+//
+// The error_class of a failed build is one of these (this list is
+// authoritative; every name matches ^[a-z][a-z_]{0,39}$):
+//
+//	attempts_exhausted   four attempts ran and none verified
+//	contract             the contract cannot be rendered in this language
+//	translator_transport, translator_parse, translator_timeout,
+//	translator_canceled, translator_too_large, translator_error
+//	                     two translator calls failed in a row; the name is
+//	                     translate.Class of the second failure
+//	suite_changed        the stored vectors were replaced during verification
+//	canceled             the context of a running or waiting build ended
+//	                     (caller cancel and graceful shutdown alike)
+//	interrupted          written only by catalog.FailInterruptedBuilds at
+//	                     startup, for builds a crash left queued or running
+//	upstream             a database, sandbox or model-slot failure
+//	internal             an unexpected internal error that is not upstream
+//	lock_timeout         the build lock stayed held for LockWait
+//	no_reference         the function has no verified Go rendering
+//	invariant            a verifier reported success that does not hold
+//
+// The status of one attempt row is limited by the build_attempts check:
+// verified, candidate (some vector failed), behavior_mismatch, compile_error,
+// lint_error, timeout, sandbox_error and translator_error. For a translator
+// error the row detail is translate.Class plus a fixed text, never the error.
+//
+// # Notes for callers
+//
+// Prepare returns an error wrapping catalog.ErrNotFound for a hash with no
+// function row (an HTTP 404) and one wrapping verify.ErrNoReference only when
+// the function exists but has no verified Go rendering (a 409).
+//
+// A running build holds one dedicated pool connection for its build lock and
+// needs at least one more for verification and bookkeeping, so each
+// concurrent build needs two connections; the pgxpool default of
+// max(4, NumCPU) supports one build plus lookups.
+//
+// A Prepare without a Run leaves a queued row; the startup sweep
+// (FailInterruptedBuilds) fails such rows as interrupted.
 package build
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -40,6 +82,21 @@ type Translator interface {
 // verifyFunc has the signature of verify.VerifyLang.
 type verifyFunc func(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang plugin.Language, hash string, body []byte, opt verify.Options) (verify.Outcome, error)
 
+var behaviorRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// store is the part of *catalog.Store a Builder uses; tests wrap it.
+type store interface {
+	Get(ctx context.Context, hash string) (contract.Contract, error)
+	Vectors(ctx context.Context, hash string) (vector.Suite, error)
+	VerifiedBody(ctx context.Context, hash, lang string) (catalog.Rendering, error)
+	CreateBuild(ctx context.Context, hash, lang, origin, translator string) (string, error)
+	GetBuild(ctx context.Context, id string) (catalog.Build, error)
+	StartBuild(ctx context.Context, id string, referenceVersion int) error
+	PutBuildAttempt(ctx context.Context, id string, a catalog.BuildAttempt) error
+	FinishBuild(ctx context.Context, id, status string, version *int, errorClass string) error
+	LockBuild(ctx context.Context, hash, lang string, wait time.Duration) (unlock func(), err error)
+}
+
 // Builder builds renderings on demand. Store and Translator are required.
 type Builder struct {
 	Store      *catalog.Store
@@ -49,7 +106,11 @@ type Builder struct {
 	Slot func(ctx context.Context) (release func(), err error)
 	// LockWait is how long to wait for the (hash, lang) build lock; zero means 15 minutes.
 	LockWait time.Duration
+	// Logf, when set, receives a fixed-text line when an attempt row could
+	// not be recorded: it carries the attempt number and status only.
+	Logf func(format string, args ...any)
 
+	store    store
 	lookup   func(name string) (plugin.Language, error)
 	verifyFn verifyFunc
 }
@@ -79,6 +140,13 @@ func (f *Failed) Error() string {
 // Unwrap returns the underlying cause, if any, such as a context error.
 func (f *Failed) Unwrap() error { return f.cause }
 
+func (b *Builder) st() store {
+	if b.store != nil {
+		return b.store
+	}
+	return b.Store
+}
+
 func (b *Builder) language(name string) (plugin.Language, error) {
 	if b.lookup != nil {
 		return b.lookup(name)
@@ -94,30 +162,35 @@ func (b *Builder) verify() verifyFunc {
 }
 
 // Prepare validates the request and queues a build. When (hash, lang) already
-// has a served verified rendering it returns that and no build id. A function
-// without a verified Go rendering has no reference: the error wraps
-// verify.ErrNoReference and no build row is created.
+// has a served verified rendering it returns that and no build id. An unknown
+// function is an error wrapping catalog.ErrNotFound; a function without a
+// verified Go rendering has no reference: the error wraps verify.ErrNoReference.
+// Neither creates a build row.
 func (b *Builder) Prepare(ctx context.Context, hash, lang, origin string) (served *catalog.Rendering, buildID string, err error) {
+	st := b.st()
 	if _, err := b.language(lang); err != nil {
 		return nil, "", err
 	}
-	r, err := b.Store.VerifiedBody(ctx, hash, lang)
+	r, err := st.VerifiedBody(ctx, hash, lang)
 	if err == nil {
 		return &r, "", nil
 	}
 	if !errors.Is(err, catalog.ErrNotFound) {
 		return nil, "", err
 	}
+	if _, err := st.Get(ctx, hash); err != nil {
+		return nil, "", err
+	}
 	if lang == langs.Default {
 		return nil, "", fmt.Errorf("%w for %s", verify.ErrNoReference, hash)
 	}
-	if _, err := b.Store.VerifiedBody(ctx, hash, langs.Default); err != nil {
+	if _, err := st.VerifiedBody(ctx, hash, langs.Default); err != nil {
 		if errors.Is(err, catalog.ErrNotFound) {
 			return nil, "", fmt.Errorf("%w for %s", verify.ErrNoReference, hash)
 		}
 		return nil, "", err
 	}
-	id, err := b.Store.CreateBuild(ctx, hash, lang, origin, b.Translator.Name())
+	id, err := st.CreateBuild(ctx, hash, lang, origin, b.Translator.Name())
 	if err != nil {
 		return nil, "", err
 	}
@@ -152,7 +225,7 @@ type run struct {
 // and has stored nothing verified. A panic is not recovered; the lock is
 // released and the build row stays running until the next startup sweep.
 func (b *Builder) Run(ctx context.Context, buildID string) (Result, error) {
-	bd, err := b.Store.GetBuild(ctx, buildID)
+	bd, err := b.st().GetBuild(ctx, buildID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -161,12 +234,14 @@ func (b *Builder) Run(ctx context.Context, buildID string) (Result, error) {
 	}
 	lang, err := b.language(bd.Lang)
 	if err != nil {
-		return Result{}, b.finishFailed(buildID, "upstream", 0, err)
+		return Result{}, b.finishFailed(buildID, "internal", 0, err)
 	}
 	r := &run{b: b, id: buildID, hash: bd.IntentHash, lang: lang}
 	return r.execute(ctx)
 }
 
+// fail finishes the build as failed. A done context turns every class except
+// lock_timeout into canceled.
 func (r *run) fail(ctx context.Context, class string, cause error) error {
 	if ctx.Err() != nil && class != "lock_timeout" {
 		class, cause = "canceled", ctx.Err()
@@ -179,20 +254,24 @@ func (r *run) fail(ctx context.Context, class string, cause error) error {
 func (b *Builder) finishFailed(id, class string, attempts int, cause error) error {
 	fctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
-	if err := b.Store.FinishBuild(fctx, id, "failed", nil, class); err != nil {
+	if err := b.st().FinishBuild(fctx, id, "failed", nil, class); err != nil {
 		cause = errors.Join(cause, err)
 	}
 	return &Failed{BuildID: id, Class: class, Attempts: attempts, cause: cause}
 }
 
+// record stores one attempt row on a fresh context. A failure is reported
+// through Logf with the attempt number and status only and never stops the build.
 func (r *run) record(a catalog.BuildAttempt) {
 	rctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
-	_ = r.b.Store.PutBuildAttempt(rctx, r.id, a)
+	if err := r.b.st().PutBuildAttempt(rctx, r.id, a); err != nil && r.b.Logf != nil {
+		r.b.Logf("recording build attempt failed: attempt %d status %s", a.Attempt, a.Status)
+	}
 }
 
 func (r *run) execute(ctx context.Context) (Result, error) {
-	st := r.b.Store
+	st := r.b.st()
 	wait := r.b.LockWait
 	if wait <= 0 {
 		wait = defaultLockWait
@@ -231,6 +310,9 @@ func (r *run) execute(ctx context.Context) (Result, error) {
 	if err != nil {
 		return fail("upstream", err)
 	}
+	if !behaviorRE.MatchString(ref.BehaviorHash) {
+		return fail("internal", errors.New("reference behavior hash is malformed"))
+	}
 	if err := st.StartBuild(ctx, r.id, ref.Version); err != nil {
 		return fail("upstream", err)
 	}
@@ -243,8 +325,11 @@ func (r *run) execute(ctx context.Context) (Result, error) {
 		return fail("upstream", err)
 	}
 	conv, err := r.lang.Conventions(c)
-	if err != nil {
+	if errors.Is(err, plugin.ErrContract) {
 		return fail("contract", err)
+	}
+	if err != nil {
+		return fail("internal", err)
 	}
 	return r.attemptLoop(ctx, res, c, suite, conv, ref)
 }
@@ -252,11 +337,10 @@ func (r *run) execute(ctx context.Context) (Result, error) {
 func (r *run) finishVerified(version int) error {
 	fctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
-	return r.b.Store.FinishBuild(fctx, r.id, "verified", &version, "")
+	return r.b.st().FinishBuild(fctx, r.id, "verified", &version, "")
 }
 
 func (r *run) attemptLoop(ctx context.Context, res Result, c contract.Contract, suite vector.Suite, conv string, ref catalog.Rendering) (Result, error) {
-	st := r.b.Store
 	fail := func(class string, cause error) (Result, error) {
 		res.Attempts = r.attempts
 		return res, r.fail(ctx, class, cause)
@@ -291,19 +375,21 @@ func (r *run) attemptLoop(ctx context.Context, res Result, c contract.Contract, 
 			if !errors.Is(terr, translate.ErrTranslator) {
 				return fail("upstream", terr)
 			}
+			class := translate.Class(terr)
 			r.record(catalog.BuildAttempt{Attempt: n, Status: "translator_error",
-				Detail: translate.Class(terr) + ": " + terr.Error(), Duration: time.Since(start)})
+				Detail: class + ": translation failed", Duration: time.Since(start)})
 			translatorErrs++
 			if translatorErrs >= 2 {
-				return fail("translator", terr)
+				return fail(class, terr)
 			}
 			continue
 		}
 		translatorErrs = 0
 		prev = code
 
-		out, verr := r.b.verify()(ctx, st, r.b.Runner, r.lang, r.hash, []byte(code), verify.Options{ExpectBehavior: ref.BehaviorHash})
-		if ctx.Err() != nil {
+		out, verr := r.b.verify()(ctx, r.b.Store, r.b.Runner, r.lang, r.hash, []byte(code), verify.Options{ExpectBehavior: ref.BehaviorHash})
+		// A verified outcome stands even if the context ended right after it.
+		if verr != nil && ctx.Err() != nil {
 			return fail("canceled", ctx.Err())
 		}
 		status, abort := classify(out, verr, ref.BehaviorHash)
@@ -324,7 +410,7 @@ func (r *run) attemptLoop(ctx context.Context, res Result, c contract.Contract, 
 		r.record(a)
 		switch {
 		case status == "verified":
-			return r.succeed(ctx, res, out)
+			return r.succeed(res, out)
 		case abort != "":
 			return fail(abort, verr)
 		}
@@ -352,15 +438,19 @@ func (r *run) translate(ctx context.Context, req translate.Request) (string, err
 	return r.b.Translator.Translate(tctx, req)
 }
 
-// succeed reads back the served rendering and finishes the build with it.
-func (r *run) succeed(ctx context.Context, res Result, out verify.Outcome) (Result, error) {
+// succeed reads back the served rendering and finishes the build with it. It
+// uses a fresh context: the rendering is already stored, so the build record
+// must match it even if the caller's context ended meanwhile.
+func (r *run) succeed(res Result, out verify.Outcome) (Result, error) {
 	res.Attempts = r.attempts
-	served, err := r.b.Store.VerifiedBody(ctx, r.hash, r.lang.Name())
+	rctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+	defer cancel()
+	served, err := r.b.st().VerifiedBody(rctx, r.hash, r.lang.Name())
 	if err != nil {
-		return res, r.fail(ctx, "upstream", err)
+		return res, r.b.finishFailed(r.id, "internal", r.attempts, err)
 	}
 	if err := r.finishVerified(served.Version); err != nil {
-		return res, r.fail(ctx, "upstream", err)
+		return res, r.b.finishFailed(r.id, "internal", r.attempts, err)
 	}
 	res.Rendering = served
 	res.Built = served.Version == out.Version
@@ -374,7 +464,7 @@ func classify(out verify.Outcome, err error, refBehavior string) (status, abort 
 	var fails *verify.Failures
 	switch {
 	case err == nil:
-		if out.Status != "verified" || out.BehaviorHash != refBehavior {
+		if out.Status != "verified" || out.BehaviorHash != refBehavior || out.Version < 1 {
 			return "", "invariant"
 		}
 		return "verified", ""
@@ -396,7 +486,7 @@ func classify(out verify.Outcome, err error, refBehavior string) (status, abort 
 		return "sandbox_error", ""
 	}
 	msg := err.Error()
-	for _, p := range []string{"parse results", "harness exit", "harness returned", "run sandbox: harness exit"} {
+	for _, p := range []string{"parse results", "harness exit", "harness returned"} {
 		if strings.Contains(msg, p) {
 			return "sandbox_error", ""
 		}

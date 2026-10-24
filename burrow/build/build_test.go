@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,10 +34,18 @@ const otherBehavior = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 // fakeLang is a non-Go language that borrows the Go plug-in's behavior.
 type fakeLang struct {
 	gocode.Lang
-	name string
+	name    string
+	convErr error
 }
 
 func (l fakeLang) Name() string { return l.name }
+
+func (l fakeLang) Conventions(c contract.Contract) (string, error) {
+	if l.convErr != nil {
+		return "", l.convErr
+	}
+	return l.Lang.Conventions(c)
+}
 
 func fakeLookup(name string) (plugin.Language, error) {
 	switch name {
@@ -44,6 +53,10 @@ func fakeLookup(name string) (plugin.Language, error) {
 		return fakeLang{name: name}, nil
 	case "go":
 		return gocode.Lang{}, nil
+	case "broken":
+		return fakeLang{name: name, convErr: errors.New("conventions exploded")}, nil
+	case "badcontract":
+		return fakeLang{name: name, convErr: plugin.InputError(errors.New("effects not supported"), true)}, nil
 	}
 	return nil, fmt.Errorf("%w %q", langs.ErrUnknownLanguage, name)
 }
@@ -224,6 +237,32 @@ func vectorsStep(lang, name string) func(*env, testing.TB, string, []byte) (veri
 
 func mismatchStep(lang string) func(*env, testing.TB, string, []byte) (verify.Outcome, error) {
 	return storeAs(lang, "candidate", otherBehavior, fmt.Errorf("%w: got x, reference y", verify.ErrBehaviorMismatch))
+}
+
+// wrapStore overrides a few store calls to simulate failures.
+type wrapStore struct {
+	*catalog.Store
+	hideGo  atomic.Bool
+	badRef  string
+	failPut bool
+}
+
+func (w *wrapStore) VerifiedBody(ctx context.Context, hash, lang string) (catalog.Rendering, error) {
+	if lang == "go" && w.hideGo.Load() {
+		return catalog.Rendering{}, fmt.Errorf("verified body: %w", catalog.ErrNotFound)
+	}
+	r, err := w.Store.VerifiedBody(ctx, hash, lang)
+	if lang == "go" && w.badRef != "" {
+		r.BehaviorHash = w.badRef
+	}
+	return r, err
+}
+
+func (w *wrapStore) PutBuildAttempt(ctx context.Context, id string, a catalog.BuildAttempt) error {
+	if w.failPut {
+		return errors.New("dial tcp 10.9.9.9:5432: secret endpoint")
+	}
+	return w.Store.PutBuildAttempt(ctx, id, a)
 }
 
 func (e *env) builder(tr Translator, fv *fakeVerify) *Builder {
@@ -549,6 +588,13 @@ func TestVerifiedWithWrongBehaviorIsRefused(t *testing.T) {
 	fv := newFV(t, func(e *env, t testing.TB, hash string, body []byte) (verify.Outcome, error) {
 		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: otherBehavior}, nil
 	})
+	fv2 := newFV(t, func(e *env, t testing.TB, hash string, body []byte) (verify.Outcome, error) {
+		return verify.Outcome{Version: 0, Status: "verified", BehaviorHash: refBehavior}, nil
+	})
+	_, err2 := e.builder(&fakeTranslator{}, fv2).Build(context.Background(), e.hash, "python", "cli")
+	if f2 := asFailed(t, err2); f2.Class != "invariant" {
+		t.Fatalf("version 0: %+v", f2)
+	}
 	_, err := e.builder(&fakeTranslator{}, fv).Build(context.Background(), e.hash, "python", "cli")
 	f := asFailed(t, err)
 	if f.Class != "invariant" || len(fv.calls) != 1 {
@@ -610,11 +656,11 @@ func TestTranslatorErrorsAbort(t *testing.T) {
 	fv := newFV(t, passStep("python"))
 	_, err := e.builder(tr, fv).Build(context.Background(), e.hash, "python", "cli")
 	f := asFailed(t, err)
-	if f.Class != "translator" || f.Attempts != 2 || tr.calls() != 2 || len(fv.calls) != 0 {
+	if f.Class != "translator_transport" || f.Attempts != 2 || tr.calls() != 2 || len(fv.calls) != 0 {
 		t.Fatalf("%+v calls %d", f, tr.calls())
 	}
 	at := e.attempts(t, f.BuildID)
-	if len(at) != 2 || at[0].Status != "translator_error" || !strings.Contains(at[0].Detail, "translator_transport") {
+	if len(at) != 2 || at[0].Status != "translator_error" || at[0].Detail != "translator_transport: translation failed" {
 		t.Fatalf("%+v", at)
 	}
 	e.released(t, "python")
@@ -717,9 +763,11 @@ func TestCancelWhileWaitingForLock(t *testing.T) {
 	if f.Class != "canceled" || tr.calls() != 0 || !errors.Is(err, context.Canceled) {
 		t.Fatalf("%v", err)
 	}
-	if bd := e.build(t, f.BuildID); bd.Status != "failed" {
+	if bd := e.build(t, f.BuildID); bd.Status != "failed" || bd.ErrorClass != "canceled" {
 		t.Fatalf("%+v", bd)
 	}
+	unlock()
+	e.released(t, "python")
 }
 
 func TestLockTimeout(t *testing.T) {
@@ -769,20 +817,29 @@ func TestConcurrentBuildsSerialize(t *testing.T) {
 	}}
 	fv := newFV(t, passStep("python"))
 	b := e.builder(tr, fv)
+	// both builds are queued before either runs, so neither Prepare can see a served rendering
+	ctx := context.Background()
+	_, id1, err := b.Prepare(ctx, e.hash, "python", "cli")
+	if err != nil || id1 == "" {
+		t.Fatalf("prepare 1: %q %v", id1, err)
+	}
+	_, id2, err := b.Prepare(ctx, e.hash, "python", "cli")
+	if err != nil || id2 == "" || id2 == id1 {
+		t.Fatalf("prepare 2: %q %v", id2, err)
+	}
 	type out struct {
 		res Result
 		err error
 	}
 	results := make(chan out, 2)
-	run := func() {
-		res, err := b.Build(context.Background(), e.hash, "python", "cli")
+	run := func(id string) {
+		res, err := b.Run(ctx, id)
 		results <- out{res, err}
 	}
-	go run()
-	<-started
-	go run()
-	time.Sleep(300 * time.Millisecond) // the second is now waiting on the lock
-	close(release)
+	go run(id1)
+	<-started // the first build holds the lock and is inside the translator
+	go run(id2)
+	close(release) // the second either waits for the lock or finds the result after taking it
 	var rs []out
 	for i := 0; i < 2; i++ {
 		select {
@@ -798,19 +855,25 @@ func TestConcurrentBuildsSerialize(t *testing.T) {
 	if tr.calls() != 1 || len(fv.calls) != 1 {
 		t.Fatalf("translator %d verify %d", tr.calls(), len(fv.calls))
 	}
-	if rs[0].res.Rendering.Version != rs[1].res.Rendering.Version || rs[0].res.Rendering.Body != "shared\n" || rs[1].res.Rendering.Body != "shared\n" {
-		t.Fatalf("%+v %+v", rs[0].res, rs[1].res)
-	}
-	if rs[0].res.Built == rs[1].res.Built {
-		t.Fatalf("exactly one must have built: %v %v", rs[0].res.Built, rs[1].res.Built)
-	}
+	var first, second Result
 	for _, o := range rs {
-		bd := e.build(t, o.res.BuildID)
-		if bd.Status != "verified" || bd.Version == nil || *bd.Version != o.res.Rendering.Version {
-			t.Fatalf("%+v", bd)
+		switch o.res.BuildID {
+		case id1:
+			first = o.res
+		case id2:
+			second = o.res
 		}
-		if !o.res.Built && o.res.Attempts != 0 {
-			t.Fatalf("the waiter reports attempts: %+v", o.res)
+	}
+	if !first.Built || second.Built || second.Attempts != 0 {
+		t.Fatalf("first %+v second %+v", first, second)
+	}
+	if first.Rendering.Version != second.Rendering.Version || second.Rendering.Body != "shared\n" {
+		t.Fatalf("%+v %+v", first, second)
+	}
+	for _, r := range []Result{first, second} {
+		bd := e.build(t, r.BuildID)
+		if bd.Status != "verified" || bd.Version == nil || *bd.Version != r.Rendering.Version {
+			t.Fatalf("%+v", bd)
 		}
 	}
 	e.released(t, "python")
@@ -941,5 +1004,116 @@ func TestRunRejectsNonQueued(t *testing.T) {
 	}
 	if _, err := b.Run(context.Background(), "zz"); err == nil {
 		t.Fatal("bad id accepted")
+	}
+}
+
+func TestPrepareUnknownFunction(t *testing.T) {
+	e := newEnv(t)
+	b := e.builder(&fakeTranslator{}, newFV(t, passStep("python")))
+	unknown := strings.Repeat("c", 64)
+	for _, lang := range []string{"python", "go"} {
+		_, _, err := b.Prepare(context.Background(), unknown, lang, "cli")
+		if !errors.Is(err, catalog.ErrNotFound) || errors.Is(err, verify.ErrNoReference) {
+			t.Fatalf("%s: got %v", lang, err)
+		}
+	}
+	if e.buildCount(t) != 0 {
+		t.Fatal("a build row was created")
+	}
+}
+
+func TestReferenceVanishesAfterPrepare(t *testing.T) {
+	e := newEnv(t)
+	ws := &wrapStore{Store: e.st}
+	tr := &fakeTranslator{}
+	b := e.builder(tr, newFV(t, passStep("python")))
+	b.store = ws
+	_, id, err := b.Prepare(context.Background(), e.hash, "python", "cli")
+	if err != nil || id == "" {
+		t.Fatal(err)
+	}
+	ws.hideGo.Store(true)
+	_, err = b.Run(context.Background(), id)
+	f := asFailed(t, err)
+	if f.Class != "no_reference" || !errors.Is(err, verify.ErrNoReference) || tr.calls() != 0 {
+		t.Fatalf("%v", err)
+	}
+	if bd := e.build(t, id); bd.Status != "failed" || bd.ErrorClass != "no_reference" {
+		t.Fatalf("%+v", bd)
+	}
+	e.released(t, "python")
+}
+
+func TestBadReferenceHashIsInternal(t *testing.T) {
+	e := newEnv(t)
+	b := e.builder(&fakeTranslator{}, newFV(t, passStep("python")))
+	b.store = &wrapStore{Store: e.st, badRef: "XYZ"}
+	_, err := b.Build(context.Background(), e.hash, "python", "cli")
+	if f := asFailed(t, err); f.Class != "internal" {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func TestConventionsErrorClasses(t *testing.T) {
+	for lang, want := range map[string]string{"broken": "internal", "badcontract": "contract"} {
+		t.Run(lang, func(t *testing.T) {
+			e := newEnv(t)
+			tr := &fakeTranslator{}
+			_, err := e.builder(tr, newFV(t, passStep(lang))).Build(context.Background(), e.hash, lang, "cli")
+			if f := asFailed(t, err); f.Class != want || tr.calls() != 0 {
+				t.Fatalf("%+v", f)
+			}
+		})
+	}
+}
+
+func TestVerifiedSurvivesCancel(t *testing.T) {
+	e := newEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fv := newFV(t, func(e *env, tb testing.TB, hash string, body []byte) (verify.Outcome, error) {
+		o, err := passStep("python")(e, tb, hash, body)
+		cancel() // the caller gives up right after the rendering was stored
+		return o, err
+	})
+	res, err := e.builder(&fakeTranslator{}, fv).Build(ctx, e.hash, "python", "cli")
+	if err != nil || !res.Built || res.Rendering.Version != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	bd := e.build(t, res.BuildID)
+	if bd.Status != "verified" || bd.Version == nil || *bd.Version != 1 {
+		t.Fatalf("%+v", bd)
+	}
+	if at := e.attempts(t, res.BuildID); len(at) != 1 || at[0].Status != "verified" {
+		t.Fatalf("%+v", at)
+	}
+	e.released(t, "python")
+}
+
+func TestLogfOnRecordFailure(t *testing.T) {
+	e := newEnv(t)
+	var mu sync.Mutex
+	var lines []string
+	b := e.builder(&fakeTranslator{}, newFV(t, passStep("python")))
+	b.store = &wrapStore{Store: e.st, failPut: true}
+	b.Logf = func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		lines = append(lines, fmt.Sprintf(format, args...))
+	}
+	res, err := b.Build(context.Background(), e.hash, "python", "cli")
+	if err != nil || !res.Built {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], "attempt 1") || !strings.Contains(lines[0], "verified") || strings.Contains(lines[0], "10.9.9.9") {
+		t.Fatalf("%q", lines)
+	}
+	// nil Logf must not panic
+	b.Logf = nil
+	e2 := newEnv(t)
+	b2 := e2.builder(&fakeTranslator{}, newFV(t, passStep("python")))
+	b2.store = &wrapStore{Store: e2.st, failPut: true}
+	if _, err := b2.Build(context.Background(), e2.hash, "python", "cli"); err != nil {
+		t.Fatal(err)
 	}
 }
