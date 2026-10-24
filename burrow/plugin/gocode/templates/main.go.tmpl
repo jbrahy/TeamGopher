@@ -1,0 +1,88 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+)
+
+type harnessRequest struct {
+	Vectors []struct {
+		Input []json.RawMessage `json:"input"`
+	} `json:"vectors"`
+}
+
+func harnessDecode(raw []json.RawMessage) (In, error) {
+	var in In
+	if len(raw) != {{len .Inputs}} {
+		return in, fmt.Errorf("decode input: want {{len .Inputs}} values, got %d", len(raw))
+	}
+{{- range $i, $f := .Inputs}}
+	if err := json.Unmarshal(raw[{{$i}}], &in.{{$f.Field}}); err != nil {
+		return in, fmt.Errorf("decode input {{$i}}: %w", err)
+	}
+{{- end}}
+	return in, nil
+}
+
+func harnessCall(in In) (out Out, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return Run(in)
+}
+
+func harnessResult(raw []json.RawMessage) json.RawMessage {
+	in, err := harnessDecode(raw)
+	if err != nil {
+		return harnessEncode(map[string]any{"error": err.Error()})
+	}
+	out, err := harnessCall(in)
+	if err != nil {
+		var f *failure
+		if errors.As(err, &f) {
+			return harnessEncode(map[string]any{"failure": f.kind})
+		}
+		return harnessEncode(map[string]any{"error": err.Error()})
+	}
+	b, err := json.Marshal(map[string]any{"output": []any{
+{{- range $i, $t := .Outputs}}
+		out.R{{$i}},
+{{- end}}
+	}})
+	if err != nil {
+		return harnessEncode(map[string]any{"error": "encode output: " + err.Error()})
+	}
+	return b
+}
+
+func harnessEncode(v map[string]any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		b, _ = json.Marshal(map[string]any{"error": "encode result: " + err.Error()})
+	}
+	return b
+}
+
+func main() {
+	var req harnessRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+		fmt.Fprintln(os.Stderr, "decode request:", err)
+		os.Exit(2)
+	}
+	results := make([]json.RawMessage, 0, len(req.Vectors))
+	for _, v := range req.Vectors {
+		results = append(results, harnessResult(v.Input))
+	}
+	b, err := json.Marshal(map[string]any{"results": results})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "encode results:", err)
+		os.Exit(2)
+	}
+	if _, err := os.Stdout.Write(append(b, '\n')); err != nil {
+		os.Exit(2)
+	}
+}

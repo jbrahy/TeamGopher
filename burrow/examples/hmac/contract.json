@@ -1,0 +1,13 @@
+{
+  "verb": "Verify",
+  "object": "HMAC.Signature",
+  "inputs": [
+    {"name": "key", "type": "bytes"},
+    {"name": "message", "type": "bytes"},
+    {"name": "signature", "type": "bytes"}
+  ],
+  "outputs": ["bool"],
+  "effects": [],
+  "traits": ["constant time"],
+  "failures": ["invalid_input"]
+}
