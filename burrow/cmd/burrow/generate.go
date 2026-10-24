@@ -133,6 +133,8 @@ func generateOutput(ctx context.Context, c generateClient, req build.GenerateReq
 		return "", &canceledError{id: id}
 	case errors.As(err, &f):
 		return "", fmt.Errorf("generate failed: %s after %d attempts (build %s)", f.Class, f.Attempts, f.BuildID)
+	case errors.Is(err, catalog.ErrActiveBuild):
+		return "", fmt.Errorf("%w; an earlier generate job for this function is still queued or running; if it was killed, run: burrow build --sweep", err)
 	case err != nil:
 		return "", err
 	}

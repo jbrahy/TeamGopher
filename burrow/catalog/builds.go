@@ -395,7 +395,7 @@ func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int
 	if tag.RowsAffected() == 0 {
 		if status == "unconfirmed" {
 			if b, gerr := s.GetBuild(ctx, id); gerr == nil && b.Kind != "generate" {
-				return fmt.Errorf("build %s is a %s build; only a generate build can finish unconfirmed", id, b.Kind)
+				return fmt.Errorf("build %s is a %s build; status unconfirmed is only valid for generate builds", id, b.Kind)
 			}
 		}
 		return fmt.Errorf("build %s not in state running or queued", id)

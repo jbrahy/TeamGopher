@@ -1131,7 +1131,7 @@ func TestFinishUnconfirmedTranslateMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := s.FinishBuild(ctx, tid, "unconfirmed", intp(1), "")
-	if err == nil || !strings.Contains(err.Error(), "only a generate build can finish unconfirmed") {
+	if err == nil || !strings.Contains(err.Error(), "status unconfirmed is only valid for generate builds") {
 		t.Fatalf("message: %v", err)
 	}
 	// a finished generate build keeps the plain state message

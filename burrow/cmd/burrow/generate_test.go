@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -382,5 +383,22 @@ func TestNewWriter(t *testing.T) {
 	t.Setenv("BURROW_LLM_URL", "nothing")
 	if _, err := newWriter(); err == nil {
 		t.Fatal("bad url accepted")
+	}
+}
+
+func TestGenerateOutputActiveBuildHint(t *testing.T) {
+	c, err := loadContract(hmacContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeGenClient{err: fmt.Errorf("create generate build x: %w", catalog.ErrActiveBuild)}
+	var errb bytes.Buffer
+	_, err = generateOutput(context.Background(), f, build.GenerateRequest{Contract: c, Origin: "cli"}, &errb)
+	if !errors.Is(err, catalog.ErrActiveBuild) {
+		t.Fatalf("err = %v, want ErrActiveBuild preserved", err)
+	}
+	want := "an earlier generate job for this function is still queued or running; if it was killed, run: burrow build --sweep"
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %q, want hint %q", err.Error(), want)
 	}
 }
