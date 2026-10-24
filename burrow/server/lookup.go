@@ -1,0 +1,235 @@
+// Package server holds the lookup and store logic behind Burrow's HTTP API.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+	"unicode/utf8"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
+)
+
+const (
+	maxStores       = 4
+	maxFailures     = 10
+	maxFailureBytes = 200
+	embedTimeout    = 60 * time.Second
+	langGo          = "go"
+)
+
+// ErrBusy is returned by Store when the maximum number of stores is already
+// in flight.
+var ErrBusy = errors.New("too many stores in flight")
+
+// Service implements lookup and store over a catalog.
+type Service struct {
+	Catalog  *catalog.Store
+	Embed    catalog.Embedder
+	Verifier catalog.Verifier
+	Runner   sandbox.Runner
+
+	stores   chan struct{}
+	verifier chan struct{}
+	verifyFn func(ctx context.Context, st *catalog.Store, r sandbox.Runner, hash string, body []byte) (verify.Outcome, error)
+}
+
+// New returns a Service over the given parts. Embed and Verifier may be nil
+// for operations that do not need them.
+func New(store *catalog.Store, e catalog.Embedder, v catalog.Verifier, r sandbox.Runner) *Service {
+	return &Service{
+		Catalog: store, Embed: e, Verifier: v, Runner: r,
+		stores:   make(chan struct{}, maxStores),
+		verifier: make(chan struct{}, 1),
+		verifyFn: verify.Verify,
+	}
+}
+
+// RenderingInfo is a verified rendering of a function.
+type RenderingInfo struct {
+	Lang         string
+	Version      int
+	Body         string
+	BehaviorHash string
+	ContentHash  string
+	VerifiedAt   time.Time
+}
+
+// LookupResult is the answer to a Lookup. Outcome is exact, similar or none.
+// Key, Contract and Rendering describe the matched function and are empty
+// for none; Rendering is also nil for a hit with no verified Go rendering.
+// Considered lists the candidate keys checked for none.
+type LookupResult struct {
+	Outcome    string
+	Key        string
+	Contract   *contract.Contract
+	Rendering  *RenderingInfo
+	Considered []string
+}
+
+// serialVerifier lets one LLM verification run at a time across all callers.
+type serialVerifier struct{ s *Service }
+
+func (v serialVerifier) Verify(ctx context.Context, want, cand contract.Contract) (bool, error) {
+	select {
+	case v.s.verifier <- struct{}{}:
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+	defer func() { <-v.s.verifier }()
+	return v.s.Verifier.Verify(ctx, want, cand)
+}
+
+// Lookup finds an existing function for c. Embedder and verifier errors are
+// returned, never turned into a none outcome.
+func (s *Service) Lookup(ctx context.Context, c contract.Contract) (LookupResult, error) {
+	var v catalog.Verifier
+	if s.Verifier != nil {
+		v = serialVerifier{s}
+	}
+	res, err := s.Catalog.Lookup(ctx, s.Embed, v, c)
+	if err != nil {
+		return LookupResult{}, err
+	}
+	switch res.Outcome {
+	case catalog.OutcomeNone:
+		out := LookupResult{Outcome: "none", Considered: make([]string, 0, len(res.Considered))}
+		for _, k := range res.Considered {
+			out.Considered = append(out.Considered, k.String())
+		}
+		return out, nil
+	case catalog.OutcomeExact, catalog.OutcomeVerified:
+	default:
+		return LookupResult{}, fmt.Errorf("lookup: unexpected outcome %s", res.Outcome)
+	}
+	out := LookupResult{Outcome: "exact", Key: res.Key.String()}
+	if res.Outcome == catalog.OutcomeVerified {
+		out.Outcome = "similar"
+	}
+	stored, err := s.Catalog.Get(ctx, res.Key.Hash)
+	if err != nil {
+		return LookupResult{}, fmt.Errorf("lookup load contract: %w", err)
+	}
+	out.Contract = &stored
+	r, err := s.Catalog.VerifiedBody(ctx, res.Key.Hash, langGo)
+	switch {
+	case err == nil:
+		info := &RenderingInfo{Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash}
+		if r.VerifiedAt != nil {
+			info.VerifiedAt = *r.VerifiedAt
+		}
+		out.Rendering = info
+	case !errors.Is(err, catalog.ErrNotFound):
+		return LookupResult{}, fmt.Errorf("lookup load rendering: %w", err)
+	}
+	return out, nil
+}
+
+// FailureInfo is one failing vector of a candidate, with texts capped at 200 bytes.
+type FailureInfo struct {
+	Vector   string
+	Expected string
+	Actual   string
+}
+
+// StoreResult describes the outcome of a Store. Status is verified or
+// candidate; a candidate lists up to 10 Failures. EmbedError is an error
+// class, never the embedder's own text.
+type StoreResult struct {
+	Key        string
+	Created    bool
+	Status     string
+	Version    int
+	Behavior   string
+	Embedded   bool
+	EmbedError string
+	Failures   []FailureInfo
+}
+
+// Store saves the contract and vectors, verifies body against them and
+// embeds the function. A body that fails vectors is a candidate, not an
+// error. An embedding failure does not fail the store. It returns ErrBusy at
+// once when too many stores are in flight.
+func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (StoreResult, error) {
+	select {
+	case s.stores <- struct{}{}:
+		defer func() { <-s.stores }()
+	default:
+		return StoreResult{}, ErrBusy
+	}
+	if err := c.Validate(); err != nil {
+		return StoreResult{}, fmt.Errorf("invalid contract: %w", err)
+	}
+	if err := suite.Validate(c); err != nil {
+		return StoreResult{}, fmt.Errorf("invalid vectors: %w", err)
+	}
+	if len(body) == 0 {
+		return StoreResult{}, errors.New("body must not be empty")
+	}
+	if len(body) >= catalog.MaxBodyBytes {
+		return StoreResult{}, errors.New("body too large")
+	}
+	key, created, err := s.Catalog.Put(ctx, c)
+	if err != nil {
+		return StoreResult{}, fmt.Errorf("store contract: %w", err)
+	}
+	if err := s.Catalog.PutVectors(ctx, key.Hash, suite); err != nil {
+		return StoreResult{}, fmt.Errorf("store vectors: %w", err)
+	}
+	res := StoreResult{Key: key.String(), Created: created}
+	out, err := s.verifyFn(ctx, s.Catalog, s.Runner, key.Hash, body)
+	var fails *verify.Failures
+	switch {
+	case errors.As(err, &fails):
+		res.Status, res.Version = "candidate", out.Version
+		for i, it := range fails.Items {
+			if i == maxFailures {
+				break
+			}
+			res.Failures = append(res.Failures, FailureInfo{Vector: capBytes(it.Name), Expected: capBytes(it.Expected), Actual: capBytes(it.Actual)})
+		}
+		return res, nil
+	case err != nil:
+		return StoreResult{}, fmt.Errorf("verify: %w", err)
+	}
+	res.Status, res.Version = out.Status, out.Version
+	if len(out.BehaviorHash) >= 12 {
+		res.Behavior = out.BehaviorHash[:12]
+	}
+	if s.Embed != nil {
+		ectx, cancel := context.WithTimeout(ctx, embedTimeout)
+		defer cancel()
+		if err := catalog.EmbedFunction(ectx, s.Catalog, s.Embed, key.Hash); err != nil {
+			res.EmbedError = embedClass(err)
+		} else {
+			res.Embedded = true
+		}
+	}
+	return res, nil
+}
+
+func embedClass(err error) string {
+	switch {
+	case errors.Is(err, catalog.ErrEmbedderTimeout):
+		return "embedder timeout"
+	case errors.Is(err, catalog.ErrEmbedder):
+		return "embedder error"
+	}
+	return "internal error"
+}
+
+func capBytes(s string) string {
+	if len(s) <= maxFailureBytes {
+		return s
+	}
+	cut := maxFailureBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}

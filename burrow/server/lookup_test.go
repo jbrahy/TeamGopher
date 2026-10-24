@@ -1,0 +1,479 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
+)
+
+func hmacFixture(t *testing.T) (contract.Contract, vector.Suite) {
+	t.Helper()
+	dir := filepath.Join("..", "examples", "hmac")
+	cb, err := os.ReadFile(filepath.Join(dir, "contract.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Load(strings.NewReader(string(cb)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vb, err := os.ReadFile(filepath.Join(dir, "vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := vector.Load(strings.NewReader(string(vb)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, s
+}
+
+func otherContract(verb string) contract.Contract {
+	return contract.Contract{
+		Verb: verb, Object: "Text.Slug",
+		Inputs:  []contract.Param{{Name: "s", Type: "string"}},
+		Outputs: []string{"string"},
+	}
+}
+
+// vecEmbedder returns one fixed vector or error for every text.
+type vecEmbedder struct {
+	vec []float32
+	err error
+}
+
+func (e vecEmbedder) Model() string { return "fake-model" }
+func (e vecEmbedder) Embed(context.Context, string, catalog.Role) ([]float32, error) {
+	return e.vec, e.err
+}
+
+func unitVec(i int) []float32 {
+	v := make([]float32, catalog.EmbeddingDim)
+	v[i] = 1
+	return v
+}
+
+type fakeVerifier struct {
+	ok   bool
+	err  error
+	fn   func(ctx context.Context) (bool, error)
+	n    atomic.Int32
+	cur  atomic.Int32
+	over atomic.Bool
+}
+
+func (f *fakeVerifier) Verify(ctx context.Context, _, _ contract.Contract) (bool, error) {
+	f.n.Add(1)
+	if f.cur.Add(1) > 1 {
+		f.over.Store(true)
+	}
+	defer f.cur.Add(-1)
+	if f.fn != nil {
+		return f.fn(ctx)
+	}
+	return f.ok, f.err
+}
+
+func putVerified(t *testing.T, st *catalog.Store, c contract.Contract, body string) string {
+	t.Helper()
+	key, _, err := st.Put(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ver := time.Now().UTC()
+	_, err = st.PutRendering(context.Background(), catalog.Rendering{
+		IntentHash: key.Hash, Lang: "go", Body: body, BehaviorHash: strings.Repeat("a", 64),
+		Status: "verified", VerifiedAt: &ver,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key.Hash
+}
+
+func TestLookupExactWithRendering(t *testing.T) {
+	st := newTestStore(t)
+	c, _ := hmacFixture(t)
+	putVerified(t, st, c, "func Run() {}")
+	svc := New(st, nil, nil, sandbox.Runner{})
+	res, err := svc.Lookup(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _ := c.Key()
+	if res.Outcome != "exact" || res.Key != key.String() {
+		t.Fatalf("got %q %q", res.Outcome, res.Key)
+	}
+	if res.Contract == nil || res.Contract.Object != c.Object {
+		t.Fatalf("contract = %+v", res.Contract)
+	}
+	r := res.Rendering
+	if r == nil || r.Lang != "go" || r.Version != 1 || r.Body != "func Run() {}" || r.ContentHash == "" || r.BehaviorHash == "" || r.VerifiedAt.IsZero() {
+		t.Fatalf("rendering = %+v", r)
+	}
+	if res.Considered != nil {
+		t.Fatalf("considered = %v", res.Considered)
+	}
+}
+
+func TestLookupExactWithoutRendering(t *testing.T) {
+	st := newTestStore(t)
+	c, _ := hmacFixture(t)
+	if _, _, err := st.Put(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(st, nil, nil, sandbox.Runner{})
+	res, err := svc.Lookup(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != "exact" || res.Rendering != nil || res.Contract == nil {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func embedStored(t *testing.T, st *catalog.Store, hash string, i int) {
+	t.Helper()
+	if err := st.SetEmbedding(context.Background(), hash, unitVec(i), "fake-model"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLookupSimilar(t *testing.T) {
+	st := newTestStore(t)
+	stored := otherContract("Slugify")
+	h := putVerified(t, st, stored, "body")
+	embedStored(t, st, h, 3)
+	want := otherContract("Slug")
+	svc := New(st, vecEmbedder{vec: unitVec(3)}, &fakeVerifier{ok: true}, sandbox.Runner{})
+	res, err := svc.Lookup(context.Background(), want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, _ := stored.Key()
+	if res.Outcome != "similar" || res.Key != k.String() || res.Contract == nil || res.Rendering == nil {
+		t.Fatalf("got %+v", res)
+	}
+	if res.Considered != nil {
+		t.Fatalf("considered = %v", res.Considered)
+	}
+}
+
+func TestLookupNoneListsConsidered(t *testing.T) {
+	st := newTestStore(t)
+	var keys []string
+	for i, v := range []string{"Slugify", "Slugged"} {
+		c := otherContract(v)
+		h := putVerified(t, st, c, "body")
+		embedStored(t, st, h, i)
+		k, _ := c.Key()
+		keys = append(keys, k.String())
+	}
+	svc := New(st, vecEmbedder{vec: unitVec(0)}, &fakeVerifier{ok: false}, sandbox.Runner{})
+	res, err := svc.Lookup(context.Background(), otherContract("Slug"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != "none" || res.Key != "" || res.Contract != nil || res.Rendering != nil {
+		t.Fatalf("got %+v", res)
+	}
+	if len(res.Considered) != 2 || res.Considered[0] != keys[0] || res.Considered[1] != keys[1] {
+		t.Fatalf("considered = %v want %v", res.Considered, keys)
+	}
+}
+
+func TestLookupNoneEmptyConsideredNotNil(t *testing.T) {
+	st := newTestStore(t)
+	svc := New(st, vecEmbedder{vec: unitVec(0)}, &fakeVerifier{}, sandbox.Runner{})
+	res, err := svc.Lookup(context.Background(), otherContract("Slug"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != "none" || res.Considered == nil || len(res.Considered) != 0 {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestLookupErrorsPropagate(t *testing.T) {
+	st := newTestStore(t)
+	h := putVerified(t, st, otherContract("Slugify"), "body")
+	embedStored(t, st, h, 1)
+	want := otherContract("Slug")
+
+	verr := errors.New("verifier down")
+	svc := New(st, vecEmbedder{vec: unitVec(1)}, &fakeVerifier{err: verr}, sandbox.Runner{})
+	if _, err := svc.Lookup(context.Background(), want); !errors.Is(err, verr) {
+		t.Fatalf("verifier err = %v", err)
+	}
+	svc = New(st, vecEmbedder{err: catalog.ErrEmbedder}, &fakeVerifier{}, sandbox.Runner{})
+	if _, err := svc.Lookup(context.Background(), want); !errors.Is(err, catalog.ErrEmbedder) {
+		t.Fatalf("embedder err = %v", err)
+	}
+}
+
+func TestLookupSerializesVerifier(t *testing.T) {
+	st := newTestStore(t)
+	h := putVerified(t, st, otherContract("Slugify"), "body")
+	embedStored(t, st, h, 1)
+	v := &fakeVerifier{fn: func(context.Context) (bool, error) {
+		time.Sleep(100 * time.Millisecond)
+		return false, nil
+	}}
+	svc := New(st, vecEmbedder{vec: unitVec(1)}, v, sandbox.Runner{})
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := svc.Lookup(context.Background(), otherContract("Slug")); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if v.n.Load() != 2 {
+		t.Fatalf("verify calls = %d", v.n.Load())
+	}
+	if v.over.Load() {
+		t.Fatal("verifier calls overlapped")
+	}
+}
+
+func TestLookupCancelledWhileWaitingForVerifier(t *testing.T) {
+	st := newTestStore(t)
+	h := putVerified(t, st, otherContract("Slugify"), "body")
+	embedStored(t, st, h, 1)
+	release := make(chan struct{})
+	entered := make(chan struct{}, 1)
+	v := &fakeVerifier{fn: func(context.Context) (bool, error) {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		<-release
+		return false, nil
+	}}
+	svc := New(st, vecEmbedder{vec: unitVec(1)}, v, sandbox.Runner{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.Lookup(context.Background(), otherContract("Slug"))
+		done <- err
+	}()
+	<-entered
+
+	ctx, cancel := context.WithCancel(context.Background())
+	res := make(chan error, 1)
+	go func() {
+		_, err := svc.Lookup(ctx, otherContract("Slug"))
+		res <- err
+	}()
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-res:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancelled lookup did not return")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func stubVerify(out verify.Outcome, err error) func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+	return func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+		return out, err
+	}
+}
+
+func TestStoreGoodBody(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
+	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("ab", 32)}, nil)
+	res, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, _ := c.Key()
+	if res.Key != k.String() || !res.Created || res.Status != "verified" || res.Version != 1 ||
+		res.Behavior != strings.Repeat("ab", 6) || !res.Embedded || res.EmbedError != "" || res.Failures != nil {
+		t.Fatalf("got %+v", res)
+	}
+	if _, err := st.Vectors(context.Background(), k.Hash); err != nil {
+		t.Fatal(err)
+	}
+	need, err := st.NeedsEmbedding(context.Background(), "fake-model")
+	if err != nil || len(need) != 0 {
+		t.Fatalf("needs embedding %v %v", need, err)
+	}
+	// second store: same suite is a no-op, not created
+	res, err = svc.Store(context.Background(), c, suite, []byte("body"))
+	if err != nil || res.Created {
+		t.Fatalf("second store %+v %v", res, err)
+	}
+}
+
+func TestStoreBadBodyCandidate(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	var items []verify.VectorFailure
+	for i := 0; i < 15; i++ {
+		items = append(items, verify.VectorFailure{Name: fmt.Sprintf("v%d", i), Expected: strings.Repeat("e", 500), Actual: strings.Repeat("a", 300)})
+	}
+	svc := New(st, nil, nil, sandbox.Runner{})
+	svc.verifyFn = stubVerify(verify.Outcome{Version: 2, Status: "candidate", Failing: items}, &verify.Failures{Items: items})
+	res, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if res.Status != "candidate" || res.Version != 2 || res.Embedded || res.EmbedError != "" {
+		t.Fatalf("got %+v", res)
+	}
+	if len(res.Failures) != 10 {
+		t.Fatalf("failures = %d", len(res.Failures))
+	}
+	f := res.Failures[0]
+	if f.Vector != "v0" || len(f.Expected) > 200 || len(f.Actual) > 200 || f.Expected == "" {
+		t.Fatalf("failure = %+v", f)
+	}
+}
+
+func TestStoreDifferentVectors(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	calls := 0
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+		calls++
+		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("c", 64)}, nil
+	}
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+		t.Fatal(err)
+	}
+	other := append(vector.Suite(nil), suite[:len(suite)-1]...)
+	_, err := svc.Store(context.Background(), c, other, []byte("body2"))
+	if !errors.Is(err, catalog.ErrVectorsExist) {
+		t.Fatalf("err = %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("verify calls = %d", calls)
+	}
+}
+
+func TestStoreRejectsBeforeDB(t *testing.T) {
+	// a nil store would panic if touched
+	svc := New(nil, nil, nil, sandbox.Runner{})
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+		t.Fatal("verify reached")
+		return verify.Outcome{}, nil
+	}
+	c, suite := hmacFixture(t)
+	if _, err := svc.Store(context.Background(), c, nil, []byte("b")); err == nil {
+		t.Fatal("empty suite accepted")
+	}
+	if _, err := svc.Store(context.Background(), contract.Contract{}, suite, []byte("b")); err == nil {
+		t.Fatal("invalid contract accepted")
+	}
+	if _, err := svc.Store(context.Background(), c, suite, make([]byte, catalog.MaxBodyBytes)); err == nil {
+		t.Fatal("oversize body accepted")
+	}
+	if _, err := svc.Store(context.Background(), c, suite, nil); err == nil {
+		t.Fatal("empty body accepted")
+	}
+}
+
+func TestStoreEmbedderDown(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New("boom SECRET"), "embedder error"},
+		{context.DeadlineExceeded, "embedder timeout"},
+	} {
+		svc := New(st, vecEmbedder{err: tc.err}, nil, sandbox.Runner{})
+		svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("d", 64)}, nil)
+		res, err := svc.Store(context.Background(), c, suite, []byte("body"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != "verified" || res.Embedded || res.EmbedError != tc.want {
+			t.Fatalf("got %+v want class %q", res, tc.want)
+		}
+	}
+}
+
+func TestStoreVerifyErrorReturned(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	boom := errors.New("compile failed")
+	svc := New(st, nil, nil, sandbox.Runner{})
+	svc.verifyFn = stubVerify(verify.Outcome{}, boom)
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	// slot was released: four more stores still work
+	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("e", 64)}, nil)
+	for i := 0; i < 5; i++ {
+		if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+			t.Fatalf("store %d: %v", i, err)
+		}
+	}
+}
+
+func TestStoreBusy(t *testing.T) {
+	st := newTestStore(t)
+	c, suite := hmacFixture(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	block := make(chan struct{})
+	var entered sync.WaitGroup
+	entered.Add(maxStores)
+	svc.verifyFn = func(context.Context, *catalog.Store, sandbox.Runner, string, []byte) (verify.Outcome, error) {
+		entered.Done()
+		<-block
+		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("f", 64)}, nil
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < maxStores; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	entered.Wait()
+	start := time.Now()
+	_, err := svc.Store(context.Background(), c, suite, []byte("body"))
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("err = %v", err)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("ErrBusy was not immediate")
+	}
+	close(block)
+	wg.Wait()
+	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("f", 64)}, nil)
+	if _, err := svc.Store(context.Background(), c, suite, []byte("body")); err != nil {
+		t.Fatalf("after release: %v", err)
+	}
+}
