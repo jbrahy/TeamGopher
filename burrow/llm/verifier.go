@@ -1,0 +1,308 @@
+// Package llm is an HTTP client for an OpenAI-compatible chat server and the
+// lookup verifier built on it.
+package llm
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/TeamGopher/burrow/contract"
+)
+
+const (
+	defaultTimeout = 120 * time.Second
+	maxBodyBytes   = 1 << 20
+	maxErrBody     = 200
+	maxModelBytes  = 128
+	maxTokens      = 300
+)
+
+const systemPrompt = `You compare two function contracts. WANT is what a caller needs. CANDIDATE is an existing function.
+Answer ONLY with one JSON object: {"match":true|false,"reason":"<short>"}
+Answer match=true only if a caller written against WANT could use CANDIDATE unchanged. That means the verb and object describe the same operation on the same kind of thing, every trait of WANT is satisfied by CANDIDATE, and CANDIDATE adds no trait that changes behavior (for example a different algorithm, ordering guarantee, idempotency rule or limit).
+Parameter names and order do not matter. Wording differences, capitalization and synonyms do not matter.
+When unsure answer false.`
+
+// Chat is a client for a chat completions server. Build one with New.
+type Chat struct {
+	url   string
+	model string
+	http  *http.Client
+}
+
+// New returns a Chat for the server at rawURL (http or https) using model,
+// which must be 1 to 128 bytes with no spaces or control characters.
+func New(rawURL, model string) (*Chat, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("llm url: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("llm url scheme %q must be http or https", u.Scheme)
+	}
+	if u.Host == "" {
+		return nil, errors.New("llm url has no host")
+	}
+	if model == "" || len(model) > maxModelBytes {
+		return nil, fmt.Errorf("llm model name must be 1 to %d bytes", maxModelBytes)
+	}
+	for _, r := range model {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return nil, errors.New("llm model name must not contain spaces or control characters")
+		}
+	}
+	return &Chat{
+		url:   strings.TrimRight(rawURL, "/"),
+		model: model,
+		http: &http.Client{
+			Transport: &http.Transport{
+				Proxy:                 nil,
+				ResponseHeaderTimeout: defaultTimeout,
+			},
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}, nil
+}
+
+// complete sends one system and one user message and returns the assistant text.
+func (c *Chat) complete(ctx context.Context, system, user string) (string, error) {
+	payload, err := json.Marshal(map[string]any{
+		"model":                c.model,
+		"temperature":          0,
+		"max_tokens":           maxTokens,
+		"chat_template_kwargs": map[string]any{"enable_thinking": false},
+		"messages": []map[string]string{
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("llm request: %w", err)
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultTimeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url+"/v1/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		return "", fmt.Errorf("llm request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("llm: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
+		return "", fmt.Errorf("llm: status %d: %s", resp.StatusCode, sanitize(snippet))
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("llm read: %w", err)
+	}
+	if len(body) > maxBodyBytes {
+		return "", errors.New("llm: response too large")
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		return "", fmt.Errorf("llm decode: %w", err)
+	}
+	if len(out.Choices) == 0 {
+		return "", errors.New("llm: response has no choices")
+	}
+	return out.Choices[0].Message.Content, nil
+}
+
+// ContractVerifier decides whether a candidate contract satisfies a wanted
+// one by pre-checking the mechanical parts and asking Chat about the rest.
+type ContractVerifier struct {
+	Chat *Chat
+}
+
+// Verify reports whether candidate satisfies want. Effects, outputs, input
+// types and failure kinds are compared locally and a mismatch returns false
+// without calling the model; the model judges verb, object and traits. Any
+// unparsable or failed model answer is an error, never a match.
+func (v ContractVerifier) Verify(ctx context.Context, want, candidate contract.Contract) (bool, error) {
+	if v.Chat == nil {
+		return false, errors.New("llm verifier has no chat client")
+	}
+	wantText, err := want.Canonical()
+	if err != nil {
+		return false, fmt.Errorf("want contract: %w", err)
+	}
+	candText, err := candidate.Canonical()
+	if err != nil {
+		return false, fmt.Errorf("candidate contract: %w", err)
+	}
+	same, err := preCheck(want, candidate)
+	if err != nil || !same {
+		return false, err
+	}
+	user := "WANT:\n" + wantText + "\n\nCANDIDATE:\n" + candText
+	text, err := v.Chat.complete(ctx, systemPrompt, user)
+	if err != nil {
+		return false, err
+	}
+	return parseVerdict(text)
+}
+
+func preCheck(a, b contract.Contract) (bool, error) {
+	if !equalStrings(lowerSet(a.Effects), lowerSet(b.Effects)) || !equalStrings(lowerSet(a.Failures), lowerSet(b.Failures)) {
+		return false, nil
+	}
+	ao, err := typeForms(a.Outputs)
+	if err != nil {
+		return false, err
+	}
+	bo, err := typeForms(b.Outputs)
+	if err != nil {
+		return false, err
+	}
+	if !equalStrings(ao, bo) {
+		return false, nil
+	}
+	ai, err := typeForms(paramTypes(a.Inputs))
+	if err != nil {
+		return false, err
+	}
+	bi, err := typeForms(paramTypes(b.Inputs))
+	if err != nil {
+		return false, err
+	}
+	sort.Strings(ai)
+	sort.Strings(bi)
+	return equalStrings(ai, bi), nil
+}
+
+func paramTypes(ps []contract.Param) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.Type
+	}
+	return out
+}
+
+func typeForms(types []string) ([]string, error) {
+	out := make([]string, len(types))
+	for i, s := range types {
+		t, err := contract.ParseType(s)
+		if err != nil {
+			return nil, fmt.Errorf("type: %w", err)
+		}
+		out[i] = t.String()
+	}
+	return out, nil
+}
+
+func lowerSet(items []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, it := range items {
+		n := strings.ToLower(strings.TrimSpace(it))
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func parseVerdict(text string) (bool, error) {
+	text = stripThink(text)
+	if strings.Contains(text, "<think>") {
+		return false, errors.New("llm answer: unterminated think block")
+	}
+	text = strings.TrimSpace(text)
+	i := strings.IndexByte(text, '{')
+	if i < 0 {
+		return false, errors.New("llm answer: no json object")
+	}
+	dec := json.NewDecoder(strings.NewReader(text[i:]))
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
+		return false, fmt.Errorf("llm answer: %w", err)
+	}
+	rest := strings.TrimSpace(text[i+int(dec.InputOffset()):])
+	if rest != "" && rest != "```" {
+		return false, errors.New("llm answer: text after the json object")
+	}
+	var verdict struct {
+		Match  *bool  `json:"match"`
+		Reason string `json:"reason"`
+	}
+	strict := json.NewDecoder(bytes.NewReader(raw))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&verdict); err != nil {
+		return false, fmt.Errorf("llm answer: %w", err)
+	}
+	if verdict.Match == nil {
+		return false, errors.New("llm answer: match is missing")
+	}
+	return *verdict.Match, nil
+}
+
+// stripThink removes closed think blocks. A lone closing tag means the
+// opening one was supplied by the chat template, so everything before it is
+// thinking too.
+func stripThink(s string) string {
+	for {
+		start := strings.Index(s, "<think>")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(s[start:], "</think>")
+		if end < 0 {
+			break
+		}
+		s = s[:start] + s[start+end+len("</think>"):]
+	}
+	if !strings.Contains(s, "<think>") {
+		if i := strings.LastIndex(s, "</think>"); i >= 0 {
+			s = s[i+len("</think>"):]
+		}
+	}
+	return s
+}
+
+func sanitize(b []byte) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, string(b))
+}

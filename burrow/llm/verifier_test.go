@@ -1,0 +1,389 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/TeamGopher/burrow/contract"
+)
+
+func base() contract.Contract {
+	return contract.Contract{
+		Verb:     "Verify",
+		Object:   "HMAC.Signature",
+		Inputs:   []contract.Param{{Name: "key", Type: "bytes"}, {Name: "msg", Type: "bytes"}, {Name: "sig", Type: "string"}},
+		Outputs:  []string{"bool"},
+		Effects:  []string{},
+		Traits:   []string{"constant time compare"},
+		Failures: []string{"bad_key"},
+	}
+}
+
+func reply(content string) string {
+	b, _ := json.Marshal(map[string]any{
+		"choices": []any{map[string]any{"message": map[string]any{"content": content}}},
+		"usage":   map[string]any{"total_tokens": 5},
+	})
+	return string(b)
+}
+
+type fake struct {
+	srv   *httptest.Server
+	calls atomic.Int32
+	body  atomic.Value
+}
+
+func newFake(t *testing.T, status int, resp string) *fake {
+	f := &fake{}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.calls.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		f.body.Store(b)
+		if r.URL.Path != "/v1/chat/completions" || r.Method != http.MethodPost {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if ct := r.Header.Get("Content-Type"); ct != "application/json" {
+			t.Errorf("content type %q", ct)
+		}
+		w.WriteHeader(status)
+		io.WriteString(w, resp)
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fake) verifier(t *testing.T) ContractVerifier {
+	t.Helper()
+	c, err := New(f.srv.URL, "qwen3.6-35b-a3b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ContractVerifier{Chat: c}
+}
+
+func TestPreChecksNeverCallModel(t *testing.T) {
+	cases := map[string]func(c *contract.Contract){
+		"effects":        func(c *contract.Contract) { c.Effects = []string{"network"} },
+		"outputs count":  func(c *contract.Contract) { c.Outputs = []string{"bool", "string"} },
+		"outputs types":  func(c *contract.Contract) { c.Outputs = []string{"string"} },
+		"inputs types":   func(c *contract.Contract) { c.Inputs[2].Type = "int64" },
+		"inputs count":   func(c *contract.Contract) { c.Inputs = c.Inputs[:2] },
+		"failures":       func(c *contract.Contract) { c.Failures = []string{"timeout"} },
+		"failures empty": func(c *contract.Contract) { c.Failures = nil },
+	}
+	for name, mut := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t, 200, reply(`{"match":true,"reason":"x"}`))
+			cand := base()
+			cand.Inputs = append([]contract.Param(nil), cand.Inputs...)
+			mut(&cand)
+			ok, err := f.verifier(t).Verify(context.Background(), base(), cand)
+			if err != nil || ok {
+				t.Fatalf("got %v, %v want false, nil", ok, err)
+			}
+			if n := f.calls.Load(); n != 0 {
+				t.Fatalf("server saw %d requests", n)
+			}
+		})
+	}
+}
+
+func TestOutputOrderMatters(t *testing.T) {
+	f := newFake(t, 200, reply(`{"match":true,"reason":"x"}`))
+	a, b := base(), base()
+	a.Outputs = []string{"bool", "string"}
+	b.Outputs = []string{"string", "bool"}
+	ok, err := f.verifier(t).Verify(context.Background(), a, b)
+	if err != nil || ok || f.calls.Load() != 0 {
+		t.Fatalf("got %v, %v, calls %d", ok, err, f.calls.Load())
+	}
+}
+
+func TestReorderedInputsPassPreCheck(t *testing.T) {
+	f := newFake(t, 200, reply(`{"match":true,"reason":"same"}`))
+	cand := base()
+	cand.Inputs = []contract.Param{{Name: "a", Type: "string"}, {Name: "b", Type: "bytes"}, {Name: "c", Type: "bytes"}}
+	ok, err := f.verifier(t).Verify(context.Background(), base(), cand)
+	if err != nil || !ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+	if f.calls.Load() != 1 {
+		t.Fatalf("calls %d", f.calls.Load())
+	}
+}
+
+func TestBadTypeIsError(t *testing.T) {
+	f := newFake(t, 200, reply(`{"match":true}`))
+	cand := base()
+	cand.Outputs = []string{"not a type"}
+	ok, err := f.verifier(t).Verify(context.Background(), base(), cand)
+	if err == nil || ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+	if f.calls.Load() != 0 {
+		t.Fatal("called model")
+	}
+}
+
+func TestVerdicts(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    bool
+		wantErr bool
+	}{
+		{"true", `{"match":true,"reason":"same"}`, true, false},
+		{"false", `{"match":false,"reason":"different"}`, false, false},
+		{"think stripped", "<think>maybe {\"match\":false}</think>\n{\"match\":true,\"reason\":\"ok\"}", true, false},
+		{"two think blocks", "<think>a</think><think>b</think> {\"match\":true}", true, false},
+		{"code fence", "```json\n{\"match\":true,\"reason\":\"ok\"}\n```", true, false},
+		{"text before", "Sure, here is my answer: {\"match\":false,\"reason\":\"no\"}", false, false},
+		{"garbage", "I think they match", false, true},
+		{"empty", "", false, true},
+		{"match string", `{"match":"yes","reason":"x"}`, false, true},
+		{"match null", `{"match":null,"reason":"x"}`, false, true},
+		{"missing match", `{"reason":"x"}`, false, true},
+		{"unknown field", `{"match":true,"reason":"x","extra":1}`, false, true},
+		{"trailing text", `{"match":true} and also this`, false, true},
+		{"truncated", `{"match":true,"rea`, false, true},
+		{"unclosed think", "<think>no end {\"match\":true}", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, 200, reply(tc.content))
+			ok, err := f.verifier(t).Verify(context.Background(), base(), base())
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err %v, wantErr %v", err, tc.wantErr)
+			}
+			if ok != tc.want {
+				t.Fatalf("ok %v want %v", ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestRequestBody(t *testing.T) {
+	f := newFake(t, 200, reply(`{"match":true}`))
+	want, cand := base(), base()
+	cand.Verb, cand.Object = "Check", "HMAC.Digest"
+	if _, err := f.verifier(t).Verify(context.Background(), want, cand); err != nil {
+		t.Fatal(err)
+	}
+	var req struct {
+		Model       string  `json:"model"`
+		Temperature float64 `json:"temperature"`
+		MaxTokens   int     `json:"max_tokens"`
+		Messages    []struct{ Role, Content string }
+		Kwargs      struct {
+			Thinking *bool `json:"enable_thinking"`
+		} `json:"chat_template_kwargs"`
+	}
+	if err := json.Unmarshal(f.body.Load().([]byte), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Model != "qwen3.6-35b-a3b" || req.Temperature != 0 || req.MaxTokens != 300 {
+		t.Fatalf("bad params %+v", req)
+	}
+	if req.Kwargs.Thinking == nil || *req.Kwargs.Thinking {
+		t.Fatal("enable_thinking must be false")
+	}
+	if len(req.Messages) != 2 || req.Messages[0].Role != "system" || req.Messages[1].Role != "user" {
+		t.Fatalf("bad messages %+v", req.Messages)
+	}
+	if req.Messages[0].Content != systemPrompt {
+		t.Fatal("system prompt differs from constant")
+	}
+	wc, _ := want.Canonical()
+	cc, _ := cand.Canonical()
+	u := req.Messages[1].Content
+	if !strings.Contains(u, "WANT:\n"+wc) || !strings.Contains(u, "CANDIDATE:\n"+cc) {
+		t.Fatalf("user message missing contracts:\n%s", u)
+	}
+}
+
+func TestSystemPromptContent(t *testing.T) {
+	for _, s := range []string{`{"match":true|false,"reason":"<short>"}`, "WANT", "CANDIDATE", "unsure answer false"} {
+		if !strings.Contains(systemPrompt, s) {
+			t.Errorf("prompt lacks %q", s)
+		}
+	}
+	for _, r := range systemPrompt {
+		if r > 126 || (r < 32 && r != '\n') {
+			t.Fatalf("non ascii or control %q in prompt", r)
+		}
+	}
+}
+
+func TestErrorsDoNotLeakContract(t *testing.T) {
+	f := newFake(t, 500, "boom\x00\x07 internal")
+	want := base()
+	want.Object = "Secret.Thing"
+	cand := want
+	_, err := f.verifier(t).Verify(context.Background(), want, cand)
+	if err == nil {
+		t.Fatal("want error")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "500") {
+		t.Fatalf("no status: %v", msg)
+	}
+	for _, s := range []string{"secret.thing", "Secret.Thing", "hmac", "burrow-contract"} {
+		if strings.Contains(strings.ToLower(msg), strings.ToLower(s)) {
+			t.Fatalf("error leaks %q: %v", s, msg)
+		}
+	}
+	for _, r := range msg {
+		if r < 32 {
+			t.Fatalf("control char in error %q", msg)
+		}
+	}
+}
+
+func TestRedirectNotFollowed(t *testing.T) {
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		io.WriteString(w, reply(`{"match":true}`))
+	}))
+	defer target.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/v1/chat/completions", http.StatusFound)
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "m")
+	ok, err := ContractVerifier{Chat: c}.Verify(context.Background(), base(), base())
+	if err == nil || ok || hits.Load() != 0 {
+		t.Fatalf("got %v, %v, hits %d", ok, err, hits.Load())
+	}
+}
+
+func TestSlowServerContext(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	c, _ := New(srv.URL, "m")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	ok, err := ContractVerifier{Chat: c}.Verify(ctx, base(), base())
+	if err == nil || ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatal("did not honor context")
+	}
+}
+
+func TestEmptyChoices(t *testing.T) {
+	f := newFake(t, 200, `{"choices":[]}`)
+	ok, err := f.verifier(t).Verify(context.Background(), base(), base())
+	if err == nil || ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+}
+
+func TestResponseTooLarge(t *testing.T) {
+	big := reply(`{"match":true,"reason":"` + strings.Repeat("a", 1<<20) + `"}`)
+	f := newFake(t, 200, big)
+	ok, err := f.verifier(t).Verify(context.Background(), base(), base())
+	if err == nil || ok {
+		t.Fatalf("got %v, %v", ok, err)
+	}
+}
+
+func TestNewValidation(t *testing.T) {
+	good := "http://127.0.0.1:8082"
+	cases := []struct {
+		name, url, model string
+		ok               bool
+	}{
+		{"ok", good, "qwen3.6-35b-a3b", true},
+		{"https trailing slash", "https://h.example/", "m", true},
+		{"ftp", "ftp://h", "m", false},
+		{"no scheme", "h:8082", "m", false},
+		{"no host", "http://", "m", false},
+		{"empty url", "", "m", false},
+		{"empty model", good, "", false},
+		{"space", good, "a b", false},
+		{"control", good, "a\nb", false},
+		{"tab", good, "a\tb", false},
+		{"128 bytes", good, strings.Repeat("a", 128), true},
+		{"129 bytes", good, strings.Repeat("a", 129), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := New(tc.url, tc.model)
+			if tc.ok != (err == nil) {
+				t.Fatalf("err %v, want ok=%v", err, tc.ok)
+			}
+			if tc.ok && c == nil {
+				t.Fatal("nil chat")
+			}
+		})
+	}
+}
+
+func TestVerifyZeroChat(t *testing.T) {
+	if _, err := (ContractVerifier{}).Verify(context.Background(), base(), base()); err == nil {
+		t.Fatal("want error for nil chat")
+	}
+}
+
+func hmacContract(verb, object string) contract.Contract {
+	return contract.Contract{
+		Verb:     verb,
+		Object:   object,
+		Inputs:   []contract.Param{{Name: "key", Type: "bytes"}, {Name: "message", Type: "bytes"}, {Name: "tag", Type: "bytes"}},
+		Outputs:  []string{"bool"},
+		Effects:  []string{},
+		Traits:   []string{"constant time compare", "sha256"},
+		Failures: []string{"invalid_key"},
+	}
+}
+
+func TestRealModel(t *testing.T) {
+	url := os.Getenv("BURROW_LLM_URL")
+	if url == "" {
+		t.Skip("BURROW_LLM_URL not set")
+	}
+	model := os.Getenv("BURROW_LLM_MODEL")
+	if model == "" {
+		model = "qwen3.6-35b-a3b"
+	}
+	c, err := New(url, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := ContractVerifier{Chat: c}
+	start := time.Now()
+	ok, err := v.Verify(context.Background(), hmacContract("Verify", "HMAC.Signature"), hmacContract("Check", "HMAC.Digest"))
+	if err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	t.Logf("latency %v, match %v", time.Since(start), ok)
+	if !ok {
+		t.Log("model said false for the two HMAC contracts (soft check)")
+	}
+
+	other := contract.Contract{
+		Verb: "Compute", Object: "Hash.Digest",
+		Inputs:  []contract.Param{{Name: "data", Type: "bytes"}},
+		Outputs: []string{"string"},
+	}
+	f := newFake(t, 200, reply(`{"match":true}`))
+	ok, err = f.verifier(t).Verify(context.Background(), hmacContract("Verify", "HMAC.Signature"), other)
+	if err != nil || ok || f.calls.Load() != 0 {
+		t.Fatalf("different contract: got %v, %v, calls %d want false, nil, 0", ok, err, f.calls.Load())
+	}
+}
