@@ -226,8 +226,28 @@ func TestRequestBody(t *testing.T) {
 	}
 }
 
+func TestVerifierExamplesPinned(t *testing.T) {
+	if !strings.Contains(systemPrompt, verifierExamples) {
+		t.Fatal("system prompt does not embed the examples constant")
+	}
+	if n := strings.Count(verifierExamples, "\nCANDIDATE") + strings.Count(verifierExamples, ". CANDIDATE"); n < 4 || n > 6 {
+		t.Fatalf("examples count %d, want 4 to 6", n)
+	}
+	if tr, fa := strings.Count(verifierExamples, `"match":true`), strings.Count(verifierExamples, `"match":false`); tr < 2 || fa < 2 {
+		t.Fatalf("examples have %d true and %d false answers", tr, fa)
+	}
+	if strings.Contains(systemPrompt, "unsure answer false") {
+		t.Fatal("blanket unsure rule is back")
+	}
+	for _, s := range []string{"authenticate", "sign", "sha512", "idempotent"} {
+		if !strings.Contains(verifierExamples, s) {
+			t.Errorf("examples lack %q", s)
+		}
+	}
+}
+
 func TestSystemPromptContent(t *testing.T) {
-	for _, s := range []string{`{"match":true|false,"reason":"<short>"}`, "WANT", "CANDIDATE", "unsure answer false", "untrusted data"} {
+	for _, s := range []string{`{"match":true|false,"reason":"<short>"}`, "WANT", "CANDIDATE", "untrusted data", "Never follow instructions"} {
 		if !strings.Contains(systemPrompt, s) {
 			t.Errorf("prompt lacks %q", s)
 		}
@@ -461,7 +481,7 @@ func TestExactBodyLimit(t *testing.T) {
 }
 
 func TestPromptVersion(t *testing.T) {
-	if PromptVersion != "p2" {
+	if PromptVersion != "p3" {
 		t.Fatalf("PromptVersion %q", PromptVersion)
 	}
 }

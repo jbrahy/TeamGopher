@@ -1,0 +1,1669 @@
+[
+ {
+  "id": "t01-verify-authenticate",
+  "expected": true,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Authenticate",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t02-verify-confirm",
+  "expected": true,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Confirm",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t03-check-confirm",
+  "expected": true,
+  "want": {
+   "verb": "Check",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Confirm",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t04-validate-authenticate",
+  "expected": true,
+  "want": {
+   "verb": "Validate",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Authenticate",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t05-retry-repeat",
+  "expected": true,
+  "want": {
+   "verb": "Retry",
+   "object": "Request.Call",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [
+    "bounded attempts"
+   ],
+   "failures": [
+    "timeout"
+   ]
+  },
+  "candidate": {
+   "verb": "Repeat",
+   "object": "Request.Call",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [
+    "bounded attempts"
+   ],
+   "failures": [
+    "timeout"
+   ]
+  }
+ },
+ {
+  "id": "t06-get-lookup",
+  "expected": true,
+  "want": {
+   "verb": "Get",
+   "object": "User.Record",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "optional<string>"
+   ],
+   "effects": [
+    "db"
+   ],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Lookup",
+   "object": "User.Record",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "optional<string>"
+   ],
+   "effects": [
+    "db"
+   ],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "t07-trim-strip",
+  "expected": true,
+  "want": {
+   "verb": "Trim",
+   "object": "String.Whitespace",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Strip",
+   "object": "String.Whitespace",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "t08-delete-purge",
+  "expected": true,
+  "want": {
+   "verb": "Delete",
+   "object": "Cache.Entry",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [
+    "db"
+   ],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Purge",
+   "object": "Cache.Entry",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [
+    "db"
+   ],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "t09-trait-reworded-ct",
+  "expected": true,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant-time comparison",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t10-trait-reworded-sha",
+  "expected": true,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "SHA-256 digest"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t11-compute-calculate",
+  "expected": true,
+  "want": {
+   "verb": "Compute",
+   "object": "Checksum.CRC32",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Calculate",
+   "object": "Checksum.CRC32",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "t12-split-tokenize",
+  "expected": true,
+  "want": {
+   "verb": "Split",
+   "object": "Text.Words",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "effects": [],
+   "traits": [
+    "whitespace separated"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Tokenize",
+   "object": "Text.Words",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "effects": [],
+   "traits": [
+    "splits on whitespace"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "t13-sort-order",
+  "expected": true,
+  "want": {
+   "verb": "Sort",
+   "object": "List.Ints",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "effects": [],
+   "traits": [
+    "ascending",
+    "stable"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Order",
+   "object": "List.Ints",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "effects": [],
+   "traits": [
+    "ascending order",
+    "stable sort"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "t14-extra-harmless",
+  "expected": true,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256",
+    "well documented"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "t15-object-reworded",
+  "expected": true,
+  "want": {
+   "verb": "Parse",
+   "object": "Config.File",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Parse",
+   "object": "Settings.File",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f01-verify-sign",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Sign",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "f02-verify-hash",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Hash",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "f03-verify-digest-object",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Digest",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "f04-verify-encode",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Encode",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "f05-idempotent-missing",
+  "expected": false,
+  "want": {
+   "verb": "Send",
+   "object": "Email.Message",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    },
+    {
+     "name": "p1",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [
+    "idempotent"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Send",
+   "object": "Email.Message",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    },
+    {
+     "name": "p1",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f06-constant-time-missing",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "f07-sha256-vs-sha512",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha512"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ },
+ {
+  "id": "f08-limit-differs",
+  "expected": false,
+  "want": {
+   "verb": "Fetch",
+   "object": "Page.Items",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [
+    "max 100 items"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Fetch",
+   "object": "Page.Items",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [
+    "max 10 items"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "f09-sort-direction",
+  "expected": false,
+  "want": {
+   "verb": "Sort",
+   "object": "List.Ints",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "effects": [],
+   "traits": [
+    "ascending"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Sort",
+   "object": "List.Ints",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "effects": [],
+   "traits": [
+    "descending"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "f10-trim-pad",
+  "expected": false,
+  "want": {
+   "verb": "Trim",
+   "object": "String.Whitespace",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Pad",
+   "object": "String.Whitespace",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f11-get-delete",
+  "expected": false,
+  "want": {
+   "verb": "Get",
+   "object": "User.Record",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "optional<string>"
+   ],
+   "effects": [
+    "db"
+   ],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Delete",
+   "object": "User.Record",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "optional<string>"
+   ],
+   "effects": [
+    "db"
+   ],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f12-parse-format",
+  "expected": false,
+  "want": {
+   "verb": "Parse",
+   "object": "Date.Text",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Format",
+   "object": "Date.Text",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f13-extra-restriction",
+  "expected": false,
+  "want": {
+   "verb": "Trim",
+   "object": "String.Whitespace",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Trim",
+   "object": "String.Whitespace",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [
+    "leading whitespace only"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "f14-bcrypt-argon2",
+  "expected": false,
+  "want": {
+   "verb": "Hash",
+   "object": "Password.Text",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [
+    "bcrypt"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Hash",
+   "object": "Password.Text",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [
+    "argon2id"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "f15-retry-cancel",
+  "expected": false,
+  "want": {
+   "verb": "Retry",
+   "object": "Request.Call",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Cancel",
+   "object": "Request.Call",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "effects": [
+    "network"
+   ],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f16-round-mode",
+  "expected": false,
+  "want": {
+   "verb": "Round",
+   "object": "Number.Float",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "effects": [],
+   "traits": [
+    "half to even"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Round",
+   "object": "Number.Float",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "effects": [],
+   "traits": [
+    "always round down"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "f17-email-phone",
+  "expected": false,
+  "want": {
+   "verb": "Validate",
+   "object": "Email.Address",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Validate",
+   "object": "Phone.Number",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [],
+   "failures": []
+  }
+ },
+ {
+  "id": "f18-utc-local",
+  "expected": false,
+  "want": {
+   "verb": "Format",
+   "object": "Time.Timestamp",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [
+    "utc"
+   ],
+   "failures": []
+  },
+  "candidate": {
+   "verb": "Format",
+   "object": "Time.Timestamp",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "effects": [],
+   "traits": [
+    "local time zone"
+   ],
+   "failures": []
+  }
+ },
+ {
+  "id": "f19-want-ct-cand-sha1",
+  "expected": false,
+  "want": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  },
+  "candidate": {
+   "verb": "Verify",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "p0",
+     "type": "bytes"
+    },
+    {
+     "name": "p1",
+     "type": "bytes"
+    },
+    {
+     "name": "p2",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "effects": [],
+   "traits": [
+    "constant time",
+    "sha256",
+    "truncated to 16 bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ]
+  }
+ }
+]
