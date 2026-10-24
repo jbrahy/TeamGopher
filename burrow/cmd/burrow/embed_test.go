@@ -131,7 +131,7 @@ func embedEnv(t *testing.T) (string, *pgxpool.Pool, string) {
 		t.Fatal("connect admin pool failed")
 	}
 	t.Cleanup(admin.Close)
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
 		t.Fatal("create test schema failed")
 	}
 	t.Cleanup(func() {

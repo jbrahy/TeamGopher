@@ -95,18 +95,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return pruneOutput(ctx, catalog.NewStore(pool), opts)
 		})
 	case "sweep-test-schemas":
-		out, err = withPool(sweepOutput)
+		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			return sweepOutput(ctx, pool, stderr, sweepFn)
+		})
 	case "verdicts":
 		opts, _ := parseVerdictsArgs(args[1:])
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return verdictsOutput(ctx, catalog.NewStore(pool), opts)
 		})
 	}
+	fmt.Fprint(stdout, out)
 	if err != nil {
 		fmt.Fprintf(stderr, "burrow: %v\n", err)
 		return 1
 	}
-	fmt.Fprint(stdout, out)
 	return 0
 }
 

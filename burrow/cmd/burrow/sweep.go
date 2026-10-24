@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -13,11 +14,19 @@ import (
 
 const sweepAge = 24 * time.Hour
 
-// sweepOutput drops leftover test schemas older than sweepAge and lists each
-// dropped name followed by the count.
-func sweepOutput(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-	dropped, err := catalog.SweepTestSchemas(ctx, pool, sweepAge)
-	if err != nil {
+// sweepFn is the sweep run by the command; tests replace it.
+var sweepFn = catalog.SweepTestSchemas
+
+// sweepOutput drops leftover test schemas older than sweepAge. It returns the
+// dropped names followed by the count, even when the sweep failed part way,
+// and writes a "skipped <name>" line to stderr for each undeterminable one.
+func sweepOutput(ctx context.Context, pool *pgxpool.Pool, stderr io.Writer,
+	sweep func(context.Context, *pgxpool.Pool, time.Duration) ([]string, []string, error)) (string, error) {
+	dropped, skipped, err := sweep(ctx, pool, sweepAge)
+	for _, n := range skipped {
+		fmt.Fprintf(stderr, "skipped %s\n", n)
+	}
+	if len(dropped) == 0 && err != nil {
 		return "", err
 	}
 	var b strings.Builder
@@ -25,5 +34,5 @@ func sweepOutput(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 		b.WriteString(n + "\n")
 	}
 	fmt.Fprintf(&b, "swept %d\n", len(dropped))
-	return b.String(), nil
+	return b.String(), err
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,69 +15,104 @@ import (
 // drop the live schemas of a running test suite.
 const MinSweepAge = time.Hour
 
+const sweepStampPrefix = "burrow_test_created="
+
 var sweepNameRE = regexp.MustCompile(`^burrow_test_[0-9a-f]{16}$`)
 
-// SweepTestSchemas drops leftover throwaway test schemas and returns their
-// names in order. Only schemas named burrow_test_ plus 16 lowercase hex
-// characters are candidates. Postgres keeps no schema creation time, so a
-// schema's age is the applied_at of the earliest row in its own
-// schema_migrations table. A candidate with that table but no rows is kept,
-// and one without the table is dropped only if it holds no relations.
+// SweepTestSchemas drops leftover throwaway test schemas older than olderThan
+// and returns their names in order, plus the names it skipped because their
+// age could not be determined or the schema could not be inspected. Only
+// schemas named burrow_test_ plus 16 lowercase hex characters are candidates.
+//
+// A schema is dropped only if its age is positively known. The age is the
+// time in its comment "burrow_test_created=<RFC3339 UTC>", stamped by the test
+// helpers, or else the earliest applied_at in its own schema_migrations
+// table. A schema with neither, including one that is empty, is skipped.
 // olderThan below MinSweepAge is an error.
-func SweepTestSchemas(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration) ([]string, error) {
-	if olderThan < MinSweepAge {
-		return nil, fmt.Errorf("sweep test schemas: olderThan must be at least %s", MinSweepAge)
-	}
-	rows, err := pool.Query(ctx,
-		`select nspname from pg_namespace where nspname ~ $1 order by nspname`, sweepNameRE.String())
-	if err != nil {
-		return nil, fmt.Errorf("list test schemas: %w", err)
-	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("list test schemas: %w", err)
-	}
-	cutoff := time.Now().Add(-olderThan)
-	var dropped []string
-	for _, name := range names {
-		if !sweepNameRE.MatchString(name) {
-			continue
-		}
-		old, err := schemaOlderThan(ctx, pool, name, cutoff)
-		if err != nil {
-			return dropped, err
-		}
-		if !old {
-			continue
-		}
-		if _, err := pool.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{name}.Sanitize()+" CASCADE"); err != nil {
-			return dropped, fmt.Errorf("drop test schema %s: %w", name, err)
-		}
-		dropped = append(dropped, name)
-	}
-	return dropped, nil
+//
+// The check and the drop are not atomic. That is safe because a schema older
+// than the one hour floor with a known age cannot belong to a suite that has
+// just started. On a drop error the sweep stops and returns what it did so
+// far together with the error.
+func SweepTestSchemas(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration) (dropped, skipped []string, err error) {
+	return sweep(ctx, pool, olderThan, dropTestSchema)
 }
 
-// schemaOlderThan applies the age rule of SweepTestSchemas to one schema.
-func schemaOlderThan(ctx context.Context, pool *pgxpool.Pool, name string, cutoff time.Time) (bool, error) {
+func dropTestSchema(ctx context.Context, pool *pgxpool.Pool, name string) error {
+	_, err := pool.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{name}.Sanitize()+" CASCADE")
+	return err
+}
+
+func sweep(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration,
+	drop func(context.Context, *pgxpool.Pool, string) error) (dropped, skipped []string, err error) {
+	if olderThan < MinSweepAge {
+		return nil, nil, fmt.Errorf("sweep test schemas: olderThan must be at least %s", MinSweepAge)
+	}
+	rows, err := pool.Query(ctx,
+		`select nspname, coalesce(obj_description(oid, 'pg_namespace'), '')
+		 from pg_namespace where nspname ~ $1 order by nspname`, sweepNameRE.String())
+	if err != nil {
+		return nil, nil, fmt.Errorf("list test schemas: %w", err)
+	}
+	type cand struct{ name, comment string }
+	cands, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cand, error) {
+		var c cand
+		return c, r.Scan(&c.name, &c.comment)
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list test schemas: %w", err)
+	}
+	cutoff := time.Now().Add(-olderThan)
+	for _, c := range cands {
+		if !sweepNameRE.MatchString(c.name) {
+			continue
+		}
+		created, ok := stampTime(c.comment)
+		if !ok {
+			var err error
+			created, ok, err = firstMigration(ctx, pool, c.name)
+			if err != nil {
+				skipped = append(skipped, c.name)
+				continue
+			}
+		}
+		if !ok {
+			skipped = append(skipped, c.name)
+			continue
+		}
+		if !created.Before(cutoff) {
+			continue
+		}
+		if err := drop(ctx, pool, c.name); err != nil {
+			return dropped, skipped, fmt.Errorf("drop test schema %s: %w", c.name, err)
+		}
+		dropped = append(dropped, c.name)
+	}
+	return dropped, skipped, nil
+}
+
+// stampTime parses a creation comment strictly: the prefix and nothing but an
+// RFC3339 time in UTC.
+func stampTime(comment string) (time.Time, bool) {
+	v, ok := strings.CutPrefix(comment, sweepStampPrefix)
+	if !ok || !strings.HasSuffix(v, "Z") {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	return t, err == nil
+}
+
+// firstMigration returns the earliest applied_at in the schema's own
+// schema_migrations table; ok is false when there is no table or no row.
+func firstMigration(ctx context.Context, pool *pgxpool.Pool, name string) (t time.Time, ok bool, err error) {
 	table := pgx.Identifier{name, "schema_migrations"}.Sanitize()
 	var has bool
-	if err := pool.QueryRow(ctx, `select to_regclass($1) is not null`, table).Scan(&has); err != nil {
-		return false, fmt.Errorf("check migrations table of %s: %w", name, err)
-	}
-	if !has {
-		var rels int
-		err := pool.QueryRow(ctx,
-			`select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1`,
-			name).Scan(&rels)
-		if err != nil {
-			return false, fmt.Errorf("count relations of %s: %w", name, err)
-		}
-		return rels == 0, nil
+	if err := pool.QueryRow(ctx, `select to_regclass($1) is not null`, table).Scan(&has); err != nil || !has {
+		return time.Time{}, false, err
 	}
 	var first *time.Time
-	if err := pool.QueryRow(ctx, "select min(applied_at) from "+table).Scan(&first); err != nil {
-		return false, fmt.Errorf("read migrations of %s: %w", name, err)
+	if err := pool.QueryRow(ctx, "select min(applied_at) from "+table).Scan(&first); err != nil || first == nil {
+		return time.Time{}, false, err
 	}
-	return first != nil && first.Before(cutoff), nil
+	return *first, true, nil
 }

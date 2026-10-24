@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -130,7 +131,7 @@ func TestRunVectorsDB(t *testing.T) {
 		t.Fatal("connect admin pool failed")
 	}
 	t.Cleanup(admin.Close)
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
 		t.Fatal("create test schema failed")
 	}
 	t.Cleanup(func() {
@@ -202,7 +203,7 @@ func TestRunDB(t *testing.T) {
 		t.Fatal("connect admin pool failed")
 	}
 	t.Cleanup(admin.Close)
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
 		t.Fatal("create test schema failed")
 	}
 	t.Cleanup(func() {
@@ -276,7 +277,7 @@ func TestRunVerdictsDB(t *testing.T) {
 		t.Fatal("connect admin pool failed")
 	}
 	t.Cleanup(admin.Close)
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
 		t.Fatal("create test schema failed")
 	}
 	t.Cleanup(func() {

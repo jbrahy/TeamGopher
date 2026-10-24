@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestRunSweepUsage(t *testing.T) {
@@ -22,19 +26,27 @@ func TestRunSweepUsage(t *testing.T) {
 }
 
 func TestRunSweepDB(t *testing.T) {
-	dsn, admin, schema := embedEnv(t)
+	dsn, admin, schema := embedEnv(t) // schema is fresh and stamped now
 	ctx := context.Background()
 	aged := "burrow_test_" + strings.Repeat("ab", 8)
+	stamp := "burrow_test_created=" + time.Now().UTC().Format(time.RFC3339)
 	for _, q := range []string{
 		"CREATE SCHEMA " + aged,
-		"CREATE TABLE " + aged + ".schema_migrations (version text primary key, applied_at timestamptz not null default now())",
-		"INSERT INTO " + aged + ".schema_migrations (version, applied_at) VALUES ('0001', now() - interval '3 days')",
+		"COMMENT ON SCHEMA " + aged + " IS '" + stamp + "'",
+		"COMMENT ON SCHEMA " + aged + " IS 'burrow_test_created=" + time.Now().Add(-72*time.Hour).UTC().Format(time.RFC3339) + "'",
 	} {
 		if _, err := admin.Exec(ctx, q); err != nil {
 			t.Fatal("setup failed")
 		}
 	}
 	t.Cleanup(func() { _, _ = admin.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+aged+" CASCADE") })
+	exists := func(n string) bool {
+		var ok bool
+		if err := admin.QueryRow(ctx, `select exists (select 1 from pg_namespace where nspname = $1)`, n).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
 
 	var out, errb bytes.Buffer
 	code := run([]string{"sweep-test-schemas"}, &out, &errb)
@@ -57,11 +69,36 @@ func TestRunSweepDB(t *testing.T) {
 			t.Fatal("swept the live test schema")
 		}
 	}
-	if !found {
-		t.Fatalf("aged schema not listed: %q", out.String())
+	if !found || exists(aged) {
+		t.Fatalf("aged schema not swept: %q", out.String())
 	}
-	var ok bool
-	if err := admin.QueryRow(ctx, `select exists (select 1 from pg_namespace where nspname = $1)`, aged).Scan(&ok); err != nil || ok {
-		t.Fatalf("aged schema still exists (%v)", err)
+	if !exists(schema) {
+		t.Fatal("fresh schema was dropped")
+	}
+}
+
+func TestSweepOutputFormat(t *testing.T) {
+	var errb bytes.Buffer
+	fake := func(context.Context, *pgxpool.Pool, time.Duration) ([]string, []string, error) {
+		return []string{"a", "b"}, []string{"s1"}, nil
+	}
+	out, err := sweepOutput(context.Background(), nil, &errb, fake)
+	if err != nil || out != "a\nb\nswept 2\n" || errb.String() != "skipped s1\n" {
+		t.Fatalf("out %q err %v stderr %q", out, err, errb.String())
+	}
+}
+
+func TestRunSweepPartialFailure(t *testing.T) {
+	t.Setenv("BURROW_DSN", "postgres://u:p@127.0.0.1:1/db")
+	saved := sweepFn
+	defer func() { sweepFn = saved }()
+	sweepFn = func(context.Context, *pgxpool.Pool, time.Duration) ([]string, []string, error) {
+		return []string{"burrow_test_a"}, []string{"burrow_test_s"}, errors.New("drop test schema burrow_test_b: boom")
+	}
+	var out, errb bytes.Buffer
+	code := run([]string{"sweep-test-schemas"}, &out, &errb)
+	if code != 1 || out.String() != "burrow_test_a\nswept 1\n" ||
+		errb.String() != "skipped burrow_test_s\nburrow: drop test schema burrow_test_b: boom\n" {
+		t.Fatalf("code %d out %q err %q", code, out.String(), errb.String())
 	}
 }

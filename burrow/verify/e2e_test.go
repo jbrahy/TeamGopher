@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -88,7 +89,7 @@ func dbStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
 	if err != nil {
 		t.Fatal("connect admin pool failed")
 	}
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
 		admin.Close()
 		t.Fatal("create test schema failed")
 	}

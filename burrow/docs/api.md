@@ -149,7 +149,8 @@ be found by similarity until `burrow embed` is run (an exact lookup still finds 
 contract was new.
 
 `reused: true` means the submitted body was byte-identical to the latest verified Go rendering of the function, so
-nothing was run or written: `status` is `verified` and `version` and `behavior` are those of the existing rendering.
+no sandbox run happened and no new rendering was written (the contract and vectors are still saved
+idempotently): `status` is `verified` and `version` and `behavior` are those of the existing rendering.
 A changed body, and any body that was only ever a candidate, always goes through verification (`reused: false`). A
 reused store still embeds the function if it has no embedding for the current model.
 
