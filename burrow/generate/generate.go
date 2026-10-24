@@ -1,5 +1,7 @@
 // Package generate asks the chat model to write a Go function body from a
-// contract and, in the proposer, to propose test vectors for one.
+// contract and, in the proposer, to propose test vectors for one. A proposed
+// suite is kept only if it has at least MinVectors accepted vectors including
+// a success vector (and a failure vector when the contract lists failures).
 package generate
 
 import (

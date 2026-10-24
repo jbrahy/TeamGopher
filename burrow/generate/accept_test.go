@@ -89,8 +89,8 @@ func TestAcceptTable(t *testing.T) {
 func TestAcceptNoFailuresContractRejectsFailureVector(t *testing.T) {
 	c := clampContract()
 	c.Failures = []string{}
-	got, st := Accept(c, vector.Suite{vec("ok", "happy", []string{"1", "0", "9"}, "1"), failVec("f", []string{"1", "9", "0"}, "invalid_input")})
-	if names(got) != "ok" || st.Invalid != 1 || st.Accepted != 1 {
+	got, st := Accept(c, vector.Suite{vec("ok", "happy", []string{"1", "0", "9"}, "1"), vec("ok2", "happy", []string{"2", "0", "9"}, "2"), vec("ok3", "happy", []string{"3", "0", "9"}, "3"), failVec("f", []string{"1", "9", "0"}, "invalid_input")})
+	if names(got) != "ok,ok2,ok3" || st.Invalid != 1 || st.Accepted != 3 {
 		t.Fatalf("%s %+v", names(got), st)
 	}
 }
@@ -101,8 +101,10 @@ func TestAcceptFloatExpectation(t *testing.T) {
 	got, st := Accept(c, vector.Suite{
 		vec("big", "edge", []string{"1"}, "1e400"),
 		vec("ok", "happy", []string{"4"}, "2"),
+		vec("ok2", "happy", []string{"6"}, "3"),
+		vec("ok3", "happy", []string{"8"}, "4"),
 	})
-	if names(got) != "ok" || st.Invalid != 1 {
+	if names(got) != "ok,ok2,ok3" || st.Invalid != 1 {
 		t.Fatalf("%s %+v", names(got), st)
 	}
 }
@@ -124,15 +126,16 @@ func TestAcceptConflictDropsBoth(t *testing.T) {
 		vec("b", "edge", []string{"-3", "0", "10"}, "0"),
 		failVec("f", []string{"1", "10", "0"}, "invalid_input"),
 		vec("a2", "happy", []string{"5", "0", "10"}, "6"),
+		vec("c", "edge", []string{"30", "0", "10"}, "10"),
 	}
 	got, st := Accept(clampContract(), in)
-	if names(got) != "b,f" || st.Conflicting != 2 || st.Accepted != 2 || st.Proposed != 4 {
+	if names(got) != "b,f,c" || st.Conflicting != 2 || st.Accepted != 3 || st.Proposed != 5 {
 		t.Fatalf("%s %+v", names(got), st)
 	}
 	// A third vector with the conflicting input is dropped too and not revived.
 	in = append(in, vec("a3", "happy", []string{"5", "0", "10"}, "5"))
 	got, st = Accept(clampContract(), in)
-	if names(got) != "b,f" || st.Conflicting != 3 {
+	if names(got) != "b,f,c" || st.Conflicting != 3 {
 		t.Fatalf("%s %+v", names(got), st)
 	}
 }
@@ -142,9 +145,11 @@ func TestAcceptConflictFailureVsOutput(t *testing.T) {
 		vec("a", "happy", []string{"1", "0", "9"}, "1"),
 		failVec("a-fail", []string{"1", "0", "9"}, "invalid_input"),
 		failVec("keep", []string{"1", "9", "0"}, "invalid_input"),
+		vec("b", "edge", []string{"-3", "0", "10"}, "0"),
+		vec("c", "edge", []string{"30", "0", "10"}, "10"),
 	}
 	got, st := Accept(clampContract(), in)
-	if names(got) != "keep" || st.Conflicting != 2 {
+	if names(got) != "keep,b,c" || st.Conflicting != 2 {
 		t.Fatalf("%s %+v", names(got), st)
 	}
 }
@@ -173,6 +178,50 @@ func TestAcceptFailureVectorDroppedByConflictTripsSuiteRule(t *testing.T) {
 	in := append(goodClamp(), vec("clash", "edge", []string{"1", "10", "0"}, "0"))
 	got, st := Accept(clampContract(), in)
 	if len(got) != 0 || !st.SuiteRule || st.Conflicting != 2 {
+		t.Fatalf("%v %+v", got, st)
+	}
+}
+
+func TestAcceptFloorTooFewVectors(t *testing.T) {
+	in := vector.Suite{
+		vec("inside", "happy", []string{"5", "0", "10"}, "5"),
+		failVec("inverted", []string{"1", "10", "0"}, "invalid_input"),
+	}
+	got, st := Accept(clampContract(), in)
+	if len(got) != 0 || st.Accepted != 0 || st.Floor != 2 || st.SuiteRule || st.Proposed != 2 {
+		t.Fatalf("%v %+v", got, st)
+	}
+}
+
+func TestAcceptFloorNoSuccessVector(t *testing.T) {
+	in := vector.Suite{
+		failVec("f1", []string{"1", "10", "0"}, "invalid_input"),
+		failVec("f2", []string{"2", "10", "0"}, "invalid_input"),
+		failVec("f3", []string{"3", "10", "0"}, "invalid_input"),
+	}
+	got, st := Accept(clampContract(), in)
+	if len(got) != 0 || st.Accepted != 0 || st.Floor != 3 || st.SuiteRule {
+		t.Fatalf("%v %+v", got, st)
+	}
+}
+
+func TestAcceptFloorLiveCase(t *testing.T) {
+	// one failure vector of nine survived in the live run: it passes a body that always fails
+	in := vector.Suite{failVec("inverted", []string{"1", "10", "0"}, "invalid_input")}
+	for i := 0; i < 8; i++ {
+		in = append(in, vec("bad"+strings.Repeat("x", i), "edge", []string{`"s"`, "0", "1"}, "1"))
+	}
+	got, st := Accept(clampContract(), in)
+	if len(got) != 0 || st.Accepted != 0 || st.Floor != 1 || st.Invalid != 8 {
+		t.Fatalf("%v %+v", got, st)
+	}
+}
+
+func TestAcceptFloorExactlyThreeWithBothKinds(t *testing.T) {
+	in := goodClamp()[:2]
+	in = append(in, goodClamp()[3])
+	got, st := Accept(clampContract(), in)
+	if len(got) != 3 || st.Accepted != 3 || st.Floor != 0 {
 		t.Fatalf("%v %+v", got, st)
 	}
 }

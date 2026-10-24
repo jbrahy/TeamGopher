@@ -219,6 +219,22 @@ func TestGenerateNoVectorsUnconfirmed(t *testing.T) {
 	g.released(t, "go")
 }
 
+func TestGenerateNoVectorsBelowFloor(t *testing.T) {
+	g := newGenEnv(t)
+	one := g.suite[:1]
+	w := &fakeWriter{proposeScript: func(int, generate.ProposeRequest) (vector.Suite, error) { return one, nil }}
+	fv := newFV(t, genPass())
+	_, err := g.genBuilder(w, fv).Generate(context.Background(), g.req(nil))
+	f := asFailed(t, err)
+	if f.Class != "no_vectors" || w.writeCalls() != 0 {
+		t.Fatalf("%+v", f)
+	}
+	bd := g.build(t, f.BuildID)
+	if bd.VectorsProposed == nil || *bd.VectorsProposed != 1 || bd.VectorsAccepted == nil || *bd.VectorsAccepted != 0 {
+		t.Fatalf("%+v", bd)
+	}
+}
+
 func TestGenerateNoVectors(t *testing.T) {
 	g := newGenEnv(t)
 	bad := vector.Suite{{Name: "wrong arity", Category: "happy", Input: g.suite[0].Input[:0], Expect: g.suite[0].Expect}}

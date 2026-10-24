@@ -354,7 +354,7 @@ func (r *grun) settleVectors(ctx context.Context, c contract.Contract) (vector.S
 		return nil, "upstream", err
 	}
 	if nAccepted == 0 {
-		return nil, "no_vectors", errors.New("no acceptable proposed vectors")
+		return nil, "no_vectors", fmt.Errorf("no acceptable proposed vectors (%d dropped by the suite floor)", stats.Floor)
 	}
 	inserted, err := st.PutModelVectors(ctx, r.hash, accepted, r.b.Writer.ProposerName())
 	if err != nil {

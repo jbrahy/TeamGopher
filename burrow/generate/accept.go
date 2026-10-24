@@ -13,12 +13,18 @@ import (
 
 const maxNameBytes = 64
 
+// MinVectors is the fewest accepted vectors a model-proposed suite may have.
+const MinVectors = 3
+
 // Stats counts what Accept did with a proposed suite. Every proposed vector is
 // counted once in Accepted or in one drop counter, except that a vector removed
 // later by a conflict is counted in Conflicting and not in Accepted.
 type Stats struct {
 	Proposed, Accepted, Invalid, Oversize, DuplicateName, DuplicateInput, Conflicting int
 	SuiteRule                                                                         bool
+	// Floor is how many otherwise-acceptable vectors were dropped because the
+	// suite failed the proposer floor (MinVectors, one success vector).
+	Floor int
 }
 
 type keyState struct {
@@ -33,7 +39,9 @@ type keyState struct {
 // different expectation: both sides are dropped, as is any later vector with
 // that input). If anything is left and the suite breaks Suite.Validate (in
 // practice the contract lists failures and none survived), the result is empty
-// and SuiteRule is true.
+// and SuiteRule is true. A model-proposed suite also needs at least MinVectors
+// vectors and at least one success vector (one expecting an output); otherwise
+// the result is empty and Floor counts the vectors it would have kept.
 func Accept(c contract.Contract, proposed vector.Suite) (vector.Suite, Stats) {
 	st := Stats{Proposed: len(proposed)}
 	kept := make([]*vector.Vector, 0, len(proposed))
@@ -91,6 +99,10 @@ func Accept(c contract.Contract, proposed vector.Suite) (vector.Suite, Stats) {
 		st.SuiteRule = true
 		return nil, st
 	}
+	if len(out) > 0 && (len(out) < MinVectors || !hasSuccess(out)) {
+		st.Floor = len(out)
+		return nil, st
+	}
 	st.Accepted = len(out)
 	return out, st
 }
@@ -128,4 +140,13 @@ func vectorKey(v vector.Vector) (key, expect string, ok bool) {
 		eb.WriteByte(0)
 	}
 	return kb.String(), eb.String(), true
+}
+
+func hasSuccess(s vector.Suite) bool {
+	for _, v := range s {
+		if v.Expect.Failure == "" {
+			return true
+		}
+	}
+	return false
 }

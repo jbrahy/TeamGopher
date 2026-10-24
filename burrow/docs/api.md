@@ -366,7 +366,7 @@ function at a time.
 
 1. Takes the stored suite. With no stored suite and no `vectors`, calls the model to propose one (at most 12 vectors, at
    most 2 calls) and keeps the vectors that pass Burrow's checks. With `vectors` or a stored suite no proposer call is made.
-   Zero acceptable vectors ends the job `no_vectors`.
+   A model-proposed suite needs at least 3 acceptable vectors, one of them expecting an output, or the job ends `no_vectors`.
 2. Asks the model for a body (up to 4 attempts), shows it the suite as examples and, after a failed attempt, feedback
    from the sandbox. Each body must pass a stricter lint, then the sandbox runs every vector. A passing body is run a
    second time with the vector order reversed and must pass again (`nondeterministic` otherwise).
@@ -432,7 +432,7 @@ A generate job that ended `unconfirmed` (no body is shown):
   `correlation` are `null`.
 - `vectors_source` is `caller` or `model` once the job has settled which suite it checks bodies against, else `null`.
   `vectors_proposed` and `vectors_accepted` are set only when the proposer ran: how many vectors the model proposed and
-  how many Burrow kept after its own checks (at most 12 proposed, at least 1 accepted or the job ends `no_vectors`).
+  how many Burrow kept after its own checks (at most 12 proposed; the job ends `no_vectors` unless at least 3 are accepted, at least one expecting an output, and at least one failure vector when the contract lists failures).
 - `correlation` is the string sent with `POST /v1/generate`, or `null`.
 - `history` is always an array (never `null`), one entry per recorded attempt in order: `attempt`, `status` and
   `duration_ms`. Attempt statuses: `verified`, `candidate`, `behavior_mismatch`, `compile_error`, `lint_error`, `timeout`,
