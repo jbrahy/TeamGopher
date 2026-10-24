@@ -1,0 +1,110 @@
+[
+ {
+  "name": "empty string",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "no whitespace",
+  "category": "happy",
+  "input": [
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "leading spaces",
+  "category": "happy",
+  "input": [
+   "   abc"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "trailing spaces",
+  "category": "happy",
+  "input": [
+   "abc   "
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "both sides",
+  "category": "happy",
+  "input": [
+   "  hello world  "
+  ],
+  "expect": {
+   "output": [
+    "hello world"
+   ]
+  }
+ },
+ {
+  "name": "tabs and newlines",
+  "category": "happy",
+  "input": [
+   "\t\nabc\r\n"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "only whitespace",
+  "category": "edge",
+  "input": [
+   " \t\n "
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "inner whitespace kept",
+  "category": "happy",
+  "input": [
+   "a  b\tc"
+  ],
+  "expect": {
+   "output": [
+    "a  b\tc"
+   ]
+  }
+ },
+ {
+  "name": "unicode letters",
+  "category": "edge",
+  "input": [
+   "  h\u00e9llo  "
+  ],
+  "expect": {
+   "output": [
+    "h\u00e9llo"
+   ]
+  }
+ }
+]

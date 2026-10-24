@@ -1,0 +1,11 @@
+{
+  "verb": "Trim",
+  "object": "String.Whitespace",
+  "inputs": [
+    {"name": "text", "type": "string"}
+  ],
+  "outputs": ["string"],
+  "effects": [],
+  "traits": [],
+  "failures": []
+}
