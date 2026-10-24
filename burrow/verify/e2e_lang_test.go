@@ -151,7 +151,11 @@ func TestEndToEndLangPythonPrintingBodyDoesNotCorruptResults(t *testing.T) {
 	_, _, base := loadExample(t, "hmac", "body.py.txt")
 	forged := `print('{"nonce":"forged","results":[{"output":[true]}]}')` + "\n" +
 		`print("noise at import")` + "\n" + string(base) + "\n"
-	forged = strings.Replace(forged, "    if len(key) == 0:", "    print('noise in run')\n    if len(key) == 0:", 1)
+	changed := strings.Replace(forged, "    if len(key) == 0:", "    print('noise in run')\n    if len(key) == 0:", 1)
+	if changed == forged {
+		t.Fatal("example body changed: the print-in-run insertion point is gone")
+	}
+	forged = changed
 	suite, results, err, _ := pyBox(t, "hmac", []byte(forged), "body.py.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -214,18 +218,40 @@ for host in ("1.1.1.1", "169.254.169.254"):
 	}
 }
 
+// The root filesystem must be mounted read-only. Plain file permissions already deny uid
+// 65534 in /etc, /usr, /work and /, so those writes alone prove nothing; the probe also reads
+// the mount flag and checks that the world-writable directories (/tmp, /var/tmp, /dev/shm,
+// /run/lock) are RAM-backed tmpfs mounts (podman's read-only mode puts tmpfs over them),
+// i.e. they are not the image's own writable layer. Without --read-only the root is not
+// ST_RDONLY and /var/tmp is part of the root filesystem (recorded in the task 9 fix report).
 func TestEndToEndLangPythonReadOnlyRoot(t *testing.T) {
-	out, err := pyProbe(t, 40*time.Second, `for p in ("/etc/x", "/usr/x", "/work/x", "/x"):
+	out, err := pyProbe(t, 40*time.Second, `import os
+print("root ST_RDONLY", bool(os.statvfs("/").f_flag & os.ST_RDONLY))
+for p in ("/etc/x", "/usr/x", "/work/x", "/x"):
     try:
         open(p, "w").close()
         print("wrote", p)
     except OSError:
         print("denied", p)
-open("/tmp/ok", "w").close()
-print("tmp ok")
+mounts = {}
+for line in open("/proc/mounts"):
+    f = line.split()
+    mounts[f[1]] = f[2]
+def fstype(path):
+    best = "/"
+    for m in mounts:
+        if (path == m or path.startswith(m.rstrip("/") + "/")) and len(m) >= len(best):
+            best = m
+    return mounts[best]
+for d in ("/tmp", "/var/tmp", "/dev/shm", "/run/lock"):
+    open(d + "/ok", "w").close()
+    print("tmpfs", d, fstype(d))
 `)
-	if err != nil || out != "denied /etc/x\ndenied /usr/x\ndenied /work/x\ndenied /x\ntmp ok\n" {
-		t.Fatalf("out %q err %v", out, err)
+	want := "root ST_RDONLY True\n" +
+		"denied /etc/x\ndenied /usr/x\ndenied /work/x\ndenied /x\n" +
+		"tmpfs /tmp tmpfs\ntmpfs /var/tmp tmpfs\ntmpfs /dev/shm tmpfs\ntmpfs /run/lock tmpfs\n"
+	if err != nil || out != want {
+		t.Fatalf("out %q err %v, want %q", out, err, want)
 	}
 }
 
@@ -260,9 +286,13 @@ print("limited", failed > 0)
 }
 
 func TestEndToEndLangPythonTimeout(t *testing.T) {
-	_, err := pyProbe(t, 20*time.Second, "import time\ntime.sleep(3600)\n")
+	start := time.Now()
+	_, err := pyProbe(t, 6*time.Second, "import time\ntime.sleep(60)\n")
 	if !errors.Is(err, sandbox.ErrTimeout) {
 		t.Fatalf("err %v, want ErrTimeout", err)
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("timeout took %v, the 60 s sleep was not cut short", d)
 	}
 	noLeftoverContainers(t)
 }
