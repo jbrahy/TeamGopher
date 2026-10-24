@@ -1,0 +1,10 @@
+# Base pinned to the multi-arch OCI image INDEX (lists linux/arm64 v8, amd64, ...) of perl:5.42-slim.
+# Provenance: GET https://registry-1.docker.io/v2/library/perl/manifests/5.42-slim with
+# Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+# (Docker-Content-Digest header); the body of the pinned digest hashes to the digest itself and lists linux/arm64 v8.
+FROM docker.io/library/perl:5.42-slim@sha256:49851f8407371c3a429a72503e04c1eedef2a63d4e0dbe29b068534652e6e5e4
+# Hardening: no setuid/setgid files (nothing is installed at run time; no network). The smoke check loads
+# every core module the Perl plug-in lets a body use, plus the ones the generated harness needs.
+RUN mkdir -p /work \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && perl -MJSON::PP -MDigest::SHA -MMIME::Base64 -MList::Util -MScalar::Util -MEncode -MUnicode::Normalize -MMath::BigInt -MMath::BigFloat -e 1
