@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/TeamGopher/burrow/build"
@@ -41,22 +42,46 @@ type BuildStart struct {
 }
 
 // BuildInfo is the state of one build. Rendering is the served rendering and
-// is set only for a verified build. ErrorClass is set for a failed build.
+// is set for a verified build, and for an unconfirmed generate build once its
+// vectors are confirmed (before that it is nil). ErrorClass is set for a
+// failed build. Kind is translate or generate; VectorsSource, Correlation,
+// VectorsProposed and VectorsAccepted are set for generate builds when known.
+// History lists the attempts in order, without their detail text.
 type BuildInfo struct {
 	ID, Key, Lang, Status, ErrorClass string
+	Kind, VectorsSource, Correlation  string
 	Attempts                          int
+	VectorsProposed, VectorsAccepted  *int
+	History                           []AttemptInfo
 	Rendering                         *RenderingInfo
 	CreatedAt                         time.Time
 	FinishedAt                        *time.Time
+}
+
+// AttemptInfo is one recorded attempt of a build.
+type AttemptInfo struct {
+	Attempt  int
+	Status   string
+	Duration time.Duration
 }
 
 // buildRunner is the part of *build.Builder the service uses; tests replace it.
 type buildRunner interface {
 	Prepare(ctx context.Context, hash, lang, origin string) (served *catalog.Rendering, buildID string, err error)
 	Run(ctx context.Context, buildID string) (build.Result, error)
+	PrepareGenerate(ctx context.Context, req build.GenerateRequest) (build.GenerateStart, error)
+	RunGenerate(ctx context.Context, buildID string) (build.Result, error)
 }
 
-type buildJob struct{ id, slot string }
+// buildJob is one queued job. kind is "translate" or "generate"; slot is
+// hash + "/" + lang.
+type buildJob struct{ id, slot, kind string }
+
+// hash returns the intent hash of the job's slot.
+func (j buildJob) hash() string {
+	h, _, _ := strings.Cut(j.slot, "/")
+	return h
+}
 
 // builder returns the build runner, or nil when builds are not configured.
 func (s *Service) builder() buildRunner {
@@ -139,7 +164,7 @@ func (s *Service) finishFailed(j buildJob, class string) {
 	fctx, cancel := context.WithTimeout(context.Background(), failTimeout)
 	defer cancel()
 	if err := s.Catalog.FinishBuild(fctx, j.id, "failed", nil, class); err == nil {
-		s.buildLog("build id=%s failed class=%s", j.id, class)
+		s.buildLog("build id=%s kind=%s failed class=%s", j.id, j.kind, class)
 	}
 }
 
@@ -161,14 +186,31 @@ func (s *Service) runJob(ctx context.Context, j buildJob) {
 	}()
 	bctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
-	res, err := s.builder().Run(bctx, j.id)
+	b := s.builder()
+	run := b.Run
+	if j.kind == "generate" {
+		run = b.RunGenerate
+	}
+	res, err := run(bctx, j.id)
 	switch {
 	case err == nil:
-		s.buildLog("build id=%s verified attempts=%d", j.id, res.Attempts)
+		switch {
+		case j.kind != "generate":
+			s.buildLog("build id=%s kind=translate verified attempts=%d", j.id, res.Attempts)
+		case res.Unconfirmed:
+			s.buildLog("build id=%s kind=generate unconfirmed attempts=%d model_calls=%d", j.id, res.Attempts, res.ModelCalls)
+		default:
+			s.buildLog("build id=%s kind=generate verified attempts=%d model_calls=%d", j.id, res.Attempts, res.ModelCalls)
+			s.embedServed(j)
+		}
 	default:
 		var f *build.Failed
 		if errors.As(err, &f) {
-			s.buildLog("build id=%s failed class=%s attempts=%d", j.id, f.Class, f.Attempts)
+			if j.kind == "generate" {
+				s.buildLog("build id=%s kind=generate failed class=%s attempts=%d model_calls=%d", j.id, f.Class, f.Attempts, f.ModelCalls)
+			} else {
+				s.buildLog("build id=%s kind=translate failed class=%s attempts=%d", j.id, f.Class, f.Attempts)
+			}
 			break
 		}
 		// Run failed before it could finish the row itself (for example a
@@ -179,6 +221,16 @@ func (s *Service) runJob(ctx context.Context, j buildJob) {
 		}
 		done = true
 		s.finishFailed(j, class)
+	}
+}
+
+// embedServed embeds the function of a job whose rendering is now served,
+// best effort: a failure is logged as a class and nothing else.
+func (s *Service) embedServed(j buildJob) {
+	var r StoreResult
+	s.embed(context.Background(), j.hash(), &r)
+	if r.EmbedError != "" {
+		s.buildLog("build id=%s embed failed class=%s", j.id, strings.ReplaceAll(r.EmbedError, " ", "_"))
 	}
 }
 
@@ -274,7 +326,7 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 		return out, nil
 	}
 	s.active[slot] = id
-	s.jobs <- buildJob{id: id, slot: slot}
+	s.jobs <- buildJob{id: id, slot: slot, kind: "translate"}
 	out.ID = id
 	return out, nil
 }
@@ -294,8 +346,18 @@ func (s *Service) BuildStatus(ctx context.Context, id string) (BuildInfo, error)
 		return BuildInfo{}, err
 	}
 	out := BuildInfo{ID: bd.ID, Key: key, Lang: bd.Lang, Status: bd.Status, ErrorClass: bd.ErrorClass,
+		Kind: bd.Kind, VectorsSource: bd.VectorsSource, Correlation: bd.Correlation,
+		VectorsProposed: bd.VectorsProposed, VectorsAccepted: bd.VectorsAccepted,
 		Attempts: bd.Attempts, CreatedAt: bd.CreatedAt, FinishedAt: bd.FinishedAt}
-	if bd.Status == "verified" {
+	attempts, err := s.Catalog.BuildAttempts(ctx, id)
+	if err != nil {
+		return BuildInfo{}, err
+	}
+	for _, a := range attempts {
+		out.History = append(out.History, AttemptInfo{Attempt: a.Attempt, Status: a.Status, Duration: a.Duration})
+	}
+	if bd.Status == "verified" || bd.Status == "unconfirmed" {
+		// VerifiedBody serves nothing while the suite is unconfirmed.
 		r, err := s.Catalog.VerifiedBody(ctx, bd.IntentHash, bd.Lang)
 		switch {
 		case err == nil:

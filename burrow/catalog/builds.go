@@ -17,6 +17,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// ErrActiveBuild is returned by CreateGenerateBuild when the function already
+// has a queued or running generate build.
+var ErrActiveBuild = errors.New("function already has an active generate build")
+
 // ErrBuildLockTimeout is returned by LockBuild when the lock stayed held for
 // the whole wait.
 var ErrBuildLockTimeout = errors.New("build lock wait timed out")
@@ -152,7 +156,8 @@ func (s *Store) CreateBuild(ctx context.Context, hash, lang, origin, translator 
 // CreateGenerateBuild records a queued generate build of (hash, go) and
 // returns its id. generator (stored in the translator column) must not be
 // empty. correlation is empty or matches ^[!-~]{1,128}$. The error wraps
-// ErrNotFound for an unknown function.
+// ErrNotFound for an unknown function and ErrActiveBuild when the function
+// already has a queued or running generate build.
 func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator, correlation string) (string, error) {
 	if err := validateHash(hash); err != nil {
 		return "", err
@@ -170,17 +175,61 @@ func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator
 	if err != nil {
 		return "", err
 	}
-	_, err = s.pool.Exec(ctx,
-		`insert into builds (id, intent_hash, lang, origin, status, translator, kind, correlation)
-		 values ($1, $2, 'go', $3, 'queued', $4, 'generate', nullif($5, ''))`,
-		id, hash, origin, generator, correlation)
-	if isFKViolation(err) {
-		return "", fmt.Errorf("create generate build %s: %w", hash, ErrNotFound)
-	}
+	// The function row lock serializes creators, so the check and the insert
+	// cannot interleave with another creator for the same function.
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return "", fmt.Errorf("begin create generate build: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockFunction(ctx, tx, hash); errors.Is(err, ErrNotFound) {
+		return "", fmt.Errorf("create generate build %s: %w", hash, ErrNotFound)
+	} else if err != nil {
+		return "", err
+	}
+	var active int
+	if err := tx.QueryRow(ctx,
+		`select count(*) from builds where intent_hash = $1 and lang = 'go' and kind = 'generate' and status in ('queued', 'running')`,
+		hash).Scan(&active); err != nil {
 		return "", fmt.Errorf("create generate build %s: %w", hash, err)
 	}
+	if active > 0 {
+		return "", fmt.Errorf("create generate build %s: %w", hash, ErrActiveBuild)
+	}
+	if _, err := tx.Exec(ctx,
+		`insert into builds (id, intent_hash, lang, origin, status, translator, kind, correlation)
+		 values ($1, $2, 'go', $3, 'queued', $4, 'generate', nullif($5, ''))`,
+		id, hash, origin, generator, correlation); err != nil {
+		return "", fmt.Errorf("create generate build %s: %w", hash, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("commit create generate build %s: %w", hash, err)
+	}
 	return id, nil
+}
+
+// ActiveBuild returns the id and status (queued or running) of the build of
+// the given kind that is waiting or running for (hash, go), or an error
+// wrapping ErrNotFound when there is none. CreateGenerateBuild allows at most
+// one such generate build per function.
+func (s *Store) ActiveBuild(ctx context.Context, hash, kind string) (id, status string, err error) {
+	if err := validateHash(hash); err != nil {
+		return "", "", err
+	}
+	if kind != "translate" && kind != "generate" {
+		return "", "", fmt.Errorf("kind %q must be translate or generate", kind)
+	}
+	err = s.pool.QueryRow(ctx,
+		`select id, status from builds
+		 where intent_hash = $1 and lang = 'go' and kind = $2 and status in ('queued', 'running')
+		 order by created_at limit 1`, hash, kind).Scan(&id, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", fmt.Errorf("active build %s: %w", hash, ErrNotFound)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("active build %s: %w", hash, err)
+	}
+	return id, status, nil
 }
 
 // StartGenerate moves a queued generate build to running. It has no
@@ -343,6 +392,11 @@ func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int
 		return fmt.Errorf("finish build %s: %w", id, err)
 	}
 	if tag.RowsAffected() == 0 {
+		if status == "unconfirmed" {
+			if b, gerr := s.GetBuild(ctx, id); gerr == nil && b.Kind != "generate" {
+				return fmt.Errorf("build %s is a %s build; only a generate build can finish unconfirmed", id, b.Kind)
+			}
+		}
 		return fmt.Errorf("build %s not in state running or queued", id)
 	}
 	return nil

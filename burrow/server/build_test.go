@@ -39,8 +39,17 @@ func (f fakeTr) Translate(ctx context.Context, _ translate.Request) (string, err
 
 // fakeRunner prepares through a real builder and runs through run.
 type fakeRunner struct {
-	b   *build.Builder
-	run func(ctx context.Context, id string) (build.Result, error)
+	b      *build.Builder
+	run    func(ctx context.Context, id string) (build.Result, error)
+	runGen func(ctx context.Context, id string) (build.Result, error)
+}
+
+func (f *fakeRunner) PrepareGenerate(ctx context.Context, req build.GenerateRequest) (build.GenerateStart, error) {
+	return f.b.PrepareGenerate(ctx, req)
+}
+
+func (f *fakeRunner) RunGenerate(ctx context.Context, id string) (build.Result, error) {
+	return f.runGen(ctx, id)
 }
 
 func (f *fakeRunner) Prepare(ctx context.Context, hash, lang, origin string) (*catalog.Rendering, string, error) {
@@ -76,7 +85,7 @@ func newBuildEnv(t *testing.T, n int) *buildEnv {
 }
 
 func (e *buildEnv) useRunner(run func(ctx context.Context, id string) (build.Result, error)) {
-	e.svc.runner = &fakeRunner{b: &build.Builder{Store: e.st, Translator: fakeTr{}}, run: run}
+	e.svc.runner = &fakeRunner{b: &build.Builder{Store: e.st, Translator: fakeTr{}, Writer: fakeWriter{}}, run: run}
 }
 
 func buildCount(t *testing.T, pool *pgxpool.Pool) int {
@@ -437,14 +446,14 @@ func TestBuildPanicFinishesInternal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitLog("id=" + first.ID + " failed class=internal")
+	waitLog("id=" + first.ID + " kind=translate failed class=internal")
 	// the worker survived the panic: a second build runs and a database
 	// error from Run finishes it as upstream
 	second, err := env.svc.StartBuild(context.Background(), env.hashes[1], "python")
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitLog("id=" + second.ID + " failed class=upstream")
+	waitLog("id=" + second.ID + " kind=translate failed class=upstream")
 	for id, class := range map[string]string{first.ID: "internal", second.ID: "upstream"} {
 		if info, err := env.svc.BuildStatus(context.Background(), id); err != nil || info.Status != "failed" || info.ErrorClass != class {
 			t.Fatalf("%s: %+v %v", id, info, err)

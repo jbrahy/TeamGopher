@@ -1137,8 +1137,10 @@ func TestStoreNonGoReusesIdenticalBody(t *testing.T) {
 	}
 }
 
-// unconfirmModelSuite turns the stored suite of hash into an unconfirmed
-// model suite, as a concurrent generate would have left it.
+// unconfirmModelSuite simulates the state a generate job leaves: it rewrites
+// the stored suite of hash in place as an unconfirmed model suite. No job ran
+// and no rendering was retired or re-verified, so tests use it only to
+// observe the served gate, not to reproduce a real generate.
 func unconfirmModelSuite(t *testing.T, pool *pgxpool.Pool, hash string) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(),

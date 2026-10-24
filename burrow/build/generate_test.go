@@ -557,6 +557,19 @@ func TestGeneratePrepareErrors(t *testing.T) {
 	}
 }
 
+// insertSecondJob queues a second generate build for the function by SQL: the
+// catalog refuses a second active one, but RunGenerate must stay correct
+// without that guard.
+func (g *genEnv) insertSecondJob(t *testing.T, id string) string {
+	t.Helper()
+	if _, err := g.pool.Exec(context.Background(),
+		`insert into builds (id, intent_hash, lang, origin, status, translator, kind)
+		 values ($1, $2, 'go', 'cli', 'queued', 'x/g1', 'generate')`, id, g.hash); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func TestGenerateConcurrentSerialize(t *testing.T) {
 	g := newGenEnv(t)
 	started := make(chan struct{})
@@ -574,10 +587,13 @@ func TestGenerateConcurrentSerialize(t *testing.T) {
 	if err != nil || s1.BuildID == "" {
 		t.Fatalf("%+v %v", s1, err)
 	}
-	s2, err := b.PrepareGenerate(ctx, g.req(g.suite))
-	if err != nil || s2.BuildID == "" || s2.BuildID == s1.BuildID {
-		t.Fatalf("%+v %v", s2, err)
+	// The catalog allows one active generate build per function, so the
+	// second job is inserted directly: this test exercises the (hash, go)
+	// lock inside RunGenerate, which must hold even without that guard.
+	if _, err := b.PrepareGenerate(ctx, g.req(g.suite)); !errors.Is(err, catalog.ErrActiveBuild) {
+		t.Fatalf("second prepare: %v", err)
 	}
+	s2 := GenerateStart{BuildID: g.insertSecondJob(t, strings.Repeat("c", 32))}
 	type out struct {
 		res Result
 		err error
@@ -625,7 +641,7 @@ func TestGenerateSecondJobSeesPendingAfterLock(t *testing.T) {
 	b := g.genBuilder(w, newFV(t, genPass()))
 	ctx := context.Background()
 	s1, _ := b.PrepareGenerate(ctx, g.req(nil))
-	s2, _ := b.PrepareGenerate(ctx, g.req(nil))
+	s2 := GenerateStart{BuildID: g.insertSecondJob(t, strings.Repeat("d", 32))}
 	if _, err := b.RunGenerate(ctx, s1.BuildID); err != nil {
 		t.Fatal(err)
 	}

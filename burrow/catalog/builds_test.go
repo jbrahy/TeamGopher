@@ -890,8 +890,14 @@ func TestCorrelationRejected(t *testing.T) {
 		}
 	}
 	for _, c := range []string{"", "x", strings.Repeat("x", 128), "!~"} {
-		if _, err := s.CreateGenerateBuild(ctx, hash, "http", "qwen/g1", c); err != nil {
+		id, err := s.CreateGenerateBuild(ctx, hash, "http", "qwen/g1", c)
+		if err != nil {
 			t.Errorf("%q: %v", c, err)
+			continue
+		}
+		// one active generate build per function: end it before the next
+		if err := s.FinishBuild(ctx, id, "failed", nil, "x"); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if _, err := s.CreateGenerateBuild(ctx, hash, "http", "", ""); err == nil {
@@ -923,10 +929,6 @@ func TestStartGenerateOnlyGenerate(t *testing.T) {
 	if err := s.SetBuildVectors(ctx, tid, "model", intp(1), intp(1)); err == nil {
 		t.Error("vectors set on a translate build")
 	}
-	qid, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
-	if err := s.SetBuildVectors(ctx, qid, "model", intp(1), intp(1)); err == nil {
-		t.Error("vectors set on a queued generate build")
-	}
 	if err := s.SetBuildVectors(ctx, gid, "other", nil, nil); err == nil {
 		t.Error("bad source accepted")
 	}
@@ -944,6 +946,10 @@ func TestStartGenerateOnlyGenerate(t *testing.T) {
 	}
 	if err := s.SetBuildVectors(ctx, gid, "model", intp(1), intp(1)); err == nil {
 		t.Error("vectors set on a finished build")
+	}
+	qid, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+	if err := s.SetBuildVectors(ctx, qid, "model", intp(1), intp(1)); err == nil {
+		t.Error("vectors set on a queued generate build")
 	}
 }
 
@@ -1000,8 +1006,12 @@ func TestLatestBuild(t *testing.T) {
 func TestFailInterruptedSweepsGenerate(t *testing.T) {
 	s, hash := storeWithFunction(t)
 	ctx := context.Background()
+	other, _, err := s.Put(ctx, loadFixture(t, "retry_c.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	q, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "c1")
-	r, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "c2")
+	r, _ := s.CreateGenerateBuild(ctx, other.Hash, "http", "g", "c2")
 	if err := s.StartGenerate(ctx, r); err != nil {
 		t.Fatal(err)
 	}
@@ -1014,5 +1024,120 @@ func TestFailInterruptedSweepsGenerate(t *testing.T) {
 		if b.Status != "failed" || b.ErrorClass != "interrupted" || b.Kind != "generate" {
 			t.Errorf("%s: %+v", id, b)
 		}
+	}
+}
+
+func TestActiveBuild(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	if _, _, err := s.ActiveBuild(ctx, hash, "generate"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("empty: %v", err)
+	}
+	id, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+	got, status, err := s.ActiveBuild(ctx, hash, "generate")
+	if err != nil || got != id || status != "queued" {
+		t.Fatalf("queued: %q %q %v", got, status, err)
+	}
+	if err := s.StartGenerate(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, status, err = s.ActiveBuild(ctx, hash, "generate"); err != nil || got != id || status != "running" {
+		t.Fatalf("running: %q %q %v", got, status, err)
+	}
+	if _, _, err := s.ActiveBuild(ctx, hash, "translate"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other kind: %v", err)
+	}
+	if _, _, err := s.ActiveBuild(ctx, strings.Repeat("0", 64), "generate"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other function: %v", err)
+	}
+	if _, _, err := s.ActiveBuild(ctx, hash, "bogus"); err == nil {
+		t.Fatal("bad kind accepted")
+	}
+	if _, _, err := s.ActiveBuild(ctx, "nope", "generate"); err == nil {
+		t.Fatal("bad hash accepted")
+	}
+	if err := s.FinishBuild(ctx, id, "failed", nil, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ActiveBuild(ctx, hash, "generate"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("finished: %v", err)
+	}
+	// a translate build is active under its own kind
+	tid, _ := s.CreateBuild(ctx, hash, "go", "http", "q")
+	if got, _, err := s.ActiveBuild(ctx, hash, "translate"); err != nil || got != tid {
+		t.Fatalf("translate: %q %v", got, err)
+	}
+}
+
+func TestCreateGenerateBuildOneActive(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	first, err := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateGenerateBuild(ctx, hash, "http", "g", ""); !errors.Is(err, ErrActiveBuild) {
+		t.Fatalf("second while queued: %v", err)
+	}
+	if err := s.StartGenerate(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateGenerateBuild(ctx, hash, "http", "g", ""); !errors.Is(err, ErrActiveBuild) {
+		t.Fatalf("second while running: %v", err)
+	}
+	if err := s.FinishBuild(ctx, first, "failed", nil, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateGenerateBuild(ctx, hash, "http", "g", ""); err != nil {
+		t.Fatalf("after a failed job: %v", err)
+	}
+}
+
+func TestCreateGenerateBuildConcurrentOnlyOne(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	const n = 8
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ok, active := 0, 0
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				ok++
+			case errors.Is(err, ErrActiveBuild):
+				active++
+			default:
+				t.Errorf("unexpected: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 || active != n-1 {
+		t.Fatalf("created %d, rejected %d", ok, active)
+	}
+}
+
+func TestFinishUnconfirmedTranslateMessage(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	tid, _ := s.CreateBuild(ctx, hash, "python", "http", "q")
+	if err := s.StartBuild(ctx, tid, 1); err != nil {
+		t.Fatal(err)
+	}
+	err := s.FinishBuild(ctx, tid, "unconfirmed", intp(1), "")
+	if err == nil || !strings.Contains(err.Error(), "only a generate build can finish unconfirmed") {
+		t.Fatalf("message: %v", err)
+	}
+	// a finished generate build keeps the plain state message
+	gid, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+	_ = s.FinishBuild(ctx, gid, "failed", nil, "x")
+	if err := s.FinishBuild(ctx, gid, "unconfirmed", intp(1), ""); err == nil || !strings.Contains(err.Error(), "not in state running or queued") {
+		t.Fatalf("finished generate: %v", err)
 	}
 }

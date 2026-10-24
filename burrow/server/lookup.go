@@ -99,12 +99,15 @@ type RenderingInfo struct {
 // for none; Rendering is also nil for a hit with no verified rendering in the
 // requested language.
 // Considered lists the candidate keys checked for none.
+// AwaitingConfirmation is true only for an exact or similar hit in go with no
+// rendering, when a generated body waits for its vectors to be confirmed.
 type LookupResult struct {
-	Outcome    string
-	Key        string
-	Contract   *contract.Contract
-	Rendering  *RenderingInfo
-	Considered []string
+	Outcome              string
+	Key                  string
+	Contract             *contract.Contract
+	Rendering            *RenderingInfo
+	Considered           []string
+	AwaitingConfirmation bool
 }
 
 // serialVerifier lets one LLM verification run at a time across all callers.
@@ -201,6 +204,15 @@ func (s *Service) Lookup(ctx context.Context, c contract.Contract, lang string) 
 	case !errors.Is(err, catalog.ErrNotFound):
 		return LookupResult{}, fmt.Errorf("lookup load rendering: %w", err)
 	}
+	if out.Rendering == nil && lang == "go" {
+		_, err := s.Catalog.PendingBody(ctx, res.Key.Hash, "go")
+		switch {
+		case err == nil:
+			out.AwaitingConfirmation = true
+		case !errors.Is(err, catalog.ErrNotFound):
+			return LookupResult{}, fmt.Errorf("lookup load pending: %w", err)
+		}
+	}
 	return out, nil
 }
 
@@ -236,6 +248,10 @@ type StoreResult struct {
 // behavior is a candidate with one "(behavior)" failure. An embedding failure
 // does not fail the store. It returns ErrBusy at once when too many stores are
 // in flight.
+//
+// The Go reference of a non-Go store is read with VerifiedBody, so it is the
+// served rendering: a Go body that waits for the confirmation of a model suite
+// is no reference, and the store fails with verify.ErrNoReference.
 func (s *Service) Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte, lang string) (StoreResult, error) {
 	l, err := s.language(lang)
 	if err != nil {
