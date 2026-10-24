@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -44,12 +43,29 @@ type Rendering struct {
 	CreatedAt    time.Time
 }
 
-func validateRendering(r Rendering) error {
-	if !hexHashRE.MatchString(r.IntentHash) {
+func validateHash(hash string) error {
+	if !hexHashRE.MatchString(hash) {
 		return fmt.Errorf("intent_hash must be 64 lowercase hex characters")
 	}
-	if !langRE.MatchString(r.Lang) {
-		return fmt.Errorf("lang %q must match %s", r.Lang, langRE)
+	return nil
+}
+
+func validateLang(lang string) error {
+	if lang == "" {
+		return fmt.Errorf("lang must not be empty")
+	}
+	if !langRE.MatchString(lang) {
+		return fmt.Errorf("lang %q must match %s", lang, langRE)
+	}
+	return nil
+}
+
+func validateRendering(r Rendering) error {
+	if err := validateHash(r.IntentHash); err != nil {
+		return err
+	}
+	if err := validateLang(r.Lang); err != nil {
+		return err
 	}
 	if !hexHashRE.MatchString(r.BehaviorHash) {
 		return fmt.Errorf("behavior_hash must be 64 lowercase hex characters")
@@ -80,26 +96,13 @@ func isForeignKeyViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == pgForeignKeyCode
 }
 
-// canonicalSuite encodes s with object keys sorted and no insignificant
-// whitespace, so equal suites compare equal however they were written.
-func canonicalSuite(s vector.Suite) ([]byte, error) {
-	raw, err := json.Marshal(s)
-	if err != nil {
-		return nil, err
-	}
-	var v any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&v); err != nil {
-		return nil, err
-	}
-	return json.Marshal(v)
-}
-
 // PutVectors stores v for the function with the given intent hash. Vectors
 // are write-once: identical vectors are a no-op, different vectors return
 // ErrVectorsExist.
 func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) error {
+	if err := validateHash(hash); err != nil {
+		return fmt.Errorf("put vectors: %w", err)
+	}
 	body, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("encode vectors: %w", err)
@@ -116,19 +119,15 @@ func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) err
 	if tag.RowsAffected() == 1 {
 		return nil
 	}
-	stored, err := s.Vectors(ctx, hash)
+	// jsonb equality ignores key order and whitespace and compares numbers by
+	// value, so 1 and 1.0 count as identical.
+	var same bool
+	err = s.pool.QueryRow(ctx,
+		`select vectors = $2::jsonb from test_vectors where intent_hash = $1`, hash, body).Scan(&same)
 	if err != nil {
-		return fmt.Errorf("read existing vectors: %w", err)
+		return fmt.Errorf("compare vectors: %w", err)
 	}
-	a, err := canonicalSuite(stored)
-	if err != nil {
-		return fmt.Errorf("canonicalize stored vectors: %w", err)
-	}
-	b, err := canonicalSuite(v)
-	if err != nil {
-		return fmt.Errorf("canonicalize vectors: %w", err)
-	}
-	if !bytes.Equal(a, b) {
+	if !same {
 		return fmt.Errorf("put vectors %s: %w", hash, ErrVectorsExist)
 	}
 	return nil
@@ -137,6 +136,9 @@ func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) err
 // Vectors returns the suite stored for hash in its original order, or an
 // error wrapping ErrNotFound.
 func (s *Store) Vectors(ctx context.Context, hash string) (vector.Suite, error) {
+	if err := validateHash(hash); err != nil {
+		return nil, fmt.Errorf("vectors: %w", err)
+	}
 	var body []byte
 	err := s.pool.QueryRow(ctx, `select vectors from test_vectors where intent_hash = $1`, hash).Scan(&body)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -197,6 +199,12 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 // (hash, lang), or an error wrapping ErrNotFound. Candidate and retired
 // renderings are never returned.
 func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering, error) {
+	if err := validateHash(hash); err != nil {
+		return Rendering{}, fmt.Errorf("verified body: %w", err)
+	}
+	if err := validateLang(lang); err != nil {
+		return Rendering{}, fmt.Errorf("verified body: %w", err)
+	}
 	var r Rendering
 	err := s.pool.QueryRow(ctx,
 		`select intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at

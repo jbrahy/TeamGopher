@@ -58,6 +58,13 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal("connect test pool failed")
 	}
 	t.Cleanup(pool.Close)
+	var got string
+	if err := pool.QueryRow(ctx, "SELECT current_schema()").Scan(&got); err != nil {
+		t.Fatalf("select current_schema failed: %v", err)
+	}
+	if got != schema {
+		t.Fatalf("current_schema = %q, want %q", got, schema)
+	}
 	return pool
 }
 

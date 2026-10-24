@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/TeamGopher/burrow/vector"
 )
 
@@ -37,18 +39,20 @@ func TestPutRenderingValidation(t *testing.T) {
 		mod  func(*Rendering)
 		want string
 	}{
-		{"bad status", func(r *Rendering) { r.Status = "done" }, "status"},
-		{"empty lang", func(r *Rendering) { r.Lang = "" }, "lang"},
-		{"uppercase lang", func(r *Rendering) { r.Lang = "Go" }, "lang"},
-		{"lang with space", func(r *Rendering) { r.Lang = "go lang" }, "lang"},
-		{"short behavior hash", func(r *Rendering) { r.BehaviorHash = "abc" }, "behavior_hash"},
-		{"uppercase behavior hash", func(r *Rendering) { r.BehaviorHash = strings.Repeat("A", 64) }, "behavior_hash"},
-		{"short intent hash", func(r *Rendering) { r.IntentHash = "abc" }, "intent_hash"},
-		{"empty body", func(r *Rendering) { r.Body = "" }, "body"},
-		{"huge body", func(r *Rendering) { r.Body = strings.Repeat("x", 1<<20) }, "body"},
+		{"bad status", func(r *Rendering) { r.Status = "done" }, "must be candidate, verified or retired"},
+		{"empty lang", func(r *Rendering) { r.Lang = "" }, "lang must not be empty"},
+		{"uppercase lang", func(r *Rendering) { r.Lang = "Go" }, "must match"},
+		{"lang with space", func(r *Rendering) { r.Lang = "go lang" }, "must match"},
+		{"short behavior hash", func(r *Rendering) { r.BehaviorHash = "abc" }, "behavior_hash must be"},
+		{"uppercase behavior hash", func(r *Rendering) { r.BehaviorHash = strings.Repeat("A", 64) }, "behavior_hash must be"},
+		{"short intent hash", func(r *Rendering) { r.IntentHash = "abc" }, "intent_hash must be"},
+		{"uppercase intent hash", func(r *Rendering) { r.IntentHash = strings.Repeat("A", 64) }, "intent_hash must be"},
+		{"empty body", func(r *Rendering) { r.Body = "" }, "body must not be empty"},
+		{"huge body", func(r *Rendering) { r.Body = strings.Repeat("x", 1<<20) }, "body must be under"},
 		{"verified without verified_at", func(r *Rendering) { r.VerifiedAt = nil }, "verified rendering needs verified_at"},
 		{"verified with zero verified_at", func(r *Rendering) { r.VerifiedAt = &time.Time{} }, "verified rendering needs verified_at"},
-		{"candidate with verified_at", func(r *Rendering) { r.Status = "candidate" }, "verified_at"},
+		{"candidate with verified_at", func(r *Rendering) { r.Status = "candidate" }, "candidate rendering must not carry verified_at"},
+		{"retired with verified_at", func(r *Rendering) { r.Status = "retired" }, "retired rendering must not carry verified_at"},
 	}
 	s := NewStore(nil)
 	for _, c := range cases {
@@ -68,6 +72,7 @@ func TestValidateRenderingAcceptsValid(t *testing.T) {
 	if err := validateRendering(r); err != nil {
 		t.Fatal(err)
 	}
+	r.Body = strings.Repeat("x", 1<<20-1)
 	r.Lang = "sql/mysql"
 	r.Status = "candidate"
 	r.VerifiedAt = nil
@@ -309,7 +314,100 @@ func TestCheckRejectsVerifiedWithoutVerifiedAt(t *testing.T) {
 	_, err := s.pool.Exec(context.Background(),
 		`insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status)
 		 values ($1, 'go', 1, 'x', $2, $2, 'verified')`, hash, hashB)
-	if err == nil || !strings.Contains(err.Error(), "check") {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
 		t.Fatalf("err = %v, want check violation", err)
+	}
+	var def string
+	if err := s.pool.QueryRow(context.Background(),
+		`select pg_get_constraintdef(oid) from pg_constraint
+		 where conname = $1 and conrelid = 'renderings'::regclass`, pgErr.ConstraintName).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(def, "verified_at IS NOT NULL") || strings.Contains(def, "IN (") {
+		t.Fatalf("violated constraint %q is not the verified_at check: %s", pgErr.ConstraintName, def)
+	}
+}
+
+func TestHashAndLangValidatedBeforeDB(t *testing.T) {
+	s := NewStore(nil)
+	ctx := context.Background()
+	bad := strings.Repeat("A", 64)
+	if err := s.PutVectors(ctx, bad, nil); err == nil || !strings.Contains(err.Error(), "intent_hash must be") {
+		t.Fatalf("PutVectors err = %v", err)
+	}
+	if _, err := s.Vectors(ctx, "abc"); err == nil || !strings.Contains(err.Error(), "intent_hash must be") {
+		t.Fatalf("Vectors err = %v", err)
+	}
+	if _, err := s.VerifiedBody(ctx, bad, "go"); err == nil || !strings.Contains(err.Error(), "intent_hash must be") {
+		t.Fatalf("VerifiedBody hash err = %v", err)
+	}
+	if _, err := s.VerifiedBody(ctx, hashA, ""); err == nil || !strings.Contains(err.Error(), "lang must not be empty") {
+		t.Fatalf("VerifiedBody empty lang err = %v", err)
+	}
+	if _, err := s.VerifiedBody(ctx, hashA, "Go"); err == nil || !strings.Contains(err.Error(), "must match") {
+		t.Fatalf("VerifiedBody lang err = %v", err)
+	}
+}
+
+func TestPutVectorsIdempotentByValue(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	mk := func(in string) vector.Suite {
+		return testSuite(t, `[ {"name":"n","category":"happy","input":[`+in+`],"expect":{"output":[1]}} ]`)
+	}
+	if err := s.PutVectors(ctx, hash, mk(`{"a":1e2,"b":1.5e3}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutVectors(ctx, hash, mk(`{"a":1e2,"b":1.5e3}`)); err != nil {
+		t.Fatalf("exponent re-put: %v", err)
+	}
+	if err := s.PutVectors(ctx, hash, testSuite(t, `[{"expect":{"output":[1]},
+	  "input":[ {"b":1500, "a":100} ],"category":"happy","name":"n"}]`)); err != nil {
+		t.Fatalf("reordered re-put: %v", err)
+	}
+	if err := s.PutVectors(ctx, hash, mk(`{"a":1e2,"b":1.5e3}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutVectors(ctx, hash, mk(`{"a":101,"b":1500}`)); !errors.Is(err, ErrVectorsExist) {
+		t.Fatalf("one number differs: err = %v, want ErrVectorsExist", err)
+	}
+	if err := s.PutVectors(ctx, hash, mk(`{"a":100.0,"b":1500.0}`)); err != nil {
+		t.Fatalf("1 vs 1.0: %v", err)
+	}
+}
+
+func TestPutVectorsConcurrent(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	suites := []vector.Suite{
+		testSuite(t, `[{"name":"one","category":"happy","input":[1],"expect":{"output":[1]}}]`),
+		testSuite(t, `[{"name":"two","category":"happy","input":[2],"expect":{"output":[2]}}]`),
+	}
+	errs := make([]error, 6)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = s.PutVectors(ctx, hash, suites[i%2])
+		}()
+	}
+	wg.Wait()
+	got, err := s.Vectors(ctx, hash)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("vectors: %+v err=%v", got, err)
+	}
+	winner := 0
+	if got[0].Name == "two" {
+		winner = 1
+	}
+	for i, e := range errs {
+		if i%2 == winner && e != nil {
+			t.Fatalf("winner goroutine %d: %v", i, e)
+		}
+		if i%2 != winner && !errors.Is(e, ErrVectorsExist) {
+			t.Fatalf("loser goroutine %d: err = %v, want ErrVectorsExist", i, e)
+		}
 	}
 }
