@@ -41,17 +41,22 @@ const (
 )
 
 var (
-	buildIDRE    = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	errorClassRE = regexp.MustCompile(`^[a-z][a-z_]{0,39}$`)
+	buildIDRE     = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	errorClassRE  = regexp.MustCompile(`^[a-z][a-z_]{0,39}$`)
+	correlationRE = regexp.MustCompile(`^[!-~]{1,128}$`)
 )
 
 // Build is one recorded attempt to create a rendering in a language.
 type Build struct {
 	ID, IntentHash, Lang, Origin, Status, Translator, ErrorClass string
-	ReferenceVersion, Version                                    *int
-	Attempts                                                     int
-	CreatedAt                                                    time.Time
-	StartedAt, FinishedAt                                        *time.Time
+	// Kind is "translate" or "generate". VectorsSource and Correlation are
+	// empty when null; for a generate build Translator holds the generator name.
+	Kind, VectorsSource, Correlation string
+	ReferenceVersion, Version        *int
+	VectorsProposed, VectorsAccepted *int
+	Attempts                         int
+	CreatedAt                        time.Time
+	StartedAt, FinishedAt            *time.Time
 }
 
 // BuildAttempt is one translate-and-verify round of a build.
@@ -144,6 +149,111 @@ func (s *Store) CreateBuild(ctx context.Context, hash, lang, origin, translator 
 	return id, nil
 }
 
+// CreateGenerateBuild records a queued generate build of (hash, go) and
+// returns its id. generator (stored in the translator column) must not be
+// empty. correlation is empty or matches ^[!-~]{1,128}$. The error wraps
+// ErrNotFound for an unknown function.
+func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator, correlation string) (string, error) {
+	if err := validateHash(hash); err != nil {
+		return "", err
+	}
+	if err := validateOrigin(origin); err != nil {
+		return "", err
+	}
+	if generator == "" {
+		return "", fmt.Errorf("generator must not be empty")
+	}
+	if correlation != "" && !correlationRE.MatchString(correlation) {
+		return "", fmt.Errorf("correlation must match %s", correlationRE)
+	}
+	id, err := newBuildID()
+	if err != nil {
+		return "", err
+	}
+	_, err = s.pool.Exec(ctx,
+		`insert into builds (id, intent_hash, lang, origin, status, translator, kind, correlation)
+		 values ($1, $2, 'go', $3, 'queued', $4, 'generate', nullif($5, ''))`,
+		id, hash, origin, generator, correlation)
+	if isFKViolation(err) {
+		return "", fmt.Errorf("create generate build %s: %w", hash, ErrNotFound)
+	}
+	if err != nil {
+		return "", fmt.Errorf("create generate build %s: %w", hash, err)
+	}
+	return id, nil
+}
+
+// StartGenerate moves a queued generate build to running. It has no
+// reference rendering, so reference_version stays null.
+func (s *Store) StartGenerate(ctx context.Context, id string) error {
+	if err := validateBuildID(id); err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx,
+		`update builds set status = 'running', started_at = now()
+		 where id = $1 and kind = 'generate' and status = 'queued'`, id)
+	if err != nil {
+		return fmt.Errorf("start generate %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("build %s not a queued generate build", id)
+	}
+	return nil
+}
+
+// SetBuildVectors records where a running generate build got its vectors
+// ("caller" or "model") and, when known, how many the proposer returned and
+// how many survived validation (0 to 12 each, nil for unknown).
+func (s *Store) SetBuildVectors(ctx context.Context, id, source string, proposed, accepted *int) error {
+	if err := validateBuildID(id); err != nil {
+		return err
+	}
+	if source != "caller" && source != "model" {
+		return fmt.Errorf("vectors source %q must be caller or model", source)
+	}
+	for _, n := range []*int{proposed, accepted} {
+		if n != nil && (*n < 0 || *n > 12) {
+			return fmt.Errorf("vector count %d out of range 0 to 12", *n)
+		}
+	}
+	tag, err := s.pool.Exec(ctx,
+		`update builds set vectors_source = $2, vectors_proposed = $3, vectors_accepted = $4
+		 where id = $1 and kind = 'generate' and status = 'running'`, id, source, proposed, accepted)
+	if err != nil {
+		return fmt.Errorf("set build vectors %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("build %s not a running generate build", id)
+	}
+	return nil
+}
+
+// LatestBuild returns the id of the newest build (by finished_at) of the given
+// function, language, kind and status, or an error wrapping ErrNotFound.
+func (s *Store) LatestBuild(ctx context.Context, hash, lang, kind, status string) (string, error) {
+	if err := validateHash(hash); err != nil {
+		return "", err
+	}
+	if err := validateLang(lang); err != nil {
+		return "", err
+	}
+	if kind != "translate" && kind != "generate" {
+		return "", fmt.Errorf("kind %q must be translate or generate", kind)
+	}
+	var id string
+	err := s.pool.QueryRow(ctx,
+		`select id from builds
+		 where intent_hash = $1 and lang = $2 and kind = $3 and status = $4 and finished_at is not null
+		 order by finished_at desc, created_at desc limit 1`, hash, lang, kind, status).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("latest build %s: %w", hash, ErrNotFound)
+	}
+	if err != nil {
+		return "", fmt.Errorf("latest build %s: %w", hash, err)
+	}
+	return id, nil
+}
+
 // StartBuild moves a queued build to running against the given reference
 // rendering version.
 func (s *Store) StartBuild(ctx context.Context, id string, referenceVersion int) error {
@@ -189,7 +299,8 @@ func (s *Store) PutBuildAttempt(ctx context.Context, id string, a BuildAttempt) 
 }
 
 // FinishBuild moves a running or queued build to verified (version required,
-// no error class) or failed (no version). errorClass is a short machine word
+// no error class), unconfirmed (generate builds only: version required, no
+// error class) or failed (no version). errorClass is a short machine word
 // matching ^[a-z][a-z_]{0,39}$, or empty for none; free text belongs in an
 // attempt's detail.
 func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int, errorClass string) error {
@@ -207,16 +318,23 @@ func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int
 		if errorClass != "" {
 			return fmt.Errorf("a verified build cannot have an error class")
 		}
+	case "unconfirmed":
+		if version == nil {
+			return fmt.Errorf("an unconfirmed build needs a version")
+		}
+		if errorClass != "" {
+			return fmt.Errorf("an unconfirmed build cannot have an error class")
+		}
 	case "failed":
 		if version != nil {
 			return fmt.Errorf("a failed build cannot have a version")
 		}
 	default:
-		return fmt.Errorf("finish status %q must be verified or failed", status)
+		return fmt.Errorf("finish status %q must be verified, unconfirmed or failed", status)
 	}
 	tag, err := s.pool.Exec(ctx,
 		`update builds set status = $2, version = $3, error_class = nullif($4, ''), finished_at = now()
-		 where id = $1 and status in ('running', 'queued')`,
+		 where id = $1 and status in ('running', 'queued') and ($2 <> 'unconfirmed' or kind = 'generate')`,
 		id, status, version, errorClass)
 	if err != nil {
 		return fmt.Errorf("finish build %s: %w", id, err)
@@ -236,12 +354,14 @@ func (s *Store) GetBuild(ctx context.Context, id string) (Build, error) {
 	var b Build
 	err := s.pool.QueryRow(ctx,
 		`select b.id, b.intent_hash, b.lang, b.origin, b.status, b.translator, coalesce(b.error_class, ''),
-		        b.reference_version, b.version,
+		        b.kind, coalesce(b.vectors_source, ''), coalesce(b.correlation, ''),
+		        b.reference_version, b.version, b.vectors_proposed, b.vectors_accepted,
 		        (select count(*) from build_attempts a where a.build_id = b.id),
 		        b.created_at, b.started_at, b.finished_at
 		 from builds b where b.id = $1`, id).Scan(
 		&b.ID, &b.IntentHash, &b.Lang, &b.Origin, &b.Status, &b.Translator, &b.ErrorClass,
-		&b.ReferenceVersion, &b.Version, &b.Attempts, &b.CreatedAt, &b.StartedAt, &b.FinishedAt)
+		&b.Kind, &b.VectorsSource, &b.Correlation,
+		&b.ReferenceVersion, &b.Version, &b.VectorsProposed, &b.VectorsAccepted, &b.Attempts, &b.CreatedAt, &b.StartedAt, &b.FinishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Build{}, fmt.Errorf("get build %s: %w", id, ErrNotFound)
 	}

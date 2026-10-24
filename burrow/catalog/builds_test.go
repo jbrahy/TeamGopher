@@ -776,3 +776,240 @@ func TestBuildAttemptsList(t *testing.T) {
 		t.Fatal("bad id accepted")
 	}
 }
+
+func TestGenerateBuildLifecycle(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	id, err := s.CreateGenerateBuild(ctx, hash, "http", "qwen/g1", "job-42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.GetBuild(ctx, id)
+	if err != nil || b.Kind != "generate" || b.Lang != "go" || b.Status != "queued" || b.Correlation != "job-42" ||
+		b.Translator != "qwen/g1" || b.VectorsSource != "" || b.VectorsProposed != nil || b.VectorsAccepted != nil {
+		t.Fatalf("queued generate: %+v %v", b, err)
+	}
+	if err := s.StartGenerate(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBuild(ctx, id)
+	if b.Status != "running" || b.ReferenceVersion != nil || b.StartedAt == nil {
+		t.Fatalf("running generate: %+v", b)
+	}
+	if err := s.SetBuildVectors(ctx, id, "model", intp(9), intp(8)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutBuildAttempt(ctx, id, BuildAttempt{Attempt: 1, Status: "generator_error", Detail: "bad json"}); err != nil {
+		t.Fatalf("generator_error attempt: %v", err)
+	}
+	if err := s.PutBuildAttempt(ctx, id, BuildAttempt{Attempt: 2, Status: "verified"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishBuild(ctx, id, "unconfirmed", intp(1), ""); err != nil {
+		t.Fatalf("finish unconfirmed: %v", err)
+	}
+	b, err = s.GetBuild(ctx, id)
+	if err != nil || b.Status != "unconfirmed" || b.Kind != "generate" || b.Version == nil || *b.Version != 1 ||
+		b.Attempts != 2 || b.Correlation != "job-42" || b.VectorsSource != "model" ||
+		b.VectorsProposed == nil || *b.VectorsProposed != 9 || b.VectorsAccepted == nil || *b.VectorsAccepted != 8 ||
+		b.FinishedAt == nil || b.ErrorClass != "" {
+		t.Fatalf("finished generate: %+v %v", b, err)
+	}
+	// a translate build reads back as kind translate with no generate fields
+	tid, _ := s.CreateBuild(ctx, hash, "python", "cli", "q")
+	tb, _ := s.GetBuild(ctx, tid)
+	if tb.Kind != "translate" || tb.Correlation != "" || tb.VectorsSource != "" || tb.VectorsProposed != nil {
+		t.Fatalf("translate build: %+v", tb)
+	}
+	// vectors may be set to caller with nil counts
+	cid, _ := s.CreateGenerateBuild(ctx, hash, "cli", "qwen/g1", "")
+	if err := s.StartGenerate(ctx, cid); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBuildVectors(ctx, cid, "caller", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	cb, _ := s.GetBuild(ctx, cid)
+	if cb.VectorsSource != "caller" || cb.VectorsProposed != nil || cb.Correlation != "" {
+		t.Fatalf("caller vectors: %+v", cb)
+	}
+}
+
+func TestUnconfirmedNeedsVersion(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	id, _ := s.CreateGenerateBuild(ctx, hash, "http", "qwen/g1", "")
+	if err := s.StartGenerate(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishBuild(ctx, id, "unconfirmed", nil, ""); err == nil {
+		t.Fatal("unconfirmed without version accepted")
+	}
+	if err := s.FinishBuild(ctx, id, "unconfirmed", intp(1), "oops"); err == nil {
+		t.Fatal("unconfirmed with error class accepted")
+	}
+	if b, _ := s.GetBuild(ctx, id); b.Status != "running" {
+		t.Fatalf("status %s", b.Status)
+	}
+}
+
+func TestUnconfirmedOnlyForGenerate(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	id, _ := s.CreateBuild(ctx, hash, "python", "http", "q")
+	if err := s.StartBuild(ctx, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishBuild(ctx, id, "unconfirmed", intp(1), ""); err == nil {
+		t.Fatal("translate build finished unconfirmed")
+	}
+	if b, _ := s.GetBuild(ctx, id); b.Status != "running" {
+		t.Fatalf("status %s", b.Status)
+	}
+}
+
+func TestGenerateMustBeGo(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	_, err := s.pool.Exec(ctx,
+		`insert into builds (id, intent_hash, lang, origin, status, translator, kind)
+		 values ($1, $2, 'python', 'http', 'queued', 'q', 'generate')`, strings.Repeat("a", 32), hash)
+	if err == nil {
+		t.Fatal("generate build with lang python accepted by the CHECK")
+	}
+}
+
+func TestCorrelationRejected(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	for name, c := range map[string]string{
+		"space": "a b", "control": "a\x01b", "newline": "a\nb", "long": strings.Repeat("x", 129), "nonascii": "café",
+	} {
+		if _, err := s.CreateGenerateBuild(ctx, hash, "http", "qwen/g1", c); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	for _, c := range []string{"", "x", strings.Repeat("x", 128), "!~"} {
+		if _, err := s.CreateGenerateBuild(ctx, hash, "http", "qwen/g1", c); err != nil {
+			t.Errorf("%q: %v", c, err)
+		}
+	}
+	if _, err := s.CreateGenerateBuild(ctx, hash, "http", "", ""); err == nil {
+		t.Error("empty generator accepted")
+	}
+	if _, err := s.CreateGenerateBuild(ctx, hash, "ftp", "g", ""); err == nil {
+		t.Error("bad origin accepted")
+	}
+	if _, err := s.CreateGenerateBuild(ctx, strings.Repeat("0", 64), "http", "g", ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown function: %v", err)
+	}
+}
+
+func TestStartGenerateOnlyGenerate(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	tid, _ := s.CreateBuild(ctx, hash, "python", "http", "q")
+	if err := s.StartGenerate(ctx, tid); err == nil {
+		t.Fatal("StartGenerate moved a translate build")
+	}
+	gid, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+	if err := s.StartGenerate(ctx, gid); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartGenerate(ctx, gid); err == nil {
+		t.Fatal("second StartGenerate accepted")
+	}
+	// SetBuildVectors: running generate only
+	if err := s.SetBuildVectors(ctx, tid, "model", intp(1), intp(1)); err == nil {
+		t.Error("vectors set on a translate build")
+	}
+	qid, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+	if err := s.SetBuildVectors(ctx, qid, "model", intp(1), intp(1)); err == nil {
+		t.Error("vectors set on a queued generate build")
+	}
+	if err := s.SetBuildVectors(ctx, gid, "other", nil, nil); err == nil {
+		t.Error("bad source accepted")
+	}
+	if err := s.SetBuildVectors(ctx, gid, "model", intp(13), intp(1)); err == nil {
+		t.Error("proposed 13 accepted")
+	}
+	if err := s.SetBuildVectors(ctx, gid, "model", intp(1), intp(-1)); err == nil {
+		t.Error("accepted -1 accepted")
+	}
+	if err := s.FinishBuild(ctx, gid, "failed", nil, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBuildVectors(ctx, gid, "model", intp(1), intp(1)); err == nil {
+		t.Error("vectors set on a finished build")
+	}
+}
+
+func TestLatestBuild(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	if _, err := s.LatestBuild(ctx, hash, "go", "generate", "unconfirmed"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("empty: %v", err)
+	}
+	mk := func(status string) string {
+		id, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "")
+		if err := s.StartGenerate(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		if status == "unconfirmed" {
+			if err := s.FinishBuild(ctx, id, "unconfirmed", intp(1), ""); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := s.FinishBuild(ctx, id, status, nil, "x"); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	u1 := mk("unconfirmed")
+	f1 := mk("failed")
+	u2 := mk("unconfirmed")
+	// make the order unambiguous even if the clock did not tick
+	for i, id := range []string{u1, f1, u2} {
+		if _, err := s.pool.Exec(ctx, `update builds set finished_at = now() + make_interval(secs => $2) where id = $1`,
+			id, float64(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.LatestBuild(ctx, hash, "go", "generate", "unconfirmed")
+	if err != nil || got != u2 {
+		t.Fatalf("latest unconfirmed %s %v, want %s", got, err, u2)
+	}
+	got, err = s.LatestBuild(ctx, hash, "go", "generate", "failed")
+	if err != nil || got != f1 {
+		t.Fatalf("latest failed %s %v, want %s", got, err, f1)
+	}
+	// a running (unfinished) build is never "latest finished": nothing matches
+	if _, err := s.LatestBuild(ctx, hash, "go", "translate", "unconfirmed"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("wrong kind: %v", err)
+	}
+	if _, err := s.LatestBuild(ctx, hash, "python", "generate", "failed"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("wrong lang: %v", err)
+	}
+	if _, err := s.LatestBuild(ctx, hash, "go", "bogus", "failed"); err == nil {
+		t.Fatal("bad kind accepted")
+	}
+}
+
+func TestFailInterruptedSweepsGenerate(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	q, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "c1")
+	r, _ := s.CreateGenerateBuild(ctx, hash, "http", "g", "c2")
+	if err := s.StartGenerate(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.FailInterruptedBuilds(ctx, "http")
+	if err != nil || n != 2 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	for _, id := range []string{q, r} {
+		b, _ := s.GetBuild(ctx, id)
+		if b.Status != "failed" || b.ErrorClass != "interrupted" || b.Kind != "generate" {
+			t.Errorf("%s: %+v", id, b)
+		}
+	}
+}
