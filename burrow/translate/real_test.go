@@ -22,7 +22,11 @@ func TestRealTranslate(t *testing.T) {
 	if model == "" {
 		model = "qwen3.6-35b-a3b"
 	}
-	cj, err := os.ReadFile("../examples/trim/contract.json")
+	ex := os.Getenv("BURROW_EXAMPLES_DIR")
+	if ex == "" {
+		ex = "../examples"
+	}
+	cj, err := os.ReadFile(ex + "/trim/contract.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +34,7 @@ func TestRealTranslate(t *testing.T) {
 	if err := json.Unmarshal(cj, &c); err != nil {
 		t.Fatal(err)
 	}
-	ref, err := os.ReadFile("../examples/trim/body.go.txt")
+	ref, err := os.ReadFile(ex + "/trim/body.go.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
