@@ -1,0 +1,191 @@
+# Burrow HTTP API
+
+Burrow serves lookup and store over HTTP for GopherMind. Only loopback is supported: the service listens on
+`127.0.0.1:8085` on devbox, next to GopherMind. There is no TLS and no public listener.
+
+All requests and responses are JSON, UTF-8. Every response carries `Content-Type: application/json; charset=utf-8`,
+`Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `X-Request-Id` (16 hex characters, also in the
+server log, so a failure can be matched to a log line).
+
+## Authentication
+
+Every endpoint except `GET /healthz` needs `Authorization: Bearer <token>`. The token is the contents of
+`/etc/burrow/token` (override with `BURROW_TOKEN_FILE`). A missing, malformed or wrong token gets 401 with
+`WWW-Authenticate: Bearer`.
+
+```
+Authorization: Bearer 0123456789abcdef0123456789abcdef0123456789
+```
+
+`POST` requests must send `Content-Type: application/json` (an optional `; charset=utf-8` is fine). Anything else
+is 415 with code `invalid_request`.
+
+## Limits
+
+- Request body: 4 MiB (4194304 bytes). A larger body is 413 with code `invalid_request`.
+- Request JSON is strict: unknown fields, trailing data after the JSON object and a missing required field are 400.
+- A stored Go body must be under the catalog limit (`catalog.MaxBodyBytes`), vectors at most 1000 entries.
+- At most 4 stores run at once. A fifth gets 429.
+- A request is cut off after 4 minutes. A store can wait for the host-wide sandbox lock, so allow up to 5 minutes
+  on the client side for `POST /v1/store`.
+
+## Error envelope
+
+Every non-2xx response has this shape:
+
+```json
+{"error":{"code":"invalid_request","message":"contract: verb must not be empty"}}
+```
+
+| Status | code | When | What to do |
+|---|---|---|---|
+| 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile | fix the request, do not retry as is |
+| 401 | `unauthorized` | missing or wrong token | check the token file |
+| 404 | `not_found` | unknown route, unknown key, or a known key with no verified Go rendering (key endpoint) | treat as a miss |
+| 405 | `invalid_request` | wrong method for a known path | fix the call |
+| 409 | `conflict` | store: the function already has a different vector suite | vectors are write-once; use the stored suite or a new contract |
+| 413 | `invalid_request` | body over 4 MiB | send less |
+| 415 | `invalid_request` | wrong content type | send `application/json` |
+| 429 | `busy` | too many stores in flight; carries `Retry-After: 30` | retry after 30 seconds |
+| 500 | `internal` | a bug (panic); message is generic | report with the `X-Request-Id` |
+| 502 | `upstream` | embedder, LLM, sandbox (podman error, timeout, output too large) or database failure; message is always `upstream failure`, details only in the server log | retry with backoff (for example 5 s, 15 s, 45 s, then give up); a lookup that keeps failing is a miss |
+
+A body that fails to compile is the caller's fault, so it is 400 with the compiler output (capped at 2048 bytes,
+control characters other than newline and tab removed):
+
+```json
+{"error":{"code":"invalid_request","message":"body failed to compile: main.go:12:9: undefined: foo"}}
+```
+
+## GET /healthz
+
+No auth. Reveals nothing else.
+
+```
+GET /healthz
+200 {"status":"ok"}
+```
+
+## POST /v1/lookup
+
+Request: `{"contract": <burrow-contract/v1 JSON>}`. The contract is parsed strictly (unknown fields rejected).
+
+```json
+{"contract":{
+  "verb":"Verify","object":"HMAC.Signature",
+  "inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"},{"name":"signature","type":"bytes"}],
+  "outputs":["bool"],"effects":[],"traits":["constant time","sha256"],"failures":["invalid_input"]}}
+```
+
+Response 200, a hit with a verified Go rendering:
+
+```json
+{"outcome":"exact","key":"hmac/signature/validate@bc103e9a75b9",
+ "contract":{"verb":"Verify","object":"HMAC.Signature","inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"},{"name":"signature","type":"bytes"}],"outputs":["bool"],"effects":[],"traits":["constant time","sha256"],"failures":["invalid_input"]},
+ "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"},
+ "considered":[],"eligible":true}
+```
+
+- `outcome` is `exact` (same intent key), `similar` (a near match the verifier approved) or `none`.
+- For `none`, `key`, `contract` and `rendering` are `null` and `considered` lists the candidate keys that were checked.
+- `rendering` is `null` when the function is known but has no verified Go rendering. Treat it as a miss.
+- `considered` is always an array, never `null`.
+- `verified_at` is RFC 3339 in UTC with `Z`.
+- `eligible` is `false` when the queried or the stored contract has a non-empty `effects` list. It is informational:
+  lookups are never blocked.
+- Candidates (renderings whose vectors failed) are never returned by lookup and are not embedded.
+
+```json
+{"outcome":"none","key":null,"contract":null,"rendering":null,"considered":["hmac/signature/validate@bc103e9a75b9"],"eligible":true}
+```
+
+### Use the stored contract's parameter order
+
+The intent key ignores both the order of `inputs` and the order of `outputs` (`Canonical()` sorts them). After a
+hit, the stored rendering takes its inputs and returns its outputs in the order of the STORED contract in the
+response, which can differ from the order you asked with. Call the rendering with the stored `contract.inputs`
+order and read results in the stored `contract.outputs` order.
+
+### The `origin` mapping for GopherMind
+
+| Situation | origin |
+|---|---|
+| `exact` or `similar`, and `rendering` is not null | `reused` |
+| `none`, or a hit with `rendering: null` | `lookup_missed` |
+| the contract has a non-empty `effects` list (`eligible: false`) | `not_eligible` |
+
+## POST /v1/store
+
+Request: the contract, a positional vector suite and the Go body as one JSON string.
+
+```json
+{"contract":{...},"vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":["CwsLCwsLCwsLCwsLCwsLCwsLCws=","SGkgVGhlcmU=","sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="],"expect":{"output":[true]}}],
+ "body":"package main\n\nfunc Run(in In) (Out, error) {\n\t...\n}\n"}
+```
+
+Response 200 (verified):
+
+```json
+{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"failures":[]}
+```
+
+A body that fails some vectors is a normal 200 with `status` `candidate` and up to 10 failures (texts capped at 200
+bytes). It is stored as a candidate, never returned by lookup, and not embedded:
+
+```json
+{"key":"hmac/signature/validate@bc103e9a75b9","created":false,"status":"candidate","version":2,"behavior":"","embedded":false,
+ "failures":[{"vector":"rfc4231 case 1 valid","expected":"true","actual":"false"}]}
+```
+
+`embedded: false` on a verified store means the embedder failed; the function is stored and verified but will not
+be found by similarity until `burrow embed` is run (an exact lookup still finds it). `created` says whether the
+contract was new.
+
+Errors: 400 for an invalid contract, vectors or body (including a compile failure), 409 when vectors differ from the
+stored suite, 429 when busy, 502 for upstream failures.
+
+### Pure-leaf eligibility (what the Go plug-in accepts)
+
+- The contract's `effects` must be empty. A contract with effects is rejected by store (400) and reported
+  `not_eligible` by lookup.
+- Standard library only.
+- The body is `package main` with exactly `func Run(in In) (Out, error)`, against the `In` and `Out` types generated
+  from the contract (inputs become fields of `In`, outputs `R0`, `R1`, ... of `Out`). It must not declare `init` or
+  `main`.
+- Failures are returned with `Fail(FailXxx)` using the constants generated from the contract's `failures` list
+  (`invalid_input` becomes `FailInvalidInput`).
+- Forbidden imports: `os`, `net`, `net/http`, `os/exec`, `syscall`, `unsafe`, `plugin`, `runtime/debug`.
+- Vectors are JSON with positional `input` and `expect.output` arrays in the contract's order, bytes as base64, and
+  integers within 2^53 in magnitude. A vector that expects a failure uses `"expect":{"failure":"invalid_input"}`.
+- Vectors are write-once per function: re-sending the same suite is fine, a different suite is 409.
+
+## GET /v1/functions/{key}/go
+
+Returns the latest verified Go rendering. `{key}` is `path@prefix` (a path, `@`, then 12 to 64 lowercase hex
+characters) or the full 64 hex hash, URL-encoded once. The path contains `/` and the separator is `@`, so encode
+them as `%2F` and `%40`:
+
+```
+GET /v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/go
+GET /v1/functions/<64 hex characters>/go
+```
+
+A key that still contains `%` after one decoding (double encoding), a missing `/go` suffix, a malformed key or an
+ambiguous prefix is 400. An unknown key, or one without a verified Go rendering, is 404.
+
+```json
+{"key":"hmac/signature/validate@bc103e9a75b9",
+ "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"}}
+```
+
+## Operating notes
+
+- `burrow serve` reads `BURROW_DSN`, `BURROW_TOKEN_FILE` (default `/etc/burrow/token`), `BURROW_ADDR` (default
+  `127.0.0.1:8085`), `BURROW_EMBED_URL` and `BURROW_EMBED_MODEL`, `BURROW_LLM_URL` and `BURROW_LLM_MODEL`. It refuses
+  to start, before touching the database or the port, when the token file is missing, empty, under 32 bytes, readable
+  by other users or a symlink, or when the address is not a loopback IP literal with a numeric port
+  (`BURROW_ALLOW_NONLOOPBACK=1` overrides the address check; it is not supported on devbox).
+- Each request logs one line: route, status, duration, remote address, request id and an error class. The key
+  endpoint is logged as `GET /v1/functions/{key}/go`. Bodies, keys, contract text, the token and the DSN are never
+  logged.
+- SIGINT or SIGTERM shuts down gracefully: in-flight requests get 10 seconds to finish.
