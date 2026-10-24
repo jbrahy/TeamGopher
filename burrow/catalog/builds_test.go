@@ -351,19 +351,153 @@ func TestLockBuildCancelledWhileWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	polled := make(chan struct{}, 1)
+	afterBuildLockPoll = func() {
+		select {
+		case polled <- struct{}{}:
+		default:
+		}
+	}
+	t.Cleanup(func() { afterBuildLockPoll = nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() { _, err := s.LockBuild(ctx, h, "python", time.Minute); errc <- err }()
-	for pool.Stat().AcquiredConns() < 2 { // the waiter holds its own connection
-		time.Sleep(10 * time.Millisecond)
+	select {
+	case <-polled: // the waiter has tried once and is now between polls
+	case <-time.After(10 * time.Second):
+		t.Fatal("waiter never polled")
 	}
 	cancel()
-	err = <-errc
+	select {
+	case err = <-errc:
+	case <-time.After(10 * time.Second):
+		t.Fatal("waiter ignored cancellation")
+	}
 	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrBuildLockTimeout) {
 		t.Fatalf("err = %v", err)
 	}
 	unlock()
 	waitIdle(t, pool)
+}
+
+func TestLockBuildPreCancelledKeepsConnection(t *testing.T) {
+	s, pool := newTestStore(t)
+	// warm one connection and remember its backend pid
+	var pid int
+	if err := pool.QueryRow(context.Background(), `select pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.LockBuild(ctx, lockHash(t), "python", time.Second); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if got := pool.Stat().TotalConns(); got < 1 {
+		t.Fatalf("pool dropped its connection: %d", got)
+	}
+	var pid2 int
+	if err := pool.QueryRow(context.Background(), `select pg_backend_pid()`).Scan(&pid2); err != nil || pid2 != pid {
+		t.Fatalf("connection was replaced: %d -> %d (%v)", pid, pid2, err)
+	}
+}
+
+// smallPool returns a pool of max connections on the same schema as pool.
+func smallPool(t *testing.T, pool *pgxpool.Pool, max int32) *pgxpool.Pool {
+	t.Helper()
+	var schema string
+	if err := pool.QueryRow(context.Background(), "select current_schema()").Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(os.Getenv("BURROW_TEST_DSN"))
+	if err != nil {
+		t.Fatal("parse dsn failed")
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	cfg.MaxConns = max
+	p, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal("connect small pool failed")
+	}
+	t.Cleanup(p.Close)
+	return p
+}
+
+// Waiters must not keep pooled connections between polls: with 6 waiters on a
+// pool of 3 the holder must still get connections, and every waiter must get
+// the lock in turn.
+func TestLockBuildWaitersDoNotStarvePool(t *testing.T) {
+	_, big := newTestStore(t)
+	small := smallPool(t, big, 3)
+	s := NewStore(small)
+	ctx, cancelAll := context.WithCancel(context.Background())
+	t.Cleanup(cancelAll) // runs before small.Close so a failed test cannot hang on it
+	key, _, err := s.Put(ctx, loadFixture(t, "retry_a.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := s.LockBuild(ctx, key.Hash, "python", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const waiters = 6
+	var started, done sync.WaitGroup
+	var mu sync.Mutex
+	inside, maxInside, got := 0, 0, 0
+	errs := make([]error, waiters)
+	started.Add(waiters)
+	for i := 0; i < waiters; i++ {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			started.Done()
+			u, err := s.LockBuild(ctx, key.Hash, "python", 120*time.Second)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			mu.Lock()
+			inside++
+			got++
+			maxInside = max(maxInside, inside)
+			mu.Unlock()
+			// other waiters may be mid-poll, so only a bound holds; the
+			// leak check is waitIdle at the end
+			if held := small.Stat().AcquiredConns(); held < 1 || held > 3 {
+				t.Errorf("waiter holding the lock sees %d acquired connections", held)
+			}
+			mu.Lock()
+			inside--
+			mu.Unlock()
+			u()
+		}()
+	}
+	started.Wait()
+	// the holder keeps working through the pool while all waiters poll
+	for i := 0; i < 3; i++ {
+		qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		r := validRendering()
+		r.IntentHash, r.Lang, r.Status, r.VerifiedAt = key.Hash, "python", "candidate", nil
+		_, err := s.PutRendering(qctx, r)
+		cancel()
+		if err != nil {
+			t.Fatalf("holder starved on iteration %d: %v", i, err)
+		}
+		time.Sleep(buildLockPoll)
+	}
+	if held := small.Stat().AcquiredConns(); held > 3 {
+		t.Fatalf("acquired %d", held)
+	}
+	unlock()
+	done.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("waiter %d: %v", i, err)
+		}
+	}
+	if got != waiters || maxInside != 1 {
+		t.Fatalf("got=%d maxInside=%d", got, maxInside)
+	}
+	waitIdle(t, small)
 }
 
 // waitIdle fails unless every pooled connection is back in the pool.
@@ -463,18 +597,35 @@ func TestBuildLockKeySpaceDisjointFromBigint(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	var got bool
-	err = pool.QueryRow(ctx,
-		`select pg_try_advisory_xact_lock((4242::bigint << 32) | (hashtext($1)::bigint & 4294967295))`,
-		"build/"+h+"/python").Scan(&got)
-	if err != nil || !got {
-		t.Fatalf("bigint twin blocked: got=%v err=%v", got, err)
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	err = pool.QueryRow(ctx, `select pg_try_advisory_lock(hashtextextended($1, 0))`, h+"/python").Scan(&got)
-	if err != nil || !got {
-		t.Fatalf("rendering key blocked: got=%v err=%v", got, err)
+	defer conn.Release()
+	try := func(q string, args ...any) bool {
+		var got bool
+		if err := conn.QueryRow(ctx, q, args...).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	_, _ = pool.Exec(ctx, `select pg_advisory_unlock_all()`)
+	// positive control: the same two-int key is held by the lock's session
+	if try(`select pg_try_advisory_lock($1, hashtext($2))`, buildLockClass, "build/"+h+"/python") {
+		t.Fatal("same-space key was granted to a second session")
+	}
+	twin := `(4242::bigint << 32) | (hashtext($1)::bigint & 4294967295)`
+	if !try(`select pg_try_advisory_lock(`+twin+`)`, "build/"+h+"/python") {
+		t.Fatal("bigint twin blocked by the two-int lock")
+	}
+	if !try(`select pg_advisory_unlock(`+twin+`)`, "build/"+h+"/python") {
+		t.Fatal("unlock of bigint twin failed")
+	}
+	if !try(`select pg_try_advisory_lock(hashtextextended($1, 0))`, h+"/python") {
+		t.Fatal("rendering key blocked by the build lock")
+	}
+	if !try(`select pg_advisory_unlock(hashtextextended($1, 0))`, h+"/python") {
+		t.Fatal("unlock of rendering key failed")
+	}
 }
 
 // A holder whose session dies (a crash, a dropped connection) loses the lock;
@@ -494,7 +645,8 @@ func TestLockBuildReleasedOnClose(t *testing.T) {
 	var pid int
 	err = pool.QueryRow(context.Background(),
 		`select pid from pg_locks where locktype = 'advisory' and classid = $1
-		   and objid = hashtext($2)::oid and granted`, buildLockClass, "build/"+h+"/python").Scan(&pid)
+		   and objid = hashtext($2)::oid and objsubid = 2
+		   and database = (select oid from pg_database where datname = current_database()) and granted`, buildLockClass, "build/"+h+"/python").Scan(&pid)
 	if err != nil {
 		t.Fatalf("find holder session: %v", err)
 	}
@@ -547,5 +699,57 @@ func TestLockBuildConcurrentSerialization(t *testing.T) {
 	}
 	if maxInside != 1 {
 		t.Fatalf("%d builders held the lock at once", maxInside)
+	}
+}
+
+func TestErrorClassValidation(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	bad := []string{"Timeout", "two words", "actual: want 3 got 4", strings.Repeat("a", 41), "1abc", "a-b", "a\n"}
+	for _, ec := range bad {
+		id, _ := s.CreateBuild(ctx, hash, "python", "cli", "q")
+		if err := s.FinishBuild(ctx, id, "failed", nil, ec); err == nil {
+			t.Errorf("error class %q accepted", ec)
+		}
+		if b, _ := s.GetBuild(ctx, id); b.Status != "queued" {
+			t.Errorf("%q changed the build to %s", ec, b.Status)
+		}
+	}
+	// the table CHECK holds even without the Go guard
+	id, _ := s.CreateBuild(ctx, hash, "python", "cli", "q")
+	if _, err := s.pool.Exec(ctx,
+		`update builds set status = 'failed', finished_at = now(), error_class = 'Bad Text' where id = $1`, id); err == nil {
+		t.Fatal("CHECK did not reject a free-text error class")
+	}
+	for _, ec := range []string{"", "timeout", "behavior_mismatch", strings.Repeat("a", 40), "interrupted"} {
+		id, _ := s.CreateBuild(ctx, hash, "python", "cli", "q")
+		if err := s.FinishBuild(ctx, id, "failed", nil, ec); err != nil {
+			t.Errorf("error class %q rejected: %v", ec, err)
+			continue
+		}
+		b, _ := s.GetBuild(ctx, id)
+		if b.ErrorClass != ec {
+			t.Errorf("stored %q, want %q", b.ErrorClass, ec)
+		}
+		var isNull bool
+		s.pool.QueryRow(ctx, `select error_class is null from builds where id = $1`, id).Scan(&isNull)
+		if isNull != (ec == "") {
+			t.Errorf("%q: null=%v", ec, isNull)
+		}
+	}
+}
+
+func TestFinishRejectsInconsistentArguments(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	id, _ := s.CreateBuild(ctx, hash, "python", "cli", "q")
+	if err := s.FinishBuild(ctx, id, "failed", intp(1), "timeout"); err == nil || !strings.Contains(err.Error(), "version") {
+		t.Fatalf("failed with version: %v", err)
+	}
+	if err := s.FinishBuild(ctx, id, "verified", intp(1), "timeout"); err == nil || !strings.Contains(err.Error(), "error class") {
+		t.Fatalf("verified with error class: %v", err)
+	}
+	if b, _ := s.GetBuild(ctx, id); b.Status != "queued" {
+		t.Fatalf("status %s", b.Status)
 	}
 }

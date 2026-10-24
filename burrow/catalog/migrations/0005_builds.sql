@@ -11,6 +11,7 @@ CREATE TABLE builds (
     created_at        timestamptz NOT NULL DEFAULT now(),
     started_at        timestamptz,
     finished_at       timestamptz,
+    CHECK (error_class IS NULL OR error_class ~ '^[a-z][a-z_]{0,39}$'),
     CHECK (status <> 'verified' OR version IS NOT NULL),
     CHECK (status NOT IN ('verified','failed') OR finished_at IS NOT NULL)
 );

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ErrBuildLockTimeout is returned by LockBuild when the lock stayed held for
@@ -39,7 +40,10 @@ const (
 	maxBuildAttempt = 4
 )
 
-var buildIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var (
+	buildIDRE    = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	errorClassRE = regexp.MustCompile(`^[a-z][a-z_]{0,39}$`)
+)
 
 // Build is one recorded attempt to create a rendering in a language.
 type Build struct {
@@ -184,25 +188,36 @@ func (s *Store) PutBuildAttempt(ctx context.Context, id string, a BuildAttempt) 
 	return nil
 }
 
-// FinishBuild moves a running or queued build to verified (version required)
-// or failed.
+// FinishBuild moves a running or queued build to verified (version required,
+// no error class) or failed (no version). errorClass is a short machine word
+// matching ^[a-z][a-z_]{0,39}$, or empty for none; free text belongs in an
+// attempt's detail.
 func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int, errorClass string) error {
 	if err := validateBuildID(id); err != nil {
 		return err
+	}
+	if errorClass != "" && !errorClassRE.MatchString(errorClass) {
+		return fmt.Errorf("error class must match %s", errorClassRE)
 	}
 	switch status {
 	case "verified":
 		if version == nil {
 			return fmt.Errorf("a verified build needs a version")
 		}
+		if errorClass != "" {
+			return fmt.Errorf("a verified build cannot have an error class")
+		}
 	case "failed":
+		if version != nil {
+			return fmt.Errorf("a failed build cannot have a version")
+		}
 	default:
 		return fmt.Errorf("finish status %q must be verified or failed", status)
 	}
 	tag, err := s.pool.Exec(ctx,
 		`update builds set status = $2, version = $3, error_class = nullif($4, ''), finished_at = now()
 		 where id = $1 and status in ('running', 'queued')`,
-		id, status, version, cleanDetail(errorClass))
+		id, status, version, errorClass)
 	if err != nil {
 		return fmt.Errorf("finish build %s: %w", id, err)
 	}
@@ -238,7 +253,10 @@ func (s *Store) GetBuild(ctx context.Context, id string) (Build, error) {
 
 // FailInterruptedBuilds marks every queued or running build of the given
 // origin failed with error class "interrupted" and returns how many it
-// changed. A service calls it at startup for its own origin.
+// changed. It is only correct at single-instance startup for one origin: it
+// cannot tell a build another live process is still running from an
+// interrupted one. The service startup code must call it, once, before it
+// accepts work.
 func (s *Store) FailInterruptedBuilds(ctx context.Context, origin string) (int, error) {
 	if err := validateOrigin(origin); err != nil {
 		return 0, err
@@ -259,6 +277,9 @@ func (s *Store) FailInterruptedBuilds(ctx context.Context, origin string) (int, 
 // to call more than once and does not depend on ctx: it unlocks with a fresh
 // 5 second context and, if that fails, closes the connection so the session
 // lock dies with it. The caller must always run unlock, normally with defer.
+// A waiter holds no pooled connection between polls (each poll acquires one
+// and returns it when the lock was not granted), so waiters cannot exhaust the
+// pool and starve the holder; only the holder keeps a connection.
 // The lock spans processes and a crashed holder loses it with its connection.
 func (s *Store) LockBuild(ctx context.Context, hash, lang string, wait time.Duration) (unlock func(), err error) {
 	if err := validateHash(hash); err != nil {
@@ -268,33 +289,44 @@ func (s *Store) LockBuild(ctx context.Context, hash, lang string, wait time.Dura
 		return nil, err
 	}
 	name := "build/" + hash + "/" + lang
-	conn, err := s.pool.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, err)
-	}
 	deadline := time.Now().Add(wait)
+	var conn *pgxpool.Conn
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, err)
+		}
+		c, err := s.pool.Acquire(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, err)
+		}
+		if err := ctx.Err(); err != nil {
+			c.Release() // nothing was sent: the connection is healthy
+			return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, err)
+		}
 		var got bool
-		if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1, hashtext($2))`,
+		if err := c.QueryRow(ctx, `select pg_try_advisory_lock($1, hashtext($2))`,
 			buildLockClass, name).Scan(&got); err != nil {
 			// the lock may have been granted before the error: drop the session
-			_ = conn.Conn().Close(context.Background())
-			conn.Release()
+			_ = c.Conn().Close(context.Background())
+			c.Release()
 			return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, err)
 		}
 		if got {
+			conn = c
 			break
+		}
+		c.Release() // not granted: a waiter keeps no connection between polls
+		if afterBuildLockPoll != nil {
+			afterBuildLockPoll()
 		}
 		left := time.Until(deadline)
 		if left <= 0 {
-			conn.Release()
 			return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, ErrBuildLockTimeout)
 		}
 		timer := time.NewTimer(min(buildLockPoll, left))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			conn.Release()
 			return nil, fmt.Errorf("lock build %s %s: %w", hash, lang, ctx.Err())
 		case <-timer.C:
 		}
@@ -313,3 +345,6 @@ func (s *Store) LockBuild(ctx context.Context, hash, lang string, wait time.Dura
 		})
 	}, nil
 }
+
+// afterBuildLockPoll is a test hook called after each poll that did not get the lock.
+var afterBuildLockPoll func()
