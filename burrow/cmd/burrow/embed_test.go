@@ -156,6 +156,12 @@ func verifyAll(t *testing.T, admin *pgxpool.Pool, schema string) {
 	if _, err := admin.Exec(context.Background(), q); err != nil {
 		t.Fatal("insert verified renderings failed")
 	}
+	// A rendering is served (searchable, embeddable) only with a caller suite.
+	sq := "insert into " + schema + ".test_vectors (intent_hash, vectors, source) " +
+		"select intent_hash, '[]'::jsonb, 'caller' from " + schema + ".functions on conflict do nothing"
+	if _, err := admin.Exec(context.Background(), sq); err != nil {
+		t.Fatal("insert caller suites failed")
+	}
 }
 
 func TestRunEmbedDB(t *testing.T) {

@@ -62,11 +62,15 @@ func (e *canceledError) Error() string {
 }
 
 // exitCodeFor is the exit code of a failed command: 130 for a canceled
-// build, 1 otherwise.
+// build, 3 for an unconfirmed generate, 1 otherwise.
 func exitCodeFor(err error) int {
 	var ce *canceledError
-	if errors.As(err, &ce) {
+	var ue *unconfirmedError
+	switch {
+	case errors.As(err, &ce):
 		return 130
+	case errors.As(err, &ue):
+		return exitUnconfirmed
 	}
 	return 1
 }

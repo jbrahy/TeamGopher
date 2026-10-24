@@ -16,7 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TeamGopher/burrow/build"
 	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/generate"
 	"github.com/TeamGopher/burrow/llm"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -367,5 +369,37 @@ func TestCacheName(t *testing.T) {
 	}
 	if got := cacheName("qwen3.6-35b-a3b"); got != "qwen3.6-35b-a3b/p4" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestServeWiresWriter(t *testing.T) {
+	serveEnv(t)
+	t.Setenv("BURROW_LLM_MODEL", "wired-model")
+	var p serveProbe
+	deps := p.deps()
+	var got *build.Builder
+	deps.builderReady = func(b *build.Builder) { got = b }
+	ctx, cancel := context.WithCancel(context.Background())
+	var errb syncBuffer
+	done := make(chan int, 1)
+	go func() { done <- runServe(ctx, &errb, deps) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(errb.String(), "listening on") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if got == nil || got.Writer == nil || got.Writer.Name() != "wired-model/"+generate.PromptVersion {
+		t.Fatalf("writer not wired: %+v", got)
+	}
+
+	// a bad model address refuses before the database or the port
+	t.Setenv("BURROW_LLM_URL", "nothing")
+	var q serveProbe
+	var eb syncBuffer
+	if code := runServe(context.Background(), &eb, q.deps()); code != 1 || q.pool != 0 || q.listen != 0 {
+		t.Fatalf("exit %d pool %d listen %d", code, q.pool, q.listen)
 	}
 }

@@ -34,6 +34,8 @@ type serveDeps struct {
 	listen   func(network, addr string) (net.Listener, error)
 	// sweepBuilds fails the builds a crash left queued or running.
 	sweepBuilds func(ctx context.Context, st *catalog.Store, origin string) (int, error)
+	// builderReady, if set, sees the service's builder before it serves.
+	builderReady func(*build.Builder)
 }
 
 func realServeDeps() serveDeps {
@@ -98,6 +100,10 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err != nil {
 		return fail(err)
 	}
+	writer, err := newWriter()
+	if err != nil {
+		return fail(err)
+	}
 	dsn := os.Getenv("BURROW_DSN")
 	if dsn == "" {
 		return fail(errors.New("BURROW_DSN not set"))
@@ -128,7 +134,10 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	svc.CacheLog = func(line string) { logger.Print(line) }
 	svc.BuildLog = func(line string) { logger.Print(line) }
 	svc.Builder = &build.Builder{Store: store, Runner: sandbox.Runner{}, Translator: translator,
-		Logf: func(format string, args ...any) { logger.Printf(format, args...) }}
+		Writer: writer, Logf: func(format string, args ...any) { logger.Printf(format, args...) }}
+	if deps.builderReady != nil {
+		deps.builderReady(svc.Builder)
+	}
 	if swept > 0 {
 		logger.Printf("failed %d interrupted builds", swept)
 	}

@@ -26,10 +26,13 @@ const usage = `usage: burrow <command>
   key <contract.json>
   store <contract.json>
   find <contract.json>
+  generate <contract.json> [<vectors.json>]   (exit 3: unconfirmed)
   vectors [--replace] <key> <vectors.json>
+  vectors --show <key>
+  vectors --confirm <key> <suite sha256>
   verify [--lang L] <key> <body>
   get <key> <lang>
-  build <key> <lang> | --sweep
+  build <key> <lang> | --sweep   (--sweep fails cli rows of both build and generate)
   embed <key | --all>
   serve
   verdicts [--clear] [--verifier NAME]
@@ -80,7 +83,31 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return findOutput(ctx, pool, args[1])
 		})
+	case "generate":
+		vpath := ""
+		if len(args) == 3 {
+			vpath = args[2]
+		}
+		sctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		out, err = generateCommand(sctx, stderr, args[1], vpath)
+		stop()
 	case "vectors":
+		if args[1] == "--show" {
+			out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+				return vectorsShowOutput(ctx, catalog.NewStore(pool), args[2], stderr)
+			})
+			break
+		}
+		if args[1] == "--confirm" {
+			if !behaviorHashRE.MatchString(args[3]) {
+				err = errors.New("digest must be 64 lowercase hex characters")
+				break
+			}
+			out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+				return vectorsConfirmOutput(ctx, catalog.NewStore(pool), args[2], args[3])
+			})
+			break
+		}
 		replace, rest := args[1] == "--replace", args[1:]
 		if replace {
 			rest = args[2:]
@@ -139,7 +166,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprint(stdout, out)
 	if err != nil {
-		fmt.Fprintf(stderr, "burrow: %v\n", err)
+		var ue *unconfirmedError
+		if errors.As(err, &ue) {
+			fmt.Fprintln(stderr, ue)
+		} else {
+			fmt.Fprintf(stderr, "burrow: %v\n", err)
+		}
 		return exitCodeFor(err)
 	}
 	return 0
@@ -152,11 +184,16 @@ func validArgs(args []string) bool {
 	switch args[0] {
 	case "key", "store", "find":
 		return len(args) == 2
+	case "generate":
+		return len(args) == 2 || len(args) == 3
 	case "vectors":
-		if len(args) == 4 {
-			return args[1] == "--replace"
+		switch len(args) {
+		case 4:
+			return args[1] == "--replace" || args[1] == "--confirm"
+		case 3:
+			return args[1] == "--show" || (args[1] != "--replace" && args[1] != "--confirm")
 		}
-		return len(args) == 3 && args[1] != "--replace"
+		return false
 	case "verify":
 		if len(args) > 1 && args[1] == "--lang" {
 			return len(args) == 5 && args[2] != ""
