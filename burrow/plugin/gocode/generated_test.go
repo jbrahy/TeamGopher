@@ -128,6 +128,8 @@ The types In and Out, the function Fail and the Fail constants already exist in 
 and do not declare any name starting with Fail or harness, or the names failure, In or Out.
 Allowed imports, and no others: bytes, cmp, container/heap, container/list, crypto/hmac, crypto/md5, crypto/sha1, crypto/sha256, crypto/sha512, crypto/subtle, encoding/base64, encoding/binary, encoding/hex, encoding/json, errors, fmt, hash/crc32, hash/fnv, maps, math, math/big, math/bits, regexp, slices, sort, strconv, strings, unicode, unicode/utf16, unicode/utf8.
 No goroutines, no printing, no package-level variables that change after initialization, no comments.
+No channels, select or %p. Do not declare Go predeclared names (such as max, min, len, append, error, any) at package level, do not refer to names starting with harness, and declare methods only on types you declare.
+Package-level var initializers may not contain function literals and functions may not assign to package-level variables.
 The function must be deterministic: the same input always gives the same output.
 `
 	if got != want {
@@ -152,4 +154,90 @@ func TestGeneratedImportsSorted(t *testing.T) {
 			t.Errorf("duplicate %s", GeneratedImports[i])
 		}
 	}
+}
+
+func TestLintGeneratedRejectsRound1(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"forged append", genS("func append[S ~[]E, E any](s S, e ...E) S { return s }\n"), "append"},
+		{"forged recover", genS("func recover() any { return nil }\n"), "recover"},
+		{"forged len var", genS("var len = 3\n"), "len"},
+		{"forged true const", genS("const true = false\n"), "true"},
+		{"forged type error", genS("type error int\n"), "error"},
+		{"forged nil", genS("var nil = 1\n"), "nil"},
+		{"forged max", genS("func max(a, b int) int { return a }\n"), "max"},
+		{"harness call", genS("func g(s string) { if s == \"c\" { harnessFatal(\"bye\", nil) } }\n"), "harnessFatal"},
+		{"harness ref", genS("var f = harnessEncode\n"), "harnessEncode"},
+		{"harness selector", genS("type T struct{ harnessX int }\n"), "harnessX"},
+		{"main ref", genS("func g() { main() }\n"), "main"},
+		{"main local", genS("func g() { main := 1; _ = main }\n"), "main"},
+		{"failure ref", genS("func g() error { return &failure{kind: \"x\"} }\n"), "failure"},
+		{"chan type", genS("func g() { var c chan int; _ = c }\n"), "chan"},
+		{"make chan", genS("func g() { c := make(chan int, 1); _ = c }\n"), "chan"},
+		{"select", genS("func g(a, b <-chan int) { select { case <-a: case <-b: } }\n"), "chan"},
+		{"send", genS("func g(c chan<- int) { c <- 1 }\n"), "chan"},
+		{"close", genS("func g(x int) { close(nil) }\n"), "close"},
+		{"%p", genS("func g() string { return fmt.Sprintf(\"%p\", new(int)) }\n", "fmt"), "%p"},
+		{"%#p", genS("func g() string { return fmt.Sprintf(\"%#p\", new(int)) }\n", "fmt"), "%p"},
+		{"%[1]p", genS("func g() string { return fmt.Sprintf(\"%[1]p\", new(int)) }\n", "fmt"), "%p"},
+		{"%p escaped", genS("func g() string { return fmt.Sprintf(\"\\x25p\", new(int)) }\n", "fmt"), "%p"},
+		{"%p raw", genS("var s = `%p`\n"), "%p"},
+		{"global assign in func", genS("var calls int\nfunc g() { calls = 100 }\n"), "package-level variable"},
+		{"global op-assign", genS("var calls int\nfunc g() { calls += 1 }\n"), "package-level variable"},
+		{"global incdec", genS("var calls int\nfunc g() { calls++ }\n"), "package-level variable"},
+		{"global map write", genS("var m = map[string]int{}\nfunc g() { m[\"a\"] = 1 }\n"), "package-level variable"},
+		{"global field write", genS("type T struct{ a int }\nvar v T\nfunc g() { v.a = 1 }\n"), "package-level variable"},
+		{"global range assign", genS("var k int\nfunc g() { for k = range 3 {} }\n"), "package-level variable"},
+		{"global addr", genS("var calls int\nfunc g() *int { return &calls }\n"), "package-level variable"},
+		{"global delete", genS("var m = map[string]int{}\nfunc g() { delete(m, \"a\") }\n"), "package-level variable"},
+		{"global clear", genS("var m = map[string]int{}\nfunc g() { clear(m) }\n"), "package-level variable"},
+		{"funclit initializer", genS("var calls int\nvar _ = func() int { calls = 100; return 0 }()\n"), "function literal"},
+		{"funclit in composite", genS("var t = []func(){func() {}}\n"), "function literal"},
+		{"method on foreign type", genS("func (s string) X() {}\n"), "receiver"},
+		{"method on pointer foreign", genS("func (r *regexp.Regexp) X() {}\n", "regexp"), "receiver"},
+		{"method on In", genS("func (i In) X() {}\n"), "In"},
+	}
+	for _, c := range cases {
+		err := LintGenerated([]byte(c.body))
+		if err == nil {
+			t.Errorf("%s: accepted", c.name)
+			continue
+		}
+		if !errors.Is(err, plugin.ErrInput) {
+			t.Errorf("%s: %v does not match ErrInput", c.name, err)
+		}
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %q lacks %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestLintGeneratedAllowsRound1(t *testing.T) {
+	cases := map[string]string{
+		"local shadow of builtin":    genS("func g() int { len := 3; return len }\n"),
+		"local var write":            genS("func g() int { x := 1; x++; x += 2; return x }\n"),
+		"global read":                genS("var t = map[string]int{\"a\": 1}\nfunc g() int { return t[\"a\"] }\n"),
+		"global shadowed write":      genS("var x int\nfunc g() int { x := 1; x = 2; return x }\n"),
+		"param shadows global":       genS("var x int\nfunc g(x int) int { x = 2; return x }\n"),
+		"own type method":            genS("type T struct{ a int }\nfunc (t *T) X() { t.a = 1 }\nfunc (t T) Y() int { return t.a }\n"),
+		"generic own type method":    genS("type L[E any] struct{ a []E }\nfunc (l *L[E]) X() {}\n"),
+		"regexp global method call":  genS("var re = regexp.MustCompile(`a`)\nfunc g(s string) bool { return re.MatchString(s) }\n", "regexp"),
+		"percent literal":            genS("func g() string { return fmt.Sprintf(\"100%%p\") }\n", "fmt"),
+		"percent v":                  genS("func g() string { return fmt.Sprintf(\"%v %d\", 1, 2) }\n", "fmt"),
+		"block comment linkname":     genS("/*go:linkname g runtime.nanotime*/\nfunc g() {}\n"),
+		"identifier containing main": genS("func domain() {}\nvar mainly = 1\n"),
+	}
+	for name, body := range cases {
+		if err := LintGenerated([]byte(body)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func genS(rest string, imports ...string) string {
+	var b strings.Builder
+	b.WriteString("package main\n")
+	for _, p := range imports {
+		b.WriteString("import \"" + p + "\"\n")
+	}
+	return b.String() + rest + runFn
 }
