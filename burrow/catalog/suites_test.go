@@ -2,14 +2,12 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/TeamGopher/burrow/vector"
+	"time"
 )
 
 func storedSuiteRow(t *testing.T, s *Store, hash string) (source, proposer, by string, confirmed bool) {
@@ -495,6 +493,112 @@ func TestSuiteDigestStable(t *testing.T) {
 	if err != nil || d3 != d1 {
 		t.Fatalf("SuiteDigest = %s, %v", d3, err)
 	}
-	var _ vector.Suite = stored
-	var _ = json.Marshal
+}
+
+func TestReplaceVectorsIdenticalConfirmsModel(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	if _, err := s.PutModelVectors(ctx, hash, namedSuite("m"), "qwen/p1"); err != nil {
+		t.Fatal(err)
+	}
+	markVerifiedRaw(t, s, hash)
+	if err := s.ReplaceVectors(ctx, hash, namedSuite("m")); err != nil {
+		t.Fatal(err)
+	}
+	src, prop, by, c := storedSuiteRow(t, s, hash)
+	if src != "model" || prop != "qwen/p1" || by != "resubmit" || !c {
+		t.Fatalf("row = %s %q %q %v", src, prop, by, c)
+	}
+	if st := rendStatuses(t, s, hash); st[1] != "verified" || st[2] != "candidate" {
+		t.Fatalf("renderings must be untouched: %v", st)
+	}
+	if _, err := s.VerifiedBody(ctx, hash, "go"); err != nil {
+		t.Fatalf("body must be served after the confirm: %v", err)
+	}
+}
+
+// blocksWhileLocked reports whether fn is still running after the function
+// row has been held for update by another transaction for a short while, and
+// that it finishes once the lock is released.
+func blocksWhileLocked(t *testing.T, s *Store, hash string, fn func() error) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockFunction(ctx, tx, hash); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- fn() }()
+	select {
+	case err := <-done:
+		t.Fatalf("write did not wait for the function row lock (err=%v)", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("write did not finish after the lock was released")
+	}
+}
+
+func TestPutModelVectorsLocksFunctionRow(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	blocksWhileLocked(t, s, hash, func() error {
+		_, err := s.PutModelVectors(context.Background(), hash, namedSuite("m"), "p")
+		return err
+	})
+}
+
+func TestPutCandidateRenderingLocksFunctionRow(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	blocksWhileLocked(t, s, hash, func() error {
+		r := validRendering()
+		r.IntentHash, r.Status, r.VerifiedAt = hash, "candidate", nil
+		_, err := s.PutRendering(context.Background(), r)
+		return err
+	})
+}
+
+// TestPutVectorsVsPutModelVectorsRace has a caller and a proposer write the
+// first suite at once. Neither may fail, and the caller's suite must be the
+// one stored in the end, whichever order they ran in.
+func TestPutVectorsVsPutModelVectorsRace(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	for round := 0; round < 12; round++ {
+		c := loadFixture(t, "retry_a.json")
+		c.Verb, c.Object = "race", fmt.Sprintf("first%d.thing", round)
+		k, _, err := s.Put(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var putErr, modelErr error
+		wg.Add(2)
+		go func() { defer wg.Done(); <-start; putErr = s.PutVectors(ctx, k.Hash, namedSuite("caller")) }()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, modelErr = s.PutModelVectors(ctx, k.Hash, namedSuite("model"), "p")
+		}()
+		close(start)
+		wg.Wait()
+		if putErr != nil || modelErr != nil {
+			t.Fatalf("round %d: put=%v model=%v", round, putErr, modelErr)
+		}
+		if src, _, _, _ := storedSuiteRow(t, s, k.Hash); src != "caller" {
+			t.Fatalf("round %d: source = %s", round, src)
+		}
+	}
 }

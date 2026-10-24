@@ -149,15 +149,32 @@ func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) err
 		confirmed bool
 		same      bool
 	)
-	err = tx.QueryRow(ctx,
-		`select source, confirmed_at is not null, vectors = $2::jsonb from test_vectors where intent_hash = $1`,
-		hash, body).Scan(&source, &confirmed, &same)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		if _, err := tx.Exec(ctx,
-			`insert into test_vectors (intent_hash, vectors) values ($1, $2)`, hash, body); err != nil {
-			return fmt.Errorf("insert vectors: %w", err)
+	// Every writer of test_vectors holds the function row lock, so the insert
+	// below cannot lose a race; on conflict do nothing and one re-read keep a
+	// caller from ever seeing a raw unique violation if that ever changes.
+	for attempt := 0; ; attempt++ {
+		err = tx.QueryRow(ctx,
+			`select source, confirmed_at is not null, vectors = $2::jsonb from test_vectors where intent_hash = $1`,
+			hash, body).Scan(&source, &confirmed, &same)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			break
 		}
+		tag, ierr := tx.Exec(ctx,
+			`insert into test_vectors (intent_hash, vectors) values ($1, $2) on conflict (intent_hash) do nothing`, hash, body)
+		if ierr != nil {
+			return fmt.Errorf("insert vectors: %w", ierr)
+		}
+		if tag.RowsAffected() == 1 {
+			err = nil
+			source = ""
+			break
+		}
+		if attempt > 0 {
+			return errors.New("insert vectors: suite appeared and vanished")
+		}
+	}
+	switch {
+	case source == "" && err == nil:
 	case err != nil:
 		return fmt.Errorf("compare vectors: %w", err)
 	case source == "model" && !confirmed && same:
@@ -197,11 +214,15 @@ func supersedeVectors(ctx context.Context, tx pgx.Tx, hash string, body []byte) 
 // ReplaceVectors makes v the stored suite for the function with the given
 // hash, replacing any earlier one, but only while the function has no verified
 // rendering in any language; otherwise it returns ErrVerifiedExists and
-// changes nothing. An unconfirmed model suite is the exception: it is replaced
-// even when verified renderings exist, and every verified and candidate
-// rendering of the function is retired in the same transaction. With no suite stored it acts as a plain put. It returns an
-// error wrapping ErrNotFound for an unknown function. Renderings are left
-// alone. The function row is locked for the check and the write, and a
+// changes nothing. An unconfirmed model suite is the exception: v equal to it
+// confirms it (confirmed_by "resubmit") and touches nothing else, and a
+// different v replaces it even when verified renderings exist, retiring every
+// verified and candidate rendering of the function in the same transaction.
+// Any replacement leaves a caller suite: the constraints forbid a caller row
+// from carrying a confirmation, so the proposer and confirmation of a replaced
+// model suite are not kept. With no suite stored it acts as a plain put. It
+// returns an error wrapping ErrNotFound for an unknown function. In every
+// other case renderings are left alone. The function row is locked for the check and the write, and a
 // rendering insert takes a share lock on that row, so a verified insert and a
 // replace are serialized.
 func (s *Store) ReplaceVectors(ctx context.Context, hash string, v vector.Suite) error {
@@ -224,11 +245,22 @@ func (s *Store) ReplaceVectors(ctx context.Context, hash string, v vector.Suite)
 		return fmt.Errorf("replace vectors %s: %w", hash, err)
 	}
 	var source string
-	var confirmed bool
+	var confirmed, same bool
 	err = tx.QueryRow(ctx,
-		`select source, confirmed_at is not null from test_vectors where intent_hash = $1`, hash).Scan(&source, &confirmed)
+		`select source, confirmed_at is not null, vectors = $2::jsonb from test_vectors where intent_hash = $1`,
+		hash, body).Scan(&source, &confirmed, &same)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("select suite: %w", err)
+	}
+	if source == "model" && !confirmed && same {
+		if _, err := tx.Exec(ctx,
+			`update test_vectors set confirmed_at = now(), confirmed_by = 'resubmit' where intent_hash = $1`, hash); err != nil {
+			return fmt.Errorf("confirm vectors: %w", err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit replace vectors: %w", err)
+		}
+		return nil
 	}
 	if source == "model" && !confirmed {
 		if err := retireRenderings(ctx, tx, hash); err != nil {
@@ -303,15 +335,15 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 		`select pg_advisory_xact_lock(hashtextextended($1, 0))`, r.IntentHash+"/"+r.Lang); err != nil {
 		return 0, fmt.Errorf("lock rendering versions: %w", err)
 	}
+	var locked int
+	err = tx.QueryRow(ctx, `select 1 from functions where intent_hash = $1 for share`, r.IntentHash).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("put rendering %s: unknown function", r.IntentHash)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("lock function: %w", err)
+	}
 	if r.Status == "verified" {
-		var locked int
-		err := tx.QueryRow(ctx, `select 1 from functions where intent_hash = $1 for share`, r.IntentHash).Scan(&locked)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, fmt.Errorf("put rendering %s: unknown function", r.IntentHash)
-		}
-		if err != nil {
-			return 0, fmt.Errorf("lock function: %w", err)
-		}
 		var same bool
 		err = tx.QueryRow(ctx,
 			`select vectors = $2::jsonb from test_vectors where intent_hash = $1`, r.IntentHash, r.SuiteJSON).Scan(&same)

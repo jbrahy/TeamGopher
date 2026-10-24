@@ -94,7 +94,7 @@ func (s *Store) VectorsInfo(ctx context.Context, hash string) (SuiteInfo, error)
 }
 
 // PutModelVectors stores v as an unconfirmed model-proposed suite for the
-// function. inserted is false, and nothing changes, when a suite already
+// function, holding the function row lock like every other write. inserted is false, and nothing changes, when a suite already
 // exists (a caller may have won the race). proposer names the model and
 // prompt version and is at most 64 bytes.
 func (s *Store) PutModelVectors(ctx context.Context, hash string, v vector.Suite, proposer string) (bool, error) {
@@ -111,14 +111,24 @@ func (s *Store) PutModelVectors(ctx context.Context, hash string, v vector.Suite
 	if err != nil {
 		return false, fmt.Errorf("encode vectors: %w", err)
 	}
-	tag, err := s.pool.Exec(ctx,
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin put model vectors: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockFunction(ctx, tx, hash); errors.Is(err, ErrNotFound) {
+		return false, fmt.Errorf("put model vectors %s: unknown function", hash)
+	} else if err != nil {
+		return false, err
+	}
+	tag, err := tx.Exec(ctx,
 		`insert into test_vectors (intent_hash, vectors, source, proposer) values ($1, $2, 'model', $3)
 		 on conflict (intent_hash) do nothing`, hash, body, proposer)
-	if isForeignKeyViolation(err) {
-		return false, fmt.Errorf("put model vectors %s: unknown function", hash)
-	}
 	if err != nil {
 		return false, fmt.Errorf("insert model vectors: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit put model vectors: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
 }
