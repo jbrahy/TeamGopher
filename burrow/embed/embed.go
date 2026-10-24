@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,6 +18,12 @@ import (
 	"unicode"
 
 	"github.com/TeamGopher/burrow/catalog"
+)
+
+// Variables so tests can shorten them.
+var (
+	dialTimeout = 5 * time.Second
+	callTimeout = defaultTimeout
 )
 
 const (
@@ -31,6 +38,7 @@ type Client struct {
 	url   string
 	model string
 	http  *http.Client
+	limit time.Duration
 }
 
 // New returns a Client for the server at rawURL (http or https) using model,
@@ -56,10 +64,12 @@ func New(rawURL, model string) (*Client, error) {
 	return &Client{
 		url:   strings.TrimRight(rawURL, "/"),
 		model: model,
+		limit: callTimeout,
 		http: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 nil,
-				ResponseHeaderTimeout: defaultTimeout,
+				DialContext:           (&net.Dialer{Timeout: dialTimeout}).DialContext,
+				ResponseHeaderTimeout: callTimeout,
 			},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -96,11 +106,9 @@ func (c *Client) Embed(ctx context.Context, text string, role catalog.Role) ([]f
 	if err != nil {
 		return nil, fmt.Errorf("embed request: %w", err)
 	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultTimeout)
-		defer cancel()
-	}
+	// The per-call limit always applies; a longer caller deadline does not extend it.
+	ctx, cancel := context.WithTimeout(ctx, c.limit)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url+"/v1/embeddings", bytes.NewReader(payload))
 	if err != nil {
 		return nil, fmt.Errorf("embed request: %w", err)

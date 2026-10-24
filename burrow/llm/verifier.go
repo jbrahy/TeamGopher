@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -18,6 +19,12 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+)
+
+// Variables so tests can shorten them.
+var (
+	dialTimeout = 5 * time.Second
+	callTimeout = defaultTimeout
 )
 
 const (
@@ -58,6 +65,7 @@ type Chat struct {
 	url   string
 	model string
 	http  *http.Client
+	limit time.Duration
 }
 
 // New returns a Chat for the server at rawURL (http or https) using model,
@@ -84,10 +92,12 @@ func New(rawURL, model string) (*Chat, error) {
 	return &Chat{
 		url:   strings.TrimRight(rawURL, "/"),
 		model: model,
+		limit: callTimeout,
 		http: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 nil,
-				ResponseHeaderTimeout: defaultTimeout,
+				DialContext:           (&net.Dialer{Timeout: dialTimeout}).DialContext,
+				ResponseHeaderTimeout: callTimeout,
 			},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -112,11 +122,9 @@ func (c *Chat) complete(ctx context.Context, system, user string) (string, error
 	if err != nil {
 		return "", fmt.Errorf("llm request: %w", err)
 	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultTimeout)
-		defer cancel()
-	}
+	// The per-call limit always applies; a longer caller deadline does not extend it.
+	ctx, cancel := context.WithTimeout(ctx, c.limit)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url+"/v1/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return "", fmt.Errorf("llm request: %w", err)

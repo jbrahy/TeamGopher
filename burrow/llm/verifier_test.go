@@ -552,3 +552,50 @@ func TestPreCheckMethod(t *testing.T) {
 	}
 	var _ catalog.PreChecker = v
 }
+
+func TestDialHasTimeout(t *testing.T) {
+	old := dialTimeout
+	dialTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { dialTimeout = old })
+	c, err := New("http://10.255.255.1:81", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.http.Transport.(*http.Transport).DialContext == nil {
+		t.Fatal("transport has no dialer")
+	}
+	start := time.Now()
+	if _, err := c.complete(context.Background(), "s", "u"); err == nil {
+		t.Fatal("connected to a blackhole address")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("dial took %v with a 200ms timeout", d)
+	}
+}
+
+func TestPerCallTimeoutBeatsLongerCallerDeadline(t *testing.T) {
+	old := callTimeout
+	callTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { callTimeout = old })
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	c, err := New(srv.URL, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	start := time.Now()
+	if _, err := c.complete(ctx, "s", "u"); err == nil {
+		t.Fatal("stalled body returned success")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("took %v with a 300ms per-call timeout", d)
+	}
+}
