@@ -69,6 +69,7 @@ func fakePodman(t *testing.T, mode string) string {
 	dir := t.TempDir()
 	const sh = `#!/bin/sh
 echo "$@" >> "$FAKE_DIR/calls"
+if [ "$1" != rm ]; then env > "$FAKE_DIR/env"; fi
 if [ "$1" = rm ]; then exit 0; fi
 for a in "$@"; do case "$a" in *:/work:ro,Z) d="${a%:/work:ro,Z}"; ls "$d" | tr '\n' ' ' > "$FAKE_DIR/files"; stat -c '%a' "$d" > "$FAKE_DIR/dirmode" 2>/dev/null || stat -f '%Lp' "$d" > "$FAKE_DIR/dirmode"; echo "$d" > "$FAKE_DIR/dir";; esac; done
 cat > "$FAKE_DIR/stdin"
@@ -312,5 +313,29 @@ func TestUnopenableLockIsClearError(t *testing.T) {
 	_, err := Runner{LockPath: filepath.Join(t.TempDir(), "missing-dir", "lock")}.Run(context.Background(), proj(), nil)
 	if err == nil || !strings.Contains(err.Error(), "open sandbox lock") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestRunDoesNotPassBurrowEnv(t *testing.T) {
+	d := fakePodman(t, "ok")
+	t.Setenv("BURROW_DSN", "marker-dsn-value")
+	t.Setenv("BURROW_TOKEN_FILE", "marker-token-path")
+	t.Setenv("HOME", "/marker/home")
+	if _, err := (Runner{}).Run(context.Background(), proj(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(d, "env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := string(b)
+	if strings.Contains(env, "marker-dsn-value") || strings.Contains(env, "marker-token-path") || strings.Contains(env, "BURROW_") {
+		t.Fatal("a BURROW_ variable reached podman")
+	}
+	if !strings.Contains(env, "\nPATH="+d) && !strings.HasPrefix(env, "PATH="+d) {
+		t.Errorf("PATH missing or changed")
+	}
+	if !strings.Contains(env, "HOME=/marker/home") {
+		t.Errorf("HOME not passed")
 	}
 }

@@ -108,6 +108,7 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 	stdout := &limitWriter{max: maxStdout, cancel: cancel}
 	stderr := &limitWriter{max: maxStderr, discard: true}
 	cmd := exec.CommandContext(runCtx, podman, r.args(name, dir)...)
+	cmd.Env = podmanEnv(os.Environ())
 	cmd.Stdin = bytes.NewReader(stdin)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
@@ -190,10 +191,24 @@ func (r Runner) args(name, dir string) []string {
 	}
 }
 
+// podmanEnv returns env without any BURROW_ variable (the service's DSN and token path must not
+// reach podman or anything it starts).
+func podmanEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "BURROW_") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 func cleanup(podman, name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 	defer cancel()
-	_ = exec.CommandContext(ctx, podman, "rm", "-f", "--time=0", name).Run()
+	c := exec.CommandContext(ctx, podman, "rm", "-f", "--time=0", name)
+	c.Env = podmanEnv(os.Environ())
+	_ = c.Run()
 }
 
 func newName() (string, error) {
