@@ -1,0 +1,120 @@
+use strict;
+use warnings;
+
+# check.pl applies the text lint to the body in body.pl. It never compiles or
+# runs the body: perl -c would run BEGIN blocks and use statements, so it runs
+# only after this check passes. The lists below are generated from the Go
+# lists and a test keeps the two in sync.
+{{range .Lists}}
+my @{{.Name}} = ({{quoteList .Items}});
+{{- end}}
+my @PATTERNS = (
+{{- range .Patterns}}
+    [{{quote .Re}}, {{quote .Msg}}],
+{{- end}}
+);
+
+sub bail {
+    my ($line, $msg) = @_;
+    print STDERR "body.pl:$line: $msg\n";
+    exit 97;
+}
+
+sub set { return map { $_ => 1 } @_ }
+
+my %CALL = set(@CALLS);
+my %BLOCK = set(@BLOCKS);
+my %USE = set(@USES);
+my %METHOD = set(@METHODS);
+my %SPECIAL = set(@SPECIAL);
+my %ROOT = set(@ROOTS);
+my %MODULE = set(@MODULES);
+
+my $marker = "# line 1 \"body.pl\"\n";
+my $tail = "\n1;\n";
+
+open(my $fh, '<:raw', 'body.pl') or do { print STDERR "check: cannot read body.pl\n"; exit 2 };
+my $file = do { local $/; <$fh> };
+close($fh);
+my $at = index($file, $marker);
+if ($at < 0 || length($file) < $at + length($marker) + length($tail) || substr($file, -length($tail)) ne $tail) {
+    print STDERR "check: body.pl is not a generated file\n";
+    exit 2;
+}
+my $src = substr($file, $at + length($marker), length($file) - $at - length($marker) - length($tail));
+
+sub line_of { my $pos = shift; return 1 + (() = substr($src, 0, $pos) =~ /\n/g) }
+
+my $copy = $src;
+bail(1, 'body must be valid UTF-8') unless utf8::decode($copy);
+if ((my $i = index($src, "\0")) >= 0) { bail(line_of($i), 'NUL byte not allowed') }
+if ((my $i = index($src, '`')) >= 0) { bail(line_of($i), 'backtick not allowed') }
+
+my @issues;
+sub add { my ($pos, $msg) = @_; push @issues, [line_of($pos), $msg] }
+
+for my $p (@PATTERNS) {
+    my $re = qr/$p->[0]/;
+    add($-[0], $p->[1]) if $src =~ $re;
+}
+
+sub is_space { return $_[0] =~ /\A[ \t\r\n\f]\z/ }
+
+sub skip_space {
+    my $i = shift;
+    $i++ while $i < length($src) && is_space(substr($src, $i, 1));
+    return $i;
+}
+
+sub arrow_before {
+    my $start = shift;
+    my $k = $start - 1;
+    $k-- while $k >= 0 && is_space(substr($src, $k, 1));
+    return 0 if $k < 1;
+    return substr($src, $k - 1, 2) eq '->' && !($k >= 2 && substr($src, $k - 2, 1) eq '-') ? 1 : 0;
+}
+
+my $len = length($src);
+my $i = 0;
+while ($i < $len) {
+    my $c = substr($src, $i, 1);
+    if ($c !~ /\A[A-Za-z0-9_]\z/) { $i++; next }
+    my $j = $i;
+    $j++ while $j < $len && substr($src, $j, 1) =~ /\A[A-Za-z0-9_]\z/;
+    my $tok = substr($src, $i, $j - $i);
+    if ($tok =~ /\A[0-9]/) { $i = $j; next }
+    my $next = $j;
+    my $prev = $i > 0 ? substr($src, $i - 1, 1) : '';
+    my $fat = substr($src, skip_space($j), 2) eq '=>' ? 1 : 0;
+    my $arrow = arrow_before($i);
+    my $named = $fat || $arrow || $prev eq '$' || $prev eq '@';
+    if ($SPECIAL{$tok} && !$fat) {
+        add($i, "name not allowed: $tok (comments and strings count too)");
+    } elsif (substr($src, $j, 2) eq '::' && !($i >= 2 && substr($src, $i - 2, 2) eq '::') && !$ROOT{$tok}) {
+        add($i, "package not allowed: $tok");
+    } elsif ($METHOD{$tok} && $arrow) {
+        add($i, "method not allowed: $tok");
+    } elsif ($CALL{$tok} && !$named) {
+        add($i, "name not allowed: $tok (comments and strings count too)");
+    } elsif ($BLOCK{$tok} && !$named) {
+        my $k = skip_space($j);
+        add($i, "$tok is only allowed with a block (comments and strings count too)") if $k >= $len || substr($src, $k, 1) ne '{';
+    } elsif ($USE{$tok} && !$named) {
+        if ($tok eq 'no') {
+            add($i, 'no is not allowed (comments and strings count too)');
+        } elsif (substr($src, $j) =~ /\A[ \t\r\n\f]+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)/ && $MODULE{$1}) {
+            $next = $j + $+[1];
+        } else {
+            add($i, "$tok is only allowed for these modules: " . join(', ', @MODULES) . ' (comments and strings count too)');
+        }
+    }
+    $i = $next;
+}
+
+if ($src =~ /\bsub[ \t\r\n\f]+fail\b/) { add($-[0], 'name reserved by the harness: fail') }
+
+if (@issues) {
+    my ($first) = sort { $a->[0] <=> $b->[0] } @issues;
+    bail($first->[0], $first->[1]);
+}
+exit 0;

@@ -8,6 +8,7 @@ import (
 
 	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/plugin/perlcode"
 	"github.com/TeamGopher/burrow/plugin/phpcode"
 	"github.com/TeamGopher/burrow/plugin/pycode"
 )
@@ -21,6 +22,7 @@ var ErrUnknownLanguage = errors.New("unknown language")
 // registry must never hold "vectors": it is a URL suffix.
 var registry = map[string]plugin.Language{
 	"go":     gocode.Lang{},
+	"perl":   perlcode.Lang{},
 	"php":    phpcode.Lang{},
 	"python": pycode.Lang{},
 }

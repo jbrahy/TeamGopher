@@ -90,3 +90,20 @@ func TestRegistryHasPhp(t *testing.T) {
 		t.Fatalf("Names() = %v", Names())
 	}
 }
+
+func TestRegistryHasPerl(t *testing.T) {
+	l, err := Get("perl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "perl" || l.BodyFile() != "body.pl" {
+		t.Fatalf("got %q %q", l.Name(), l.BodyFile())
+	}
+	found := false
+	for _, n := range Names() {
+		found = found || n == "perl"
+	}
+	if !found {
+		t.Fatalf("Names() = %v", Names())
+	}
+}
