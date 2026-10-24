@@ -232,6 +232,9 @@ func TestNew(t *testing.T) {
 		{"http://host", "Bad Model"},
 		{"http://host", strings.Repeat("a", 65)},
 		{"http://%zz", "m"},
+		{"http://h:1?x=1", "m"},
+		{"http://h:1/v1?x=1", "m"},
+		{"http://h:1/?", "m"},
 	}
 	for _, b := range bad {
 		if _, err := New(b[0], b[1]); err == nil {
@@ -305,4 +308,27 @@ func TestRealForwarder(t *testing.T) {
 	if cos <= 0.5 {
 		t.Fatalf("cosine similarity %.4f not above 0.5", cos)
 	}
+}
+
+func TestEmbedFloat32OverflowOnly(t *testing.T) {
+	// 1e39 is a finite float64 but overflows float32, so only the check after conversion catches it.
+	for _, v := range []string{"1e39", "-1e39"} {
+		parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(vec(catalog.EmbeddingDim), "["), "]"), ",")
+		parts[10] = v
+		body := `{"data":[{"embedding":[` + strings.Join(parts, ",") + `]}]}`
+		wantErr(t, serve(t, body), "not finite")
+	}
+}
+
+func TestEmbedResponseSizeBoundary(t *testing.T) {
+	base := okBody(catalog.EmbeddingDim)
+	exact := base + strings.Repeat(" ", 1<<20-len(base))
+	if len(exact) != 1<<20 {
+		t.Fatalf("fixture is %d bytes", len(exact))
+	}
+	v, err := serve(t, exact).Embed(context.Background(), "hello", catalog.RoleDocument)
+	if err != nil || len(v) != catalog.EmbeddingDim {
+		t.Fatalf("exactly 1 MiB rejected: %v", err)
+	}
+	wantErr(t, serve(t, exact+" "), "response too large")
 }

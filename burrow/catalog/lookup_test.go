@@ -215,6 +215,23 @@ func TestLookupRejectsBadModelBeforeDB(t *testing.T) {
 	}
 }
 
+func TestLookupBadModelBeatsExactHit(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	want := loadFixture(t, "retry_a.json")
+	if _, _, err := s.Put(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	e := &fakeEmbedder{model: "Bad Model", vec: vec(1)}
+	res, err := s.Lookup(ctx, e, &fakeVerifier{}, want)
+	if err == nil || !strings.Contains(err.Error(), "lookup embedder") {
+		t.Fatalf("got %+v, %v; want a lookup embedder error", res, err)
+	}
+	if res.Outcome != 0 {
+		t.Fatalf("outcome %v on error, want zero", res.Outcome)
+	}
+}
+
 type emptyModelEmbedder struct{}
 
 func (emptyModelEmbedder) Model() string { return "" }

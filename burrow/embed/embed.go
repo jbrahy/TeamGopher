@@ -34,7 +34,8 @@ type Client struct {
 }
 
 // New returns a Client for the server at rawURL (http or https) using model,
-// which must satisfy the catalog model-name rule.
+// which must satisfy the catalog model-name rule. A URL with a query string is
+// rejected.
 func New(rawURL, model string) (*Client, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -45,6 +46,9 @@ func New(rawURL, model string) (*Client, error) {
 	}
 	if u.Host == "" {
 		return nil, errors.New("embed url has no host")
+	}
+	if u.RawQuery != "" || u.ForceQuery {
+		return nil, errors.New("embed url must not have a query string")
 	}
 	if !catalog.ValidModel(model) {
 		return nil, fmt.Errorf("embed model %q is not a valid model name", model)

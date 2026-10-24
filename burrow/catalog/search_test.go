@@ -30,26 +30,30 @@ func TestSearchRejectsBadInputWithoutDB(t *testing.T) {
 	nan[3] = float32(math.NaN())
 	inf := vec(1)
 	inf[5] = float32(math.Inf(1))
+	ninf := vec(1)
+	ninf[7] = float32(math.Inf(-1))
 
 	setCases := []struct {
 		name string
 		v    []float32
+		want string
 	}{
-		{"nil vector", nil},
-		{"too short", make([]float32, EmbeddingDim-1)},
-		{"too long", make([]float32, EmbeddingDim+1)},
-		{"nan", nan},
-		{"inf", inf},
+		{"nil vector", nil, "length 0"},
+		{"too short", make([]float32, EmbeddingDim-1), "length 767"},
+		{"too long", make([]float32, EmbeddingDim+1), "length 769"},
+		{"nan", nan, "value 3 is not finite"},
+		{"inf", inf, "value 5 is not finite"},
+		{"-inf", ninf, "value 7 is not finite"},
 	}
 	for _, tc := range setCases {
 		t.Run("set "+tc.name, func(t *testing.T) {
-			if err := s.SetEmbedding(ctx, zeroHash, tc.v, fakeModel); err == nil {
-				t.Fatal("expected error")
+			if err := s.SetEmbedding(ctx, zeroHash, tc.v, fakeModel); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err %v, want substring %q", err, tc.want)
 			}
 		})
 		t.Run("nearest "+tc.name, func(t *testing.T) {
-			if _, err := s.Nearest(ctx, tc.v, 1, fakeModel); err == nil {
-				t.Fatal("expected error")
+			if _, err := s.Nearest(ctx, tc.v, 1, fakeModel); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err %v, want substring %q", err, tc.want)
 			}
 		})
 	}

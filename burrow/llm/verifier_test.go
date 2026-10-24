@@ -159,6 +159,9 @@ func TestVerdicts(t *testing.T) {
 		{"truncated", `{"match":true,"rea`, false, true},
 		{"lone close think", "reasoning {\"match\":false}</think>\n{\"match\":true,\"reason\":\"ok\"}", true, false},
 		{"json then fence", "{\"match\":true}\n```", true, false},
+		{"duplicate keys, last wins", `{"match":false,"match":true,"reason":"x"}`, true, false},
+		{"duplicate keys, last wins false", `{"match":true,"match":false}`, false, false},
+		{"case-insensitive keys", `{"MATCH":true,"Reason":"x"}`, true, false},
 		{"unclosed think", "<think>no end {\"match\":true}", false, true},
 	}
 	for _, tc := range cases {
