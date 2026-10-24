@@ -208,6 +208,11 @@ with `rendering: null` and `eligible: false`.
 
 ## POST /v1/build
 
+Registered languages: `go` (the reference, stored with `POST /v1/store`), `python`, `php`, `perl` and `rust` (built by this endpoint or stored with a body that
+reproduces the Go behavior). `lang` defaults to `go` on lookup, store and `GET /v1/functions/{key}/{lang}`; `POST /v1/build` requires it. A build for `go`
+returns the served Go rendering (200, `id` null) and never queues. Not every function has every language: a translation can fail (`attempts_exhausted`), and
+only verified renderings are served. Poll as described under `GET /v1/builds/{id}`.
+
 Builds the verified rendering of a function in another language, asynchronously. The server takes the function's
 verified Go rendering as the reference, asks the model to translate it, checks each try in the sandbox against the
 stored vectors and the Go behavior hash, and tries up to 4 times. The call returns at once; poll
