@@ -130,6 +130,19 @@ func TestRunCompileError(t *testing.T) {
 	}
 }
 
+func TestRunCompileErrorIsErrCompile(t *testing.T) {
+	fakePodman(t, "compile")
+	_, err := Runner{}.Run(context.Background(), proj(), nil)
+	if !errors.Is(err, ErrCompile) {
+		t.Fatalf("err %v is not ErrCompile", err)
+	}
+	fakePodman(t, "fail")
+	_, err = Runner{}.Run(context.Background(), proj(), nil)
+	if errors.Is(err, ErrCompile) {
+		t.Fatalf("harness failure reported as compile error: %v", err)
+	}
+}
+
 func TestRunHarnessFailureCapsStderr(t *testing.T) {
 	fakePodman(t, "fail")
 	_, err := Runner{}.Run(context.Background(), proj(), nil)

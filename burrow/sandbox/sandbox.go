@@ -40,6 +40,10 @@ var ErrTimeout = errors.New("sandbox timeout")
 // ErrOutputTooLarge is returned when the program prints more than 1 MiB to stdout.
 var ErrOutputTooLarge = errors.New("sandbox output too large")
 
+// ErrCompile is wrapped by the error Run returns when the project fails to
+// build; the message carries the compiler output.
+var ErrCompile = errors.New("compile error")
+
 // Runner runs projects in containers. The zero value uses podman and localhost/burrow-go:1.
 type Runner struct {
 	// Image is the container image; empty means localhost/burrow-go:1.
@@ -128,7 +132,7 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 		text := strings.TrimSpace(stderr.buf.String())
 		switch ee.ExitCode() {
 		case compileExit:
-			return nil, fmt.Errorf("compile error: %s", text)
+			return nil, fmt.Errorf("%w: %s", ErrCompile, text)
 		case 125, 126, 127:
 			return nil, fmt.Errorf("podman error: %s", text)
 		}
