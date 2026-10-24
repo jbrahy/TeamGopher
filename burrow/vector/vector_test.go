@@ -1,7 +1,10 @@
 package vector
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -172,5 +175,33 @@ func TestVectorValidateSameMessages(t *testing.T) {
 	if err := (Vector{Name: "x", Category: "happy", Input: raws(`"a"`, `1`), Expect: Expect{Failure: "bad"}}).Validate(c); err == nil ||
 		err.Error() != `failure "bad" is not one of the contract failures` {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestExampleVectorsValidate(t *testing.T) {
+	for name, n := range map[string]int{"slugify": 8, "clamp": 9} {
+		raw, err := os.ReadFile(filepath.Join("..", "examples", name, "contract.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := contract.Load(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		f, err := os.Open(filepath.Join("..", "examples", name, "vectors.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := Load(f)
+		f.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(s) != n {
+			t.Errorf("%s: %d vectors, want %d", name, len(s), n)
+		}
+		if err := s.Validate(c); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

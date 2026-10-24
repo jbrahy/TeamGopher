@@ -1,0 +1,19 @@
+package main
+
+// Run returns value limited to the inclusive range low to high, and fails
+// invalid_input when low is above high. The sandbox appends this file to the
+// generated project as body.go; it is stored here as body.go.txt so that go
+// vet and go build skip it.
+func Run(in In) (Out, error) {
+	if in.Low > in.High {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	v := in.Value
+	if v < in.Low {
+		v = in.Low
+	}
+	if v > in.High {
+		v = in.High
+	}
+	return Out{R0: v}, nil
+}

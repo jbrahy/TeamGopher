@@ -1,0 +1,1 @@
+{"verb":"Clamp","object":"Number.Range","inputs":[{"name":"value","type":"int64"},{"name":"low","type":"int64"},{"name":"high","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["inclusive bounds","low above high is invalid input"],"failures":["invalid_input"]}

@@ -241,3 +241,38 @@ func genS(rest string, imports ...string) string {
 	}
 	return b.String() + rest + runFn
 }
+
+func TestExampleBodiesLintGenerated(t *testing.T) {
+	for _, name := range []string{"slugify", "clamp"} {
+		body, err := os.ReadFile(filepath.Join("..", "..", "examples", name, "body.go.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := LintGenerated(body); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		raw, err := os.ReadFile(filepath.Join("..", "..", "examples", name, "contract.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := contract.Load(strings.NewReader(string(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		conv, err := GeneratedConventions(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{"R0"} {
+			if !strings.Contains(conv, f) {
+				t.Errorf("%s: conventions lack %s", name, f)
+			}
+		}
+		fields := map[string][]string{"slugify": {"Text string"}, "clamp": {"Value int64", "Low int64", "High int64", "FailInvalidInput"}}[name]
+		for _, f := range fields {
+			if !strings.Contains(conv, f) {
+				t.Errorf("%s: conventions lack %q:\n%s", name, f, conv)
+			}
+		}
+	}
+}

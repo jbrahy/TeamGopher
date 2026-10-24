@@ -1,0 +1,24 @@
+package main
+
+import "strings"
+
+// Run lowercases text, keeps ASCII letters and digits and turns every run of
+// other characters into one hyphen, with no leading or trailing hyphen. The
+// sandbox appends this file to the generated project as body.go; it is stored
+// here as body.go.txt so that go vet and go build skip it.
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.ToLower(in.Text) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			if gap && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			gap = false
+			b.WriteRune(r)
+		} else {
+			gap = true
+		}
+	}
+	return Out{R0: b.String()}, nil
+}

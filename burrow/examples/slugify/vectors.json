@@ -1,0 +1,98 @@
+[
+ {
+  "name": "two words",
+  "category": "happy",
+  "input": [
+   "Hello World"
+  ],
+  "expect": {
+   "output": [
+    "hello-world"
+   ]
+  }
+ },
+ {
+  "name": "punctuation",
+  "category": "happy",
+  "input": [
+   "Hello, World!"
+  ],
+  "expect": {
+   "output": [
+    "hello-world"
+   ]
+  }
+ },
+ {
+  "name": "digits kept",
+  "category": "happy",
+  "input": [
+   "Go 1.27 Release"
+  ],
+  "expect": {
+   "output": [
+    "go-1-27-release"
+   ]
+  }
+ },
+ {
+  "name": "already a slug",
+  "category": "happy",
+  "input": [
+   "already-a-slug"
+  ],
+  "expect": {
+   "output": [
+    "already-a-slug"
+   ]
+  }
+ },
+ {
+  "name": "empty",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "only separators",
+  "category": "edge",
+  "input": [
+   "  --!!  "
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "runs collapse and trim",
+  "category": "edge",
+  "input": [
+   "--a  b--"
+  ],
+  "expect": {
+   "output": [
+    "a-b"
+   ]
+  }
+ },
+ {
+  "name": "non ascii is a separator",
+  "category": "edge",
+  "input": [
+   "Café au lait"
+  ],
+  "expect": {
+   "output": [
+    "caf-au-lait"
+   ]
+  }
+ }
+]

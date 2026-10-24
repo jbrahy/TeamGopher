@@ -55,7 +55,12 @@ func examplesDir() string {
 
 func readExample(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(examplesDir(), "hmac", name))
+	return readExampleIn(t, "hmac", name)
+}
+
+func readExampleIn(t *testing.T, dir, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(examplesDir(), dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,15 +70,27 @@ func readExample(t *testing.T, name string) []byte {
 // e2eStore is dbStore, skipped unless the sandbox tests are enabled too.
 func e2eStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
 	t.Helper()
+	return e2eStoreFor(t, "hmac")
+}
+
+// e2eStoreFor is e2eStore for the example in examples/<dir>.
+func e2eStoreFor(t *testing.T, dir string) (*catalog.Store, *pgxpool.Pool, string) {
+	t.Helper()
 	if os.Getenv("BURROW_SANDBOX_TESTS") != "1" {
 		t.Skip("needs BURROW_SANDBOX_TESTS=1")
 	}
-	return dbStore(t)
+	return dbStoreFor(t, dir)
 }
 
 // dbStore returns a migrated store in a throwaway schema holding the hmac
 // function and its vectors. It skips unless BURROW_TEST_DSN is set.
 func dbStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
+	t.Helper()
+	return dbStoreFor(t, "hmac")
+}
+
+// dbStoreFor is dbStore for the example in examples/<dir>.
+func dbStoreFor(t *testing.T, dir string) (*catalog.Store, *pgxpool.Pool, string) {
 	t.Helper()
 	dsn := os.Getenv("BURROW_TEST_DSN")
 	if dsn == "" {
@@ -113,7 +130,7 @@ func dbStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
 		t.Fatalf("migrate: %v", err)
 	}
 	st := catalog.NewStore(pool)
-	c, err := contract.Load(strings.NewReader(string(readExample(t, "contract.json"))))
+	c, err := contract.Load(strings.NewReader(string(readExampleIn(t, dir, "contract.json"))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +138,7 @@ func dbStore(t *testing.T) (*catalog.Store, *pgxpool.Pool, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	suite, err := vector.Load(strings.NewReader(string(readExample(t, "vectors.json"))))
+	suite, err := vector.Load(strings.NewReader(string(readExampleIn(t, dir, "vectors.json"))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +188,42 @@ func TestEndToEndVerifyAndCandidate(t *testing.T) {
 		t.Fatalf("after candidate, verified body = v%d, %v", r.Version, err)
 	}
 }
+
+// e2eExample verifies the hand-written body of examples/<dir> (it must pass every
+// vector) and then a copy with one character changed (it must be a candidate).
+func e2eExample(t *testing.T, dir, from, to string) {
+	st, _, hash := e2eStoreFor(t, dir)
+	ctx := context.Background()
+	good := readExampleIn(t, dir, "body.go.txt")
+	if strings.Count(string(good), from) != 1 {
+		t.Fatalf("%s: mutation target %q must occur exactly once", dir, from)
+	}
+	bad := []byte(strings.Replace(string(good), from, to, 1))
+
+	out, err := Verify(ctx, st, sandbox.Runner{}, hash, good)
+	if err != nil {
+		t.Fatalf("verify %s body: %v", dir, err)
+	}
+	if out.Status != "verified" || out.Version != 1 || len(out.BehaviorHash) != 64 || len(out.Failing) != 0 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	out, err = Verify(ctx, st, sandbox.Runner{}, hash, bad)
+	var f *Failures
+	if !errors.As(err, &f) {
+		t.Fatalf("mutated %s body err = %v, want *Failures", dir, err)
+	}
+	if out.Status != "candidate" || out.Version != 2 || len(out.Failing) == 0 {
+		t.Fatalf("mutated outcome = %+v", out)
+	}
+	r, err := st.VerifiedBody(ctx, hash, "go")
+	if err != nil || r.Version != 1 || r.Body != string(good) {
+		t.Fatalf("after candidate, verified body = v%d, %v", r.Version, err)
+	}
+}
+
+func TestEndToEndSlugify(t *testing.T) { e2eExample(t, "slugify", "'-'", "'_'") }
+
+func TestEndToEndClamp(t *testing.T) { e2eExample(t, "clamp", "in.Low > in.High", "in.Low >= in.High") }
 
 func TestEndToEndBuggyOnlyIsNotVerified(t *testing.T) {
 	st, _, hash := e2eStore(t)
