@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 func main() {
@@ -75,6 +77,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 )
 
 func main() {
@@ -99,6 +102,7 @@ func TestPodmanOnlyLoopback(t *testing.T) {
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 func main() {
@@ -123,6 +127,7 @@ func TestPodmanReadOnlyFilesystem(t *testing.T) {
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 func main() {
@@ -144,6 +149,7 @@ func TestPodmanHostFilesInvisible(t *testing.T) {
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 func main() {
@@ -218,6 +224,7 @@ func TestPodmanForkBombContained(t *testing.T) {
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"os/exec"
 	"time"
 )
@@ -320,4 +327,38 @@ func TestPodmanGeneratedHMAC(t *testing.T) {
 			t.Fatalf("res %+v err %v out %s", res, err, out)
 		}
 	}
+}
+
+// TestPodmanWarmBuildTime logs a cold and a warm go build of the generated HMAC
+// project inside one container, to size a prebuilt cache if one is ever needed.
+func TestPodmanWarmBuildTime(t *testing.T) {
+	needPodman(t)
+	c, err := contract.Load(strings.NewReader(hmacContractJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := gocode.Generate(c, []byte(hmacTestBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("", "burrow-")
+	if err != nil || dir == "" || !filepath.IsAbs(dir) {
+		t.Fatalf("temp dir %q: %v", dir, err)
+	}
+	defer os.RemoveAll(dir)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for n, b := range p.Files {
+		if err := os.WriteFile(filepath.Join(dir, n), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := Runner{}.args("burrow-timing", dir)
+	args[len(args)-1] = `s=$(date +%s%N); go build -o /tmp/h . || exit 1; m=$(date +%s%N); rm /tmp/h; go build -o /tmp/h . || exit 1; e=$(date +%s%N); echo cold_ms=$(( (m-s)/1000000 )) warm_ms=$(( (e-m)/1000000 )) cache=$(du -sm /tmp/gocache | cut -f1)MB`
+	out, err := exec.Command("podman", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	t.Logf("%s", strings.TrimSpace(string(out)))
 }
