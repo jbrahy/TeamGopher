@@ -172,11 +172,11 @@ func resolveKey(ctx context.Context, st *catalog.Store, ref string) (contract.In
 	if err != nil {
 		return contract.IntentKey{}, contract.Contract{}, err
 	}
-	key, err := c.Key()
+	stored, err := c.Key()
 	if err != nil {
 		return contract.IntentKey{}, contract.Contract{}, err
 	}
-	return key, c, nil
+	return contract.IntentKey{Path: stored.Path, Hash: hash}, c, nil
 }
 
 func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (string, error) {
@@ -220,6 +220,9 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string) (st
 	var failures *verify.Failures
 	if errors.As(err, &failures) {
 		return "", fmt.Errorf("%w\nstored as candidate v%d", err, res.Version)
+	}
+	if errors.Is(err, catalog.ErrNotFound) {
+		return "", fmt.Errorf("no stored vectors for %s", key)
 	}
 	if err != nil {
 		return "", err

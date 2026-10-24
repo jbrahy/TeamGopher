@@ -139,6 +139,7 @@ func TestRunVectorsDB(t *testing.T) {
 	const (
 		contractFile = "../../examples/hmac/contract.json"
 		vectorsFile  = "../../examples/hmac/vectors.json"
+		bodyFile     = "../../examples/hmac/body.go.txt"
 		key          = "hmac/signature/validate@bc103e9a75b9"
 	)
 	// A different but valid suite: the first vector alone plus the failure vector.
@@ -164,6 +165,7 @@ func TestRunVectorsDB(t *testing.T) {
 	}{
 		{[]string{"migrate"}, 0, "migrated\n", ""},
 		{[]string{"store", contractFile}, 0, "created " + key + "\n", ""},
+		{[]string{"verify", key, bodyFile}, 1, "", "burrow: no stored vectors for " + key + "\n"},
 		{[]string{"vectors", key, vectorsFile}, 0, "stored " + key + "\n", ""},
 		{[]string{"vectors", key, vectorsFile}, 0, "stored " + key + "\n", ""},
 		{[]string{"vectors", key, other}, 1, "", "burrow: vectors differ from the stored suite\n"},
