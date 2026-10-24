@@ -24,8 +24,10 @@ is 415 with code `invalid_request`.
 ## Limits
 
 - Request body: 4 MiB (4194304 bytes). A larger body is 413 with code `invalid_request`.
+- A stored Go body must be shorter than 1 MiB (1048576 bytes).
+- A type string in a contract is at most 1024 bytes and nests at most 32 levels (`list`, `optional`, `map`, `record`); a longer or deeper one is 400.
 - Request JSON is strict: unknown fields, trailing data after the JSON object and a missing required field are 400.
-- A stored Go body must be under the catalog limit (`catalog.MaxBodyBytes`), vectors at most 1000 entries.
+- Vectors: at most 1000 entries.
 - At most 4 stores run at once. A fifth gets 429.
 - A request is cut off after 4 minutes. A store can wait for the host-wide sandbox lock, so allow up to 5 minutes
   on the client side for `POST /v1/store`.
@@ -44,11 +46,11 @@ Every non-2xx response has this shape:
 | 401 | `unauthorized` | missing or wrong token | check the token file |
 | 404 | `not_found` | unknown route, unknown key, or a known key with no verified Go rendering (key endpoint) | treat as a miss |
 | 405 | `invalid_request` | wrong method for a known path | fix the call |
-| 409 | `conflict` | store: the function already has a different vector suite | vectors are write-once; use the stored suite or a new contract |
+| 409 | `conflict` | store: the function already has a different vector suite | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
 | 413 | `invalid_request` | body over 4 MiB | send less |
 | 415 | `invalid_request` | wrong content type | send `application/json` |
 | 429 | `busy` | too many stores in flight; carries `Retry-After: 30` | retry after 30 seconds |
-| 500 | `internal` | a bug (panic); message is generic | report with the `X-Request-Id` |
+| 500 | `internal` | a bug (panic, or a matched function that vanished); message is generic | report with the `X-Request-Id` |
 | 502 | `upstream` | embedder, LLM, sandbox (podman error, timeout, output too large) or database failure; message is always `upstream failure`, details only in the server log | retry with backoff (for example 5 s, 15 s, 45 s, then give up); a lookup that keeps failing is a miss |
 
 Requests with unusual paths such as `//` or `..` may get a 307 redirect with an empty body from the Go router.
@@ -100,7 +102,11 @@ Response 200, a hit with a verified Go rendering:
 - `verified_at` is RFC 3339 in UTC with `Z`.
 - `eligible` is `false` when the queried or the stored contract has a non-empty `effects` list. It is informational:
   lookups are never blocked.
-- Candidates (renderings whose vectors failed) are never returned by lookup and are not embedded.
+- Candidates (renderings whose vectors failed) are never returned by lookup. A function is embedded, and so found by
+  similarity, only once it has a verified rendering in some language: a function with only candidates is neither
+  embedded nor offered as a similar match (an exact key hit still finds it, with `rendering: null`).
+- `rendering` is the served rendering: the FIRST verified body for the function and language. A later passing body
+  that differs is stored as verified but not served until a promotion step exists (Phase 6).
 
 ```json
 {"outcome":"none","key":null,"contract":null,"rendering":null,"considered":["hmac/signature/validate@bc103e9a75b9"],"eligible":true}
@@ -133,14 +139,15 @@ Request: the contract, a positional vector suite and the Go body as one JSON str
 Response 200 (verified):
 
 ```json
-{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"reused":false,"failures":[]}
+{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"reused":false,"served":true,"failures":[]}
 ```
 
 A body that fails some vectors is a normal 200 with `status` `candidate` and up to 10 failures (texts capped at 200
-bytes). It is stored as a candidate, never returned by lookup, and not embedded:
+bytes). It is stored as a candidate and never returned by lookup. It is embedded only when the function already has a
+verified rendering:
 
 ```json
-{"key":"hmac/signature/validate@bc103e9a75b9","created":false,"status":"candidate","version":2,"behavior":"","embedded":false,"reused":false,
+{"key":"hmac/signature/validate@bc103e9a75b9","created":false,"status":"candidate","version":2,"behavior":"","embedded":false,"reused":false,"served":false,
  "failures":[{"vector":"rfc4231 case 1 valid","expected":"true","actual":"false"}]}
 ```
 
@@ -148,14 +155,19 @@ bytes). It is stored as a candidate, never returned by lookup, and not embedded:
 be found by similarity until `burrow embed` is run (an exact lookup still finds it). `created` says whether the
 contract was new.
 
-`reused: true` means the submitted body was byte-identical to the latest verified Go rendering of the function, so
+`reused: true` means the submitted body was byte-identical to ANY verified Go rendering of the function, so
 no sandbox run happened and no new rendering was written (the contract and vectors are still saved
-idempotently): `status` is `verified` and `version` and `behavior` are those of the existing rendering.
+idempotently): `status` is `verified` and `version` and `behavior` are those of that rendering.
 A changed body, and any body that was only ever a candidate, always goes through verification (`reused: false`). A
 reused store still embeds the function if it has no embedding for the current model.
 
+`served: true` means the returned `version` is the one lookups return, the first verified body for the function and
+language. A second, different body that also passes is stored as verified (`status` `verified`, `served: false`)
+but lookups keep returning the first one; promotion of a later body is Phase 6. A candidate is never served. The live
+`hmac/signature/validate` function serves v1.
+
 Errors: 400 for an invalid contract, vectors or body (including a compile failure), 409 when vectors differ from the
-stored suite, 429 when busy, 502 for upstream failures.
+stored suite (see the 409 row above for how to recover), 429 when busy, 502 for upstream failures.
 
 A store that is rejected with 400 for its body (compile failure, forbidden import, wrong `Run` signature) or for its
 contract (effects, an unsupported type) still leaves the contract and its vectors stored, because they are saved
@@ -180,7 +192,7 @@ with `rendering: null` and `eligible: false`.
 
 ## GET /v1/functions/{key}/go
 
-Returns the latest verified Go rendering. `{key}` is `path@prefix` (a path, `@`, then 12 to 64 lowercase hex
+Returns the served verified Go rendering (the first verified body). `{key}` is `path@prefix` (a path, `@`, then 12 to 64 lowercase hex
 characters) or the full 64 hex hash, URL-encoded once. The path contains `/` and the separator is `@`, so encode
 them as `%2F` and `%40`:
 
@@ -197,6 +209,24 @@ ambiguous prefix is 400. An unknown key, or one without a verified Go rendering,
  "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"}}
 ```
 
+## GET /v1/functions/{key}/vectors
+
+Returns the stored vector suite for a function, exactly as stored. Same auth, same `{key}` forms and validation as the
+`/go` endpoint, with `/vectors` as the suffix.
+
+```
+GET /v1/functions/hmac%2Fsignature%2Fvalidate%40bc103e9a75b9/vectors
+200 {"key":"hmac/signature/validate@bc103e9a75b9","vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":[...],"expect":{"output":[true]}}, ...]}
+```
+
+400 for a malformed or ambiguous key, 404 for an unknown key or a function with no stored suite.
+
+Recovering from a 409: fetch the stored suite here and resubmit your body against it. When a first store failed
+(for example the vectors were wrong) and the function has no verified rendering, the operator can replace the
+stored suite with `burrow vectors --replace <key> <vectors.json>`; that is refused once any language has a verified
+rendering. This is best effort for GopherMind: an agent that gets a 409 should use the fetched suite, and fall back
+to a new contract if the suite cannot test its body.
+
 ## Operating notes
 
 - `burrow serve` reads `BURROW_DSN`, `BURROW_TOKEN_FILE` (default `/etc/burrow-token/token`), `BURROW_ADDR` (default
@@ -205,6 +235,13 @@ ambiguous prefix is 400. An unknown key, or one without a verified Go rendering,
   by other users or a symlink, or when the address is not a loopback IP literal with a numeric port
   (`BURROW_ALLOW_NONLOOPBACK=1` overrides the address check; it is not supported on devbox).
 - Each request logs one line: route, status, duration, remote address, request id and an error class. The key
-  endpoint is logged as `GET /v1/functions/{key}/go`. Bodies, keys, contract text, the token and the DSN are never
+  endpoints are logged as `GET /v1/functions/{key}/go` and `GET /v1/functions/{key}/vectors`. Bodies, keys, contract text, the token and the DSN are never
   logged.
 - SIGINT or SIGTERM shuts down gracefully: in-flight requests get 10 seconds to finish.
+- A panic is logged with its request id, route and stack trace, never request data.
+- Manual maintenance on the box (nothing schedules these; run them by hand or add a timer):
+  `burrow prune [<key>] [--keep N]` deletes old candidate renderings, `burrow sweep-test-schemas` drops leftover
+  `burrow_test_*` schemas, `burrow verdicts [--clear] [--verifier NAME]` lists or clears the cached verifier
+  verdicts, `burrow vectors --replace <key> <vectors.json>` replaces a stored suite while the function has no verified
+  rendering. A `nomatch` verdict stays cached until it is cleared or `llm.PromptVersion` changes (the cache key
+  includes the prompt version), so a wrong `nomatch` needs `burrow verdicts --clear`.
