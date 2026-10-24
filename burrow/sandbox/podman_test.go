@@ -408,8 +408,9 @@ func TestPodmanTimeoutDuringCompile(t *testing.T) {
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("err %v after %v", err, elapsed)
 	}
-	if elapsed > timeout+8*time.Second {
-		t.Fatalf("took %v, want under %v", elapsed, timeout+8*time.Second)
+	// Cleanup can take 20 s plus the 5 s WaitDelay.
+	if elapsed > timeout+30*time.Second {
+		t.Fatalf("took %v, want under %v", elapsed, timeout+30*time.Second)
 	}
 	noBurrowContainers(t)
 }

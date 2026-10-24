@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -80,6 +81,7 @@ exit127) echo not found >&2; exit 127;;
 compile) echo 'main.go:1: syntax error' >&2; exit 97;;
 fail) head -c 20000 /dev/zero | tr '\0' x >&2; exit 3;;
 hang) exec sleep 30;;
+serial) echo start >> "$FAKE_DIR/events"; sleep 1; echo end >> "$FAKE_DIR/events"; printf out;;
 esac
 `
 	if err := os.WriteFile(filepath.Join(dir, "podman"), []byte(sh), 0o755); err != nil {
@@ -206,5 +208,95 @@ func TestLimitWriter(t *testing.T) {
 	}
 	if string(w.buf.Bytes()) != "abcd" {
 		t.Fatalf("buf %q", w.buf.Bytes())
+	}
+}
+
+func TestRunsSerialize(t *testing.T) {
+	d := fakePodman(t, "serial")
+	r := Runner{LockPath: filepath.Join(t.TempDir(), "lock")}
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			_, err := r.Run(context.Background(), proj(), nil)
+			errs <- err
+		}()
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(d, "events"))
+	if got := strings.Fields(string(b)); strings.Join(got, " ") != "start end start end" {
+		t.Fatalf("events %q, want runs not to overlap", b)
+	}
+}
+
+// holdLock takes the lock on its own open file and returns a function that releases it.
+func holdLock(t *testing.T, path string) func() {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
+}
+
+func TestHeldLockHonorsContext(t *testing.T) {
+	d := fakePodman(t, "ok")
+	lock := filepath.Join(t.TempDir(), "lock")
+	holdLock(t, lock)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := Runner{LockPath: lock}.Run(ctx, proj(), nil)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v", err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatal("did not stop waiting")
+	}
+	if _, err := os.Stat(filepath.Join(d, "calls")); !os.IsNotExist(err) {
+		t.Fatal("podman ran without the lock")
+	}
+}
+
+func TestWaitDoesNotEatRunTimeout(t *testing.T) {
+	fakePodman(t, "ok")
+	lock := filepath.Join(t.TempDir(), "lock")
+	release := holdLock(t, lock)
+	time.AfterFunc(600*time.Millisecond, release)
+	// The run itself is instant; a 400 ms budget would be gone if the 600 ms wait counted.
+	out, err := Runner{LockPath: lock, Timeout: 400 * time.Millisecond}.Run(context.Background(), proj(), nil)
+	if err != nil || string(out) != "out" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+}
+
+func TestLockReleasedAfterError(t *testing.T) {
+	fakePodman(t, "exit125")
+	lock := filepath.Join(t.TempDir(), "lock")
+	if _, err := (Runner{LockPath: lock}).Run(context.Background(), proj(), nil); err == nil {
+		t.Fatal("want error")
+	}
+	f, err := os.OpenFile(lock, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("lock still held after an error: %v", err)
+	}
+}
+
+func TestUnopenableLockIsClearError(t *testing.T) {
+	fakePodman(t, "ok")
+	_, err := Runner{LockPath: filepath.Join(t.TempDir(), "missing-dir", "lock")}.Run(context.Background(), proj(), nil)
+	if err == nil || !strings.Contains(err.Error(), "open sandbox lock") {
+		t.Fatalf("err %v", err)
 	}
 }

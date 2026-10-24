@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/TeamGopher/burrow/plugin/gocode"
@@ -25,6 +26,8 @@ const (
 	maxStderr      = 8 << 10
 	compileExit    = 97
 	cleanupTimeout = 20 * time.Second
+	lockPoll       = 100 * time.Millisecond
+	lockName       = "burrow-sandbox.lock"
 )
 
 // script builds the project and execs the binary. A failed build exits compileExit
@@ -45,6 +48,9 @@ type Runner struct {
 	Podman string
 	// Timeout bounds compile plus run; zero means 90 seconds.
 	Timeout time.Duration
+	// LockPath is the lock file that serializes runs on a host; empty means
+	// burrow-sandbox.lock in os.TempDir().
+	LockPath string
 }
 
 // Run writes p to a temporary directory, builds and runs it in a container with stdin
@@ -56,6 +62,12 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 			return nil, errors.New("invalid project file name")
 		}
 	}
+	// Wait for our turn before the run timeout starts, so queueing never eats the run budget.
+	release, err := r.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	podman := r.Podman
 	if podman == "" {
 		podman = defaultPodman
@@ -123,6 +135,38 @@ func (r Runner) Run(ctx context.Context, p gocode.Project, stdin []byte) ([]byte
 		return nil, fmt.Errorf("harness exit %d: %s", ee.ExitCode(), text)
 	}
 	return nil, fmt.Errorf("run container: %w", runErr)
+}
+
+// acquire takes the exclusive host-wide run lock, polling until ctx is done, and
+// returns the function that releases it.
+func (r Runner) acquire(ctx context.Context) (func(), error) {
+	path := r.LockPath
+	if path == "" {
+		path = filepath.Join(os.TempDir(), lockName)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open sandbox lock %s (another user may own it): %w", path, err)
+	}
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() {
+				_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+				_ = f.Close()
+			}, nil
+		}
+		if err != syscall.EWOULDBLOCK && err != syscall.EINTR {
+			f.Close()
+			return nil, fmt.Errorf("lock sandbox: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, fmt.Errorf("wait for sandbox lock: %w", ctx.Err())
+		case <-time.After(lockPoll):
+		}
+	}
 }
 
 func (r Runner) args(name, dir string) []string {
