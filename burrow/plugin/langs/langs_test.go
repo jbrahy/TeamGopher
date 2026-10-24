@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/TeamGopher/burrow/catalog"
 )
 
 func TestGetGo(t *testing.T) {
@@ -44,5 +46,13 @@ func TestNoReservedName(t *testing.T) {
 	}
 	if _, err := Get("vectors"); err == nil {
 		t.Fatal("vectors must not resolve")
+	}
+}
+
+func TestNamesMatchCatalogPattern(t *testing.T) {
+	for _, name := range Names() {
+		if !catalog.ValidLang(name) {
+			t.Errorf("language %q does not match the catalog language pattern", name)
+		}
 	}
 }

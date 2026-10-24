@@ -29,7 +29,11 @@ type RunSpec struct {
 type Language interface {
 	Name() string
 	BodyFile() string
+	// Lint checks body against the language's rules and returns the raw
+	// body error, not wrapped in ErrInput.
 	Lint(body []byte) error
+	// Generate runs Lint and wraps a body or contract failure so that it
+	// matches ErrInput (and ErrContract when the contract is at fault).
 	Generate(c contract.Contract, body []byte) (Project, error)
 	Spec() RunSpec
 	Conventions(c contract.Contract) (string, error)

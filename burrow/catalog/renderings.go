@@ -62,6 +62,9 @@ func validateHash(hash string) error {
 	return nil
 }
 
+// ValidLang reports whether lang is a language name the catalog accepts.
+func ValidLang(lang string) bool { return langRE.MatchString(lang) }
+
 func validateLang(lang string) error {
 	if lang == "" {
 		return fmt.Errorf("lang must not be empty")
