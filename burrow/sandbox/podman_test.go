@@ -462,14 +462,14 @@ func TestPodmanRustCompileTime(t *testing.T) {
 		go func() {
 			var best float64
 			var bestS string
-			tick := time.NewTicker(time.Second)
-			defer tick.Stop()
+			// Back to back samples (each podman stats call takes a few hundred ms): the whole compile
+			// can take under a second, so a once per second tick would miss it.
 			for {
 				select {
 				case <-done:
 					peak <- bestS
 					return
-				case <-tick.C:
+				default:
 					out, err := exec.Command("podman", "stats", "--no-stream", "--format", "{{.MemUsage}}").Output()
 					if err != nil {
 						continue
