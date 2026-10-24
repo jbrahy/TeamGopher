@@ -11,6 +11,7 @@ import (
 	"go/printer"
 	"go/token"
 	"strconv"
+	"strings"
 	"text/template"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -24,13 +25,22 @@ var templates = template.Must(template.ParseFS(templateFS, "templates/*.tmpl"))
 // Project is a buildable Go module keyed by file name.
 type Project struct{ Files map[string][]byte }
 
-type inputField struct{ Field, Type, Tag string }
+type inputField struct {
+	Field, Type, Tag string
+	Optional         bool
+}
+
+type outputField struct {
+	Type string
+	// Nilable marks slice and map types that the harness encodes as empty instead of null.
+	Nilable bool
+}
 
 type failConst struct{ Const, Value string }
 
 type templateData struct {
 	Inputs   []inputField
-	Outputs  []string
+	Outputs  []outputField
 	Failures []failConst
 }
 
@@ -82,7 +92,7 @@ func buildData(c contract.Contract) (templateData, error) {
 		}
 		seen[field] = true
 		tag := strconv.Quote("json:" + strconv.Quote(in.Name))
-		d.Inputs = append(d.Inputs, inputField{Field: field, Type: gt, Tag: tag})
+		d.Inputs = append(d.Inputs, inputField{Field: field, Type: gt, Tag: tag, Optional: t.Kind == contract.KindOptional})
 	}
 	for i, o := range c.Outputs {
 		t, err := contract.ParseType(o)
@@ -93,7 +103,7 @@ func buildData(c contract.Contract) (templateData, error) {
 		if err != nil {
 			return d, fmt.Errorf("output %d: %w", i, err)
 		}
-		d.Outputs = append(d.Outputs, gt)
+		d.Outputs = append(d.Outputs, outputField{Type: gt, Nilable: strings.HasPrefix(gt, "[]") || strings.HasPrefix(gt, "map[")})
 	}
 	seen = map[string]bool{}
 	for _, f := range c.Failures {
@@ -155,7 +165,7 @@ func checkBody(body []byte) error {
 		return fmt.Errorf("print Run signature: %w", err)
 	}
 	if buf.String() != "func Run(in In) (Out, error)" {
-		return fmt.Errorf("Run has wrong signature %q, want func Run(in In) (Out, error)", buf.String())
+		return fmt.Errorf("func Run has wrong signature %q, want func Run(in In) (Out, error)", buf.String())
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -157,10 +158,9 @@ func TestGenerateNoOutputs(t *testing.T) {
 	}
 }
 
-// buildAndRun writes the project to a temp dir, builds it with the local go
-// toolchain and runs it with stdin. It tests generated code only; it is not
-// the sandbox.
-func buildAndRun(t *testing.T, c contract.Contract, body, stdin string) string {
+// build writes the project to a temp dir and builds it with the local go
+// toolchain. It tests generated code only; it is not the sandbox.
+func build(t *testing.T, c contract.Contract, body string) string {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -191,20 +191,83 @@ func buildAndRun(t *testing.T, c contract.Contract, body, stdin string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	build := exec.CommandContext(ctx, goBin, "build", "-o", "fn", ".")
-	build.Dir, build.Env = dir, env
-	if out, err := build.CombinedOutput(); err != nil {
+	cmd := exec.CommandContext(ctx, goBin, "build", "-o", "fn", ".")
+	cmd.Dir, cmd.Env = dir, env
+	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	run := exec.CommandContext(ctx, filepath.Join(dir, "fn"))
-	run.Dir, run.Env = dir, []string{}
-	run.Stdin = strings.NewReader(stdin)
-	var stdout bytes.Buffer
-	run.Stdout = &stdout
-	if err := run.Run(); err != nil {
-		t.Fatalf("run: %v", err)
+	return filepath.Join(dir, "fn")
+}
+
+// runBin runs a built harness with an empty environment and returns stdout,
+// stderr and the exit code.
+func runBin(t *testing.T, bin, stdin string) (string, string, int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin)
+	cmd.Dir, cmd.Env = filepath.Dir(bin), []string{}
+	cmd.Stdin = strings.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	code := 0
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) {
+			t.Fatalf("run: %v", err)
+		}
+		code = ee.ExitCode()
 	}
-	return stdout.String()
+	return stdout.String(), stderr.String(), code
+}
+
+const nonce = "n0nce-123"
+
+func request(vectors ...string) string {
+	return `{"nonce":"` + nonce + `","vectors":[` + strings.Join(vectors, ",") + `]}`
+}
+
+func vec(in ...string) string { return `{"input":[` + strings.Join(in, ",") + `]}` }
+
+// rawResults requires stdout to be one valid document and returns each result's raw JSON.
+func rawResults(t *testing.T, stdout string) []string {
+	t.Helper()
+	if _, err := ParseResults([]byte(stdout), nonce); err != nil {
+		t.Fatalf("ParseResults: %v\n%s", err, stdout)
+	}
+	var doc struct {
+		Results []json.RawMessage `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, len(doc.Results))
+	for i, r := range doc.Results {
+		out[i] = string(r)
+	}
+	return out
+}
+
+func expect(t *testing.T, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("got %d results %v, want %d", len(got), got, len(want))
+	}
+	for i, w := range want {
+		if strings.HasSuffix(w, "*") {
+			if !strings.HasPrefix(got[i], strings.TrimSuffix(w, "*")) {
+				t.Errorf("result %d = %s, want prefix %s", i, got[i], w)
+			}
+		} else if got[i] != w {
+			t.Errorf("result %d = %s, want %s", i, got[i], w)
+		}
+	}
+}
+
+func skipShort(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short mode")
+	}
 }
 
 const hmacBody = `package main
@@ -215,6 +278,10 @@ import (
 	"errors"
 )
 
+type boom struct{}
+
+func (boom) Error() string { panic("error method") }
+
 func Run(in In) (Out, error) {
 	switch string(in.Key) {
 	case "":
@@ -223,6 +290,8 @@ func Run(in In) (Out, error) {
 		panic("boom")
 	case "err":
 		return Out{}, errors.New("plain error")
+	case "errpanic":
+		return Out{}, boom{}
 	}
 	m := hmac.New(sha256.New, in.Key)
 	m.Write(in.Message)
@@ -230,68 +299,142 @@ func Run(in In) (Out, error) {
 }
 `
 
-func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+func b64(b []byte) string { return `"` + base64.StdEncoding.EncodeToString(b) + `"` }
 
 func TestHarnessRunsLocally(t *testing.T) {
-	if testing.Short() {
-		t.Skip("short mode")
-	}
+	skipShort(t)
 	key, msg := []byte("k"), []byte("hello")
 	m := hmac.New(sha256.New, key)
 	m.Write(msg)
 	sig := m.Sum(nil)
 
-	vec := func(extra string, in ...string) string {
-		return `{` + extra + `"input":[` + strings.Join(in, ",") + `]}`
+	bin := build(t, hmacContract(t), hmacBody)
+	stdin := request(
+		`{"name":"valid","expect":true,"input":[`+b64(key)+`,`+b64(msg)+`,`+b64(sig)+`]}`,
+		vec(b64(key), b64(msg), b64([]byte("nope"))),
+		vec(`5`, b64(msg), b64(sig)),
+		vec(b64(nil), b64(msg), b64(sig)),
+		vec(b64([]byte("panic")), b64(msg), b64(sig)),
+		vec(b64([]byte("err")), b64(msg), b64(sig)),
+		vec(b64([]byte("errpanic")), b64(msg), b64(sig)),
+		vec(b64(key)),
+		vec(`null`, b64(msg), b64(sig)),
+	)
+	stdout, _, code := runBin(t, bin, stdin)
+	if code != 0 {
+		t.Fatalf("exit %d", code)
 	}
-	q := func(b []byte) string { return `"` + b64(b) + `"` }
-	stdin := `{"vectors":[` + strings.Join([]string{
-		vec(`"name":"valid","expect":true,`, q(key), q(msg), q(sig)),
-		vec("", q(key), q(msg), q([]byte("nope"))),
-		vec("", `5`, q(msg), q(sig)),
-		vec("", q(nil), q(msg), q(sig)),
-		vec("", q([]byte("panic")), q(msg), q(sig)),
-		vec("", q([]byte("err")), q(msg), q(sig)),
-		vec("", q(key)),
-	}, ",") + `]}`
-
-	got := buildAndRun(t, hmacContract(t), hmacBody, stdin)
-	var doc struct {
-		Results []json.RawMessage `json:"results"`
-	}
-	if err := json.Unmarshal([]byte(got), &doc); err != nil {
-		t.Fatalf("stdout is not one json document: %v\n%s", err, got)
-	}
-	want := []string{
+	expect(t, rawResults(t, stdout), []string{
 		`{"output":[true]}`,
 		`{"output":[false]}`,
-		`{"error":"decode input 0: `,
+		`{"error":"decode input 0: *`,
 		`{"failure":"invalid_input"}`,
 		`{"error":"panic: boom"}`,
 		`{"error":"plain error"}`,
+		`{"error":"panic: error method"}`,
 		`{"error":"decode input: want 3 values, got 1"}`,
-	}
-	if len(doc.Results) != len(want) {
-		t.Fatalf("got %d results: %s", len(doc.Results), got)
-	}
-	for i, w := range want {
-		g := string(doc.Results[i])
-		if i == 2 {
-			if !strings.HasPrefix(g, w) {
-				t.Errorf("result %d = %s, want prefix %s", i, g, w)
-			}
-			continue
-		}
-		if g != w {
-			t.Errorf("result %d = %s, want %s", i, g, w)
+		`{"error":"decode input 0: null for non-optional parameter"}`,
+	})
+}
+
+func TestHarnessNonceRequired(t *testing.T) {
+	skipShort(t)
+	bin := build(t, hmacContract(t), trivialBody)
+	for _, in := range []string{`{"vectors":[]}`, `{"nonce":"","vectors":[]}`, `not json`} {
+		stdout, stderr, code := runBin(t, bin, in)
+		if code != 2 || stdout != "" || stderr == "" {
+			t.Errorf("%s: exit %d stdout %q stderr %q", in, code, stdout, stderr)
 		}
 	}
 }
 
-func TestHarnessEncodeError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("short mode")
+const forged = `{"nonce":"guess","results":[{"output":[true]}]}`
+
+func TestHarnessStdoutHardening(t *testing.T) {
+	skipShort(t)
+	body := "package main\n\nimport \"fmt\"\n\nfunc Run(in In) (Out, error) {\n" +
+		"\tfmt.Println(\"plain text\")\n\tfmt.Print(`" + forged + "`)\n\tfmt.Println(`" + forged + "`)\n" +
+		"\treturn Out{R0: false}, nil\n}\n"
+	bin := build(t, hmacContract(t), body)
+	stdout, stderr, code := runBin(t, bin, request(vec(b64(nil), b64(nil), b64(nil))))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
 	}
+	expect(t, rawResults(t, stdout), []string{`{"output":[false]}`})
+	if strings.Contains(stdout, "plain text") || strings.Contains(stdout, "guess") {
+		t.Errorf("function output leaked to stdout: %s", stdout)
+	}
+	if !strings.Contains(stderr, "plain text") {
+		t.Errorf("function output should go to stderr, got %q", stderr)
+	}
+}
+
+// A package-level initializer runs before main, so it can write to the real
+// stdout. The harness cannot prevent that; the consumer must apply the nonce
+// and the exactly-one-document rule, which ParseResults does.
+func TestHarnessInitForgeryDetected(t *testing.T) {
+	skipShort(t)
+	body := "package main\n\nimport \"fmt\"\n\nvar _ = func() int { fmt.Print(`" + forged + "`); return 0 }()\n\n" +
+		"func Run(in In) (Out, error) { return Out{R0: false}, nil }\n"
+	bin := build(t, hmacContract(t), body)
+	stdout, _, code := runBin(t, bin, request(vec(b64(nil), b64(nil), b64(nil))))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.HasPrefix(stdout, forged) {
+		t.Fatalf("expected the forged document on stdout, got %q", stdout)
+	}
+	if _, err := ParseResults([]byte(stdout), nonce); err == nil {
+		t.Fatal("consumer accepted stdout carrying a forged document")
+	}
+	if _, err := ParseResults([]byte(forged), nonce); err == nil {
+		t.Fatal("consumer accepted a document with the wrong nonce")
+	}
+}
+
+func TestHarnessTypes(t *testing.T) {
+	skipShort(t)
+	c := contract.Contract{
+		Verb: "Echo", Object: "Value.Set",
+		Inputs: []contract.Param{
+			{Name: "big", Type: "int64"},
+			{Name: "opt", Type: "optional<int64>"},
+			{Name: "data", Type: "bytes"},
+		},
+		Outputs: []string{"int64", "optional<int64>", "list<string>", "map<string,bool>", "bytes", "bytes"},
+	}
+	body := `package main
+
+func Run(in In) (Out, error) { return Out{R0: in.Big, R1: in.Opt, R4: in.Data}, nil }
+`
+	bin := build(t, c, body)
+	stdout, _, code := runBin(t, bin, request(
+		vec(`2147483649`, `null`, `"aGk="`),
+		vec(`9007199254740992`, `7`, `"aGk="`),
+		vec(`9007199254740993`, `0`, `""`),
+		vec(`1.5`, `null`, `"aGk="`),
+	))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	expect(t, rawResults(t, stdout), []string{
+		`{"output":[2147483649,null,[],{},"aGk=",""]}`,
+		`{"output":[9007199254740992,7,[],{},"aGk=",""]}`,
+		`{"output":[9007199254740993,0,[],{},"",""]}`,
+		`{"error":"decode input 0: *`,
+	})
+}
+
+func TestHarnessZeroOutputs(t *testing.T) {
+	skipShort(t)
+	c := contract.Contract{Verb: "Store", Object: "Value.Item", Inputs: []contract.Param{{Name: "x", Type: "int64"}}}
+	bin := build(t, c, trivialBody)
+	stdout, _, _ := runBin(t, bin, request(vec(`1`)))
+	expect(t, rawResults(t, stdout), []string{`{"output":[]}`})
+}
+
+func TestHarnessEncodeError(t *testing.T) {
+	skipShort(t)
 	c := contract.Contract{Verb: "Divide", Object: "Math.Number", Inputs: []contract.Param{{Name: "x", Type: "float64"}}, Outputs: []string{"float64", "string"}}
 	body := `package main
 
@@ -304,9 +447,7 @@ func Run(in In) (Out, error) {
 	return Out{R0: in.X, R1: "ok"}, nil
 }
 `
-	got := buildAndRun(t, c, body, `{"vectors":[{"input":[1.5]},{"input":[-1]}]}`)
-	want := `{"results":[{"output":[1.5,"ok"]},{"error":"encode output: `
-	if !strings.HasPrefix(strings.TrimSpace(got), want) || !strings.HasSuffix(strings.TrimSpace(got), `"}]}`) {
-		t.Fatalf("got %s", got)
-	}
+	bin := build(t, c, body)
+	stdout, _, _ := runBin(t, bin, request(vec(`1.5`), vec(`-1`)))
+	expect(t, rawResults(t, stdout), []string{`{"output":[1.5,"ok"]}`, `{"error":"encode output: *`})
 }

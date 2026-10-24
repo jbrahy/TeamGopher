@@ -5,12 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 )
 
 type harnessRequest struct {
+	Nonce   string `json:"nonce"`
 	Vectors []struct {
 		Input []json.RawMessage `json:"input"`
 	} `json:"vectors"`
+}
+
+func harnessNull(raw json.RawMessage) bool {
+	return strings.TrimSpace(string(raw)) == "null"
 }
 
 func harnessDecode(raw []json.RawMessage) (In, error) {
@@ -19,6 +25,11 @@ func harnessDecode(raw []json.RawMessage) (In, error) {
 		return in, fmt.Errorf("decode input: want {{len .Inputs}} values, got %d", len(raw))
 	}
 {{- range $i, $f := .Inputs}}
+{{- if not $f.Optional}}
+	if harnessNull(raw[{{$i}}]) {
+		return in, errors.New("decode input {{$i}}: null for non-optional parameter")
+	}
+{{- end}}
 	if err := json.Unmarshal(raw[{{$i}}], &in.{{$f.Field}}); err != nil {
 		return in, fmt.Errorf("decode input {{$i}}: %w", err)
 	}
@@ -26,21 +37,20 @@ func harnessDecode(raw []json.RawMessage) (In, error) {
 	return in, nil
 }
 
-func harnessCall(in In) (out Out, err error) {
+// harnessResult decodes one vector, calls Run and classifies the outcome. A
+// panic anywhere in it, including in an error's Error method, becomes an error result.
+func harnessResult(raw []json.RawMessage) (res json.RawMessage) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("panic: %v", r)
+			res = harnessEncode(map[string]any{"error": fmt.Sprintf("panic: %v", r)})
 		}
 	}()
-	return Run(in)
-}
-
-func harnessResult(raw []json.RawMessage) json.RawMessage {
 	in, err := harnessDecode(raw)
 	if err != nil {
 		return harnessEncode(map[string]any{"error": err.Error()})
 	}
-	out, err := harnessCall(in)
+	out, err := Run(in)
+	_ = out
 	if err != nil {
 		var f *failure
 		if errors.As(err, &f) {
@@ -48,8 +58,15 @@ func harnessResult(raw []json.RawMessage) json.RawMessage {
 		}
 		return harnessEncode(map[string]any{"error": err.Error()})
 	}
+{{- range $i, $o := .Outputs}}
+{{- if $o.Nilable}}
+	if out.R{{$i}} == nil {
+		out.R{{$i}} = {{$o.Type}}{}
+	}
+{{- end}}
+{{- end}}
 	b, err := json.Marshal(map[string]any{"output": []any{
-{{- range $i, $t := .Outputs}}
+{{- range $i, $o := .Outputs}}
 		out.R{{$i}},
 {{- end}}
 	}})
@@ -67,22 +84,35 @@ func harnessEncode(v map[string]any) json.RawMessage {
 	return b
 }
 
+func harnessFatal(msg string, err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, msg+":", err)
+	} else {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	os.Exit(2)
+}
+
 func main() {
+	// Keep the real stdout private so output printed by Run cannot forge the document.
+	out := os.Stdout
+	os.Stdout = os.Stderr
 	var req harnessRequest
 	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
-		fmt.Fprintln(os.Stderr, "decode request:", err)
-		os.Exit(2)
+		harnessFatal("decode request", err)
+	}
+	if req.Nonce == "" {
+		harnessFatal("missing nonce", nil)
 	}
 	results := make([]json.RawMessage, 0, len(req.Vectors))
 	for _, v := range req.Vectors {
 		results = append(results, harnessResult(v.Input))
 	}
-	b, err := json.Marshal(map[string]any{"results": results})
+	b, err := json.Marshal(map[string]any{"nonce": req.Nonce, "results": results})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "encode results:", err)
-		os.Exit(2)
+		harnessFatal("encode results", err)
 	}
-	if _, err := os.Stdout.Write(append(b, '\n')); err != nil {
+	if _, err := out.Write(append(b, '\n')); err != nil {
 		os.Exit(2)
 	}
 }

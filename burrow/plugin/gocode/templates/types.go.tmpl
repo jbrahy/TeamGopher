@@ -9,8 +9,8 @@ type In struct {
 
 // Out holds the positional outputs of Run.
 type Out struct {
-{{- range $i, $t := .Outputs}}
-	R{{$i}} {{$t}}
+{{- range $i, $o := .Outputs}}
+	R{{$i}} {{$o.Type}}
 {{- end}}
 }
 
