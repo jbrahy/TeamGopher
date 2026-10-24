@@ -15,6 +15,7 @@ import (
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/plugin/langs"
 )
 
 func podmanProject(src string) gocode.Project {
@@ -413,4 +414,21 @@ func TestPodmanTimeoutDuringCompile(t *testing.T) {
 		t.Fatalf("took %v, want under %v", elapsed, timeout+30*time.Second)
 	}
 	noBurrowContainers(t)
+}
+
+// TestPodmanLangImagesExist asserts every registered non-Go language has its image in this user's storage.
+func TestPodmanLangImagesExist(t *testing.T) {
+	needPodman(t)
+	for _, name := range langs.Names() {
+		if name == "go" {
+			continue
+		}
+		l, err := langs.Get(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := exec.Command("podman", "image", "exists", l.Spec().Image).Run(); err != nil {
+			t.Errorf("language %s: image %s missing (run provision-sandbox.sh): %v", name, l.Spec().Image, err)
+		}
+	}
 }
