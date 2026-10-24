@@ -435,9 +435,10 @@ func TestPodmanLangImagesExist(t *testing.T) {
 	}
 }
 
-// TestPodmanRustCompileTime compiles and runs the hmac Rust project three times in the real
-// Rust run settings and logs each wall time and the container's peak memory, sampled once per
-// second with podman stats --no-stream. Run it on a calm box.
+// TestPodmanRustCompileTime compiles the hmac Rust project three times with the real Rust run
+// settings and logs each wall time and the container's peak memory. The peak is the cgroup's own
+// memory.peak read inside the container after the compile and the (empty-request) harness run,
+// which cannot miss a sub-second compile the way sampling podman stats can. Run it on a calm box.
 func TestPodmanRustCompileTime(t *testing.T) {
 	needPodman(t)
 	c, err := contract.Load(strings.NewReader(hmacContractJSON))
@@ -456,60 +457,22 @@ func TestPodmanRustCompileTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	spec := rustcode.Lang{}.Spec()
+	if !strings.Contains(spec.Script, "exec /tmp/h") {
+		t.Fatal("rust spec script changed: update this test")
+	}
+	// The harness gets no request and exits 2; the compile is what is measured.
+	spec.Script = strings.Replace(spec.Script, "exec /tmp/h", "/tmp/h </dev/null >/dev/null 2>&1; cat /sys/fs/cgroup/memory.peak", 1)
 	for i := 1; i <= 3; i++ {
-		done := make(chan struct{})
-		peak := make(chan string, 1)
-		go func() {
-			var best float64
-			var bestS string
-			// Back to back samples (each podman stats call takes a few hundred ms): the whole compile
-			// can take under a second, so a once per second tick would miss it.
-			for {
-				select {
-				case <-done:
-					peak <- bestS
-					return
-				default:
-					out, err := exec.Command("podman", "stats", "--no-stream", "--format", "{{.MemUsage}}").Output()
-					if err != nil {
-						continue
-					}
-					s := strings.TrimSpace(string(out))
-					if v := memMiB(s); v > best {
-						best, bestS = v, s
-					}
-				}
-			}
-		}()
 		start := time.Now()
-		// Stdin is not a valid request, so the harness exits 2 after the compile; the wall time and memory
-		// are of the compile, which is what is measured.
-		_, runErr := Runner{}.RunSpec(context.Background(), rustcode.Lang{}.Spec(), p, []byte("{}"))
+		out, err := Runner{}.RunSpec(context.Background(), spec, p, nil)
 		d := time.Since(start)
-		close(done)
-		t.Logf("rust compile+run %d: %v peak memory %q run error: %v", i, d, <-peak, runErr)
-		if runErr != nil && !strings.Contains(runErr.Error(), "exit 2") && !strings.Contains(runErr.Error(), "harness") {
-			t.Errorf("run %d: unexpected error %v (a timeout or kill means the limits are too tight)", i, runErr)
+		var peak int64
+		fmt.Sscanf(strings.TrimSpace(string(out)), "%d", &peak)
+		t.Logf("rust compile+run %d: %v peak memory %.1f MiB (limit %s) err: %v", i, d, float64(peak)/(1<<20), spec.Memory, err)
+		if err != nil || peak == 0 {
+			t.Errorf("run %d: err %v out %q (a timeout or kill means the limits are too tight)", i, err, out)
 		}
 	}
 	noBurrowContainers(t)
-}
-
-// memMiB parses the usage half of a podman MemUsage cell such as "412.3MB / 805.3MB".
-func memMiB(s string) float64 {
-	use := strings.TrimSpace(strings.SplitN(s, "/", 2)[0])
-	var v float64
-	var unit string
-	if _, err := fmt.Sscanf(use, "%f%s", &v, &unit); err != nil {
-		return 0
-	}
-	switch strings.ToLower(unit) {
-	case "kb", "kib":
-		return v / 1024
-	case "gb", "gib":
-		return v * 1024
-	case "b":
-		return v / (1024 * 1024)
-	}
-	return v
 }
