@@ -10,7 +10,7 @@ server log, so a failure can be matched to a log line).
 ## Authentication
 
 Every endpoint except `GET /healthz` needs `Authorization: Bearer <token>`. The token is the contents of
-`/etc/burrow/token` (override with `BURROW_TOKEN_FILE`). The scheme name is case-insensitive (`Bearer`, `bearer`), followed by exactly one space or tab. A missing,
+`/etc/burrow/token` by default (override with `BURROW_TOKEN_FILE`; on devbox the deployed service uses `/etc/burrow-token/token`, readable by the `gophermind` user). The scheme name is case-insensitive (`Bearer`, `bearer`), followed by exactly one space or tab. A missing,
 malformed or wrong token gets 401 with `WWW-Authenticate: Bearer`. A wrong method on a known path is 405 with an
 `Allow` header; callers without a valid token get 401 first.
 
