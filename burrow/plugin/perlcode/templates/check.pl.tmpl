@@ -27,7 +27,10 @@ my %BLOCK = set(@BLOCKS);
 my %USE = set(@USES);
 my %METHOD = set(@METHODS);
 my %SPECIAL = set(@SPECIAL);
-my %ROOT = set(@ROOTS);
+my %QUAL = set(@QUALIFIED);
+my %CLASS = set(@CLASSES);
+my %SORTOK = set(@SORTOK);
+my %BARE = set(@BARE);
 my %MODULE = set(@MODULES);
 
 my $marker = "# line 1 \"body.pl\"\n";
@@ -74,6 +77,81 @@ sub arrow_before {
     return substr($src, $k - 1, 2) eq '->' && !($k >= 2 && substr($src, $k - 2, 1) eq '-') ? 1 : 0;
 }
 
+sub closer {
+    my $c = shift;
+    return { '(' => ')', '[' => ']', '{' => '}', '<' => '>' }->{$c} // $c;
+}
+
+# read_part returns the index just after the closing delimiter of the part
+# that opens at $p, or -1. Bracket pairs nest; a backslash escapes one byte.
+sub read_part {
+    my $p = shift;
+    my $open = substr($src, $p, 1);
+    my $cl = closer($open);
+    my $depth = 1;
+    for (my $k = $p + 1; $k < length($src); $k++) {
+        my $c = substr($src, $k, 1);
+        if ($c eq '\\') {
+            $k++;
+        } elsif ($c eq $cl) {
+            $depth--;
+            return $k + 1 if $depth == 0;
+        } elsif ($c eq $open && $open ne $cl) {
+            $depth++;
+        }
+    }
+    return -1;
+}
+
+# subst_flags parses the s/// that starts after the token s (at $j). It returns
+# (has_e, status): 0 parsed, 1 a part is not terminated, 2 a comment sits
+# between the parts.
+sub subst_flags {
+    my $j = shift;
+    my $p = skip_space($j);
+    return (0, 1) if $p >= length($src);
+    return (0, 2) if $p > $j && substr($src, $p, 1) eq '#';
+    my $end = read_part($p);
+    return (0, 1) if $end < 0;
+    my $d = substr($src, $p, 1);
+    if (closer($d) ne $d) {
+        my $q = skip_space($end);
+        return (0, 1) if $q >= length($src);
+        return (0, 2) if substr($src, $q, 1) eq '#';
+        $end = read_part($q);
+        return (0, 1) if $end < 0;
+    } else {
+        my $k = $end;
+        while ($k < length($src) && substr($src, $k, 1) ne $d) {
+            $k++ if substr($src, $k, 1) eq '\\';
+            $k++;
+        }
+        return (0, 1) if $k >= length($src);
+        $end = $k + 1;
+    }
+    my $e = 0;
+    while ($end < length($src) && substr($src, $end, 1) =~ /\A[A-Za-z]\z/) {
+        $e = 1 if substr($src, $end, 1) eq 'e';
+        $end++;
+    }
+    return ($e, 0);
+}
+
+sub sort_ok {
+    my $j = shift;
+    my $p = skip_space($j);
+    $p = skip_space($p + 1) if $p < length($src) && substr($src, $p, 1) eq '(';
+    return 0 if $p >= length($src);
+    my $c = substr($src, $p, 1);
+    return 0 if $c eq '$';
+    if ($c =~ /\A[A-Za-z_]\z/) {
+        my $q = $p;
+        $q++ while $q < length($src) && substr($src, $q, 1) =~ /\A[A-Za-z0-9_]\z/;
+        return $SORTOK{substr($src, $p, $q - $p)} ? 1 : 0;
+    }
+    return 1;
+}
+
 my $len = length($src);
 my $i = 0;
 while ($i < $len) {
@@ -87,15 +165,25 @@ while ($i < $len) {
     my $prev = $i > 0 ? substr($src, $i - 1, 1) : '';
     my $fat = substr($src, skip_space($j), 2) eq '=>' ? 1 : 0;
     my $arrow = arrow_before($i);
-    my $named = $fat || $arrow || $prev eq '$' || $prev eq '@';
+    my $named = $fat || $prev eq '$' || $prev eq '@';
     if ($SPECIAL{$tok} && !$fat) {
         add($i, "name not allowed: $tok (comments and strings count too)");
-    } elsif (substr($src, $j, 2) eq '::' && !($i >= 2 && substr($src, $i - 2, 2) eq '::') && !$ROOT{$tok}) {
-        add($i, "package not allowed: $tok");
+    } elsif (substr($src, $j, 2) eq '::' && !($i >= 2 && substr($src, $i - 2, 2) eq '::')) {
+        my $end = $j;
+        while (substr($src, $end, 2) eq '::' && $end + 2 < $len && substr($src, $end + 2, 1) =~ /\A[A-Za-z0-9_]\z/) {
+            $end += 2;
+            $end++ while $end < $len && substr($src, $end, 1) =~ /\A[A-Za-z0-9_]\z/;
+        }
+        my $chain = substr($src, $i, $end - $i);
+        my $arrow_after = substr($src, skip_space($end), 2) eq '->' ? 1 : 0;
+        add($i, "qualified name not allowed: $chain") unless $QUAL{$chain} || ($CLASS{$chain} && $arrow_after);
+        $next = $end;
     } elsif ($METHOD{$tok} && $arrow) {
         add($i, "method not allowed: $tok");
     } elsif ($CALL{$tok} && !$named) {
         add($i, "name not allowed: $tok (comments and strings count too)");
+    } elsif ($CALL{$tok} && $arrow) {
+        add($i, "method not allowed: $tok");
     } elsif ($BLOCK{$tok} && !$named) {
         my $k = skip_space($j);
         add($i, "$tok is only allowed with a block (comments and strings count too)") if $k >= $len || substr($src, $k, 1) ne '{';
@@ -107,6 +195,20 @@ while ($i < $len) {
         } else {
             add($i, "$tok is only allowed for these modules: " . join(', ', @MODULES) . ' (comments and strings count too)');
         }
+    } elsif ($tok eq 'sort' && !$named && !$arrow) {
+        add($i, 'sort may only be followed by a block, an array, a hash or one of: ' . join(', ', @SORTOK)) if !sort_ok($j);
+    } elsif ($tok eq 's' && !$fat && !$arrow && $prev ne '$' && $prev ne '@' && $prev ne "'" && $prev ne '"') {
+        my ($e, $st) = subst_flags($j);
+        if ($e) {
+            add($i, 'the e flag of s/// is not allowed');
+        } elsif ($st == 2) {
+            add($i, 'cannot tell where this s/// ends; the e flag is not allowed');
+        } elsif ($st == 1 && $prev ne '/' && $prev ne '%' && $prev ne '\\' && $prev ne '-') {
+            add($i, 'cannot parse this s///; the e flag is not allowed');
+        }
+    }
+    if ($next == $j && !$fat && !$BARE{$tok} && $prev ne '$' && $prev ne '@' && !$arrow && substr($src, skip_space($j), 2) eq '->' && !$SPECIAL{$tok}) {
+        add($i, "method calls on a bareword class are not allowed: $tok");
     }
     $i = $next;
 }

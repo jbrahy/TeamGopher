@@ -158,17 +158,17 @@ func lintCases() []lintCase {
 	add("stash percent", wrap(`my %s = %main::;`), "")
 	add("stash root", wrap(`my %s = %::;`), "symbol table")
 	add("stash elem", wrap(`my $s = $::{x};`), "symbol table")
-	add("main call", wrap(`main::other();`), "package")
+	add("main call", wrap(`main::other();`), "qualified")
 	add("CORE call", wrap(`CORE::say("x");`), "CORE")
 	add("CORE global", wrap(`*CORE::GLOBAL::die = sub { };`), "")
 	add("UNIVERSAL", wrap(`my $c = UNIVERSAL::can($x, "y");`), "UNIVERSAL")
 	add("Internals", wrap(`Internals::SvREADONLY($x, 0);`), "Internals")
-	add("utf8 call", wrap(`utf8::encode($x);`), "package")
-	add("POSIX call", wrap(`POSIX::_exit(0);`), "package")
+	add("utf8 call", wrap(`utf8::encode($x);`), "qualified")
+	add("POSIX call", wrap(`POSIX::_exit(0);`), "qualified")
 	add("Burrow", wrap(`my $f = Burrow::Failure->new("x");`), "Burrow")
 	add("harness package", wrap(`Burrow::Harness::quit(0, "x");`), "Burrow")
-	add("ee flag", wrap(`$x =~ s/a/"1+1"/ee;`), "ee")
-	add("ee flag brace", wrap(`$x =~ s{a}{"1+1"}ee;`), "ee")
+	add("ee flag", wrap(`$x =~ s/a/"1+1"/ee;`), "e flag")
+	add("ee flag brace", wrap(`$x =~ s{a}{"1+1"}ee;`), "e flag")
 	add("regex code", wrap(`$x =~ /a(?{ 1 })/;`), "code block")
 	add("regex postponed", wrap(`$x =~ /a(??{ "b" })/;`), "code block")
 	add("ref by name", wrap(`my $r = \&{"x"};`), "name")
@@ -189,6 +189,45 @@ func lintCases() []lintCase {
 	add("__END__", wrap("")+"__END__\nx\n", "__END__")
 	add("NUL", wrap("\x00"), "NUL")
 	add("invalid UTF-8", wrap("# \xff"), "UTF-8")
+	for _, n := range append(append([]string{}, callNames...), "dump", "load", "getstate", "putstate", "isa", "VERSION", "addfile", "dumpfile", "loadfile", "can", "DOES", "import", "unimport", "eval", "do", "use") {
+		add("arrow "+n, wrap("$x->"+n+"();"), n)
+	}
+	for name, stmt := range map[string]string{
+		"qualified addfile":    `Digest::SHA::addfile($x, 'f');`,
+		"qualified dump":       `Digest::SHA::dump($x, 'f');`,
+		"qualified new":        `my $s = Digest::SHA::new('Digest::SHA', 256);`,
+		"qualified shuffle":    `my @s = List::Util::shuffle(1, 2);`,
+		"qualified weaken":     `Scalar::Util::weaken($x);`,
+		"qualified base64":     `MIME::Base64::nothing($x);`,
+		"qualified bigint":     `Math::BigInt::new('Math::BigInt', 1);`,
+		"qualified variable":   `my $r = $Math::BigInt::round_mode;`,
+		"qualified trailing":   `my $r = Digest::SHA::;`,
+		"bareword class":       `Foo->new;`,
+		"main class":           `main->helper();`,
+		"package class":        `__PACKAGE__->helper();`,
+		"string class":         `'Foo'->new;`,
+		"dq class":             `"Foo"->new;`,
+		"bigint method var":    `Math::BigInt->$x();`,
+		"bigint import":        `Math::BigInt->import();`,
+		"harness class":        `Burrow::Harness->main();`,
+		"substitution e":       `$x =~ s/a/uc($x)/e;`,
+		"substitution e brace": `$x =~ s{a}{uc($x)}e;`,
+		"substitution e alnum": `$x =~ s xaxbxe;`,
+		"substitution e space": `$x =~ s{a} {b}gie;`,
+		"substitution ee plus": `$x =~ s+a+b+ee;`,
+		"substitution odd":     `$x =~ s{a`,
+		"readline space":       `my $l = <$fh >;`,
+		"readline STDIN":       `my $l = <STDIN >;`,
+		"glob leading space":   `my @f = < *>;`,
+		"glob var space":       `my @f = < $x >;`,
+		"glob after return":    `return < $x >;`,
+		"sort by variable":     `my @s = sort $x (3, 1);`,
+		"sort by name":         `my @s = sort byname (3, 1);`,
+		"sort paren name":      `my @s = sort(byname 3, 1);`,
+		"sort paren var":       `my @s = sort($x 3, 1);`,
+	} {
+		add(name, wrap(stmt), "")
+	}
 	add("hash order minus arrow", wrap(`my $n = $x-->system();`), "system")
 	return cs
 }
@@ -227,7 +266,6 @@ func lintAccepts(t *testing.T) map[string]string {
 		"die fail":         `die fail(FAIL_INVALID_INPUT) if !defined $x;`,
 		"sigil names":      `my ($open, $close, $sleep, @print, $system) = (1);`,
 		"hash arrow":       `my $h = { open => 1, exit => 2 }; my $v = $h->{k};`,
-		"method names":     `my $o = $x->close; $o->link;`,
 		"arrow chain":      `my $y = $x->[0]->{k};`,
 		"use list util":    "",
 		"numbers":          `my $n = 0x1f + 1e5 + 1_000 + 3 * 4;`,
@@ -287,7 +325,7 @@ func TestPerlConventions(t *testing.T) {
 		"die fail(FAIL_INVALID_INPUT);",
 		"use constant FAIL_INVALID_INPUT => 'invalid_input';",
 		"Digest::SHA", "hmac_sha256",
-		"not even in comments or strings",
+		"even inside a comment",
 		"system", "exec", "BEGIN",
 		"eval { ... }",
 		"->can",
@@ -367,7 +405,8 @@ func TestPerlListsAgree(t *testing.T) {
 	check := string(p.Files["check.pl"])
 	for name, want := range map[string][]string{
 		"CALLS": callNames, "BLOCKS": blockWords, "USES": useWords, "METHODS": methodNames,
-		"SPECIAL": forbiddenSpecial, "ROOTS": allowedRoots, "MODULES": allowedModules,
+		"SPECIAL": forbiddenSpecial, "QUALIFIED": allowedQualified, "CLASSES": allowedClasses,
+		"SORTOK": sortWords, "BARE": bareInvocants, "MODULES": allowedModules,
 	} {
 		if got := extractList(t, check, name); strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("%s: check.pl has %v, Go has %v", name, got, want)

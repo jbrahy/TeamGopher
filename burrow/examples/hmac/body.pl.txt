@@ -1,5 +1,3 @@
-# The sandbox stores this file as body.pl; it is kept here as body.pl.txt so
-# that it is not taken for one of the repository's own sources.
 use Digest::SHA qw(hmac_sha256);
 
 sub run {

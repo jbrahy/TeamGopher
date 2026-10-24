@@ -1,4 +1,27 @@
 // Package perlcode generates Perl source for Burrow plugin functions.
+//
+// Guarantees and limits of the body checks. The Perl lint is a scan of the
+// raw text (comments and strings included), run by check.pl in the sandbox
+// before anything else, and again in Go; it is defense in depth. What holds:
+// the scan runs first, a body may not contain BEGIN, END, INIT, CHECK,
+// UNITCHECK, no, string eval, do FILE, backticks, the e flag of s///, regex
+// code blocks, symbolic references, the symbol table, globs, dynamic method
+// names, sort by sub name, qualified names or class calls outside a short
+// allowlist, and use and require only name 13 modules. What does not hold:
+// perl -c still runs on a lint-clean body, and a lint-clean body can run
+// lint-clean code at compile time (use constant X => <expression> evaluates
+// the expression, and constant folding runs), so perl -c is not an
+// execution-free check. The real boundaries are the scan, the absence of
+// BEGIN-like blocks and the container (no network, read-only, capabilities
+// dropped, pid and memory limits). Frame introspection (caller, B, PadWalker)
+// is refused by the lint and absent from the image.
+//
+// Input decoding versus Go: unknown keys of a record input are ignored (Go
+// ignores them too). A null for a non-optional value and a missing
+// non-optional record field are decode errors here, whereas Go would produce
+// a zero value; vector.Validate rejects such stored vectors, so the
+// difference is unreachable for verified suites (Python and PHP document the
+// same).
 package perlcode
 
 import (

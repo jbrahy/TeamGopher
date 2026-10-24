@@ -67,8 +67,11 @@ var blockWords = []string{"eval", "do"}
 // module, no is never allowed.
 var useWords = []string{"use", "require", "no"}
 
-// methodNames may not be called as methods ($x->can).
-var methodNames = []string{"can", "DOES", "import", "unimport", "addfile", "dumpfile", "loadfile"}
+// methodNames may not be called as methods ($x->can, $sha->dump); the names
+// in callNames, blockWords and useWords are refused after an arrow as well.
+var methodNames = []string{
+	"can", "DOES", "isa", "VERSION", "import", "unimport", "addfile", "dumpfile", "loadfile", "dump", "load", "getstate", "putstate",
+}
 
 // forbiddenSpecial are names that are rejected even after a sigil.
 var forbiddenSpecial = []string{
@@ -76,8 +79,44 @@ var forbiddenSpecial = []string{
 	"Burrow", "BurrowTypes", "BEGIN", "END", "INIT", "CHECK", "UNITCHECK", "__DATA__", "__END__",
 }
 
-// allowedRoots are the first segments of a qualified name a body may use.
-var allowedRoots = []string{"List", "Scalar", "Digest", "MIME", "Encode", "Unicode", "Math"}
+// allowedQualified are the only fully qualified names a body may use (as
+// calls or otherwise). Everything else spelled Name::name is refused, which
+// keeps Digest::SHA::addfile, ::dump and package-qualified banned functions out.
+var allowedQualified = func() []string {
+	var out []string
+	for _, h := range []string{"sha1", "sha256", "sha512"} {
+		for _, sfx := range []string{"", "_hex", "_base64"} {
+			out = append(out, "Digest::SHA::"+h+sfx, "Digest::SHA::hmac_"+h+sfx)
+		}
+	}
+	for _, f := range []string{"sum", "sum0", "product", "min", "max", "minstr", "maxstr", "first", "any", "all", "none", "notall", "reduce", "uniq", "uniqnum", "head", "tail"} {
+		out = append(out, "List::Util::"+f)
+	}
+	for _, f := range []string{"looks_like_number", "blessed", "reftype"} {
+		out = append(out, "Scalar::Util::"+f)
+	}
+	for _, f := range []string{"encode_base64", "decode_base64"} {
+		out = append(out, "MIME::Base64::"+f)
+	}
+	for _, f := range []string{"encode", "decode", "encode_utf8", "decode_utf8", "is_utf8"} {
+		out = append(out, "Encode::"+f)
+	}
+	for _, f := range []string{"NFC", "NFD", "NFKC", "NFKD", "normalize"} {
+		out = append(out, "Unicode::Normalize::"+f)
+	}
+	return out
+}()
+
+// allowedClasses are the only class names a body may call methods on, and
+// only as Class->method.
+var allowedClasses = []string{"Math::BigInt", "Math::BigFloat"}
+
+// sortWords are the only barewords that may follow sort: anything else would
+// name a comparison sub, a call by name.
+var sortWords = []string{"keys", "values", "map", "grep", "reverse", "sort", "uniq"}
+
+// bareInvocants may precede -> without being a class name.
+var bareInvocants = []string{"shift", "pop"}
 
 // allowedModules are the modules use and require may name.
 var allowedModules = []string{
@@ -94,7 +133,10 @@ const ws = `[ \t\r\n\f]`
 var patterns = []pattern{
 	{`\(\?\??\{`, "regex code blocks are not allowed"},
 	{`<[^ \t\r\n\f<>=;,()]*>`, "readline and glob operators are not allowed"},
+	{`(?m)(^|[^<])<([$*?~/.\\\[{A-Za-z_0-9-][^<>\n]*>|>)`, "readline and glob operators are not allowed"},
+	{`(?m)(^|[=(,;{!?:|&]|\b(?:return|and|or|not|xor|if|unless|while|until|push|unshift|join|map|grep|sort|reverse)\b)` + ws + `*<[^<>\n]*>`, "readline and glob operators are not allowed"},
 	{`->` + ws + `*\$[A-Za-z_{]`, "dynamic method calls are not allowed"},
+	{`["']` + ws + `*->`, "method calls on a string are not allowed"},
 	{`\\` + ws + `*&` + ws + `*[$\{]`, "subroutine references by name are not allowed"},
 	{`(?m)(^|[^A-Za-z0-9_)\]"'$&])&[$\{]`, "calls through &$name and &{...} are not allowed"},
 	{`(?m)(^|[=(,;{!?:|\\])` + ws + `*\*` + ws + `*[A-Za-z_{$:]`, "glob access is not allowed"},
@@ -102,7 +144,6 @@ var patterns = []pattern{
 	{`(?m)(^|[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f])::`, "symbol table access is not allowed"},
 	{`\$0`, "$0 is not allowed"},
 	{`\$\^|\$\{\^`, "special variables are not allowed"},
-	{`[/|!#,'"~}\])>][msixpodualngcr]*e[msixpodualngcr]*e(?:[ \t\r\n\f;,)}\]]|\z)`, "s///ee evaluates a string and is not allowed"},
 }
 
 var (
@@ -124,7 +165,10 @@ var (
 	useSet     = setOf(useWords)
 	methodSet  = setOf(methodNames)
 	specialSet = setOf(forbiddenSpecial)
-	rootSet    = setOf(allowedRoots)
+	qualSet    = setOf(allowedQualified)
+	classSet   = setOf(allowedClasses)
+	sortSet    = setOf(sortWords)
+	bareSet    = setOf(bareInvocants)
 	moduleSet  = setOf(allowedModules)
 	patternRe  = func() []*regexp.Regexp {
 		out := make([]*regexp.Regexp, len(patterns))
@@ -223,7 +267,8 @@ func buildData(c contract.Contract) (templateData, error) {
 	}
 	d.Lists = []namedList{
 		{"CALLS", callNames}, {"BLOCKS", blockWords}, {"USES", useWords}, {"METHODS", methodNames},
-		{"SPECIAL", forbiddenSpecial}, {"ROOTS", allowedRoots}, {"MODULES", allowedModules},
+		{"SPECIAL", forbiddenSpecial}, {"QUALIFIED", allowedQualified}, {"CLASSES", allowedClasses},
+		{"SORTOK", sortWords}, {"BARE", bareInvocants}, {"MODULES", allowedModules},
 	}
 	d.Patterns = patterns
 	return d, nil
@@ -316,20 +361,35 @@ func lint(body []byte) error {
 		}
 		fat := strings.HasPrefix(src[skipSpace(src, j):], "=>")
 		arrow := arrowBefore(src, i)
+		named := fat || prev == '$' || prev == '@'
 		switch {
 		case specialSet[tok] && !fat:
 			add(i, "name not allowed: %s (comments and strings count too)", tok)
-		case strings.HasPrefix(src[j:], "::") && !(i >= 2 && src[i-2:i] == "::") && !rootSet[tok]:
-			add(i, "package not allowed: %s", tok)
+		case strings.HasPrefix(src[j:], "::") && !(i >= 2 && src[i-2:i] == "::"):
+			end := j
+			for strings.HasPrefix(src[end:], "::") && end+2 < len(src) && isWordByte(src[end+2]) {
+				end += 2
+				for end < len(src) && isWordByte(src[end]) {
+					end++
+				}
+			}
+			chain := src[i:end]
+			arrowAfter := strings.HasPrefix(src[skipSpace(src, end):], "->")
+			if !qualSet[chain] && !(classSet[chain] && arrowAfter) {
+				add(i, "qualified name not allowed: %s", chain)
+			}
+			next = end
 		case methodSet[tok] && arrow:
 			add(i, "method not allowed: %s", tok)
-		case callSet[tok] && !(fat || arrow || prev == '$' || prev == '@'):
+		case callSet[tok] && !named:
 			add(i, "name not allowed: %s (comments and strings count too)", tok)
-		case blockSet[tok] && !(fat || arrow || prev == '$' || prev == '@'):
+		case callSet[tok] && arrow:
+			add(i, "method not allowed: %s", tok)
+		case blockSet[tok] && !named:
 			if k := skipSpace(src, j); k >= len(src) || src[k] != '{' {
 				add(i, "%s is only allowed with a block (comments and strings count too)", tok)
 			}
-		case useSet[tok] && !(fat || arrow || prev == '$' || prev == '@'):
+		case useSet[tok] && !named:
 			if tok == "no" {
 				add(i, "no is not allowed (comments and strings count too)")
 				break
@@ -340,6 +400,23 @@ func lint(body []byte) error {
 				break
 			}
 			next = j + m[3]
+		case tok == "sort" && !named && !arrow:
+			if !sortOK(src, j) {
+				add(i, "sort may only be followed by a block, an array, a hash or one of: %s", strings.Join(sortWords, ", "))
+			}
+		case tok == "s" && !fat && !arrow && prev != '$' && prev != '@' && prev != '\'' && prev != '"':
+			e, st := substFlags(src, j)
+			switch {
+			case e:
+				add(i, "the e flag of s/// is not allowed")
+			case st == substAmbiguous:
+				add(i, "cannot tell where this s/// ends; the e flag is not allowed")
+			case st == substOpen && prev != '/' && prev != '%' && prev != '\\' && prev != '-':
+				add(i, "cannot parse this s///; the e flag is not allowed")
+			}
+		}
+		if next == j && !fat && !bareSet[tok] && !(prev == '$' || prev == '@') && !arrow && strings.HasPrefix(src[skipSpace(src, j):], "->") && !specialSet[tok] {
+			add(i, "method calls on a bareword class are not allowed: %s", tok)
 		}
 		i = next
 	}
@@ -367,4 +444,126 @@ func checkRun(body []byte) error {
 		return errors.New("run must be declared exactly once")
 	}
 	return nil
+}
+
+// sortOK reports whether the text after sort (starting at j) cannot name a
+// comparison sub: a block, an array, a hash, a number, a string or a list
+// function from sortWords, optionally inside parentheses.
+func sortOK(src string, j int) bool {
+	p := skipSpace(src, j)
+	if p < len(src) && src[p] == '(' {
+		p = skipSpace(src, p+1)
+	}
+	if p >= len(src) {
+		return false
+	}
+	c := src[p]
+	switch {
+	case c == '$':
+		return false
+	case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
+		q := p
+		for q < len(src) && isWordByte(src[q]) {
+			q++
+		}
+		return sortSet[src[p:q]]
+	}
+	return true
+}
+
+const (
+	substOK        = iota // parsed
+	substOpen             // a part is not terminated
+	substAmbiguous        // a comment sits between the parts
+)
+
+// substFlags parses the substitution that starts after the token s (at j) and
+// reports whether its flags contain e. The status says whether the text could
+// be parsed: after / % \\ - the token s is usually a regex flag, a format or
+// an escape, and an unterminated parse is then not an error.
+func substFlags(src string, j int) (e bool, status int) {
+	p := skipSpace(src, j)
+	if p >= len(src) {
+		return false, substOpen
+	}
+	if p > j && src[p] == '#' {
+		return false, substAmbiguous
+	}
+	end, ok := readPart(src, p)
+	if !ok {
+		return false, substOpen
+	}
+	if closer(src[p]) != src[p] {
+		q := skipSpace(src, end)
+		if q >= len(src) {
+			return false, substOpen
+		}
+		if src[q] == '#' {
+			return false, substAmbiguous
+		}
+		if end, ok = readPart(src, q); !ok {
+			return false, substOpen
+		}
+	} else {
+		// the closing delimiter of the pattern opens the replacement
+		d := src[p]
+		i := end
+		for i < len(src) && src[i] != d {
+			if src[i] == '\\' {
+				i++
+			}
+			i++
+		}
+		if i >= len(src) {
+			return false, substOpen
+		}
+		end = i + 1
+	}
+	for end < len(src) && (src[end] >= 'a' && src[end] <= 'z' || src[end] >= 'A' && src[end] <= 'Z') {
+		if src[end] == 'e' {
+			e = true
+		}
+		end++
+	}
+	return e, substOK
+}
+
+// closer returns the closing bracket for an opening one, else the byte itself.
+func closer(c byte) byte {
+	switch c {
+	case '(':
+		return ')'
+	case '[':
+		return ']'
+	case '{':
+		return '}'
+	case '<':
+		return '>'
+	}
+	return c
+}
+
+// readPart reads a delimited part that opens at p and returns the index just
+// after its closing delimiter. Bracket pairs nest; a backslash escapes the
+// next byte.
+func readPart(src string, p int) (int, bool) {
+	open := src[p]
+	cl := closer(open)
+	depth := 1
+	for i := p + 1; i < len(src); i++ {
+		switch src[i] {
+		case '\\':
+			i++
+		case cl:
+			depth--
+			if depth == 0 {
+				return i + 1, true
+			}
+		case open:
+			if open != cl {
+				depth++
+			}
+		}
+	}
+	return 0, false
 }

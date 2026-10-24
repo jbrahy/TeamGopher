@@ -520,6 +520,10 @@ func TestPerlHarnessOutputShapes(t *testing.T) {
 		{"float big", "float64", "1e300", `{"output":[1e+300]}`},
 		{"float inf", "float64", "9**9**9", `{"error":"encode output: float64 is not finite"}`},
 		{"float nan", "float64", "9**9**9 - 9**9**9", `{"error":"encode output: float64 is not finite"}`},
+		{"float padded", "float64", "' 1 '", `{"error":"encode output: expected float64, got scalar"}`},
+		{"float newline", "float64", `"1\n"`, `{"error":"encode output: expected float64, got scalar"}`},
+		{"float hex", "float64", "'0x10'", `{"error":"encode output: expected float64, got scalar"}`},
+		{"float exp string", "float64", "'1.5e3'", `{"output":[1500]}`},
 		{"float word", "float64", "'abc'", `{"error":"encode output: expected float64, got scalar"}`},
 		{"bool yes", "bool", "1", `{"output":[true]}`},
 		{"bool no", "bool", "''", `{"output":[false]}`},
@@ -595,4 +599,19 @@ func TestPerlHarnessMapKeysSorted(t *testing.T) {
 		t.Fatal(code)
 	}
 	expect(t, rawResults(t, stdout), []string{`{"output":[{"w":4,"x":3,"y":2,"z":1}]}`})
+}
+
+// TestPerlHarnessDeepRecursion: Perl's Deep recursion warning goes to stderr
+// only; the results document on the real stdout is untouched.
+func TestPerlHarnessDeepRecursion(t *testing.T) {
+	c := echoContract("int64", "int64")
+	body := "sub down { my ($n) = @_; return $n <= 0 ? 0 : 1 + down($n - 1); }\nsub run { my ($n) = @_; return down($n); }\n"
+	stdout, stderr, code := runHarness(t, c, body, request(vec(`1000`), vec(`5`)))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	expect(t, rawResults(t, stdout), []string{`{"output":[1000]}`, `{"output":[5]}`})
+	if !strings.Contains(stderr, "Deep recursion") {
+		t.Errorf("expected the warning on stderr, got %q", stderr)
+	}
 }

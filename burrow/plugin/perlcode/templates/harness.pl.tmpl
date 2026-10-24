@@ -264,8 +264,9 @@ sub encode {
             bad('int64 out of range') if !int_in_range($s);
             return $s eq '-0' ? '0' : $s;
         } elsif ($t eq 'float64') {
-            scalar_of('float64', $v);
-            bad('expected float64, got ' . describe($v)) if !Scalar::Util::looks_like_number($v);
+            my $text = scalar_of('float64', $v);
+            bad('expected float64, got ' . describe($v))
+                if $text !~ /\A[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/ && $text !~ /\A[+-]?(?:inf(?:inity)?|nan)\z/i;
             my $x = $v + 0;
             bad('float64 is not finite') if $x != $x || $x == 9**9**9 || $x == -9**9**9;
             my $out;
