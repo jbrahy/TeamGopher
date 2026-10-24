@@ -927,3 +927,19 @@ func TestStoreReusedField(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestDeepContractTypeIs400(t *testing.T) {
+	deep := strings.Repeat("list<", 33) + "string" + strings.Repeat(">", 33)
+	c := fmt.Sprintf(`{"verb":"validate","object":"Hmac.Signature","inputs":[{"name":"s","type":%q}],"outputs":["bool"],"effects":[],"traits":[],"failures":[]}`, deep)
+	h, _ := testHandler(okAPI())
+	for _, path := range []string{"/v1/lookup", "/v1/store"} {
+		body := `{"contract":` + c + `,"vectors":` + vectorsJSON + `,"body":"x"}`
+		if path == "/v1/lookup" {
+			body = `{"contract":` + c + `}`
+		}
+		msg := wantError(t, do(h, "POST", path, body, nil), 400, "invalid_request")
+		if !strings.Contains(msg, "nesting deeper than 32") {
+			t.Errorf("%s message = %q", path, msg)
+		}
+	}
+}

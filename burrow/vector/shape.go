@@ -40,7 +40,7 @@ func checkValue(raw json.RawMessage, t contract.Type, expected bool) error {
 	if dec.More() {
 		return errors.New("at $: trailing data after value")
 	}
-	if err := walkShape(v, t, expected); err != nil {
+	if err := walkShape(v, t, expected, 0); err != nil {
 		var pe *pathError
 		if errors.As(err, &pe) {
 			return fmt.Errorf("at $%s: %s", pe.path, pe.msg)
@@ -85,12 +85,19 @@ func jsonKind(v any) string {
 	return "object"
 }
 
-func walkShape(v any, t contract.Type, expected bool) error {
+// maxValueDepth bounds how deep walkShape follows a value.
+const maxValueDepth = 64
+
+func walkShape(v any, t contract.Type, expected bool, depth int) error {
+	if depth > maxValueDepth {
+		return shapeErr("value nesting deeper than %d", maxValueDepth)
+	}
+	depth++
 	if t.Kind == contract.KindOptional {
 		if v == nil {
 			return nil
 		}
-		return walkShape(v, *t.Elem, expected)
+		return walkShape(v, *t.Elem, expected, depth)
 	}
 	if v == nil {
 		return shapeErr("null for non-optional %s", t)
@@ -146,7 +153,7 @@ func walkShape(v any, t contract.Type, expected bool) error {
 			return shapeErr("want array, got %s", jsonKind(v))
 		}
 		for i, e := range arr {
-			if err := walkShape(e, *t.Elem, expected); err != nil {
+			if err := walkShape(e, *t.Elem, expected, depth); err != nil {
 				return prefixPath(fmt.Sprintf("[%d]", i), err)
 			}
 		}
@@ -159,7 +166,7 @@ func walkShape(v any, t contract.Type, expected bool) error {
 			return shapeErr("want object, got %s", jsonKind(v))
 		}
 		for k, e := range obj {
-			if err := walkShape(e, *t.Elem, expected); err != nil {
+			if err := walkShape(e, *t.Elem, expected, depth); err != nil {
 				return prefixPath("."+k, err)
 			}
 		}
@@ -173,7 +180,7 @@ func walkShape(v any, t contract.Type, expected bool) error {
 			if !present {
 				return shapeErr("missing field %q", f.Name)
 			}
-			if err := walkShape(e, f.Type, expected); err != nil {
+			if err := walkShape(e, f.Type, expected, depth); err != nil {
 				return prefixPath("."+f.Name, err)
 			}
 		}

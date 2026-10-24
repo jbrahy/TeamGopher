@@ -96,6 +96,9 @@ func (t Type) write(b *strings.Builder) {
 // ParseType parses a type expression. Record fields in the result are sorted
 // by name so that equal types compare equal.
 func ParseType(s string) (Type, error) {
+	if len(s) > MaxTypeBytes {
+		return Type{}, fmt.Errorf("type longer than %d bytes", MaxTypeBytes)
+	}
 	p := &typeParser{s: s}
 	t, err := p.parseType()
 	if err != nil {
@@ -108,9 +111,18 @@ func ParseType(s string) (Type, error) {
 	return t, nil
 }
 
+// Limits on a type expression, so a hostile contract cannot exhaust the stack.
+const (
+	// MaxTypeBytes is the longest accepted type string.
+	MaxTypeBytes = 1024
+	// MaxTypeDepth is the deepest accepted nesting of list, optional, map and record.
+	MaxTypeDepth = 32
+)
+
 type typeParser struct {
-	s   string
-	pos int
+	s     string
+	pos   int
+	depth int
 }
 
 func (p *typeParser) skipSpace() {
@@ -152,6 +164,14 @@ func (p *typeParser) parseType() (Type, error) {
 	w := p.word()
 	if w == "" {
 		return Type{}, fmt.Errorf("expected type at offset %d", p.pos)
+	}
+	switch strings.ToLower(w) {
+	case "list", "optional", "map", "record":
+		if p.depth >= MaxTypeDepth {
+			return Type{}, fmt.Errorf("type nesting deeper than %d", MaxTypeDepth)
+		}
+		p.depth++
+		defer func() { p.depth-- }()
 	}
 	switch kw := strings.ToLower(w); kw {
 	case "string":

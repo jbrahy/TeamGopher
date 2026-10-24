@@ -212,3 +212,16 @@ func TestInputsAreNotHeldToExpectedRules(t *testing.T) {
 		t.Fatalf("input non-canonical bytes: %v", err)
 	}
 }
+
+func TestWalkShapeBoundsValueDepth(t *testing.T) {
+	ty := contract.Type{Kind: contract.KindString}
+	var v any = "x"
+	for i := 0; i < 70; i++ {
+		ty = contract.Type{Kind: contract.KindList, Elem: &ty}
+		v = []any{v}
+	}
+	err := walkShape(v, ty, false, 0)
+	if err == nil || !strings.Contains(err.Error(), "value nesting deeper than 64") {
+		t.Fatalf("err = %v", err)
+	}
+}

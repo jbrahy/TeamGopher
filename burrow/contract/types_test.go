@@ -2,7 +2,9 @@ package contract
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseTypeCanonical(t *testing.T) {
@@ -100,5 +102,55 @@ func TestParseTypeRejects(t *testing.T) {
 				t.Errorf("ParseType(%q) = %v, want error", tt.in, got)
 			}
 		})
+	}
+}
+
+func nested(wrap func(string) string, n int) string {
+	s := "string"
+	for i := 0; i < n; i++ {
+		s = wrap(s)
+	}
+	return s
+}
+
+func TestParseTypeDepthCap(t *testing.T) {
+	wraps := map[string]func(string) string{
+		"list":     func(s string) string { return "list<" + s + ">" },
+		"optional": func(s string) string { return "optional<" + s + ">" },
+		"map":      func(s string) string { return "map<string," + s + ">" },
+		"record":   func(s string) string { return "record{a:" + s + "}" },
+	}
+	for name, w := range wraps {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ParseType(nested(w, 32)); err != nil {
+				t.Fatalf("32 levels: %v", err)
+			}
+			_, err := ParseType(nested(w, 33))
+			if err == nil || !strings.Contains(err.Error(), "type nesting deeper than 32") {
+				t.Fatalf("33 levels: err = %v", err)
+			}
+		})
+	}
+}
+
+func TestParseTypeLengthCap(t *testing.T) {
+	big := strings.Repeat("list<", 4<<20/5)
+	var err error
+	start := time.Now()
+	allocs := testing.AllocsPerRun(3, func() { _, err = ParseType(big) })
+	if err == nil || !strings.Contains(err.Error(), "type longer than 1024 bytes") {
+		t.Fatalf("err = %v", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v", d)
+	}
+	if allocs > 10 {
+		t.Errorf("allocs = %v", allocs)
+	}
+	if _, err := ParseType(strings.Repeat(" ", 1020) + "bool"); err != nil {
+		t.Errorf("1024 bytes: %v", err)
+	}
+	if _, err := ParseType(strings.Repeat(" ", 1021) + "bool"); err == nil {
+		t.Error("1025 bytes accepted")
 	}
 }
