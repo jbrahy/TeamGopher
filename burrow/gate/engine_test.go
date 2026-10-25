@@ -366,6 +366,36 @@ func TestUnservedSkipped(t *testing.T) {
 	}
 }
 
+// The served gate comes before the type gate: a candidate that is unserved and would also fail the type gate is
+// recorded served=false with type_gate skipped (not signature), and nothing else looks at it.
+func TestUnservedBeforeTypeGate(t *testing.T) {
+	src := newMemSource()
+	other := words("Text.Lines")
+	other.Outputs = []string{"string"}
+	src.nominate(src.addUnserved(t, other))
+	r := newScript()
+	e := engine(src, r)
+	e.Prefilter = failPrefilter{t}
+	o := lookup(t, e, request(t, words("Text.Words"), wordVectors))
+	wantResult(t, o, "miss", "no_candidate")
+	if len(o.Trail.Candidates) != 1 {
+		t.Fatalf("trail %s", trailJSON(o.Trail))
+	}
+	c := o.Trail.Candidates[0]
+	if c.FoundBy != "embedding" || c.Served || c.TypeGate != "skipped" || c.Prefilter != "skipped" ||
+		c.VectorGate.Status != "skipped" || len(r.runs()) != 0 {
+		t.Fatalf("candidate %+v runs %d", c, len(r.runs()))
+	}
+}
+
+// failPrefilter fails the test when it is consulted.
+type failPrefilter struct{ t *testing.T }
+
+func (p failPrefilter) Keep(context.Context, contract.Contract, contract.Contract) (bool, error) {
+	p.t.Error("prefilter consulted")
+	return false, errBoom
+}
+
 func TestTypeGateFiltersEmbedding(t *testing.T) {
 	src := newMemSource()
 	other := words("Text.Lines")
@@ -713,6 +743,47 @@ func TestBudgetStopsRuns(t *testing.T) {
 			t.Fatalf("runs %d trail %s", len(r.runs()), trailJSON(o.Trail))
 		}
 	})
+}
+
+// The budget's deadline reaches the run's context: a runner that blocks until its context ends returns at the budget
+// (well inside the 30 s run limit) and the candidate is undecided with error budget. The test bounds its own wait, so a
+// budget that does not reach the run fails in seconds rather than at the go test timeout.
+func TestBudgetDeadlineReachesRun(t *testing.T) {
+	src := newMemSource()
+	src.add(t, words("Text.Words"), goBody("one"))
+	r := newScript()
+	r.onRun = func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	e := engine(src, r)
+	e.Budget = 20 * time.Millisecond
+	req := request(t, words("Text.Words"), wordVectors)
+	type result struct {
+		o   Outcome
+		err error
+	}
+	done := make(chan result, 1)
+	start := time.Now()
+	go func() {
+		o, err := e.Lookup(context.Background(), req)
+		done <- result{o, err}
+	}()
+	select {
+	case got := <-done:
+		if got.err != nil {
+			t.Fatalf("lookup: %v", got.err)
+		}
+		wantResult(t, got.o, "miss", "all_failed")
+		if g := vg(t, got.o, 0); g.Status != "error" || deref(g.Error) != "budget" {
+			t.Fatalf("vector gate %+v", g)
+		}
+		if d := time.Since(start); d > time.Second {
+			t.Fatalf("returned after %v, want within a second of the 20 ms budget", d)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the run did not end at the budget: the budget's deadline does not reach the run's context")
+	}
 }
 
 func TestCallerCancelIsError(t *testing.T) {
