@@ -1,0 +1,181 @@
+package client
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"reflect"
+	"strings"
+	"time"
+)
+
+const maxResponseBytes = 8 << 20
+
+var (
+	timeType = reflect.TypeOf(time.Time{})
+	rawType  = reflect.TypeOf(json.RawMessage{})
+)
+
+// readBody reads at most maxResponseBytes from a response after checking that the media type is application/json.
+// The returned string is a ProtocolError reason, empty on success.
+func readBody(resp *http.Response) ([]byte, string) {
+	defer resp.Body.Close()
+	mt, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil || mt != "application/json" {
+		return nil, "content type is not application/json"
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return nil, "body could not be read"
+	}
+	if len(b) > maxResponseBytes {
+		return nil, fmt.Sprintf("body is larger than %d bytes", maxResponseBytes)
+	}
+	return b, ""
+}
+
+func protocol(resp *http.Response, op, reason string) *ProtocolError {
+	return &ProtocolError{Op: op, StatusCode: resp.StatusCode, RequestID: resp.Header.Get("X-Request-Id"), Reason: reason}
+}
+
+// decodeStrict reads at most maxResponseBytes+1 bytes, rejects more, checks the media type is application/json,
+// checks presence of every non-omitempty field recursively against v's type (via a first decode into any with
+// UseNumber), then decodes into v with DisallowUnknownFields, requires io.EOF after the value, then calls validate.
+// Every failure is a *ProtocolError whose reason names a JSON path and never repeats response bytes.
+func decodeStrict(resp *http.Response, op string, v validator) error {
+	b, reason := readBody(resp)
+	if reason != "" {
+		return protocol(resp, op, reason)
+	}
+	if reason := decodeBytes(b, v); reason != "" {
+		return protocol(resp, op, reason)
+	}
+	if err := v.validate(); err != nil {
+		return protocol(resp, op, "validation: "+err.Error())
+	}
+	return nil
+}
+
+// decodeBytes checks and decodes b into v (a pointer to a struct) and returns a failure reason, or "".
+func decodeBytes(b []byte, v any) string {
+	rt := reflect.TypeOf(v)
+	if rt == nil || rt.Kind() != reflect.Pointer || rt.Elem().Kind() != reflect.Struct {
+		return errNotPointer.Error()
+	}
+	var doc any
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return "body is not valid json"
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return "body is not exactly one json value"
+	}
+	if reason := walk("$", doc, rt.Elem()); reason != "" {
+		return reason
+	}
+	dec = json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return "body does not decode: " + describeDecodeError(err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return "body is not exactly one json value"
+	}
+	return ""
+}
+
+// describeDecodeError names the JSON path and Go type of a decode failure and drops everything else, since the
+// stock messages can quote the response.
+func describeDecodeError(err error) string {
+	var ute *json.UnmarshalTypeError
+	if errors.As(err, &ute) {
+		return fmt.Sprintf("%s has the wrong json type", pathOf(ute.Field))
+	}
+	if strings.HasPrefix(err.Error(), "json: unknown field") {
+		return "unknown field"
+	}
+	return "invalid value"
+}
+
+func pathOf(field string) string {
+	if field == "" {
+		return "$"
+	}
+	return "$." + field
+}
+
+// walk checks the presence rules of t against the decoded value val and returns a failure reason, or "".
+// Shape mismatches it does not understand are left to the typed decode that follows.
+func walk(path string, val any, t reflect.Type) string {
+	if t.Kind() == reflect.Pointer {
+		if val == nil {
+			return ""
+		}
+		return walk(path, val, t.Elem())
+	}
+	if t == rawType {
+		return ""
+	}
+	if val == nil {
+		return path + " is null"
+	}
+	if t == timeType {
+		if _, ok := val.(string); !ok {
+			return path + " is not a string"
+		}
+		return ""
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		obj, ok := val.(map[string]any)
+		if !ok {
+			return path + " is not an object"
+		}
+		known := map[string]bool{}
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "-" {
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			known[name] = true
+			child, present := obj[name]
+			if !present {
+				if !strings.Contains(opts, "omitempty") {
+					return path + "." + name + " missing"
+				}
+				continue
+			}
+			if reason := walk(path+"."+name, child, f.Type); reason != "" {
+				return reason
+			}
+		}
+		for k := range obj {
+			if !known[k] {
+				return path + " has an unknown field"
+			}
+		}
+	case reflect.Slice:
+		arr, ok := val.([]any)
+		if !ok {
+			return path + " is not an array"
+		}
+		for i, el := range arr {
+			if reason := walk(fmt.Sprintf("%s[%d]", path, i), el, t.Elem()); reason != "" {
+				return reason
+			}
+		}
+	}
+	return ""
+}
