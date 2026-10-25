@@ -18,7 +18,12 @@
 //	BURROW_CONFORMANCE_STATE   path of the qwen failure marker (default: burrow-conformance-qwen.state in os.TempDir())
 //	BURROW_CONFORMANCE_QWEN_RETRY  1: run the generate check although the failure marker exists
 //
-// Default mode is read-only: nothing is written and no model call is made (the miss lookup makes one embedder call).
+// Default mode is read-only on functions: nothing is stored and no model call is made. Lookups without vectors are
+// the legacy mode (exact key only, no embedder). The gate checks make gate lookups (with vectors): each stores one
+// lookup trail row, so a read-only run adds 7 trail rows (checkGateInvalid's requests are refused with 400 and add
+// none); 4 of them call the embedder (the pinned and not-eligible lookups do not), and 4 run the hmac body in the
+// sandbox (more if another stored function has the hmac signature and passes too, which adds a cross-check). The
+// gate lookups run one at a time, below the server's limit of 2 concurrent gate lookups.
 // Mutation mode writes exactly one throwaway function, BurrowConformance.StoreProbe, with the same contract, vectors
 // and body every run, so repeat runs reuse it and add nothing. Qwen mode starts at most one generate job for
 // BurrowConformance.GenerateProbe, and none once that probe is served (a read-only GET of its key comes first). A
@@ -27,11 +32,19 @@
 // two probe functions stay in the catalog; once stored they are embedded and visible to similarity search, which
 // their odd object names and the trait "conformance probe not for reuse" make an unlikely false match.
 //
-// No check looks a probe contract up: a lookup of a contract shaped like a stored function can reach the verifier
-// and so the model. Probe state is read with GET on the probe's own key. The only lookups are the hmac contract
-// (exact, no model), the permuted hmac contract (exact) and the miss contract, whose types match no stored function.
+// No check looks a probe contract up. Probe state is read with GET on the probe's own key. The only lookups are the
+// hmac contract, the permuted hmac contract and the miss contract (whose types match no stored function) without
+// vectors, and with vectors: the hmac contract with four of its own stored vectors (renamed c0 to c3; c3 is its
+// first failure vector when none of the first four is one, since a contract with failures needs a failure vector),
+// the same with one expected output flipped, the same pinned to the hit's bundle and to a bundle version with one
+// digit changed, the hmac contract with effects ["network"] (not eligible, nothing is looked up or run) and the
+// miss contract with one vector. On the live service the embedder still nominates the miss contract's nearest
+// functions, so checkGateNoCandidate requires that none of them reaches the vector gate rather than an empty trail.
 //
 // The checks are plain functions of a config (checkX(t, cfg)); the live TestX functions call them with the
-// environment, and TestLocalAgainstRealHandler calls them against an httptest server running the real
-// server.NewHandler over a fake API, so the suite itself is tested without a live service.
+// environment, and TestLocalAgainstRealHandler and the TestConformanceLocal* functions call them against an
+// httptest server running the real server.NewHandler over a fake API, so the suite itself is tested without a live
+// service. The fake serves the shipped hmac example (examples/hmac body and vectors) and answers gate lookups with
+// the real gate engine and the local Go runner (internal/localrun), which runs only that repository body; the gate
+// checks that run a body skip when no suitable local Go toolchain is found.
 package conformance

@@ -20,9 +20,13 @@ import (
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/client"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/internal/localrun"
 	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/seed"
 	"github.com/TeamGopher/burrow/server"
 	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
 )
 
 // localFn is one function of the fake catalog.
@@ -53,6 +57,8 @@ type localAPI struct {
 	slowFor int    // polls before a generate job ends (default 3)
 	genErr  error  // returned by StartGenerate
 	regress bool   // drop the vector and correlation rules, as a regressed Service would
+	runner  verify.Runner
+	trails  int64 // trail rows "stored" by gate lookups
 }
 
 func signature(c contract.Contract) string {
@@ -70,19 +76,26 @@ func digestOf(s vector.Suite) string {
 	return hex.EncodeToString(h[:])
 }
 
-func newLocalAPI() *localAPI {
+// newLocalAPI serves the shipped hmac example (examples/hmac: its body and vectors, both in this repository, so the
+// local Go runner may run the body for gate lookups).
+func newLocalAPI(t *testing.T) *localAPI {
+	t.Helper()
 	a := &localAPI{fns: map[string]*localFn{}, jobs: map[string]*localJob{}}
 	hm := hmacContract()
-	suite := vector.Suite{{
-		Name: "rfc4231 case 1 valid", Category: "happy",
-		Input:  raws(`"CwsLCwsLCwsLCwsLCwsLCwsLCws="`, `"SGkgVGhlcmU="`, `"sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="`),
-		Expect: vector.Expect{Output: raws(`true`)},
-	}, {
-		Name: "empty key", Category: "failure",
-		Input:  raws(`""`, `"SGk="`, `"AAAA"`),
-		Expect: vector.Expect{Failure: "invalid_input"},
-	}}
-	a.fns[signature(hm)] = &localFn{key: hmacKey, c: hm, suite: suite, digest: digestOf(suite), body: "package main\n", version: 1}
+	body, err := os.ReadFile(filepath.Join("..", "..", "examples", "hmac", "body.go.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Join("..", "..", "examples", "hmac", "vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	suite, err := vector.Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.fns[signature(hm)] = &localFn{key: hmacKey, c: hm, suite: suite, digest: digestOf(suite), body: string(body), version: 1}
 	return a
 }
 
@@ -118,7 +131,8 @@ func keyFor(c contract.Contract) string {
 
 func (a *localAPI) LangNames() []string { return []string{"go", "python"} }
 
-func (a *localAPI) Lookup(_ context.Context, c contract.Contract, lang string) (server.LookupResult, error) {
+// LookupExact answers the legacy mode: exact key only.
+func (a *localAPI) LookupExact(_ context.Context, c contract.Contract, lang string) (server.LookupResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if lang != "go" && lang != "python" {
@@ -135,6 +149,77 @@ func (a *localAPI) Lookup(_ context.Context, c contract.Contract, lang string) (
 	}
 	return res, nil
 }
+
+// LookupGate runs the real gate engine over the fake catalog with the local Go runner, and numbers the trail like
+// the Service (the request id comes from the handler).
+func (a *localAPI) LookupGate(ctx context.Context, in server.GateInput) (server.GateResult, error) {
+	e := &gate.Engine{Source: localSource{a}, Runner: a.runner, RunLimit: 30 * time.Second, Budget: 200 * time.Second}
+	out, err := e.Lookup(ctx, gate.Request{Contract: in.Contract, Vectors: in.Vectors, Pin: in.Pin})
+	if err != nil {
+		return server.GateResult{}, err
+	}
+	a.mu.Lock()
+	a.trails++
+	id := a.trails
+	a.mu.Unlock()
+	out.Trail.RequestID = server.RequestID(ctx)
+	return server.GateResult{Outcome: out, TrailID: id, AwaitingConfirmation: out.AwaitingConfirmation}, nil
+}
+
+// localSource is gate.Source over the fake catalog: every function is served, and Nearest nominates every function
+// (as a worst-case embedder would), in key order.
+type localSource struct{ a *localAPI }
+
+func (s localSource) byHash(hash string) *localFn {
+	for _, f := range s.a.fns {
+		if k, err := f.c.Key(); err == nil && k.Hash == hash {
+			return f
+		}
+	}
+	return nil
+}
+
+func (s localSource) Exact(_ context.Context, hash string) (*gate.Candidate, error) {
+	s.a.mu.Lock()
+	defer s.a.mu.Unlock()
+	f := s.byHash(hash)
+	if f == nil {
+		return nil, nil
+	}
+	k, err := f.c.Key()
+	if err != nil {
+		return nil, err
+	}
+	return &gate.Candidate{Key: k, Contract: f.c}, nil
+}
+
+func (s localSource) Nearest(_ context.Context, _ contract.Contract, k int) ([]gate.Candidate, error) {
+	s.a.mu.Lock()
+	defer s.a.mu.Unlock()
+	var out []gate.Candidate
+	for _, f := range s.a.fns {
+		key, err := f.c.Key()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, gate.Candidate{Key: key, Contract: f.c})
+	}
+	slices.SortFunc(out, func(x, y gate.Candidate) int { return strings.Compare(x.Key.String(), y.Key.String()) })
+	return out[:min(k, len(out))], nil
+}
+
+func (s localSource) Served(_ context.Context, hash string) (*gate.Served, error) {
+	s.a.mu.Lock()
+	defer s.a.mu.Unlock()
+	f := s.byHash(hash)
+	if f == nil {
+		return nil, nil
+	}
+	r := f.rendering()
+	return &gate.Served{Version: r.Version, Body: r.Body, ContentHash: r.ContentHash, BehaviorHash: r.BehaviorHash, VerifiedAt: r.VerifiedAt}, nil
+}
+
+func (s localSource) AwaitingConfirmation(context.Context, string) (bool, error) { return false, nil }
 
 func (a *localAPI) Store(_ context.Context, in server.StoreInput) (server.StoreResult, error) {
 	c, s, body := in.Contract, in.Vectors, in.Body
@@ -288,7 +373,10 @@ func (a *localAPI) BuildStatus(_ context.Context, id string) (server.BuildInfo, 
 // localRig starts the real handler over a fake API and returns a config pointing at it.
 func localRig(t *testing.T, mutate, qwen bool) (config, *localAPI) {
 	t.Helper()
-	api := newLocalAPI()
+	api := newLocalAPI(t)
+	r := &localrun.Runner{}
+	t.Cleanup(r.Close)
+	api.runner = r
 	token := strings.Repeat("ab", 32)
 	srv := httptest.NewServer(server.NewHandler(api, token, log.New(io.Discard, "", 0)))
 	t.Cleanup(srv.Close)
@@ -296,9 +384,11 @@ func localRig(t *testing.T, mutate, qwen bool) (config, *localAPI) {
 	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	_, noGo := seed.LocalGo()
 	return config{
 		url: srv.URL, tokenFile: path, mutate: mutate, qwen: qwen, stateFile: filepath.Join(t.TempDir(), "qwen.state"),
 		opts: []client.Option{client.WithBackoff()}, pollWait: time.Millisecond, pollCap: 30 * time.Second,
+		gateRunSkip: noGo,
 	}, api
 }
 
@@ -312,6 +402,9 @@ func runChecks(t *testing.T, cfg config) {
 		{"LookupStoredOrder", checkLookupStoredOrder}, {"LookupMiss", checkLookupMiss}, {"GetFunctionHMAC", checkGetFunctionHMAC},
 		{"VectorsHMAC", checkVectorsHMAC}, {"BuildGoReturnsServed", checkBuildGoReturnsServed},
 		{"BuildStatusErrors", checkBuildStatusErrors}, {"HostileInputs", checkHostileInputs}, {"Headers", checkHeaders},
+		{"GateHMACHit", checkGateHMACHit}, {"GateHMACWrongVector", checkGateHMACWrongVector}, {"GatePinned", checkGatePinned},
+		{"GateNoCandidate", checkGateNoCandidate}, {"GateNotEligible", checkGateNotEligible}, {"GateInvalid", checkGateInvalid},
+		{"LegacyMarked", checkLegacyMarked},
 	}
 	for _, c := range read {
 		t.Run(c.name, func(t *testing.T) { c.check(t, cfg) })
@@ -516,5 +609,42 @@ func TestLiveEntryPointsSkipWithoutEnvironment(t *testing.T) {
 			fn(t)
 			t.Fatal("did not skip")
 		})
+	}
+}
+
+// The seven gate checks against the in-process server: the real handler over the fake catalog, the real gate engine
+// and the local Go runner on the shipped hmac body. The checks that run a body skip without a local Go toolchain.
+func localGate(t *testing.T, check func(*testing.T, config)) *localAPI {
+	t.Helper()
+	skipLocalWithLiveEnv(t)
+	cfg, api := localRig(t, false, false)
+	check(t, cfg)
+	if got := api.writeLog(); len(got) != 0 {
+		t.Fatalf("writes = %q", got)
+	}
+	return api
+}
+
+func TestConformanceLocalGateHMACHit(t *testing.T)         { localGate(t, checkGateHMACHit) }
+func TestConformanceLocalGateHMACWrongVector(t *testing.T) { localGate(t, checkGateHMACWrongVector) }
+func TestConformanceLocalGatePinned(t *testing.T)          { localGate(t, checkGatePinned) }
+func TestConformanceLocalGateNoCandidate(t *testing.T)     { localGate(t, checkGateNoCandidate) }
+func TestConformanceLocalGateNotEligible(t *testing.T)     { localGate(t, checkGateNotEligible) }
+func TestConformanceLocalGateInvalid(t *testing.T)         { localGate(t, checkGateInvalid) }
+func TestConformanceLocalLegacyMarked(t *testing.T)        { localGate(t, checkLegacyMarked) }
+
+// Each gate lookup stores one trail row and a refused request none: a read-only run adds exactly 7 rows.
+func TestConformanceLocalGateTrailRows(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	cfg, api := localRig(t, false, false)
+	cfg.needGateRun(t)
+	for _, check := range []func(*testing.T, config){checkGateHMACHit, checkGateHMACWrongVector, checkGatePinned,
+		checkGateNoCandidate, checkGateNotEligible, checkGateInvalid, checkLegacyMarked} {
+		check(t, cfg)
+	}
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if api.trails != 7 {
+		t.Fatalf("trail rows = %d, want 7", api.trails)
 	}
 }

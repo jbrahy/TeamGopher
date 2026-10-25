@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +43,9 @@ type config struct {
 	opts     []client.Option
 	pollWait time.Duration // Wait interval, default 10 s
 	pollCap  time.Duration // Wait cap, default 60 minutes
+	// gateRunSkip is set when the in-process server cannot run a body (no local Go toolchain): the gate checks that
+	// need a run skip with it.
+	gateRunSkip string
 }
 
 // loadConfig reads the four variables through getenv. QWEN counts only together with MUTATE.
@@ -593,6 +597,259 @@ func checkHeaders(t *testing.T, cfg config) {
 	}
 }
 
+// ---- gate checks (read-only on functions; every gate lookup adds one trail row, a 400 adds none) ----
+
+// idRecorder keeps the X-Request-Id of the last response.
+type idRecorder struct {
+	rt   http.RoundTripper
+	mu   sync.Mutex
+	last string
+}
+
+func (r *idRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.rt.RoundTrip(req)
+	if err == nil {
+		r.mu.Lock()
+		r.last = resp.Header.Get("X-Request-Id")
+		r.mu.Unlock()
+	}
+	return resp, err
+}
+
+func (r *idRecorder) lastID() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last
+}
+
+// recordingClient is cfg.client with a transport that records the response's request id.
+func (c config) recordingClient(t *testing.T) (*client.Client, *idRecorder) {
+	t.Helper()
+	rec := &idRecorder{rt: &http.Transport{Proxy: nil}}
+	opts := append(slices.Clone(c.opts), client.WithHTTPClient(&http.Client{Transport: rec}))
+	cl, err := client.NewFromTokenFile(c.url, c.tokenFile, opts...)
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+	return cl, rec
+}
+
+func (c config) needGateRun(t *testing.T) {
+	t.Helper()
+	if c.gateRunSkip != "" {
+		t.Skip("gate run unavailable: " + c.gateRunSkip)
+	}
+}
+
+var bundleIDRe = regexp.MustCompile(`^hmac/signature/validate@[0-9a-f]{64}$`)
+var bundleVersionRe = regexp.MustCompile(`^bv1-[0-9a-f]{64}$`)
+
+// gateVectors are the requester vectors of the hmac gate checks: the first four stored vectors, renamed c0 to c3.
+// The hmac contract lists a failure, and a suite for such a contract needs a failure vector, so when none of the
+// first four expects one, c3 is the first stored vector that does.
+func gateVectors(t *testing.T, cl *client.Client) vector.Suite {
+	t.Helper()
+	v, err := cl.Vectors(ctx(t), hmacKey)
+	if err != nil {
+		t.Fatalf("hmac vectors: %v", err)
+	}
+	if len(v.Vectors) < 4 {
+		t.Fatalf("hmac has %d vectors, the gate checks need 4", len(v.Vectors))
+	}
+	out := slices.Clone(v.Vectors[:4])
+	if !slices.ContainsFunc(out, func(x vector.Vector) bool { return x.Expect.Failure != "" }) {
+		i := slices.IndexFunc(v.Vectors, func(x vector.Vector) bool { return x.Expect.Failure != "" })
+		if i < 0 {
+			t.Fatal("hmac has no failure vector")
+		}
+		out[3] = v.Vectors[i]
+	}
+	for i := range out {
+		out[i].Name = fmt.Sprintf("c%d", i)
+	}
+	return out
+}
+
+func gateLookup(t *testing.T, cl *client.Client, req client.LookupRequest) *client.GateResult {
+	t.Helper()
+	res, err := cl.LookupWithVectors(ctx(t), req)
+	if err != nil {
+		t.Fatalf("gate lookup: %v", err)
+	}
+	return res
+}
+
+func resultOf(g *client.GateResult) string {
+	r := *g.Result
+	if g.Reason != nil {
+		r += " " + *g.Reason
+	}
+	return r
+}
+
+// exactCandidate returns the trail entry of the exact (or pinned) hmac candidate.
+func exactCandidate(t *testing.T, g *client.GateResult) client.TrailCandidate {
+	t.Helper()
+	for _, c := range g.Trail.Candidates {
+		if c.Key == hmacKey && (c.FoundBy == "exact" || c.FoundBy == "pinned") {
+			return c
+		}
+	}
+	t.Fatalf("hmac is not an exact or pinned candidate in the trail")
+	return client.TrailCandidate{}
+}
+
+func checkGateHMACHit(t *testing.T, cfg config) {
+	cfg.needGateRun(t)
+	cl, rec := cfg.recordingClient(t)
+	res := gateLookup(t, cl, client.LookupRequest{Contract: hmacContract(), Vectors: gateVectors(t, cl)})
+	if resultOf(res) != "hit" {
+		t.Fatalf("result %q", resultOf(res))
+	}
+	id := rec.lastID()
+	b := res.Bundle
+	if !bundleIDRe.MatchString(b.ID) || !strings.HasPrefix(b.ID, hmacKey) || !bundleVersionRe.MatchString(b.Version) {
+		t.Fatalf("bundle id or version malformed: %q %q", b.ID, b.Version)
+	}
+	if res.Trail.ID <= 0 || !hex16.MatchString(id) || res.Trail.RequestID != id {
+		t.Fatalf("trail id %d, request id matches X-Request-Id: %v", res.Trail.ID, res.Trail.RequestID == id)
+	}
+	if res.Outcome != "exact" || res.Key == nil || *res.Key != hmacKey || res.Origin() != client.OriginReused {
+		t.Fatalf("outcome %q key %v origin %q", res.Outcome, res.Key, res.Origin())
+	}
+	if c := exactCandidate(t, res); c.VectorGate.Status != "pass" || c.VectorGate.Passed != 4 || c.VectorGate.Total != 4 {
+		t.Fatalf("exact candidate vector gate %+v", c.VectorGate)
+	}
+	got, err := cl.GetFunction(ctx(t), hmacKey, "go")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if b.Files[0].Role != "root" || b.Files[0].Content != got.Rendering.Body || b.Root.ContentHash != got.Rendering.ContentHash {
+		t.Fatal("bundle root file is not the served body")
+	}
+}
+
+func checkGateHMACWrongVector(t *testing.T, cfg config) {
+	cfg.needGateRun(t)
+	cl := cfg.client(t)
+	vs := gateVectors(t, cl)
+	flip := map[string]string{"true": "false", "false": "true"}
+	out := vs[1].Expect.Output
+	if len(out) != 1 || flip[string(out[0])] == "" {
+		t.Fatalf("vector c1 does not expect one bool")
+	}
+	vs[1].Expect.Output = raws(flip[string(out[0])])
+	res := gateLookup(t, cl, client.LookupRequest{Contract: hmacContract(), Vectors: vs})
+	if resultOf(res) != "miss all_failed" || res.Bundle != nil {
+		t.Fatalf("result %q", resultOf(res))
+	}
+	c := exactCandidate(t, res)
+	if c.VectorGate.Status != "fail" || c.VectorGate.FirstFailed == nil || *c.VectorGate.FirstFailed != 1 {
+		t.Fatalf("exact candidate vector gate %+v", c.VectorGate)
+	}
+}
+
+func checkGatePinned(t *testing.T, cfg config) {
+	cfg.needGateRun(t)
+	cl := cfg.client(t)
+	vs := gateVectors(t, cl)
+	hit := gateLookup(t, cl, client.LookupRequest{Contract: hmacContract(), Vectors: vs})
+	if resultOf(hit) != "hit" {
+		t.Fatalf("result %q", resultOf(hit))
+	}
+	id, ver := hit.Bundle.ID, hit.Bundle.Version
+	res := gateLookup(t, cl, client.LookupRequest{Contract: hmacContract(), Vectors: vs, Burrow: id, Pin: ver})
+	if resultOf(res) != "hit" || res.Bundle.Version != ver || res.Trail.Pinned == nil || !res.Trail.Pinned.Resolved ||
+		res.Trail.Embedding != "skipped" || len(res.Trail.Candidates) != 1 || res.Trail.Candidates[0].FoundBy != "pinned" {
+		t.Fatalf("pinned: result %q trail pinned %+v candidates %d", resultOf(res), res.Trail.Pinned, len(res.Trail.Candidates))
+	}
+	last := ver[len(ver)-1:]
+	other := "0"
+	if last == "0" {
+		other = "1"
+	}
+	wrong := ver[:len(ver)-1] + other
+	res = gateLookup(t, cl, client.LookupRequest{Contract: hmacContract(), Vectors: vs, Burrow: id, Pin: wrong})
+	if resultOf(res) != "miss no_candidate" || res.Trail.Pinned == nil || res.Trail.Pinned.Resolved || len(res.Trail.Candidates) != 0 {
+		t.Fatalf("wrong pin: result %q trail pinned %+v", resultOf(res), res.Trail.Pinned)
+	}
+}
+
+// checkGateNoCandidate looks up the miss contract, whose types match no stored function. The live embedder still
+// nominates its nearest functions, so the trail can list candidates; none may reach the vector gate.
+func checkGateNoCandidate(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	vs := vector.Suite{{Input: raws(`{}`, `{"a":[1.5,null]}`), Expect: vector.Expect{Output: raws(`null`)}}}
+	res := gateLookup(t, cl, client.LookupRequest{Contract: missContract(), Vectors: vs})
+	if resultOf(res) != "miss no_candidate" || !res.Eligible {
+		t.Fatalf("result %q eligible %v", resultOf(res), res.Eligible)
+	}
+	for _, c := range res.Trail.Candidates {
+		if c.FoundBy == "exact" || c.TypeGate == "pass" || c.VectorGate.Status != "skipped" {
+			t.Fatalf("a candidate reached the vector gate or was exact: %+v", c)
+		}
+	}
+}
+
+func checkGateNotEligible(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	eff := hmacContract()
+	eff.Effects = []string{"network"}
+	res := gateLookup(t, cl, client.LookupRequest{Contract: eff, Vectors: gateVectors(t, cl)})
+	if resultOf(res) != "miss not_eligible" || res.Eligible || res.Origin() != client.OriginNotEligible ||
+		len(res.Trail.Candidates) != 0 || res.Trail.Embedding != "skipped" {
+		t.Fatalf("result %q eligible %v candidates %d embedding %q", resultOf(res), res.Eligible, len(res.Trail.Candidates), res.Trail.Embedding)
+	}
+}
+
+func checkGateInvalid(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	vs := gateVectors(t, cl)
+	// The client refuses these before sending.
+	for name, req := range map[string]client.LookupRequest{
+		"empty vectors":    {Contract: hmacContract(), Vectors: vector.Suite{}},
+		"python":           {Contract: hmacContract(), Vectors: vs, Lang: "python"},
+		"burrow alone":     {Contract: hmacContract(), Vectors: vs, Burrow: hmacKey},
+		"malformed burrow": {Contract: hmacContract(), Vectors: vs, Burrow: hmacKey, Pin: "bv1-" + strings.Repeat("0", 64)},
+	} {
+		var ae *client.ArgumentError
+		if _, err := cl.LookupWithVectors(ctx(t), req); !errors.As(err, &ae) {
+			t.Errorf("client %s: %v", name, err)
+		}
+	}
+	// The server refuses them too.
+	token := cfg.token(t)
+	hmacJSON, _ := json.Marshal(hmacContract())
+	oneJSON, _ := json.Marshal(vs[:1])
+	pin := `"burrow":"hmac/signature/validate@` + strings.Repeat("0", 64) + `","pin":"bv1-` + strings.Repeat("0", 64) + `"`
+	for name, body := range map[string]string{
+		"vectors []":           `{"contract":` + string(hmacJSON) + `,"vectors":[]}`,
+		"lang python":          `{"contract":` + string(hmacJSON) + `,"lang":"python","vectors":` + string(oneJSON) + `}`,
+		"pin without vectors":  `{"contract":` + string(hmacJSON) + `,` + pin + `}`,
+		"burrow without pin":   `{"contract":` + string(hmacJSON) + `,"vectors":` + string(oneJSON) + `,"burrow":"hmac/signature/validate@` + strings.Repeat("0", 64) + `"}`,
+		"vector arity":         `{"contract":` + string(hmacJSON) + `,"vectors":[{"input":["AA=="],"expect":{"output":[true]}}]}`,
+		"pin with 12 hex id":   `{"contract":` + string(hmacJSON) + `,"vectors":` + string(oneJSON) + `,"burrow":"` + hmacKey + `","pin":"bv1-` + strings.Repeat("0", 64) + `"}`,
+		"pin with bv2 version": `{"contract":` + string(hmacJSON) + `,"vectors":` + string(oneJSON) + `,"burrow":"hmac/signature/validate@` + strings.Repeat("0", 64) + `","pin":"bv2-` + strings.Repeat("0", 64) + `"}`,
+	} {
+		r := cfg.raw(t, http.MethodPost, "/v1/lookup", "application/json", []byte(body), &token)
+		if r.status != 400 || r.errorCode() != "invalid_request" {
+			t.Errorf("%s: status %d code %q", name, r.status, r.errorCode())
+		}
+	}
+}
+
+func checkLegacyMarked(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	res := lookupExactHMAC(t, cl, hmacContract())
+	if res.Gate != "legacy" || res.Outcome != "exact" {
+		t.Fatalf("gate %q outcome %q", res.Gate, res.Outcome)
+	}
+	miss := lookupExactHMAC(t, cl, missContract())
+	if miss.Gate != "legacy" || miss.Outcome != "none" || len(miss.Considered) != 0 {
+		t.Fatalf("miss: gate %q outcome %q considered %d", miss.Gate, miss.Outcome, len(miss.Considered))
+	}
+}
+
 // ---- live entry points ----
 
 func TestHealth(t *testing.T)               { checkHealth(t, live(t)) }
@@ -606,3 +863,10 @@ func TestBuildGoReturnsServed(t *testing.T) { checkBuildGoReturnsServed(t, live(
 func TestBuildStatusErrors(t *testing.T)    { checkBuildStatusErrors(t, live(t)) }
 func TestHostileInputs(t *testing.T)        { checkHostileInputs(t, live(t)) }
 func TestHeaders(t *testing.T)              { checkHeaders(t, live(t)) }
+func TestGateHMACHit(t *testing.T)          { checkGateHMACHit(t, live(t)) }
+func TestGateHMACWrongVector(t *testing.T)  { checkGateHMACWrongVector(t, live(t)) }
+func TestGatePinned(t *testing.T)           { checkGatePinned(t, live(t)) }
+func TestGateNoCandidate(t *testing.T)      { checkGateNoCandidate(t, live(t)) }
+func TestGateNotEligible(t *testing.T)      { checkGateNotEligible(t, live(t)) }
+func TestGateInvalid(t *testing.T)          { checkGateInvalid(t, live(t)) }
+func TestLegacyMarked(t *testing.T)         { checkLegacyMarked(t, live(t)) }
