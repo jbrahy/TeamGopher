@@ -33,7 +33,7 @@ type SuiteInfo struct {
 // Taken from a suite decoded from the database it does not depend on the key
 // order or whitespace of the JSON the suite was submitted as.
 func SuiteDigest(s vector.Suite) (string, error) {
-	b, err := json.Marshal(s)
+	b, err := json.Marshal(NormalizeSuite(s))
 	if err != nil {
 		return "", fmt.Errorf("encode suite: %w", err)
 	}
@@ -107,7 +107,7 @@ func (s *Store) PutModelVectors(ctx context.Context, hash string, v vector.Suite
 	if proposer == "" || len(proposer) > maxProposerBytes {
 		return false, fmt.Errorf("put model vectors: proposer must be 1 to %d bytes", maxProposerBytes)
 	}
-	body, err := json.Marshal(v)
+	body, err := json.Marshal(NormalizeSuite(v))
 	if err != nil {
 		return false, fmt.Errorf("encode vectors: %w", err)
 	}
@@ -203,4 +203,38 @@ func retireRenderings(ctx context.Context, tx pgx.Tx, hash string) error {
 		return fmt.Errorf("retire renderings: %w", err)
 	}
 	return nil
+}
+
+// NormalizeSuite returns a copy of s in canonical form: a vector with a nil
+// Input (which encodes as null) gets an empty one (which encodes as []). A
+// zero-input vector can arrive either way, and jsonb treats null and [] as
+// different values, so every path that persists, digests or compares a suite
+// goes through this form. s is not modified.
+func NormalizeSuite(s vector.Suite) vector.Suite {
+	if s == nil {
+		return nil
+	}
+	out := make(vector.Suite, len(s))
+	copy(out, s)
+	for i := range out {
+		if out[i].Input == nil {
+			out[i].Input = []json.RawMessage{}
+		}
+	}
+	return out
+}
+
+// normalizedVectorsSQL wraps a jsonb expression so that a null "input" reads
+// as []. It canonicalizes rows stored before NormalizeSuite existed, and
+// suite JSON that was encoded from a nil Input, at comparison time.
+func normalizedVectorsSQL(expr string) string {
+	return `coalesce((select jsonb_agg(case when jsonb_typeof(e->'input') = 'null'
+		then jsonb_set(e, '{input}', '[]'::jsonb) else e end order by o)
+		from jsonb_array_elements(` + expr + `) with ordinality as t(e, o)), '[]'::jsonb)`
+}
+
+// sameVectorsSQL is a boolean expression: the stored vectors column equals
+// the given jsonb parameter, with null inputs read as [] on both sides.
+func sameVectorsSQL(param string) string {
+	return normalizedVectorsSQL("vectors") + " = " + normalizedVectorsSQL(param+"::jsonb")
 }

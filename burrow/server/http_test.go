@@ -1230,6 +1230,7 @@ func TestBuildRouteErrors(t *testing.T) {
 		{fmt.Errorf("x: %w", catalog.ErrNotFound), 404, "not_found", "not found"},
 		{fmt.Errorf("x: %w", verify.ErrNoReference), 409, "conflict", "function has no verified go rendering to translate from"},
 		{errBuildsBusy, 429, "busy", "too many builds queued, retry later"},
+		{errBuildRunning, 409, "conflict", errBuildRunning.Error()},
 		{errBuildsNotConfigured, 502, "upstream", "upstream failure"},
 		{errors.New("dial tcp " + marker), 502, "upstream", "upstream failure"},
 	} {

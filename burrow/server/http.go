@@ -831,6 +831,9 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, catalog.ErrVectorsExist):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "vectors differ from the stored suite")
+	case errors.Is(err, errBuildRunning):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", errBuildRunning.Error())
 	case errors.Is(err, errGenerateRunning), errors.Is(err, catalog.ErrActiveBuild):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", errGenerateRunning.Error())

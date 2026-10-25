@@ -37,6 +37,11 @@ var errBuildsBusy = fmt.Errorf("%w: builds", ErrBusy)
 // builder; the HTTP layer classes it as upstream:builds_not_configured.
 var errBuildsNotConfigured = errors.New("builds are not configured")
 
+// errBuildRunning is returned by StartBuild in the window where the job row is
+// verified but its rendering is not yet served (or the row could not be
+// resolved); the HTTP layer answers 409 and the caller retries.
+var errBuildRunning = errors.New("a build for this function and language is finishing; retry shortly")
+
 // BuildStart is the answer to StartBuild. ID is empty when the language
 // already has a served verified rendering (Status verified, Rendering set);
 // otherwise Status is queued or running and Rendering is nil.
@@ -303,8 +308,16 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 		if bd, err := s.Catalog.GetBuild(ctx, id); err == nil {
 			out.Status = bd.Status
 			if bd.Status == "verified" {
-				if r, err := s.Catalog.VerifiedBody(ctx, hash, lang); err == nil {
+				r, err := s.Catalog.VerifiedBody(ctx, hash, lang)
+				switch {
+				case err == nil:
 					out.ID, out.Rendering = "", renderingInfo(r)
+				case errors.Is(err, catalog.ErrNotFound):
+					// verified, but nothing served yet: never answer 202
+					// with a verified status and no rendering
+					return BuildStart{}, errBuildRunning
+				default:
+					return BuildStart{}, fmt.Errorf("load rendering: %w", err)
 				}
 			}
 		}

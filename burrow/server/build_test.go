@@ -189,6 +189,40 @@ func TestStartBuildDuplicateAfterRowFinished(t *testing.T) {
 	}
 }
 
+func TestStartBuildVerifiedRowWithoutServedRendering(t *testing.T) {
+	// the row says verified but no rendering is served yet: retryable 409, not a
+	// 202 with status verified and a null rendering
+	env := newBuildEnv(t, 1)
+	ctx := context.Background()
+	env.useRunner(func(context.Context, string) (build.Result, error) { t.Fatal("run called"); return build.Result{}, nil })
+	id, err := env.st.CreateBuild(ctx, env.hashes[0], "python", "http", "fake/t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.st.StartBuild(ctx, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	env.svc.bmu.Lock()
+	env.svc.active[env.hashes[0]+"/python"] = id
+	env.svc.bmu.Unlock()
+	if err := env.st.FinishBuild(ctx, id, "verified", intp(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	r, err := env.svc.StartBuild(ctx, env.hashes[0], "python")
+	if !errors.Is(err, errBuildRunning) {
+		t.Fatalf("got %+v %v, want errBuildRunning", r, err)
+	}
+	if r.Status != "" || r.ID != "" || r.Rendering != nil {
+		t.Fatalf("partial answer leaked: %+v", r)
+	}
+	// once the rendering is served the same request answers 200 with it
+	putVerifiedLangBody(t, env.st, env.hashes[0], "python", "pybody")
+	r, err = env.svc.StartBuild(ctx, env.hashes[0], "python")
+	if err != nil || r.ID != "" || r.Status != "verified" || r.Rendering == nil || r.Rendering.Body != "pybody" {
+		t.Fatalf("after served: %+v %v", r, err)
+	}
+}
+
 func TestStartBuildQueueFull429(t *testing.T) {
 	env := newBuildEnv(t, maxBuilds+1)
 	release := make(chan struct{})

@@ -128,7 +128,7 @@ func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) err
 	if len(v) == 0 {
 		return errors.New("put vectors: vectors must not be empty")
 	}
-	body, err := json.Marshal(v)
+	body, err := json.Marshal(NormalizeSuite(v))
 	if err != nil {
 		return fmt.Errorf("encode vectors: %w", err)
 	}
@@ -154,7 +154,7 @@ func (s *Store) PutVectors(ctx context.Context, hash string, v vector.Suite) err
 	// caller from ever seeing a raw unique violation if that ever changes.
 	for attempt := 0; ; attempt++ {
 		err = tx.QueryRow(ctx,
-			`select source, confirmed_at is not null, vectors = $2::jsonb from test_vectors where intent_hash = $1`,
+			`select source, confirmed_at is not null, `+sameVectorsSQL("$2")+` from test_vectors where intent_hash = $1`,
 			hash, body).Scan(&source, &confirmed, &same)
 		if !errors.Is(err, pgx.ErrNoRows) {
 			break
@@ -232,7 +232,7 @@ func (s *Store) ReplaceVectors(ctx context.Context, hash string, v vector.Suite)
 	if len(v) == 0 {
 		return errors.New("replace vectors: vectors must not be empty")
 	}
-	body, err := json.Marshal(v)
+	body, err := json.Marshal(NormalizeSuite(v))
 	if err != nil {
 		return fmt.Errorf("encode vectors: %w", err)
 	}
@@ -247,7 +247,7 @@ func (s *Store) ReplaceVectors(ctx context.Context, hash string, v vector.Suite)
 	var source string
 	var confirmed, same bool
 	err = tx.QueryRow(ctx,
-		`select source, confirmed_at is not null, vectors = $2::jsonb from test_vectors where intent_hash = $1`,
+		`select source, confirmed_at is not null, `+sameVectorsSQL("$2")+` from test_vectors where intent_hash = $1`,
 		hash, body).Scan(&source, &confirmed, &same)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("select suite: %w", err)
@@ -346,7 +346,7 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 	if r.Status == "verified" {
 		var same bool
 		err = tx.QueryRow(ctx,
-			`select vectors = $2::jsonb from test_vectors where intent_hash = $1`, r.IntentHash, r.SuiteJSON).Scan(&same)
+			`select `+sameVectorsSQL("$2")+` from test_vectors where intent_hash = $1`, r.IntentHash, r.SuiteJSON).Scan(&same)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return 0, fmt.Errorf("compare suite: %w", err)
 		}
