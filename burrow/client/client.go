@@ -36,6 +36,7 @@ type Client struct {
 	waitCap      time.Duration
 	timeouts     timeouts
 	sleep        func(ctx context.Context, d time.Duration) error
+	now          func() time.Time // the clock Wait measures its cap with
 }
 
 // Option configures a Client.
@@ -76,7 +77,7 @@ func New(baseURL, token string, opts ...Option) (*Client, error) {
 		base: base, tok: tokenOf(token),
 		backoff:      []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second},
 		pollInterval: 10 * time.Second, waitCap: 185 * time.Minute,
-		timeouts: defaultTimeouts, sleep: sleepCtx,
+		timeouts: defaultTimeouts, sleep: sleepCtx, now: time.Now,
 	}
 	for _, o := range opts {
 		o(c)
