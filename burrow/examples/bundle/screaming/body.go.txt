@@ -1,0 +1,15 @@
+package main
+
+import (
+	"strings"
+
+	snake "burrowfn/h/252222fdd9f30b13a7d82e356b3238e7da9dac758f919ee3217dede49c0ea94c"
+)
+
+func Run(in In) (Out, error) {
+	o, err := snake.Run(snake.In{Text: in.Text})
+	if err != nil {
+		return Out{}, err
+	}
+	return Out{R0: strings.ToUpper(o.R0)}, nil
+}

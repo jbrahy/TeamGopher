@@ -476,3 +476,50 @@ func TestPodmanRustCompileTime(t *testing.T) {
 	}
 	noBurrowContainers(t)
 }
+
+// TestSandboxBundleRun runs the screaming bundle (a root over the library snakecase helper) in the container.
+func TestSandboxBundleRun(t *testing.T) {
+	needPodman(t)
+	read := func(parts ...string) []byte {
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", "examples", "bundle", "screaming"}, parts...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	load := func(path string) contract.Contract {
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		c, err := contract.Load(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	hdir := filepath.Join("..", "library", "string", "snakecase", "convert")
+	hc := load(filepath.Join(hdir, "contract.json"))
+	k, err := hc.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hbody, err := os.ReadFile(filepath.Join(hdir, "body.go.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := gocode.GenerateBundle(load(filepath.Join("..", "examples", "bundle", "screaming", "contract.json")),
+		read("body.go.txt"), []gocode.HelperSource{{Hash: k.Hash, Contract: hc, Body: hbody}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Runner{}.Run(context.Background(), p, []byte(`{"nonce":"n1","vectors":[{"input":["HTTPServer"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := gocode.ParseResults(out, "n1")
+	if err != nil || len(res) != 1 || len(res[0].Output) != 1 || string(res[0].Output[0]) != `"HTTP_SERVER"` {
+		t.Fatalf("results %+v err %v", res, err)
+	}
+}

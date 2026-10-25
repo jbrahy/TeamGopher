@@ -74,7 +74,7 @@ func fakePodman(t *testing.T, mode string) string {
 echo "$@" >> "$FAKE_DIR/calls"
 if [ "$1" != rm ]; then env > "$FAKE_DIR/env"; fi
 if [ "$1" = rm ]; then exit 0; fi
-for a in "$@"; do case "$a" in *:/work:ro,Z) d="${a%:/work:ro,Z}"; ls "$d" | tr '\n' ' ' > "$FAKE_DIR/files"; stat -c '%a' "$d" > "$FAKE_DIR/dirmode" 2>/dev/null || stat -f '%Lp' "$d" > "$FAKE_DIR/dirmode"; echo "$d" > "$FAKE_DIR/dir";; esac; done
+for a in "$@"; do case "$a" in *:/work:ro,Z) d="${a%:/work:ro,Z}"; ls "$d" | tr '\n' ' ' > "$FAKE_DIR/files"; stat -c '%a' "$d" > "$FAKE_DIR/dirmode" 2>/dev/null || stat -f '%Lp' "$d" > "$FAKE_DIR/dirmode"; echo "$d" > "$FAKE_DIR/dir"; (cd "$d" && for p in $(find . | sort); do printf '%s %s\n' "$p" "$(stat -c '%a' "$p" 2>/dev/null || stat -f '%Lp' "$p")"; done) > "$FAKE_DIR/tree";; esac; done
 cat > "$FAKE_DIR/stdin"
 case "$FAKE_MODE" in
 ok) printf 'out'; echo warn >&2;;
@@ -621,5 +621,44 @@ func TestKillActive(t *testing.T) {
 	}
 	if n := KillActive(); n != 0 {
 		t.Fatalf("name still registered after the run: %d", n)
+	}
+}
+
+func TestRunSpecRefusesBadNestedNames(t *testing.T) {
+	d := fakePodman(t, "ok")
+	h64 := strings.Repeat("a", 64)
+	for _, n := range []string{"h/" + h64 + "/x/body.go", "h/../main.go", "h/" + h64[:63] + "/body.go", "H/" + h64 + "/body.go",
+		"/abs.go", "h/" + h64 + "/body.txt", "h/" + h64 + "/body.go\x00", "x/" + h64 + "/body.go", "h/" + h64 + "//body.go"} {
+		lock := filepath.Join(t.TempDir(), "lock")
+		p := proj()
+		p.Files[n] = []byte("x")
+		_, err := Runner{LockPath: lock}.RunSpec(context.Background(), pySpec(), p, nil)
+		if err == nil || err.Error() != "invalid project file name" {
+			t.Errorf("name %q: err %v", n, err)
+		}
+		if _, err := os.Stat(lock); !os.IsNotExist(err) {
+			t.Errorf("name %q: lock taken before the check", n)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(d, "calls")); !os.IsNotExist(err) {
+		t.Fatal("podman ran for a refused name")
+	}
+}
+
+func TestRunSpecWritesNestedDirs(t *testing.T) {
+	d := fakePodman(t, "ok")
+	h64 := strings.Repeat("b", 64)
+	p := proj()
+	p.Files["h/"+h64+"/body.go"] = []byte("package helper")
+	p.Files["h/"+h64+"/types.go"] = []byte("package helper")
+	if _, err := (Runner{LockPath: filepath.Join(t.TempDir(), "lock")}).RunSpec(context.Background(), pySpec(), p, nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(d, "tree"))
+	got := strings.Fields(string(b))
+	want := []string{".", "755", "./go.mod", "644", "./h", "755", "./h/" + h64, "755", "./h/" + h64 + "/body.go", "644",
+		"./h/" + h64 + "/types.go", "644", "./main.go", "644"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("tree %v, want %v", got, want)
 	}
 }

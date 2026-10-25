@@ -1,0 +1,12 @@
+[
+  {"name": "two words", "category": "happy", "input": ["Hello World"], "expect": {"output": ["HELLO_WORLD"]}},
+  {"name": "camel case", "category": "happy", "input": ["helloWorld"], "expect": {"output": ["HELLO_WORLD"]}},
+  {"name": "pascal case", "category": "happy", "input": ["HelloWorld"], "expect": {"output": ["HELLO_WORLD"]}},
+  {"name": "already screaming", "category": "happy", "input": ["HELLO_WORLD"], "expect": {"output": ["HELLO_WORLD"]}},
+  {"name": "empty", "category": "edge", "input": [""], "expect": {"output": [""]}},
+  {"name": "acronym then word", "category": "edge", "input": ["HTTPServer"], "expect": {"output": ["HTTP_SERVER"]}},
+  {"name": "non-ascii words", "category": "edge", "input": ["héllo wörld"], "expect": {"output": ["HÉLLO_WÖRLD"]}},
+  {"name": "digits", "category": "edge", "input": ["version2Update"], "expect": {"output": ["VERSION2_UPDATE"]}},
+  {"name": "only separators", "category": "edge", "input": [" - _ "], "expect": {"output": [""]}},
+  {"name": "hyphens and dots", "category": "edge", "input": ["a-b.c"], "expect": {"output": ["A_B_C"]}}
+]

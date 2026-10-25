@@ -114,6 +114,11 @@ func key(p plugin.Project) string {
 }
 
 func (r *Runner) build(ctx context.Context, p plugin.Project) (bin, work string, err error) {
+	for n := range p.Files {
+		if !plugin.ValidProjectPath(n) {
+			return "", "", fmt.Errorf("project file name %q is not a valid project path", n)
+		}
+	}
 	goBin, skip := seed.LocalGo()
 	if skip != "" {
 		return "", "", errors.New(skip)
@@ -135,8 +140,10 @@ func (r *Runner) build(ctx context.Context, p plugin.Project) (bin, work string,
 		return "", "", err
 	}
 	for n, b := range p.Files {
-		if n != filepath.Base(n) {
-			return "", "", fmt.Errorf("project file name %q is not a plain name", n)
+		if sub := filepath.Dir(n); sub != "." {
+			if err := os.MkdirAll(filepath.Join(work, sub), 0o700); err != nil {
+				return "", "", err
+			}
 		}
 		if err := os.WriteFile(filepath.Join(work, n), b, 0o600); err != nil {
 			return "", "", err

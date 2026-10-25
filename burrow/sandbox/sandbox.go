@@ -140,7 +140,7 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 		return nil, err
 	}
 	for name := range p.Files {
-		if !validName(name) {
+		if !plugin.ValidProjectPath(name) {
 			return nil, errors.New("invalid project file name")
 		}
 	}
@@ -177,6 +177,17 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 		return nil, fmt.Errorf("chmod temp dir: %w", err)
 	}
 	for fn, data := range p.Files {
+		if sub := filepath.Dir(fn); sub != "." {
+			// Only the h/<hash> shape passes ValidProjectPath. Chmod because MkdirAll honors the umask.
+			if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+				return nil, fmt.Errorf("create %s: %w", sub, err)
+			}
+			for _, d := range []string{"h", sub} {
+				if err := os.Chmod(filepath.Join(dir, d), 0o755); err != nil {
+					return nil, fmt.Errorf("chmod %s: %w", d, err)
+				}
+			}
+		}
 		if err := os.WriteFile(filepath.Join(dir, fn), data, 0o644); err != nil {
 			return nil, fmt.Errorf("write %s: %w", fn, err)
 		}
@@ -343,11 +354,6 @@ func newName() (string, error) {
 		return "", fmt.Errorf("random name: %w", err)
 	}
 	return "burrow-" + hex.EncodeToString(b), nil
-}
-
-func validName(n string) bool {
-	return n != "" && n != "." && !strings.Contains(n, "..") &&
-		!strings.ContainsAny(n, "/\\\x00") && !filepath.IsAbs(n)
 }
 
 // limitWriter keeps up to max bytes. Past the cap it either drops the excess (discard)
