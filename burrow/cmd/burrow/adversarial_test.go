@@ -1,0 +1,205 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/TeamGopher/burrow/adversarial"
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/plugin"
+	"github.com/TeamGopher/burrow/server"
+)
+
+const adversarialDir = "../../adversarial"
+
+func TestAdversarialCLIUsage(t *testing.T) {
+	for _, args := range [][]string{
+		{"adversarial", "x"},
+		{"adversarial", "--dir"},
+		{"adversarial", "--dir", ""},
+		{"adversarial", "--keep-schema", "--keep-schema"},
+		{"adversarial", "--bogus"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), "usage: burrow <command>") {
+			t.Errorf("%v: code %d stderr %q", args, code, errb.String())
+		}
+	}
+	if !strings.Contains(usage, "\n  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts or blind spots)\n") {
+		t.Errorf("usage does not list adversarial:\n%s", usage)
+	}
+	for _, c := range []struct {
+		args []string
+		want adversarialOpts
+	}{
+		{nil, adversarialOpts{dir: "adversarial"}},
+		{[]string{"--keep-schema"}, adversarialOpts{dir: "adversarial", keep: true}},
+		{[]string{"--dir", "d", "--keep-schema"}, adversarialOpts{dir: "d", keep: true}},
+		{[]string{"--keep-schema", "--dir", "d"}, adversarialOpts{dir: "d", keep: true}},
+	} {
+		got, ok := parseAdversarialArgs(c.args)
+		if !ok || got != c.want {
+			t.Errorf("%v: %+v %v", c.args, got, ok)
+		}
+	}
+}
+
+func TestAdversarialExitCode(t *testing.T) {
+	for _, c := range []struct {
+		rep  adversarial.Report
+		want int
+	}{
+		{adversarial.Report{Hits: 1, ExpectedHits: 3}, 0},
+		{adversarial.Report{FalseAccepts: 1}, 1},
+		{adversarial.Report{Blind: 1}, 1},
+	} {
+		if got := adversarialExit(c.rep); got != c.want {
+			t.Errorf("%+v: exit %d, want %d", c.rep, got, c.want)
+		}
+	}
+}
+
+func TestAdversarialCLIBadDirBeforeDB(t *testing.T) {
+	t.Setenv("BURROW_DSN", "")
+	var out, errb bytes.Buffer
+	code := runAdversarial(context.Background(), adversarialOpts{dir: t.TempDir() + "/missing"}, fakeAdversarialDeps(t, nil), &out, &errb)
+	if code != 2 || !strings.HasPrefix(errb.String(), "burrow: read catalog:") {
+		t.Fatalf("code %d stderr %q", code, errb.String())
+	}
+}
+
+// fakeAdversarialDeps has no embedder, a store that only records the contract (a real write into the schema) and
+// counts calls, and a runner that is never reached because nothing is served. The real sandbox and embedder are not
+// available locally; the box run is Task 14.
+func fakeAdversarialDeps(t *testing.T, stores *int) adversarialDeps {
+	t.Helper()
+	return adversarialDeps{
+		createSchema: catalog.CreateThrowaway,
+		embedder:     func() (catalog.Embedder, error) { return nil, nil },
+		store: func(ctx context.Context, st *catalog.Store, _ catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
+			if stores != nil {
+				*stores++
+			}
+			k, _, err := st.Put(ctx, in.Contract)
+			if err != nil {
+				return server.StoreResult{}, err
+			}
+			return server.StoreResult{Key: k.String(), Status: "verified", Served: true}, nil
+		},
+		runner: failRunner{},
+	}
+}
+
+type failRunner struct{}
+
+func (failRunner) RunSpec(context.Context, plugin.RunSpec, plugin.Project, []byte) ([]byte, error) {
+	return nil, errors.New("no runner in this test")
+}
+
+func adminPool(t *testing.T) (*pgxpool.Pool, string) {
+	t.Helper()
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	admin, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	t.Setenv("BURROW_DSN", dsn)
+	return admin, dsn
+}
+
+func countRows(t *testing.T, admin *pgxpool.Pool, q string) int {
+	t.Helper()
+	var n int
+	if err := admin.QueryRow(context.Background(), q).Scan(&n); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	return n
+}
+
+const (
+	countTestSchemas = `select count(*) from information_schema.schemata where schema_name like 'burrow\_test\_%'`
+	countPublic      = `select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'`
+)
+
+func TestAdversarialCLIRefusesPublic(t *testing.T) {
+	admin, _ := adminPool(t)
+	schemas, public := countRows(t, admin, countTestSchemas), countRows(t, admin, countPublic)
+	stores := 0
+	deps := fakeAdversarialDeps(t, &stores)
+	// The schema is never created, so search_path falls through to public.
+	deps.createSchema = func(context.Context, *pgxpool.Pool) (string, error) { return "burrow_test_00000000000000ff", nil }
+	var out, errb bytes.Buffer
+	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
+	if code != 2 || !strings.Contains(errb.String(), "search_path does not resolve to the throwaway schema") ||
+		!strings.Contains(errb.String(), `"public"`) || out.Len() != 0 {
+		t.Fatalf("code %d out %q stderr %q", code, out.String(), errb.String())
+	}
+	if stores != 0 {
+		t.Fatalf("%d stores after the refusal", stores)
+	}
+	if got := countRows(t, admin, countPublic); got != public {
+		t.Fatalf("public has %d relations, had %d", got, public)
+	}
+	if got := countRows(t, admin, countTestSchemas); got != schemas {
+		t.Fatalf("%d test schemas, had %d", got, schemas)
+	}
+}
+
+func TestAdversarialCLISchemaDropped(t *testing.T) {
+	admin, _ := adminPool(t)
+	start := countRows(t, admin, countTestSchemas)
+	pairs, err := adversarial.Load(adversarialDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stores := 0
+	var out, errb bytes.Buffer
+	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, fakeAdversarialDeps(t, &stores), &out, &errb)
+	if code != 0 {
+		t.Fatalf("code %d stderr %q", code, errb.String())
+	}
+	if stores != 2*len(pairs) {
+		t.Fatalf("%d stores, want %d", stores, 2*len(pairs))
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 6*len(pairs)+1 || !strings.HasPrefix(lines[len(lines)-1], "TOTALS false_accepts=0 blind=0 hits=0/42 lookups=84 seconds=") {
+		t.Fatalf("output %q", out.String())
+	}
+	if lines[0] != "base62-vs-base64url #1 expected=hit:A got=miss:no_candidate MISS" {
+		t.Fatalf("first line %q", lines[0])
+	}
+	if got := countRows(t, admin, countTestSchemas); got != start {
+		t.Fatalf("%d test schemas after the run, want %d", got, start)
+	}
+}
+
+func TestAdversarialCLIKeepSchema(t *testing.T) {
+	admin, _ := adminPool(t)
+	start := countRows(t, admin, countTestSchemas)
+	var out, errb bytes.Buffer
+	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir, keep: true}, fakeAdversarialDeps(t, nil), &out, &errb)
+	name, ok := strings.CutPrefix(strings.TrimSpace(errb.String()), "kept schema ")
+	if ok {
+		t.Cleanup(func() {
+			if err := catalog.DropThrowaway(context.Background(), admin, name); err != nil {
+				t.Errorf("drop kept schema failed")
+			}
+		})
+	}
+	if code != 0 || !ok {
+		t.Fatalf("code %d stderr %q", code, errb.String())
+	}
+	if got := countRows(t, admin, countTestSchemas); got != start+1 {
+		t.Fatalf("%d test schemas, want %d", got, start+1)
+	}
+}

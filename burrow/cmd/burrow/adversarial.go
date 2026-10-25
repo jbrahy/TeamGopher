@@ -1,0 +1,171 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/TeamGopher/burrow/adversarial"
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/embed"
+	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/server"
+	"github.com/TeamGopher/burrow/verify"
+)
+
+const (
+	adversarialRunLimit = 30 * time.Second
+	adversarialBudget   = 200 * time.Second
+	adversarialDrop     = 30 * time.Second
+)
+
+type adversarialOpts struct {
+	dir  string
+	keep bool
+}
+
+// parseAdversarialArgs parses "[--dir DIR] [--keep-schema]", each at most once.
+func parseAdversarialArgs(args []string) (adversarialOpts, bool) {
+	o := adversarialOpts{dir: "adversarial"}
+	seenDir := false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--dir":
+			if seenDir || i+1 == len(args) || args[i+1] == "" {
+				return o, false
+			}
+			seenDir, o.dir = true, args[i+1]
+			i++
+		case "--keep-schema":
+			if o.keep {
+				return o, false
+			}
+			o.keep = true
+		default:
+			return o, false
+		}
+	}
+	return o, true
+}
+
+// adversarialDeps are the parts of "burrow adversarial" tests replace: the schema creation, the embedder, the store
+// path and the gate's runner.
+type adversarialDeps struct {
+	createSchema func(ctx context.Context, admin *pgxpool.Pool) (string, error)
+	// embedder may return a nil Embedder (exact lookups only).
+	embedder func() (catalog.Embedder, error)
+	store    func(ctx context.Context, st *catalog.Store, e catalog.Embedder, in server.StoreInput) (server.StoreResult, error)
+	runner   verify.Runner
+}
+
+// realAdversarialDeps stores through server.Service.Store (real sandbox and verification), embeds with the
+// configured embedder and runs the gate in the real sandbox (Timeout 0, so the engine's 30 s RunLimit applies).
+func realAdversarialDeps() adversarialDeps {
+	return adversarialDeps{
+		createSchema: catalog.CreateThrowaway,
+		embedder: func() (catalog.Embedder, error) {
+			e, err := embed.New(envOr("BURROW_EMBED_URL", defaultEmbedURL), envOr("BURROW_EMBED_MODEL", defaultEmbedModel))
+			if err != nil {
+				return nil, err
+			}
+			return e, nil
+		},
+		store: func(ctx context.Context, st *catalog.Store, e catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
+			return server.New(st, e, nil, sandbox.Runner{}).Store(ctx, in)
+		},
+		runner: sandbox.Runner{},
+	}
+}
+
+// adversarialExit is 1 when the report has false accepts or blind spots, else 0.
+func adversarialExit(rep adversarial.Report) int {
+	if rep.FalseAccepts > 0 || rep.Blind > 0 {
+		return 1
+	}
+	return 0
+}
+
+// runAdversarial handles "burrow adversarial". It runs the catalog in dir through the gate inside a throwaway
+// burrow_test_ schema on BURROW_DSN, refused before any write unless the pool's current schema is that schema, and
+// drops the schema afterwards unless keep is set. Exit 1 on false accepts or blind spots, 2 on setup errors. It
+// never writes to public.
+func runAdversarial(ctx context.Context, o adversarialOpts, deps adversarialDeps, stdout, stderr io.Writer) int {
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "burrow: %v\n", err)
+		return 2
+	}
+	pairs, err := adversarial.Load(o.dir)
+	if err != nil {
+		return fail(err)
+	}
+	emb, err := deps.embedder()
+	if err != nil {
+		return fail(err)
+	}
+	dsn := os.Getenv("BURROW_DSN")
+	if dsn == "" {
+		return fail(errors.New("BURROW_DSN not set"))
+	}
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return fail(errors.New("invalid BURROW_DSN"))
+	}
+	defer admin.Close()
+	schema, err := deps.createSchema(ctx, admin)
+	if err != nil {
+		return fail(err)
+	}
+	defer func() {
+		if o.keep {
+			fmt.Fprintf(stderr, "kept schema %s\n", schema)
+			return
+		}
+		dctx, cancel := context.WithTimeout(context.Background(), adversarialDrop)
+		defer cancel()
+		if err := catalog.DropThrowaway(dctx, admin, schema); err != nil {
+			fmt.Fprintf(stderr, "burrow: %v (schema %s)\n", err, schema)
+		}
+	}()
+	pool, err := catalog.OpenIsolated(ctx, dsn, schema)
+	if err != nil {
+		return fail(err)
+	}
+	defer pool.Close()
+	if err := catalog.Migrate(ctx, pool); err != nil {
+		return fail(err)
+	}
+	st := catalog.NewStore(pool)
+	for _, p := range pairs {
+		for _, tw := range []struct {
+			name string
+			t    adversarial.Twin
+		}{{p.Name + "/a", p.A}, {p.Name + "/b", p.B}} {
+			res, err := deps.store(ctx, st, emb, server.StoreInput{Contract: tw.t.Contract, Vectors: tw.t.Suite, Body: tw.t.Body, Lang: "go"})
+			if err != nil {
+				return fail(fmt.Errorf("store %s: %w", tw.name, err))
+			}
+			if res.Status != "verified" || !res.Served {
+				return fail(fmt.Errorf("store %s: status %s served %v", tw.name, res.Status, res.Served))
+			}
+			if emb != nil && !res.Embedded {
+				return fail(fmt.Errorf("store %s: not embedded: %s", tw.name, res.EmbedError))
+			}
+		}
+	}
+	eng := &gate.Engine{Source: server.GateSource{Store: st, Embed: emb}, Runner: deps.runner,
+		RunLimit: adversarialRunLimit, Budget: adversarialBudget}
+	rep, err := adversarial.Run(ctx, eng, pairs)
+	if err != nil {
+		return fail(err)
+	}
+	if err := rep.Write(stdout); err != nil {
+		return fail(err)
+	}
+	return adversarialExit(rep)
+}

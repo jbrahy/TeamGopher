@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"os"
 	"sort"
@@ -27,12 +25,6 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	ctx := context.Background()
 
-	buf := make([]byte, 8)
-	if _, err := rand.Read(buf); err != nil {
-		t.Fatalf("random schema suffix: %v", err)
-	}
-	schema := testSchemaPrefix + hex.EncodeToString(buf)
-
 	admin, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatalf("connect admin pool failed: %v", err)
@@ -41,34 +33,23 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		admin.Close()
 		t.Fatalf("ping admin pool failed: %v", err)
 	}
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; COMMENT ON SCHEMA "+schema+" IS 'burrow_test_created="+time.Now().UTC().Format(time.RFC3339)+"'"); err != nil {
+	schema, err := CreateThrowaway(ctx, admin)
+	if err != nil {
 		admin.Close()
 		t.Fatalf("create test schema failed: %v", err)
 	}
 	t.Cleanup(func() {
-		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+		if err := DropThrowaway(context.Background(), admin, schema); err != nil {
 			t.Errorf("drop test schema failed: %v", err)
 		}
 		admin.Close()
 	})
 
-	cfg, err := pgxpool.ParseConfig(dsn)
+	pool, err := OpenIsolated(ctx, dsn, schema)
 	if err != nil {
-		t.Fatal("parse dsn failed")
-	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal("connect test pool failed")
+		t.Fatalf("open isolated test pool failed: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	var got string
-	if err := pool.QueryRow(ctx, "SELECT current_schema()").Scan(&got); err != nil {
-		t.Fatalf("select current_schema failed: %v", err)
-	}
-	if got != schema {
-		t.Fatalf("current_schema = %q, want %q", got, schema)
-	}
 	return pool
 }
 

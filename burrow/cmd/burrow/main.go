@@ -44,6 +44,7 @@ const usage = `usage: burrow <command>
   verdicts [--clear] [--verifier NAME]
   prune [<key>] [--keep N]
   sweep-test-schemas
+  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts or blind spots)
   migrate`
 
 const (
@@ -68,6 +69,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return runServe(ctx, stderr, realServeDeps())
+	}
+	if args[0] == "adversarial" {
+		o, _ := parseAdversarialArgs(args[1:])
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runAdversarial(ctx, o, realAdversarialDeps(), stdout, stderr)
 	}
 	if args[0] == "seed" {
 		if o, _ := parseSeedArgs(args[1:]); o.mode == "load" || o.mode == "eval" {
@@ -235,6 +242,9 @@ func validArgs(args []string) bool {
 		return ok
 	case "prune":
 		_, ok := parsePruneArgs(args[1:])
+		return ok
+	case "adversarial":
+		_, ok := parseAdversarialArgs(args[1:])
 		return ok
 	case "seed":
 		_, ok := parseSeedArgs(args[1:])
