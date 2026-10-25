@@ -156,8 +156,9 @@ func statuses(rep Report) []string {
 // TestAdversarialZeroFalseAccepts runs the whole catalog through the real engine with the local Go runner. The
 // guarantee holds over the candidates the gate is shown: this test uses a stand-in embedder that ranks the same verb
 // and object first (every pair has its own verb and object, so the twin is always nominated); with the spec's by-key
-// worst-case order the same catalog gives false_accepts=6 blind=1 (ruling R-crowd, open for John, escalated;
-// TestAdversarialCrowdedCatalogKnownGap). The real embedder run on the box (burrow adversarial, Task 14) measures it.
+// worst-case order the same catalog gives false_accepts=6 blind=1 (TestAdversarialCrowdedCatalogKnownGap); John ruled
+// R-crowd option 2, verb and object first in catalog.NearestLang (TestAdversarialCrowdedCatalogVerbObjectRanked). The
+// real embedder run on the box (burrow adversarial, Task 14) measures it.
 func TestAdversarialZeroFalseAccepts(t *testing.T) {
 	pairs := loadCatalog(t)
 	rep := runReport(t, engine(newMemSource(t, pairs), primaryRunner(t)), pairs)
@@ -183,9 +184,10 @@ var primaryRunner = func(t *testing.T) verify.Runner { return localRunner(t) }
 // function of the whole catalog ordered by key, so unrelated same-signature functions (eight share float64 to int64,
 // four share two int64s to int64, four share string to string) can crowd the requester's true twin out of the 3
 // embedding slots, and a function the requester's vectors do not rule out is returned without the cross-check ever
-// seeing the twin. This is escalated to John (ruling R-crowd in docs/plans/2026-10-25-phase-4g-lookup-gate.md). The
-// test checks that two runs give the same lines and that the totals equal the measured ones, so any drift is
-// visible. The numbers are documented in R-crowd; update both together.
+// seeing the twin. It models the old arbitrary nominee order and is kept as the historical worst case: John ruled
+// R-crowd option 2 on 2026-10-25 (docs/plans/2026-10-25-phase-4g-lookup-gate.md), and the ranked order is
+// TestAdversarialCrowdedCatalogVerbObjectRanked. The test checks that two runs give the same lines and that the totals
+// equal the measured ones, so any drift is visible. The numbers are documented in R-crowd; update both together.
 func TestAdversarialCrowdedCatalogKnownGap(t *testing.T) {
 	pairs := loadCatalog(t)
 	src := newMemSource(t, pairs)
@@ -206,6 +208,69 @@ func TestAdversarialCrowdedCatalogKnownGap(t *testing.T) {
 	if want := [6]int{6, 1, 34, 42, 1, 0}; got != want {
 		t.Fatalf("totals %v (false_accepts blind hits expected aliased unproven), measured %v; update R-crowd too", got, want)
 	}
+}
+
+// verbObjectSource is the crowded catalog behind the ordering rule of catalog.NearestLang (ruling R-crowd, option 2):
+// functions whose intent path equals the requester's (same verb and object, compared canonically) come first, then
+// every other function, capped by k. Within each group a deliberately adversarial order stands in for the embedding
+// distance: functions with the requester's signature first (the crowders the type gate lets through), then reverse
+// key, so the only thing keeping the twins in the slots is the verb and object rule.
+type verbObjectSource struct {
+	*memSource
+	ranked bool // false drops the verb and object rule (mutation check: the crowders then take the slots)
+}
+
+func (v verbObjectSource) Nearest(_ context.Context, want contract.Contract, k int) ([]gate.Candidate, error) {
+	path := contract.IntentPath(want.Verb, want.Object)
+	tier := func(c gate.Candidate) int {
+		t := 2
+		if pass, _ := gate.TypeGate(want, c.Contract); pass == "pass" {
+			t = 1
+		}
+		if v.ranked && c.Key.Path == path {
+			t = 0
+		}
+		return t
+	}
+	out := make([]gate.Candidate, 0, len(v.cands))
+	for _, c := range v.cands {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if ti, tj := tier(out[i]), tier(out[j]); ti != tj {
+			return ti < tj
+		}
+		return out[i].Key.String() > out[j].Key.String()
+	})
+	if len(out) > k {
+		out = out[:k]
+	}
+	return out, nil
+}
+
+// verbObjectRanked is the seam of the mutation check: setting it false removes the verb and object rule.
+var verbObjectRanked = true
+
+// TestAdversarialCrowdedCatalogVerbObjectRanked runs the crowded catalog of TestAdversarialCrowdedCatalogKnownGap
+// (all 28 twins in one Source) through a stand-in Nearest with the ordering rule John ruled for R-crowd and
+// catalog.NearestLang implements: same verb and object first, then the rest in an adversarial order, capped by k. The
+// twins are then always nominated and the cross-check sees them, so nothing is falsely accepted.
+func TestAdversarialCrowdedCatalogVerbObjectRanked(t *testing.T) {
+	pairs := loadCatalog(t)
+	src := verbObjectSource{memSource: newMemSource(t, pairs), ranked: verbObjectRanked}
+	rep := runReport(t, engine(src, localRunner(t)), pairs)
+	if want := 6 * len(pairs); rep.Lookups != want || len(rep.Lines) != want {
+		t.Fatalf("lookups %d lines %d, want %d", rep.Lookups, len(rep.Lines), want)
+	}
+	for _, l := range rep.Lines {
+		if l.Status == StatusFalseAccept || l.Status == StatusBlind {
+			t.Errorf("%s", l)
+		}
+	}
+	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 {
+		t.Fatalf("want false_accepts=0 blind=0 unproven=0: %s", rep.Totals())
+	}
+	t.Logf("%s", rep.Totals())
 }
 
 // swapSource rigs the engine to return the other twin: each twin's key looks up the other twin's candidate, served
