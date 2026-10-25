@@ -1,6 +1,10 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/TeamGopher/burrow/seed"
@@ -93,8 +97,8 @@ Path: %PATH%
 Catalog row:
 %ROW%
 
-FAILING VECTORS (the controller pastes the failing vector lines here):
-(none given)
+FAILING VECTORS:
+%FAILING%
 
 contract.json:
 %CONTRACT%
@@ -113,4 +117,32 @@ mutant.go.txt:
 func namingScheme() string {
 	r := strings.NewReplacer("VERBS", strings.Join(seed.Verbs, ", "), "DOMAINS", strings.Join(seed.Domains, ", "))
 	return r.Replace(briefNaming)
+}
+
+// briefRow is the catalog row shown to a role: signature and spec only, without
+// the tier, batch, calibration mark or dropped reason.
+func briefRow(f seed.Function) ([]byte, error) {
+	return json.MarshalIndent(struct {
+		Path     string       `json:"path"`
+		Verb     string       `json:"verb"`
+		Object   string       `json:"object"`
+		Inputs   []seed.Input `json:"inputs"`
+		Outputs  []string     `json:"outputs"`
+		Failures []string     `json:"failures"`
+		Spec     string       `json:"spec"`
+	}{f.Path, f.Verb, f.Object, f.Inputs, f.Outputs, f.Failures, f.Spec}, "", "  ")
+}
+
+// readFailing returns the failing vector lines the controller put in
+// <staging>/<path>/failing.txt. An adjudicator brief without them is refused.
+func readFailing(path string) (string, error) {
+	file := filepath.Join(filepath.FromSlash(seedStaging), filepath.FromSlash(path), "failing.txt")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("%s: adjudicator brief needs the failing vector lines in %s: %w", path, filepath.ToSlash(file), err)
+	}
+	if strings.TrimSpace(string(b)) == "" {
+		return "", fmt.Errorf("%s: %s is empty", path, filepath.ToSlash(file))
+	}
+	return strings.TrimRight(string(b), "\n"), nil
 }

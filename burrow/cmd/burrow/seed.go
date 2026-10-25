@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -180,7 +179,7 @@ func seedBrief(o seedOpts) (string, error) {
 		if idx < 0 {
 			return "", fmt.Errorf("%s is not in the catalog", p)
 		}
-		row, err := json.MarshalIndent(cat.Functions[idx], "", "  ")
+		row, err := briefRow(cat.Functions[idx])
 		if err != nil {
 			return "", err
 		}
@@ -219,7 +218,11 @@ func seedBrief(o seedOpts) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", p, err)
 			}
-			files := map[string]string{"%CONTRACT%": raw, "%PATH%": p, "%ROW%": string(row)}
+			failing, err := readFailing(p)
+			if err != nil {
+				return "", err
+			}
+			files := map[string]string{"%CONTRACT%": raw, "%PATH%": p, "%ROW%": string(row), "%FAILING%": failing}
 			for ph, name := range map[string]string{"%VECTORS%": "vectors.json", "%BODY%": "body.go.txt", "%MUTANT%": "mutant.go.txt"} {
 				data, err := os.ReadFile(filepath.Join(dir, name))
 				if err != nil {

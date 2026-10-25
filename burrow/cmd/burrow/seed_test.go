@@ -236,15 +236,57 @@ func TestSeedBriefAuthorHasNoBody(t *testing.T) {
 	}
 }
 
+func writeFailing(t *testing.T, content string) {
+	t.Helper()
+	writeSeedFile(t, filepath.Join(filepath.FromSlash(seedStaging), filepath.FromSlash(seedPath), "failing.txt"), []byte(content))
+}
+
 func TestSeedBriefAdjudicatorHasEverything(t *testing.T) {
 	root := markedRoot(t)
+	t.Chdir(t.TempDir())
+	writeFailing(t, "FAILMARKER_3d vector \"x\" expected 1 got 2\n")
 	code, out, errs := runSeed("--brief", "adjudicator", root, seedPath)
 	if code != 0 {
 		t.Fatalf("exit %d err %q", code, errs)
 	}
-	for _, m := range []string{vecMarker, bodyMarker, mutMarker, "FAILING VECTORS"} {
+	for _, m := range []string{vecMarker, bodyMarker, mutMarker, "FAILMARKER_3d"} {
 		if !strings.Contains(out, m) {
 			t.Fatalf("adjudicator brief lacks %s", m)
+		}
+	}
+	if strings.Contains(out, "(none given)") {
+		t.Fatal("placeholder rendered")
+	}
+}
+
+func TestSeedBriefAdjudicatorRefusesWithoutFailing(t *testing.T) {
+	root := markedRoot(t)
+	t.Chdir(t.TempDir())
+	code, out, errs := runSeed("--brief", "adjudicator", root, seedPath)
+	if code != 1 || out != "" || !strings.Contains(errs, "failing.txt") {
+		t.Fatalf("missing file: exit %d out %q err %q", code, out, errs)
+	}
+	writeFailing(t, " \n\t\n")
+	code, out, errs = runSeed("--brief", "adjudicator", root, seedPath)
+	if code != 1 || out != "" || !strings.Contains(errs, "is empty") {
+		t.Fatalf("blank file: exit %d out %q err %q", code, out, errs)
+	}
+}
+
+func TestSeedBriefRowHasNoAuthoringMetadata(t *testing.T) {
+	root := seedRoot(t)
+	code, out, errs := runSeed("--brief", "author", root, seedPath)
+	if code != 0 {
+		t.Fatalf("exit %d err %q", code, errs)
+	}
+	for _, k := range []string{`"tier"`, `"calibration"`, `"batch"`, `"dropped"`} {
+		if strings.Contains(out, k) {
+			t.Fatalf("author brief shows %s", k)
+		}
+	}
+	for _, k := range []string{`"path"`, `"verb"`, `"object"`, `"inputs"`, `"outputs"`, `"failures"`, `"spec"`} {
+		if !strings.Contains(out, k) {
+			t.Fatalf("author brief lacks %s", k)
 		}
 	}
 }
