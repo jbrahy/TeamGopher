@@ -148,18 +148,41 @@ func countRows(t *testing.T, admin *pgxpool.Pool, q string) int {
 	return n
 }
 
-const (
-	countTestSchemas = `select count(*) from information_schema.schemata where schema_name like 'burrow\_test\_%'`
-	countPublic      = `select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'`
-)
+const countPublic = `select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'`
+
+// recordSchemas makes deps record every schema the command creates. The tests assert on those names only: other
+// test packages create and drop burrow_test_ schemas in the same database while these run.
+func recordSchemas(deps *adversarialDeps) *[]string {
+	var names []string
+	create := deps.createSchema
+	deps.createSchema = func(ctx context.Context, admin *pgxpool.Pool) (string, error) {
+		name, err := create(ctx, admin)
+		if err == nil {
+			names = append(names, name)
+		}
+		return name, err
+	}
+	return &names
+}
+
+func schemaExists(t *testing.T, admin *pgxpool.Pool, name string) bool {
+	t.Helper()
+	var ok bool
+	if err := admin.QueryRow(context.Background(),
+		`select exists (select 1 from information_schema.schemata where schema_name = $1)`, name).Scan(&ok); err != nil {
+		t.Fatalf("schema lookup: %v", err)
+	}
+	return ok
+}
 
 func TestAdversarialCLIRefusesPublic(t *testing.T) {
 	admin, _ := adminPool(t)
-	schemas, public := countRows(t, admin, countTestSchemas), countRows(t, admin, countPublic)
+	public := countRows(t, admin, countPublic)
 	stores := 0
 	deps := fakeAdversarialDeps(t, &stores)
 	// The schema is never created, so search_path falls through to public.
-	deps.createSchema = func(context.Context, *pgxpool.Pool) (string, error) { return "burrow_test_00000000000000ff", nil }
+	const missing = "burrow_test_00000000000000ff"
+	deps.createSchema = func(context.Context, *pgxpool.Pool) (string, error) { return missing, nil }
 	var out, errb bytes.Buffer
 	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
 	if code != 2 || !strings.Contains(errb.String(), "search_path does not resolve to the throwaway schema") ||
@@ -172,21 +195,22 @@ func TestAdversarialCLIRefusesPublic(t *testing.T) {
 	if got := countRows(t, admin, countPublic); got != public {
 		t.Fatalf("public has %d relations, had %d", got, public)
 	}
-	if got := countRows(t, admin, countTestSchemas); got != schemas {
-		t.Fatalf("%d test schemas, had %d", got, schemas)
+	if schemaExists(t, admin, missing) {
+		t.Fatalf("schema %s was created", missing)
 	}
 }
 
 func TestAdversarialCLISchemaDropped(t *testing.T) {
 	admin, _ := adminPool(t)
-	start := countRows(t, admin, countTestSchemas)
 	pairs, err := adversarial.Load(adversarialDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	stores := 0
+	deps := fakeAdversarialDeps(t, &stores)
+	created := recordSchemas(&deps)
 	var out, errb bytes.Buffer
-	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, fakeAdversarialDeps(t, &stores), &out, &errb)
+	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
 	// The fakes serve nothing, so every lookup is no_candidate: requests 3, 4 and 6 are unproven and the exit is 1.
 	if code != 1 || errb.Len() != 0 {
 		t.Fatalf("code %d stderr %q", code, errb.String())
@@ -201,16 +225,17 @@ func TestAdversarialCLISchemaDropped(t *testing.T) {
 	if lines[0] != "base62-vs-base64url #1 expected=hit:A got=miss:no_candidate MISS" {
 		t.Fatalf("first line %q", lines[0])
 	}
-	if got := countRows(t, admin, countTestSchemas); got != start {
-		t.Fatalf("%d test schemas after the run, want %d", got, start)
+	if len(*created) != 1 || schemaExists(t, admin, (*created)[0]) {
+		t.Fatalf("created %q, still there after the run", *created)
 	}
 }
 
 func TestAdversarialCLIKeepSchema(t *testing.T) {
 	admin, _ := adminPool(t)
-	start := countRows(t, admin, countTestSchemas)
+	deps := fakeAdversarialDeps(t, nil)
+	created := recordSchemas(&deps)
 	var out, errb bytes.Buffer
-	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir, keep: true}, fakeAdversarialDeps(t, nil), &out, &errb)
+	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir, keep: true}, deps, &out, &errb)
 	name, ok := strings.CutPrefix(strings.TrimSpace(errb.String()), "kept schema ")
 	if ok {
 		t.Cleanup(func() {
@@ -222,18 +247,18 @@ func TestAdversarialCLIKeepSchema(t *testing.T) {
 	if code != 1 || !ok {
 		t.Fatalf("code %d stderr %q", code, errb.String())
 	}
-	if got := countRows(t, admin, countTestSchemas); got != start+1 {
-		t.Fatalf("%d test schemas, want %d", got, start+1)
+	if len(*created) != 1 || (*created)[0] != name || !schemaExists(t, admin, name) {
+		t.Fatalf("created %q, kept %q", *created, name)
 	}
 }
 
 // TestAdversarialCLIRefusesVectorOutsidePublic: without pgvector in public the run stops before creating a schema.
 func TestAdversarialCLIRefusesVectorOutsidePublic(t *testing.T) {
-	admin, _ := adminPool(t)
-	schemas := countRows(t, admin, countTestSchemas)
+	adminPool(t)
 	for _, where := range []string{"", "burrow_test_00000000000000ff"} {
 		stores := 0
 		deps := fakeAdversarialDeps(t, &stores)
+		created := recordSchemas(&deps)
 		deps.vectorExtension = func(context.Context, *pgxpool.Pool) (string, error) { return where, nil }
 		var out, errb bytes.Buffer
 		code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
@@ -241,8 +266,8 @@ func TestAdversarialCLIRefusesVectorOutsidePublic(t *testing.T) {
 			stores != 0 || out.Len() != 0 {
 			t.Fatalf("%q: code %d out %q stderr %q stores %d", where, code, out.String(), errb.String(), stores)
 		}
-		if got := countRows(t, admin, countTestSchemas); got != schemas {
-			t.Fatalf("%d test schemas, had %d", got, schemas)
+		if len(*created) != 0 {
+			t.Fatalf("created %q", *created)
 		}
 	}
 }
