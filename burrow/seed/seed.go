@@ -163,7 +163,7 @@ func CheckCatalog(cat Catalog) []error {
 		if strings.TrimSpace(f.Spec) == "" {
 			bad("spec is empty")
 		}
-		if strings.Contains(f.Spec, "—") {
+		if strings.Contains(f.Spec, "\u2014") {
 			bad("spec contains an em dash")
 		}
 		if f.Calibration {

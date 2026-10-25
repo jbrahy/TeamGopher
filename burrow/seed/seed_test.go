@@ -113,7 +113,7 @@ func TestCheckCatalogVocabulary(t *testing.T) {
 	mustFail(t, with(func(f *Function) { f.Batch = 0 }), "batch")
 	mustFail(t, with(func(f *Function) { f.Tier = "haiku" }), "tier")
 	mustFail(t, with(func(f *Function) { f.Spec = "" }), "spec")
-	mustFail(t, with(func(f *Function) { f.Spec = "a — b" }), "em dash")
+	mustFail(t, with(func(f *Function) { f.Spec = "a \u2014 b" }), "em dash")
 	mustFail(t, CheckCatalog(Catalog{Version: 2}), "version")
 
 	dup := CheckCatalog(Catalog{Version: 1, Functions: []Function{ok, ok}})
