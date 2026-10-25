@@ -624,7 +624,7 @@ In plain words. Burrow never serves code that was checked only by tests nobody t
 Import `github.com/TeamGopher/burrow/client`. It is a package of the main Burrow module, not a module of its own, and it
 compiles only the standard library plus Burrow's `contract` and `vector` packages (a test keeps that import set
 honest). The repository is private: set `GOPRIVATE=github.com/TeamGopher` and fetch over SSH, or use a `replace` to a local
-checkout. Burrow has no tag yet, so pin a commit.
+checkout. Burrow has no tag yet, so pin a commit. The module requires Go 1.27 or later (`go 1.27` in `go.mod`).
 
 ```go
 cl, err := client.NewFromTokenFile("http://127.0.0.1:8085", "/etc/burrow-token/token")
@@ -713,7 +713,9 @@ target). Variables, read once and never printed:
 | `BURROW_CONFORMANCE_STATE` | path of the qwen failure marker |
 | `BURROW_CONFORMANCE_QWEN_RETRY` | `1`: run the generate check although the marker exists |
 
-- Default (read-only): nothing is written. The miss lookup makes one embedder call and no qwen call.
+- Default ("read-only"): no catalog content is written. The miss lookup makes one embedder call and no qwen call. The
+  `ConfirmVectors` check on `hmac` is a no-op for the suite (a caller suite is already confirmed), but the server may
+  write an embedding for it if `hmac` has none for the current model.
 - `MUTATE`: also stores one throwaway function, `BurrowConformance.StoreProbe`, with the same contract, vectors and body
   every run, so a repeat run reuses it and adds nothing. 0 qwen calls.
 - `QWEN` (needs `MUTATE`): also starts at most one generate job for `BurrowConformance.GenerateProbe`, worst case 4

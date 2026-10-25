@@ -219,3 +219,28 @@ func TestUsageExitsTwo(t *testing.T) {
 		t.Fatalf("exit %d stderr %q", code, errs)
 	}
 }
+
+func TestVerifiedWithoutRenderingDoesNotPanic(t *testing.T) {
+	f := &fake{lookup: miss,
+		gen: func(server.GenerateInput) server.GenerateStartInfo {
+			return server.GenerateStartInfo{ID: tID, Key: tKey, Lang: "go", Status: "queued"}
+		},
+		status: func() server.BuildInfo {
+			return server.BuildInfo{ID: tID, Key: tKey, Lang: "go", Status: "verified", Attempts: 1, Kind: "generate", CreatedAt: time.Now().Add(-time.Minute), FinishedAt: finished()}
+		}}
+	code, out, errs := setup(t, f).run(t, clampContract)
+	if code != 0 || !strings.Contains(out, "verified, rendering replaced") {
+		t.Fatalf("exit %d out %q stderr %q", code, out, errs)
+	}
+}
+
+func TestGenerateAnswersUnconfirmedWithoutJob(t *testing.T) {
+	f := &fake{lookup: miss,
+		gen: func(server.GenerateInput) server.GenerateStartInfo {
+			return server.GenerateStartInfo{Key: tKey, Lang: "go", Status: "unconfirmed", VectorsSource: "model"}
+		}}
+	code, out, errs := setup(t, f).run(t, clampContract)
+	if code != 3 || !strings.Contains(out, "unconfirmed suite "+tDig) || !strings.Contains(out, "review the suite, then confirm with ConfirmVectors") {
+		t.Fatalf("exit %d out %q stderr %q", code, out, errs)
+	}
+}

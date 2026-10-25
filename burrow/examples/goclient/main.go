@@ -115,11 +115,8 @@ func walk(files []string, showBody, noGen bool, getenv func(string) string, out 
 		return err
 	}
 	if start.ID == nil {
-		// Already verified: nothing to wait for.
-		if start.Rendering != nil {
-			fmt.Fprintf(out, "verified v%d\n", start.Rendering.Version)
-		}
-		return nil
+		// No job: Generate answered at once (verified, or unconfirmed with a suite waiting).
+		return report(ctx, cl, out, start.Status, start.Key, start.Rendering, 0, "")
 	}
 	fmt.Fprintf(out, "job %s\n", *start.ID)
 	st, err := cl.Wait(ctx, *start.ID)
@@ -127,26 +124,35 @@ func walk(files []string, showBody, noGen bool, getenv func(string) string, out 
 		// ErrWaitCapped means the outcome is unknown, not failed.
 		return err
 	}
-	switch st.Status {
+	class := ""
+	if st.Error != nil {
+		class = st.Error.Class
+	}
+	return report(ctx, cl, out, st.Status, st.Key, st.Rendering, st.Attempts, class)
+}
+
+// report prints the end of a generate and returns the error that picks the exit code. A verified status can carry
+// no rendering when the served body was replaced since, so the rendering is never assumed.
+func report(ctx context.Context, cl *client.Client, out io.Writer, status, key string, r *client.Rendering, attempts int, class string) error {
+	switch status {
 	case "verified":
-		fmt.Fprintf(out, "verified v%d\n", st.Rendering.Version)
+		if r == nil {
+			fmt.Fprintln(out, "verified, rendering replaced")
+		} else {
+			fmt.Fprintf(out, "verified v%d\n", r.Version)
+		}
+		return nil
 	case "unconfirmed":
-		vr, err := cl.Vectors(ctx, st.Key)
+		vr, err := cl.Vectors(ctx, key)
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "unconfirmed suite %s\n", vr.SuiteSHA256)
 		fmt.Fprintln(out, "review the suite, then confirm with ConfirmVectors")
 		return &unconfirmed{}
-	default:
-		class := ""
-		if st.Error != nil {
-			class = st.Error.Class
-		}
-		fmt.Fprintf(out, "failed %s after %d attempts\n", class, st.Attempts)
-		return errors.New("generate failed")
 	}
-	return nil
+	fmt.Fprintf(out, "failed %s after %d attempts\n", class, attempts)
+	return errors.New("generate failed")
 }
 
 func loadContract(path string) (contract.Contract, error) {
