@@ -2910,13 +2910,53 @@ func wireExample(t *testing.T, name string, v any) {
 	}
 }
 
+// exampleKey derives the intent key of a wire example's contract.
+func exampleKey(t *testing.T, name string, c json.RawMessage) contract.IntentKey {
+	t.Helper()
+	ct, err := contract.Load(bytes.NewReader(c))
+	if err != nil {
+		t.Fatalf("%s: contract: %v", name, err)
+	}
+	k, err := ct.Key()
+	if err != nil {
+		t.Fatalf("%s: key: %v", name, err)
+	}
+	return k
+}
+
+// checkExampleTrail checks that a wire example trail names the example contract's key.
+func checkExampleTrail(t *testing.T, name string, tr *gate.Trail, k contract.IntentKey) {
+	t.Helper()
+	if tr.Key != k.String() || tr.KeyHash != k.Hash {
+		t.Errorf("%s: trail key %s %s, derived %s %s", name, tr.Key, tr.KeyHash, k.String(), k.Hash)
+	}
+	if tr.Pinned != nil && tr.Pinned.ID != gate.BundleID(k) {
+		t.Errorf("%s: trail.pinned.id %s, derived %s", name, tr.Pinned.ID, gate.BundleID(k))
+	}
+}
+
 func TestWireExamplesDecode(t *testing.T) {
 	var req lookupRequest
 	wireExample(t, "lookup_request.json", &req)
+	// every example is about the request's contract; its derived key is the one the examples quote
+	k := exampleKey(t, "lookup_request.json", req.Contract)
+	if req.Burrow == nil || *req.Burrow != gate.BundleID(k) {
+		t.Errorf("lookup_request.json: burrow is not %s", gate.BundleID(k))
+	}
 	for _, name := range []string{"lookup_hit.json", "lookup_miss.json", "lookup_legacy.json"} {
 		var r lookupResponse
 		wireExample(t, name, &r)
+		if r.Contract != nil {
+			cj, _ := json.Marshal(r.Contract)
+			if ck := exampleKey(t, name, cj); ck != k {
+				t.Errorf("%s: contract key %v, request contract key %v", name, ck, k)
+			}
+		}
+		if r.Key != nil && *r.Key != k.String() {
+			t.Errorf("%s: key %s, derived %s", name, *r.Key, k.String())
+		}
 		if r.Trail != nil {
+			checkExampleTrail(t, name, r.Trail, k)
 			var keys []string
 			for _, c := range r.Trail.Candidates {
 				keys = append(keys, c.Key)
@@ -2932,11 +2972,16 @@ func TestWireExamplesDecode(t *testing.T) {
 				!bundleIDRE.MatchString(r.Bundle.ID) || !strings.HasPrefix(r.Bundle.ID, *r.Key) {
 				t.Errorf("%s: bundle identity %s %s", name, r.Bundle.ID, r.Bundle.Version)
 			}
+			cj, _ := json.Marshal(r.Bundle.Root.Contract)
+			if exampleKey(t, name, cj) != k || r.Bundle.ID != gate.BundleID(k) || r.Bundle.Root.Key != k.String() {
+				t.Errorf("%s: bundle id %s root key %s, derived %s", name, r.Bundle.ID, r.Bundle.Root.Key, gate.BundleID(k))
+			}
 		}
 	}
 	for _, name := range []string{"trail.json", "trail_cross_check.json", "trail_pinned.json"} {
 		var tr gate.Trail
 		wireExample(t, name, &tr)
+		checkExampleTrail(t, name, &tr, k)
 	}
 	var p provenanceJSON
 	wireExample(t, "provenance.json", &p)
