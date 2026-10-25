@@ -23,6 +23,9 @@ import (
 	"github.com/TeamGopher/burrow/vector"
 )
 
+// maxFileBytes caps every file the package reads.
+const maxFileBytes = 1 << 20
+
 // Input is one named, typed input of a catalog function.
 type Input struct {
 	Name string `json:"name"`
@@ -54,7 +57,7 @@ type Catalog struct {
 // LoadCatalog reads a catalog, rejecting unknown fields, trailing data and
 // any version other than 1.
 func LoadCatalog(path string) (Catalog, error) {
-	b, err := os.ReadFile(path)
+	b, err := readCapped(path)
 	if err != nil {
 		return Catalog{}, fmt.Errorf("read catalog: %w", err)
 	}
@@ -97,6 +100,14 @@ func LoadEntries(root string, cat Catalog, vectorsDir string) ([]Entry, error) {
 		if vectorsDir != "" {
 			vdir = filepath.Join(vectorsDir, filepath.FromSlash(f.Path))
 		}
+		if err := noSymlinks(root, f.Path); err != nil {
+			return nil, err
+		}
+		if vectorsDir != "" {
+			if err := noSymlinks(vectorsDir, f.Path); err != nil {
+				return nil, err
+			}
+		}
 		e := Entry{Function: f}
 		var err error
 		for _, r := range []struct {
@@ -117,16 +128,54 @@ func LoadEntries(root string, cat Catalog, vectorsDir string) ([]Entry, error) {
 	return out, nil
 }
 
+// noSymlinks rejects a symlink at any directory level of rel below base. A
+// level that does not exist is fine: the files under it are simply missing.
+func noSymlinks(base, rel string) error {
+	cur := base
+	for _, seg := range strings.Split(rel, "/") {
+		cur = filepath.Join(cur, seg)
+		fi, err := os.Lstat(cur)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("stat %s: %w", cur, err)
+		}
+		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+			return fmt.Errorf("%s is not a plain directory", cur)
+		}
+	}
+	return nil
+}
+
+// readOptional reads a regular file of at most maxFileBytes. A missing file
+// gives nil; a symlink, a non-regular file or an oversize file is an error.
 func readOptional(path string) ([]byte, error) {
-	b, err := os.ReadFile(path)
+	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, fmt.Errorf("stat %s: %w", path, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return readCapped(path)
+}
+
+func readCapped(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	if b == nil {
-		b = []byte{}
+	if len(b) > maxFileBytes {
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxFileBytes)
 	}
 	return b, nil
 }
@@ -196,6 +245,9 @@ func CheckCatalog(cat Catalog) []error {
 			if _, err := contract.ParseType(o); err != nil {
 				bad("output type: %v", err)
 			}
+		}
+		if f.Verb == "Validate" && len(f.Failures) > 0 {
+			bad("predicate (verb Validate) must declare no failures")
 		}
 		for _, fl := range f.Failures {
 			if fl != "invalid_input" {
@@ -337,9 +389,15 @@ func canonType(s string) string {
 func checkVectors(e Entry, c contract.Contract) []string {
 	s, err := vector.Load(bytes.NewReader(e.Vectors))
 	if err != nil {
-		return []string{fmt.Sprintf("vectors.json: %v", err)}
+		return []string{"vectors.json: not a valid vector list (bad json, unknown field or wrong structure)"}
 	}
 	if err := s.Validate(c); err != nil {
+		// Validation messages can quote a vector value, so name the vector only.
+		for i, v := range s {
+			if v.Validate(c) != nil {
+				return []string{fmt.Sprintf("vectors.json: vectors[%d] %q does not match the contract", i, v.Name)}
+			}
+		}
 		return []string{fmt.Sprintf("vectors.json: %v", err)}
 	}
 	var out []string
@@ -359,7 +417,7 @@ func checkVectors(e Entry, c contract.Contract) []string {
 	if len(c.Failures) > 0 && counts["failure"] < 2 {
 		out = append(out, fmt.Sprintf("vectors.json: %d failure vectors, need at least 2 because the contract declares failures", counts["failure"]))
 	}
-	if hasStringInput(c) && !hasNonASCIIInput(s) {
+	if hasStringInput(c) && !hasNonASCIIInput(c, s) {
 		out = append(out, "vectors.json: no vector with a non-ascii input string")
 	}
 	return out
@@ -391,9 +449,15 @@ func containsString(t contract.Type) bool {
 	return false
 }
 
-func hasNonASCIIInput(s vector.Suite) bool {
+func hasNonASCIIInput(c contract.Contract, s vector.Suite) bool {
 	for _, v := range s {
-		for _, raw := range v.Input {
+		for j, raw := range v.Input {
+			if j >= len(c.Inputs) {
+				continue
+			}
+			if t, err := contract.ParseType(c.Inputs[j].Type); err != nil || !containsString(t) {
+				continue
+			}
 			var x any
 			if json.Unmarshal(raw, &x) == nil && anyNonASCII(x) {
 				return true
@@ -423,7 +487,7 @@ func anyNonASCII(x any) bool {
 // lines only in a and the lines only in b, from a longest common subsequence
 // over lines.
 func diffLines(a, b string) int {
-	x, y := splitLines(a), splitLines(b)
+	x, y := codeLines(a), codeLines(b)
 	prev := make([]int, len(y)+1)
 	cur := make([]int, len(y)+1)
 	for i := range x {
@@ -443,12 +507,18 @@ func diffLines(a, b string) int {
 	return max(len(x)-lcs, len(y)-lcs)
 }
 
-func splitLines(s string) []string {
-	s = strings.TrimRight(s, "\n")
-	if s == "" {
-		return nil
+// codeLines splits s into lines, dropping blank lines and comment-only lines
+// and trimming indentation, so cosmetic edits never count as a difference.
+func codeLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "//") {
+			continue
+		}
+		out = append(out, l)
 	}
-	return strings.Split(s, "\n")
+	return out
 }
 
 // LedgerLine is one event in library/ledger.jsonl.
@@ -473,7 +543,7 @@ func CheckLedger(path string) []error {
 	}
 	defer f.Close()
 	var errs []error
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(io.LimitReader(f, 16*maxFileBytes))
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	n := 0
 	for sc.Scan() {
@@ -504,9 +574,12 @@ func CheckLedger(path string) []error {
 		if !slices.Contains(Models, l.Model) {
 			bad("model %q is not known", l.Model)
 		}
+		if l.Verdict != "" && !slices.Contains(Verdicts, l.Verdict) {
+			bad("verdict %q is not one of %v", l.Verdict, Verdicts)
+		}
 		if l.Event == "adjudicated" {
-			if !slices.Contains(Verdicts, l.Verdict) {
-				bad("adjudicated line has verdict %q, need one of %v", l.Verdict, Verdicts)
+			if l.Verdict == "" {
+				bad("adjudicated line has no verdict, need one of %v", Verdicts)
 			}
 			if strings.TrimSpace(l.Reason) == "" {
 				bad("adjudicated line has no reason")

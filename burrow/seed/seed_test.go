@@ -412,3 +412,147 @@ func TestRepoLedgerIsValid(t *testing.T) {
 		t.Errorf("library/ledger.jsonl: %v", errs)
 	}
 }
+
+func TestLoadEntriesRejectsSymlinks(t *testing.T) {
+	cat := goodCatalog(t)
+	outside := writeFile(t, t.TempDir(), "outside.txt", "package main\n")
+
+	// A symlinked file inside the entry directory.
+	root := t.TempDir()
+	writeFile(t, root, "text/words/count/contract.json", "{}")
+	if err := os.Symlink(outside, filepath.Join(root, "text/words/count/body.go.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadEntries(root, cat, ""); err == nil {
+		t.Error("symlinked file: want error")
+	}
+
+	// A symlinked directory in the path.
+	root = t.TempDir()
+	target := t.TempDir()
+	writeFile(t, target, "count/contract.json", "{}")
+	if err := os.MkdirAll(filepath.Join(root, "text"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "text/words")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadEntries(root, cat, ""); err == nil {
+		t.Error("symlinked directory: want error")
+	}
+
+	// A symlinked vectors file in the staging tree.
+	root = t.TempDir()
+	stage := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(stage, "text/words/count"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(stage, "text/words/count/vectors.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadEntries(root, cat, stage); err == nil {
+		t.Error("symlinked staged vectors: want error")
+	}
+
+	// A directory where a file belongs.
+	root = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "text/words/count/body.go.txt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadEntries(root, cat, ""); err == nil {
+		t.Error("directory as file: want error")
+	}
+}
+
+func TestOversizeFilesRefused(t *testing.T) {
+	cat := goodCatalog(t)
+	root := t.TempDir()
+	big := strings.Repeat("a", maxFileBytes+1)
+	writeFile(t, root, "text/words/count/body.go.txt", big)
+	if _, err := LoadEntries(root, cat, ""); err == nil {
+		t.Error("oversize body: want error")
+	}
+	writeFile(t, root, "text/words/count/body.go.txt", strings.Repeat("a", maxFileBytes))
+	if _, err := LoadEntries(root, cat, ""); err != nil {
+		t.Errorf("file at the cap: %v", err)
+	}
+	pad := `{"version":1,"functions":[],"x":"` + big + `"}`
+	if _, err := LoadCatalog(writeFile(t, root, "big.json", pad)); err == nil {
+		t.Error("oversize catalog: want error")
+	}
+}
+
+func TestCheckCatalogValidateDeclaresNoFailures(t *testing.T) {
+	f := row("luhn/number/validate", "Validate", "Luhn.Number")
+	f.Outputs = []string{"bool"}
+	if errs := CheckCatalog(Catalog{Version: 1, Functions: []Function{f}}); len(errs) != 0 {
+		t.Fatalf("baseline: %v", errs)
+	}
+	f.Failures = []string{"invalid_input"}
+	mustFail(t, CheckCatalog(Catalog{Version: 1, Functions: []Function{f}}), "predicate")
+}
+
+func TestMutantCosmeticDiffDoesNotCount(t *testing.T) {
+	e := good(t)
+	body := string(e.Body)
+	for name, mut := range map[string]string{
+		"comment only": strings.Replace(body, "// Run counts the words of the text.", "// Run counts words.", 1),
+		"blank line":   strings.Replace(body, "func Run", "\nfunc Run", 1),
+		"indent only":  strings.Replace(body, "\treturn", "\t\treturn", 1),
+	} {
+		c := e
+		c.Mutant = []byte(mut)
+		if mut == body {
+			t.Fatalf("%s: no change", name)
+		}
+		mustFail(t, Check(c, true), "mutant differs in 0 lines")
+	}
+	if diffLines("a\n// x\nb\n", "a\n// y\nb\n") != 0 || diffLines("a\n\nb\n", "a\nb\n") != 0 {
+		t.Error("comment and blank lines must not count")
+	}
+	if diffLines("a\nb\n", "a\nc\n") != 1 {
+		t.Error("code line change must count")
+	}
+}
+
+func TestCheckLedgerVerdictOnAnyEvent(t *testing.T) {
+	bad := strings.Replace(goodLine, `"verdict":""`, `"verdict":"nonsense"`, 1)
+	mustFail(t, CheckLedger(ledger(t, bad)), "verdict")
+	ok := strings.Replace(goodLine, `"verdict":""`, `"verdict":"body_wrong"`, 1)
+	if errs := CheckLedger(ledger(t, ok)); len(errs) != 0 {
+		t.Errorf("known verdict on authored: %v", errs)
+	}
+}
+
+func TestVectorErrorsDoNotEchoValues(t *testing.T) {
+	e := good(t)
+	secret := "123456789012345678901234567890"
+	var vs []map[string]any
+	if err := json.Unmarshal(e.Vectors, &vs); err != nil {
+		t.Fatal(err)
+	}
+	raw := strings.Replace(string(e.Vectors), `"output": [
+    0
+   ]`, `"output": [
+    `+secret+`
+   ]`, 1)
+	if raw == string(e.Vectors) {
+		t.Fatal("fixture did not change")
+	}
+	e.Vectors = []byte(raw)
+	errs := Check(e, false)
+	if len(errs) == 0 {
+		t.Fatal("want an error")
+	}
+	for _, err := range errs {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error echoes a vector value: %v", err)
+		}
+	}
+	e.Vectors = []byte(`[{"name":"x","category":"happy","input":["` + secret + `"],"bogus":1}]`)
+	for _, err := range Check(e, false) {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("decode error echoes a vector value: %v", err)
+		}
+	}
+}
