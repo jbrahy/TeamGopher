@@ -89,3 +89,81 @@ func TestRunPruneDB(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneTrailsMinimum(t *testing.T) {
+	// An unreachable DSN: a refusal must come before any connection.
+	t.Setenv("BURROW_DSN", "postgres://u:p@127.0.0.1:1/db")
+	for _, args := range [][]string{
+		{"prune", "--trails", "--older-than", "29"},
+		{"prune", "--trails", "--older-than", "0"},
+		{"prune", "--trails", "--older-than", "-30"},
+		{"prune", "--trails", "--older-than", "+30"},
+		{"prune", "--trails", "--older-than", "030"},
+		{"prune", "--trails", "--older-than", "x"},
+		{"prune", "--trails", "--older-than", "36501"},
+		{"prune", "--trails", "--older-than"},
+		{"prune", "--trails"},
+		{"prune", "--older-than", "30"},
+		{"prune", "--trails", "--trails", "--older-than", "30"},
+		{"prune", "--trails", "--older-than", "30", "--older-than", "31"},
+		{"prune", "--trails", "--older-than", "30", "--keep", "3"},
+		{"prune", "--trails", "--older-than", "30", "a@b"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 2 || out.Len() != 0 || !strings.HasPrefix(errb.String(), "usage: burrow <command>") {
+			t.Errorf("%v: code %d out %q err %q", args, code, out.String(), errb.String())
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		days int
+	}{
+		{[]string{"--trails", "--older-than", "30"}, 30},
+		{[]string{"--older-than", "36500", "--trails"}, 36500},
+	} {
+		o, ok := parsePruneArgs(c.args)
+		if !ok || !o.trails || o.olderThan != c.days || o.key != "" {
+			t.Errorf("%v: %+v %v", c.args, o, ok)
+		}
+	}
+}
+
+func TestPruneTrailsDeletes(t *testing.T) {
+	dsn, admin, schema := embedEnv(t)
+	ctx := context.Background()
+	do := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		if strings.Contains(out.String()+errb.String(), dsn) {
+			t.Fatalf("%v: output contains the DSN", args)
+		}
+		return code, out.String(), errb.String()
+	}
+	if code, _, e := do("migrate"); code != 0 {
+		t.Fatalf("migrate: %d %q", code, e)
+	}
+	for _, days := range []int{0, 29, 31, 40, 400} {
+		if _, err := admin.Exec(ctx, `insert into `+schema+`.lookup_trails (request_id, created_at, intent_hash, intent_path,
+			result, reason, candidates, sandbox_runs, duration_ms, trail, request_contract)
+			values ('0123456789abcdef', now() - make_interval(days => $1), repeat('d', 64), 'text/words/count', 'miss',
+			'no_candidate', 0, 0, 5, '{}'::jsonb, '{}'::jsonb)`, days); err != nil {
+			t.Fatal("insert trail failed")
+		}
+	}
+	left := func() int { return countRows(t, admin, `select count(*) from `+schema+`.lookup_trails`) }
+	for _, st := range []struct {
+		args []string
+		out  string
+		left int
+	}{
+		{[]string{"prune", "--trails", "--older-than", "100"}, "pruned 1 trails\n", 4},
+		{[]string{"prune", "--trails", "--older-than", "100"}, "pruned 0 trails\n", 4},
+		{[]string{"prune", "--trails", "--older-than", "30"}, "pruned 2 trails\n", 2},
+		{[]string{"prune", "--older-than", "30", "--trails"}, "pruned 0 trails\n", 2},
+	} {
+		code, out, e := do(st.args...)
+		if code != 0 || out != st.out || left() != st.left {
+			t.Errorf("%v: code %d out %q err %q left %d, want %q and %d", st.args, code, out, e, left(), st.out, st.left)
+		}
+	}
+}

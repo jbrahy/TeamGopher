@@ -26,6 +26,8 @@ const usage = `usage: burrow <command>
   key <contract.json>
   store <contract.json>
   find <contract.json>
+  lookup <contract.json> [--vectors <file>] [--burrow <id> --pin <version>] [--prefilter] [--json]   (exit 4: miss)
+  lookup --stats [--days N]
   generate <contract.json> [<vectors.json>]   (exit 3: unconfirmed)
   vectors [--replace] <key> <vectors.json>
   vectors --show <key>
@@ -43,6 +45,7 @@ const usage = `usage: burrow <command>
   seed --brief author|implementer|adjudicator <root> <key path>...
   verdicts [--clear] [--verifier NAME]
   prune [<key>] [--keep N]
+  prune --trails --older-than <days>   (minimum 30)
   sweep-test-schemas
   adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts or blind spots)
   migrate`
@@ -75,6 +78,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return runAdversarial(ctx, o, realAdversarialDeps(), stdout, stderr)
+	}
+	if args[0] == "lookup" {
+		o, _ := parseLookupArgs(args[1:])
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runLookup(ctx, o, realLookupDeps(), stdout, stderr)
 	}
 	if args[0] == "seed" {
 		if o, _ := parseSeedArgs(args[1:]); o.mode == "load" || o.mode == "eval" {
@@ -176,6 +185,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "prune":
 		opts, _ := parsePruneArgs(args[1:])
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			if opts.trails {
+				return pruneTrailsOutput(ctx, catalog.NewStore(pool), opts.olderThan)
+			}
 			return pruneOutput(ctx, catalog.NewStore(pool), opts)
 		})
 	case "sweep-test-schemas":
@@ -242,6 +254,9 @@ func validArgs(args []string) bool {
 		return ok
 	case "prune":
 		_, ok := parsePruneArgs(args[1:])
+		return ok
+	case "lookup":
+		_, ok := parseLookupArgs(args[1:])
 		return ok
 	case "adversarial":
 		_, ok := parseAdversarialArgs(args[1:])

@@ -388,11 +388,20 @@ func (h *handler) lookupLegacy(w http.ResponseWriter, r *http.Request, req looku
 		replyError(w, r, err)
 		return
 	}
-	if res.Outcome != "exact" && res.Outcome != "none" {
-		// the legacy mode has no other answer
+	out, err := legacyResponse(c, res)
+	if err != nil {
 		setClass(w, "upstream:inconsistent_state")
 		writeError(w, http.StatusBadGateway, "upstream", "upstream failure")
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// legacyResponse builds the legacy-mode answer for the requester's contract c. An outcome other than exact or none
+// is an error: the legacy mode has no other answer.
+func legacyResponse(c contract.Contract, res LookupResult) (lookupResponse, error) {
+	if res.Outcome != "exact" && res.Outcome != "none" {
+		return lookupResponse{}, fmt.Errorf("legacy lookup outcome %q", res.Outcome)
 	}
 	out := lookupResponse{
 		Gate: "legacy", Outcome: res.Outcome, Contract: contractOf(res.Contract), Rendering: renderingOf(res.Rendering),
@@ -402,7 +411,27 @@ func (h *handler) lookupLegacy(w http.ResponseWriter, r *http.Request, req looku
 	if res.Key != "" {
 		out.Key = &res.Key
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
+}
+
+// LegacyLookupJSON returns the POST /v1/lookup answer for a legacy lookup of the requester's contract c, built by the
+// handler's own builder (without the handler's trailing newline).
+func LegacyLookupJSON(c contract.Contract, res LookupResult) ([]byte, error) {
+	out, err := legacyResponse(c, res)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
+}
+
+// GateLookupJSON returns the POST /v1/lookup answer for a gate result, built by the handler's own builder (without
+// the handler's trailing newline).
+func GateLookupJSON(res GateResult) ([]byte, error) {
+	out, err := gateResponse(res)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
 }
 
 // lookupGate answers a lookup with vectors: everything the request carries is validated before the service runs.
