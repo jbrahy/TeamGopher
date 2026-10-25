@@ -196,31 +196,62 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 // from one call to the next shows up as a different result for some vector.
 // A compile, sandbox or output-parsing error is returned as is.
 func runSuite(ctx context.Context, r sandbox.Runner, lang plugin.Language, proj plugin.Project, suite vector.Suite, reverse bool) (string, []VectorFailure, error) {
-	nonce, err := newNonce()
-	if err != nil {
-		return "", nil, err
-	}
 	sent := suite
 	if reverse {
 		sent = slices.Clone(suite)
 		slices.Reverse(sent)
 	}
-	stdin, err := buildStdin(nonce, sent)
+	inputs := make([][]json.RawMessage, len(sent))
+	for i, v := range sent {
+		inputs[i] = v.Input
+	}
+	results, err := RunInputs(ctx, r, lang, proj, inputs)
 	if err != nil {
 		return "", nil, err
-	}
-	stdout, err := r.RunSpec(ctx, lang.Spec(), proj, stdin)
-	if err != nil {
-		return "", nil, fmt.Errorf("run sandbox: %w", err)
-	}
-	results, err := plugin.ParseResults(stdout, nonce)
-	if err != nil {
-		return "", nil, fmt.Errorf("parse results: %w", err)
 	}
 	if reverse {
 		slices.Reverse(results)
 	}
 	return evaluate(suite, results)
+}
+
+// Runner is the part of sandbox.Runner that verify needs.
+type Runner interface {
+	RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Project, stdin []byte) ([]byte, error)
+}
+
+// RunInputs runs proj once in r with a fresh nonce on the given inputs, in
+// order, and returns one result per input. Only inputs reach the sandbox. A
+// compile, sandbox or output-parsing error is returned as is.
+func RunInputs(ctx context.Context, r Runner, lang plugin.Language, proj plugin.Project, inputs [][]json.RawMessage) ([]gocode.Result, error) {
+	nonce, err := newNonce()
+	if err != nil {
+		return nil, err
+	}
+	suite := make(vector.Suite, len(inputs))
+	for i, in := range inputs {
+		suite[i] = vector.Vector{Input: in}
+	}
+	stdin, err := buildStdin(nonce, suite)
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := r.RunSpec(ctx, lang.Spec(), proj, stdin)
+	if err != nil {
+		return nil, fmt.Errorf("run sandbox: %w", err)
+	}
+	results, err := plugin.ParseResults(stdout, nonce)
+	if err != nil {
+		return nil, fmt.Errorf("parse results: %w", err)
+	}
+	return results, nil
+}
+
+// Describe renders a harness result as text that is equal exactly when two
+// results are equal: "error: <text>", "failure <kind>" or "output <canonical
+// array>".
+func Describe(r gocode.Result) (string, error) {
+	return describe(r.Output, r.Failure, r.Error)
 }
 
 // newNonce returns 16 random bytes as hex. The harness echoes it, which is how
