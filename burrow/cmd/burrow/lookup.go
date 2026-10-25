@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -111,9 +112,10 @@ type lookupAPI interface {
 }
 
 // lookupDeps opens the lookup service. With prefilter the service's verifier pre-filters embedding candidates and
-// every verifier call is added to calls. Errors are setup errors and never include the DSN.
+// every verifier call is added to calls; gateLog receives the service's one line per gate lookup. Errors are setup
+// errors and never include the DSN.
 type lookupDeps struct {
-	service func(ctx context.Context, prefilter bool, calls *atomic.Int64) (lookupAPI, func(), error)
+	service func(ctx context.Context, prefilter bool, calls *atomic.Int64, gateLog func(string)) (lookupAPI, func(), error)
 }
 
 func realLookupDeps() lookupDeps {
@@ -128,8 +130,8 @@ func realLookupDeps() lookupDeps {
 
 // envLookupService returns a service opener over BURROW_DSN with the embedder, verifier and verdict cache name of
 // parts (the serve environment) and the real sandbox, as "burrow serve" builds it.
-func envLookupService(parts func() (catalog.Embedder, catalog.Verifier, string, error)) func(context.Context, bool, *atomic.Int64) (lookupAPI, func(), error) {
-	return func(ctx context.Context, prefilter bool, calls *atomic.Int64) (lookupAPI, func(), error) {
+func envLookupService(parts func() (catalog.Embedder, catalog.Verifier, string, error)) func(context.Context, bool, *atomic.Int64, func(string)) (lookupAPI, func(), error) {
+	return func(ctx context.Context, prefilter bool, calls *atomic.Int64, gateLog func(string)) (lookupAPI, func(), error) {
 		e, v, name, err := parts()
 		if err != nil {
 			return nil, nil, err
@@ -145,6 +147,7 @@ func envLookupService(parts func() (catalog.Embedder, catalog.Verifier, string, 
 		svc := server.New(st, e, countingVerifier{v: v, n: calls}, sandbox.Runner{})
 		svc.CacheName = name
 		svc.GatePrefilter = prefilter
+		svc.GateLog = gateLog
 		return svc, closePool, nil
 	}
 }
@@ -246,7 +249,9 @@ func runLookup(ctx context.Context, o lookupOpts, deps lookupDeps, stdout, stder
 	ctx, cancel := context.WithTimeout(server.WithRequestID(ctx, id), lookupTimeout)
 	defer cancel()
 	var calls atomic.Int64
-	api, closeService, err := deps.service(ctx, o.prefilter, &calls)
+	// The gate line goes to stderr in serve's log format, so an operator lookup is logged like an HTTP one.
+	logger := log.New(stderr, "", log.LstdFlags)
+	api, closeService, err := deps.service(ctx, o.prefilter, &calls, func(line string) { logger.Print(line) })
 	if err != nil {
 		return fail(2, err)
 	}

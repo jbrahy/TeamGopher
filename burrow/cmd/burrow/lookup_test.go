@@ -96,7 +96,7 @@ func (h httpFake) LookupGate(ctx context.Context, in server.GateInput) (server.G
 
 // fakeLookupDeps hands out f and records the prefilter flag; with f nil the service must not be opened.
 func fakeLookupDeps(t *testing.T, f *cliFakeLookup, prefilter *bool) lookupDeps {
-	return lookupDeps{service: func(_ context.Context, pf bool, _ *atomic.Int64) (lookupAPI, func(), error) {
+	return lookupDeps{service: func(_ context.Context, pf bool, _ *atomic.Int64, _ func(string)) (lookupAPI, func(), error) {
 		if f == nil {
 			t.Error("service opened")
 			return nil, nil, errors.New("no service")
@@ -514,6 +514,10 @@ func TestLookupPrefilterFlag(t *testing.T) {
 		code, out, e := runLookupArgs(t, deps, args...)
 		if code != 4 || out != tc.want || ver.n.Load() != tc.calls {
 			t.Errorf("prefilter %v: code %d calls %d err %q out\n%s\nwant\n%s", tc.prefilter, code, ver.n.Load(), e, out, tc.want)
+		}
+		// the service writes the plan's one gate line to stderr, and nothing else goes there
+		if lines := gateLines(e); len(lines) != 1 || !gateLineRE.MatchString(lines[0]) || strings.Count(e, "\n") != 1 {
+			t.Errorf("prefilter %v: stderr %q", tc.prefilter, e)
 		}
 	}
 	if n := countRows(t, admin, `select count(*) from `+schema+`.lookup_trails where result = 'miss'`); n != 2 {

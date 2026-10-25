@@ -36,6 +36,8 @@ type serveDeps struct {
 	sweepBuilds func(ctx context.Context, st *catalog.Store, origin string) (int, error)
 	// builderReady, if set, sees the service's builder before it serves.
 	builderReady func(*build.Builder)
+	// serviceReady, if set, sees the service before it serves.
+	serviceReady func(*server.Service)
 }
 
 func realServeDeps() serveDeps {
@@ -158,10 +160,14 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	logger := log.New(stderr, "", log.LstdFlags)
 	svc := lp.service(store, func(line string) { logger.Print(line) })
 	svc.BuildLog = func(line string) { logger.Print(line) }
+	svc.GateLog = func(line string) { logger.Print(line) }
 	svc.Builder = &build.Builder{Store: store, Runner: sandbox.Runner{}, Translator: translator,
 		Writer: writer, Logf: func(format string, args ...any) { logger.Printf(format, args...) }}
 	if deps.builderReady != nil {
 		deps.builderReady(svc.Builder)
+	}
+	if deps.serviceReady != nil {
+		deps.serviceReady(svc)
 	}
 	if swept > 0 {
 		logger.Printf("failed %d interrupted builds", swept)

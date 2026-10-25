@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/generate"
 	"github.com/TeamGopher/burrow/llm"
+	"github.com/TeamGopher/burrow/server"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -401,5 +403,95 @@ func TestServeWiresWriter(t *testing.T) {
 	var eb syncBuffer
 	if code := runServe(context.Background(), &eb, q.deps()); code != 1 || q.pool != 0 || q.listen != 0 {
 		t.Fatalf("exit %d pool %d listen %d", code, q.pool, q.listen)
+	}
+}
+
+// gateLineRE is the plan's one line per gate lookup (Task 6), after the logger's date and time.
+var (
+	gateLineRE       = regexp.MustCompile(`^gate id=[0-9a-f]{16} result=(hit|miss) reason=\S* candidates=\d runs=\d ms=\d+$`)
+	gateFailedLineRE = regexp.MustCompile(`^gate id=[0-9a-f]{16} trail_failed$`)
+	logPrefixRE      = regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} `)
+)
+
+// gateLines returns the gate log lines of out without the logger's date and time.
+func gateLines(out string) []string {
+	var lines []string
+	for _, l := range strings.Split(out, "\n") {
+		if p := logPrefixRE.FindString(l); p != "" && strings.HasPrefix(l[len(p):], "gate ") {
+			lines = append(lines, l[len(p):])
+		}
+	}
+	return lines
+}
+
+// serve sets GateLog on its service to the serve logger: a gate lookup writes exactly the plan's line and a trail
+// that cannot be stored writes exactly "gate id=<id> trail_failed", with no contract or vector values.
+func TestServeWiresGateLog(t *testing.T) {
+	st, pool := newCmdStorePool(t)
+	serveEnv(t)
+	var p serveProbe
+	deps := p.deps()
+	deps.openPool = func(context.Context, string) (*catalog.Store, func(), error) { return st, func() {}, nil }
+	var svc *server.Service
+	deps.serviceReady = func(s *server.Service) { svc = s }
+	ctx, cancel := context.WithCancel(context.Background())
+	var errb syncBuffer
+	done := make(chan int, 1)
+	go func() { done <- runServe(ctx, &errb, deps) }()
+	var addr string
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && addr == "" {
+		if s := errb.String(); strings.Contains(s, "burrow serve: listening on ") {
+			addr = strings.TrimSpace(strings.TrimPrefix(strings.SplitN(s, "\n", 2)[0], "burrow serve: listening on "))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if addr == "" {
+		cancel()
+		<-done
+		t.Fatalf("no startup line: %q", errb.String())
+	}
+	if svc == nil || svc.GateLog == nil {
+		cancel()
+		<-done
+		t.Fatal("serve's service has no GateLog")
+	}
+	// a pin that names nothing: no embedder call, a no_candidate miss whose trail is stored
+	body := `{"contract":` + wordsContract + `,"vectors":` + wordsVectors + `,"burrow":"text/words/count@` +
+		strings.Repeat("0", 64) + `","pin":"bv1-` + strings.Repeat("0", 64) + `"}`
+	post := func() (int, string) {
+		req, _ := http.NewRequest("POST", "http://"+addr+"/v1/lookup", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+serveToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode, resp.Header.Get("X-Request-Id")
+	}
+	code1, id1 := post()
+	if _, err := pool.Exec(context.Background(), `drop table lookup_trails cascade`); err != nil {
+		t.Fatal(err)
+	}
+	code2, id2 := post()
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if code1 != 200 || code2 != 500 {
+		t.Fatalf("status %d then %d", code1, code2)
+	}
+	lines := gateLines(errb.String())
+	if len(lines) != 2 || !gateLineRE.MatchString(lines[0]) || !gateFailedLineRE.MatchString(lines[1]) {
+		t.Fatalf("gate lines %q in\n%s", lines, errb.String())
+	}
+	if !strings.HasPrefix(lines[0], "gate id="+id1+" result=miss reason=no_candidate ") || lines[1] != "gate id="+id2+" trail_failed" {
+		t.Fatalf("lines %q, request ids %s %s", lines, id1, id2)
+	}
+	for _, bad := range []string{"two words", "Words", "words", serveToken, "dsn-secret-xyz"} {
+		if strings.Contains(errb.String(), bad) {
+			t.Fatalf("log carries %q:\n%s", bad, errb.String())
+		}
 	}
 }
