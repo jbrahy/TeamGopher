@@ -150,8 +150,8 @@ func TestMigration0007Applies(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n, err := migrate(ctx, pool); err != nil || n != 1 {
-		t.Fatalf("migrate 0007: n=%d err=%v", n, err)
+	if ok, err := applyOne(ctx, pool, "0007_lookup_gate.sql"); err != nil || !ok {
+		t.Fatalf("apply 0007: %v %v", ok, err)
 	}
 	cases := []struct {
 		name  string
@@ -190,6 +190,9 @@ func TestMigration0007Applies(t *testing.T) {
 	}
 	if b.Provenance != nil || b.Kind != "generate" || b.Status != "queued" {
 		t.Fatalf("existing build after 0007: %+v", b)
+	}
+	if n, err := migrate(ctx, pool); err != nil || n != len(names)-7 {
+		t.Fatalf("migrate the rest: n=%d err=%v, want %d", n, err, len(names)-7)
 	}
 	if n, err := migrate(ctx, pool); err != nil || n != 0 {
 		t.Fatalf("second migrate: n=%d err=%v", n, err)

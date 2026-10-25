@@ -196,8 +196,15 @@ func lockFunction(ctx context.Context, tx pgx.Tx, hash string) error {
 }
 
 // retireRenderings retires every verified and candidate rendering of the
-// function. verified_at is kept as history.
+// function. verified_at is kept as history. It refuses with ErrPinnedHelper while a live rendering pins one of them.
 func retireRenderings(ctx context.Context, tx pgx.Tx, hash string) error {
+	pinned, err := pinnedAmong(ctx, tx, hash)
+	if err != nil {
+		return err
+	}
+	if pinned {
+		return fmt.Errorf("retire renderings %s: %w", hash, ErrPinnedHelper)
+	}
 	if _, err := tx.Exec(ctx,
 		`update renderings set status = 'retired' where intent_hash = $1 and status in ('verified','candidate')`, hash); err != nil {
 		return fmt.Errorf("retire renderings: %w", err)

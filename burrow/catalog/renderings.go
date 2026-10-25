@@ -53,6 +53,9 @@ type Rendering struct {
 	// SuiteJSON is the vector suite, as JSON, the verification ran against.
 	// It is required for a verified rendering and ignored otherwise.
 	SuiteJSON []byte
+	// Helpers are the rendering's direct helper pins, sorted by hash. PutRendering stores them with the rendering;
+	// the readers fill them.
+	Helpers []HelperPin
 }
 
 func validateHash(hash string) error {
@@ -105,6 +108,9 @@ func validateRendering(r Rendering) error {
 		}
 	default:
 		return fmt.Errorf("status %q must be candidate, verified or retired", r.Status)
+	}
+	if _, err := validatePins(r.IntentHash, r.Lang, r.Helpers); err != nil {
+		return err
 	}
 	return nil
 }
@@ -354,6 +360,17 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 			return 0, fmt.Errorf("put rendering %s: %w", r.IntentHash, ErrSuiteChanged)
 		}
 	}
+	pins, _ := validatePins(r.IntentHash, r.Lang, r.Helpers) // checked by validateRendering
+	if len(pins) > 0 {
+		// One lock for every store with helpers, so two concurrent stores cannot each pass the cycle check and
+		// then close a cycle between them.
+		if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('burrow/helpers', 0))`); err != nil {
+			return 0, fmt.Errorf("lock helpers: %w", err)
+		}
+		if err := checkPinsInTx(ctx, tx, r.IntentHash, pins); err != nil {
+			return 0, fmt.Errorf("put rendering %s: %w", r.IntentHash, err)
+		}
+	}
 	var version int
 	err = tx.QueryRow(ctx,
 		`insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at)
@@ -366,6 +383,9 @@ func (s *Store) PutRendering(ctx context.Context, r Rendering) (int, error) {
 	}
 	if err != nil {
 		return 0, fmt.Errorf("insert rendering: %w", err)
+	}
+	if err := insertPins(ctx, tx, r.IntentHash, r.Lang, version, pins); err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit rendering: %w", err)
@@ -406,15 +426,18 @@ func (s *Store) VerifiedBody(ctx context.Context, hash, lang string) (Rendering,
 	if err != nil {
 		return Rendering{}, fmt.Errorf("select verified rendering: %w", err)
 	}
+	if r.Helpers, err = pinsOf(ctx, s.pool, r.IntentHash, r.Lang, r.Version); err != nil {
+		return Rendering{}, err
+	}
 	return r, nil
 }
 
 // FindVerifiedByBody returns the verified rendering for (hash, lang) whose
-// body equals body, the lowest version if several do, or an error wrapping
-// ErrNotFound. It is not gated on the suite: a caller's store always runs
+// body equals body and whose direct helper pins equal pins (by hash and version), the lowest version if several
+// do, or an error wrapping ErrNotFound. It is not gated on the suite: a caller's store always runs
 // PutVectors first, which either confirms an identical unconfirmed model suite
 // or supersedes (retires) it, so reuse can never surface an unconfirmed body.
-func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body []byte) (Rendering, error) {
+func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body []byte, pins []HelperPin) (Rendering, error) {
 	if err := validateHash(hash); err != nil {
 		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
 	}
@@ -422,20 +445,51 @@ func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body 
 		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
 	}
 	sum := sha256.Sum256(body)
-	var r Rendering
-	err := s.pool.QueryRow(ctx,
+	want := make(map[string]int, len(pins))
+	for _, p := range pins {
+		want[p.Hash] = p.Version
+	}
+	rows, err := s.pool.Query(ctx,
 		`select intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at
 		 from renderings
 		 where intent_hash = $1 and lang = $2 and status = 'verified' and content_hash = $3
-		 order by version asc limit 1`, hash, lang, hex.EncodeToString(sum[:])).
-		Scan(&r.IntentHash, &r.Lang, &r.Version, &r.Body, &r.ContentHash, &r.BehaviorHash, &r.Status, &r.VerifiedAt, &r.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Rendering{}, fmt.Errorf("find verified by body %s %s: %w", hash, lang, ErrNotFound)
-	}
+		 order by version asc`, hash, lang, hex.EncodeToString(sum[:]))
 	if err != nil {
 		return Rendering{}, fmt.Errorf("select verified by body: %w", err)
 	}
-	return r, nil
+	defer rows.Close()
+	var cands []Rendering
+	for rows.Next() {
+		var r Rendering
+		if err := rows.Scan(&r.IntentHash, &r.Lang, &r.Version, &r.Body, &r.ContentHash, &r.BehaviorHash, &r.Status, &r.VerifiedAt, &r.CreatedAt); err != nil {
+			return Rendering{}, fmt.Errorf("select verified by body: %w", err)
+		}
+		cands = append(cands, r)
+	}
+	if err := rows.Err(); err != nil {
+		return Rendering{}, fmt.Errorf("select verified by body: %w", err)
+	}
+	rows.Close()
+	for _, r := range cands {
+		have, err := pinsOf(ctx, s.pool, r.IntentHash, r.Lang, r.Version)
+		if err != nil {
+			return Rendering{}, err
+		}
+		if len(have) != len(want) {
+			continue
+		}
+		same := true
+		for _, p := range have {
+			if v, ok := want[p.Hash]; !ok || v != p.Version {
+				same = false
+			}
+		}
+		if same {
+			r.Helpers = have
+			return r, nil
+		}
+	}
+	return Rendering{}, fmt.Errorf("find verified by body %s %s: %w", hash, lang, ErrNotFound)
 }
 
 // HasVerified reports whether the function with the given hash has a verified
@@ -496,6 +550,9 @@ func (s *Store) PendingBody(ctx context.Context, hash, lang string) (Rendering, 
 	}
 	if err != nil {
 		return Rendering{}, fmt.Errorf("select pending rendering: %w", err)
+	}
+	if r.Helpers, err = pinsOf(ctx, s.pool, r.IntentHash, r.Lang, r.Version); err != nil {
+		return Rendering{}, err
 	}
 	return r, nil
 }

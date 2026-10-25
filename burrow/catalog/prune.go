@@ -15,7 +15,9 @@ const pruneSQL = `
 		where status = 'candidate' and ($1 = '' or intent_hash = $1) and ($2 = '' or lang = $2)
 	) c
 	where r.intent_hash = c.intent_hash and r.lang = c.lang and r.version = c.version
-	  and r.status = 'candidate' and c.rn > $3`
+	  and r.status = 'candidate' and c.rn > $3
+	  and not exists (select 1 from rendering_helpers h
+	                  where h.helper_hash = r.intent_hash and h.helper_lang = r.lang and h.helper_version = r.version)`
 
 var errKeep = errors.New("keep must be at least 1")
 

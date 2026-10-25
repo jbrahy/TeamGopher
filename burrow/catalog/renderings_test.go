@@ -364,22 +364,22 @@ func TestFindVerifiedByBody(t *testing.T) {
 	put("two", "verified")
 	put("one", "verified")
 	for body, want := range map[string]int{"one": 1, "two": 3} {
-		if r, err := s.FindVerifiedByBody(ctx, hash, "go", []byte(body)); err != nil || r.Version != want || r.Body != body || r.BehaviorHash == "" {
+		if r, err := s.FindVerifiedByBody(ctx, hash, "go", []byte(body), nil); err != nil || r.Version != want || r.Body != body || r.BehaviorHash == "" {
 			t.Errorf("%q: %+v err=%v, want version %d", body, r, err, want)
 		}
 	}
 	for _, body := range []string{"cand", "missing"} {
-		if _, err := s.FindVerifiedByBody(ctx, hash, "go", []byte(body)); !errors.Is(err, ErrNotFound) {
+		if _, err := s.FindVerifiedByBody(ctx, hash, "go", []byte(body), nil); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%q: err = %v, want ErrNotFound", body, err)
 		}
 	}
-	if _, err := s.FindVerifiedByBody(ctx, hash, "rust", []byte("one")); !errors.Is(err, ErrNotFound) {
+	if _, err := s.FindVerifiedByBody(ctx, hash, "rust", []byte("one"), nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("other lang: err = %v", err)
 	}
-	if _, err := s.FindVerifiedByBody(ctx, "bad", "go", []byte("one")); err == nil {
+	if _, err := s.FindVerifiedByBody(ctx, "bad", "go", []byte("one"), nil); err == nil {
 		t.Error("bad hash accepted")
 	}
-	if _, err := s.FindVerifiedByBody(ctx, hash, "Go", []byte("one")); err == nil {
+	if _, err := s.FindVerifiedByBody(ctx, hash, "Go", []byte("one"), nil); err == nil {
 		t.Error("bad lang accepted")
 	}
 }

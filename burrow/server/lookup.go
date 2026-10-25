@@ -386,7 +386,7 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 		return StoreResult{}, fmt.Errorf("store vectors: %w", err)
 	}
 	res := StoreResult{Key: key.String(), Created: created, Provenance: in.Provenance}
-	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, lang, body)
+	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, lang, body, nil)
 	switch {
 	case err == nil:
 		res.Status, res.Version, res.Reused = prev.Status, prev.Version, true
