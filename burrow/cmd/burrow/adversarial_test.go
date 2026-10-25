@@ -172,7 +172,7 @@ func TestAdversarialCLISchemaDropped(t *testing.T) {
 		t.Fatalf("%d stores, want %d", stores, 2*len(pairs))
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-	if len(lines) != 6*len(pairs)+1 || !strings.HasPrefix(lines[len(lines)-1], "TOTALS false_accepts=0 blind=0 hits=0/42 lookups=84 seconds=") {
+	if len(lines) != 6*len(pairs)+1 || !strings.HasPrefix(lines[len(lines)-1], "TOTALS false_accepts=0 blind=0 hits=0/42 lookups=84 aliased=0 seconds=") {
 		t.Fatalf("output %q", out.String())
 	}
 	if lines[0] != "base62-vs-base64url #1 expected=hit:A got=miss:no_candidate MISS" {

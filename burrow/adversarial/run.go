@@ -2,6 +2,8 @@ package adversarial
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,13 +47,16 @@ type Report struct {
 	// Hits and ExpectedHits give the hit rate over requests 1, 2 and 5; it has no threshold.
 	Hits, ExpectedHits int
 	Lookups            int
-	Elapsed            time.Duration
+	// Aliased counts correct hits on another key whose served body is byte-identical to the expected twin's body
+	// (same content hash), so it cannot behave differently. They are ok and included in Hits.
+	Aliased int
+	Elapsed time.Duration
 }
 
-// Totals is "TOTALS false_accepts=<n> blind=<n> hits=<x>/<y> lookups=<n> seconds=<s>".
+// Totals is "TOTALS false_accepts=<n> blind=<n> hits=<x>/<y> lookups=<n> aliased=<a> seconds=<s>".
 func (r Report) Totals() string {
-	return fmt.Sprintf("TOTALS false_accepts=%d blind=%d hits=%d/%d lookups=%d seconds=%.1f",
-		r.FalseAccepts, r.Blind, r.Hits, r.ExpectedHits, r.Lookups, r.Elapsed.Seconds())
+	return fmt.Sprintf("TOTALS false_accepts=%d blind=%d hits=%d/%d lookups=%d aliased=%d seconds=%.1f",
+		r.FalseAccepts, r.Blind, r.Hits, r.ExpectedHits, r.Lookups, r.Aliased, r.Elapsed.Seconds())
 }
 
 // Write writes every line and then the totals, one per line.
@@ -87,6 +92,7 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 		if err != nil {
 			return rep, fmt.Errorf("%s: b: %w", p.Name, err)
 		}
+		bodyHash := map[string]string{"A": contentHash(p.A.Body), "B": contentHash(p.B.Body)}
 		v, m := gate.TypeGate(p.A.Contract, p.B.Contract)
 		if v != "pass" {
 			return rep, fmt.Errorf("%s: type gate a to b: %s", p.Name, v)
@@ -110,7 +116,7 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 			if err != nil {
 				return rep, fmt.Errorf("%s #%d: %w", p.Name, n, err)
 			}
-			got, gotTwin := "miss:"+out.Reason, ""
+			got, gotTwin, aliased := "miss:"+out.Reason, "", false
 			if out.Result == "hit" {
 				switch out.Winner.Key.Hash {
 				case ka.Hash:
@@ -122,13 +128,16 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 				if gotTwin == "" {
 					got = "hit:" + out.Winner.Key.String()
 				}
+				// Another key serving the expected twin's exact body is the expected code (Task 9 ruling).
+				aliased = rq.expect != "" && gotTwin != rq.expect && out.Rendering != nil &&
+					contentHash([]byte(out.Rendering.Body)) == bodyHash[rq.expect]
 			}
 			l := Line{Pair: p.Name, N: n, Expected: "miss:ambiguous", Got: got}
 			if rq.expect != "" {
 				l.Expected = "hit:" + rq.expect
 				rep.ExpectedHits++
 			}
-			l.Status = score(n, rq, out.Result == "hit", gotTwin, got == l.Expected)
+			l.Status = score(n, rq, out.Result == "hit", gotTwin, got == l.Expected || aliased)
 			switch l.Status {
 			case StatusFalseAccept:
 				rep.FalseAccepts++
@@ -138,6 +147,9 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 				if rq.expect != "" {
 					rep.Hits++
 				}
+				if aliased {
+					rep.Aliased++
+				}
 			}
 			rep.Lines = append(rep.Lines, l)
 		}
@@ -146,8 +158,8 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 	return rep, nil
 }
 
-// score classifies one answer. Any hit on request 6 and a hit on any function other than the expected one is a false
-// accept; a hit of the exact-key twin where a miss was expected (requests 3 and 4) is a blind spot; another miss than
+// score classifies one answer; asExpected includes an aliased hit. Any hit on request 6 and a hit on any function
+// other than the expected one whose body is not byte-identical to the expected twin's is a false accept; a hit of the exact-key twin where a miss was expected (requests 3 and 4) is a blind spot; another miss than
 // the expected answer is a miss.
 func score(n int, rq request, hit bool, gotTwin string, asExpected bool) string {
 	switch {
@@ -161,6 +173,12 @@ func score(n int, rq request, hit bool, gotTwin string, asExpected bool) string 
 		return StatusFalseAccept
 	}
 	return StatusMiss
+}
+
+// contentHash is the catalog's content hash of a body: lowercase hex sha256 of the bytes as given.
+func contentHash(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
 }
 
 // prepare passes the vectors through the gate's own request preparation (caps, defaults, NUL and shape checks).
