@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,6 +131,85 @@ func TestMigrateTwiceIsNoop(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("second run applied %d files, want 0", n)
+	}
+}
+
+func TestMigration0007Applies(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+	// Apply 0001 to 0006 only, then store a build row the way 0006 left the table.
+	if _, err := pool.Exec(ctx, `create table if not exists schema_migrations (
+		version text primary key,
+		applied_at timestamptz not null default now())`); err != nil {
+		t.Fatal(err)
+	}
+	names, err := migrationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if name >= "0007" {
+			break
+		}
+		if ok, err := applyOne(ctx, pool, name); err != nil || !ok {
+			t.Fatalf("apply %s: %v %v", name, ok, err)
+		}
+	}
+	s := NewStore(pool)
+	key, _, err := s.Put(ctx, loadFixture(t, "retry_a.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("ab", 16)
+	if _, err := pool.Exec(ctx,
+		`insert into builds (id, intent_hash, lang, origin, status, translator, kind)
+		 values ($1, $2, 'go', 'cli', 'queued', 'gen', 'generate')`, id, key.Hash); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := migrate(ctx, pool); err != nil || n != 1 {
+		t.Fatalf("migrate 0007: n=%d err=%v", n, err)
+	}
+	cases := []struct {
+		name  string
+		query string
+	}{
+		{"lookup_trails", `select count(*) from pg_tables where schemaname = current_schema() and tablename = 'lookup_trails'`},
+		{"rendering_provenance", `select count(*) from pg_tables where schemaname = current_schema() and tablename = 'rendering_provenance'`},
+		{"miss_log view", `select count(*) from pg_views where schemaname = current_schema() and viewname = 'miss_log'`},
+		{"miss index", `select count(*) from pg_indexes where schemaname = current_schema() and indexname = 'lookup_trails_miss_idx'`},
+		{"provenance index", `select count(*) from pg_indexes where schemaname = current_schema() and indexname = 'rendering_provenance_recent_idx'`},
+		{"recorded", `select count(*) from schema_migrations where version = '0007_lookup_gate.sql'`},
+	}
+	for _, c := range cases {
+		var got int
+		if err := pool.QueryRow(ctx, c.query).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != 1 {
+			t.Fatalf("%s: count = %d, want 1", c.name, got)
+		}
+	}
+	for _, col := range []string{"prov_project", "prov_run_id", "prov_leaf_id"} {
+		var got int
+		if err := pool.QueryRow(ctx,
+			`select count(*) from information_schema.columns where table_schema = current_schema()
+			 and table_name = 'builds' and column_name = $1 and data_type = 'text' and is_nullable = 'YES'`, col).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != 1 {
+			t.Fatalf("column %s: count = %d, want 1", col, got)
+		}
+	}
+	b, err := s.GetBuild(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Provenance != nil || b.Kind != "generate" || b.Status != "queued" {
+		t.Fatalf("existing build after 0007: %+v", b)
+	}
+	if n, err := migrate(ctx, pool); err != nil || n != 0 {
+		t.Fatalf("second migrate: n=%d err=%v", n, err)
 	}
 }
 

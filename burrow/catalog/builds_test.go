@@ -60,6 +60,84 @@ func TestMigration0005Applies(t *testing.T) {
 
 func intp(i int) *int { return &i }
 
+func TestBuildProvenanceRoundTrip(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	markVerified(t, s, hash)
+	p := Provenance{Project: "news-site", RunID: "20261025T1830Z-7", LeafID: "l12"}
+
+	if _, err := s.CreateGenerateBuildWithProvenance(ctx, hash, "http", "gen", "", &Provenance{Project: "x", RunID: "a@b", LeafID: "l"}); err == nil {
+		t.Fatal("invalid provenance accepted")
+	}
+	var rows int
+	if err := s.pool.QueryRow(ctx, `select count(*) from builds`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("builds after reject: %d %v", rows, err)
+	}
+
+	// A failed generate build with provenance copies nothing.
+	id, err := s.CreateGenerateBuildWithProvenance(ctx, hash, "http", "gen", "c1", &p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.GetBuild(ctx, id)
+	if err != nil || b.Provenance == nil || *b.Provenance != p || b.Correlation != "c1" || b.Kind != "generate" {
+		t.Fatalf("created: %+v %v", b, err)
+	}
+	if err := s.FinishBuild(ctx, id, "failed", nil, "generator_error"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ProvenanceOf(ctx, hash, "go", 1, 20); err != nil || len(got) != 0 {
+		t.Fatalf("failed build copied provenance: %+v %v", got, err)
+	}
+
+	// A generate build that stores a rendering copies its provenance with source generate.
+	id, err = s.CreateGenerateBuildWithProvenance(ctx, hash, "http", "gen", "", &p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartGenerate(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishBuild(ctx, id, "verified", intp(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ProvenanceOf(ctx, hash, "go", 1, 20)
+	if err != nil || len(got) != 1 || got[0].Provenance != p || got[0].Source != "generate" {
+		t.Fatalf("copied: %+v %v", got, err)
+	}
+	b, err = s.GetBuild(ctx, id)
+	if err != nil || b.Provenance == nil || *b.Provenance != p || b.Status != "verified" {
+		t.Fatalf("finished: %+v %v", b, err)
+	}
+
+	// Without provenance: nil on the build, nothing more copied.
+	id, err = s.CreateGenerateBuild(ctx, hash, "cli", "gen", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.GetBuild(ctx, id); err != nil || b.Provenance != nil {
+		t.Fatalf("no provenance: %+v %v", b, err)
+	}
+	if err := s.FinishBuild(ctx, id, "verified", intp(1), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ProvenanceOf(ctx, hash, "go", 1, 20); err != nil || len(got) != 1 {
+		t.Fatalf("after build without provenance: %+v %v", got, err)
+	}
+	tid, err := s.CreateBuild(ctx, hash, "python", "cli", "qwen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.GetBuild(ctx, tid); err != nil || b.Provenance != nil {
+		t.Fatalf("translate build: %+v %v", b, err)
+	}
+
+	// The database refuses a partial provenance.
+	if _, err := s.pool.Exec(ctx, `update builds set prov_project = 'x' where id = $1`, tid); err == nil {
+		t.Fatal("partial provenance stored")
+	}
+}
+
 func TestBuildLifecycle(t *testing.T) {
 	s, hash := storeWithFunction(t)
 	ctx := context.Background()

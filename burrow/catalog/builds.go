@@ -62,6 +62,9 @@ type Build struct {
 	Attempts                         int
 	CreatedAt                        time.Time
 	StartedAt, FinishedAt            *time.Time
+	// Provenance is who asked for a generate build, or nil. It is copied to the rendering's provenance (source
+	// generate) when the build finishes verified or unconfirmed.
+	Provenance *Provenance
 }
 
 // BuildAttempt is one translate-and-verify round of a build.
@@ -160,6 +163,12 @@ func (s *Store) CreateBuild(ctx context.Context, hash, lang, origin, translator 
 // ErrNotFound for an unknown function and ErrActiveBuild when the function
 // already has a queued or running generate build.
 func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator, correlation string) (string, error) {
+	return s.CreateGenerateBuildWithProvenance(ctx, hash, origin, generator, correlation, nil)
+}
+
+// CreateGenerateBuildWithProvenance is CreateGenerateBuild that also records
+// prov (nil for none) on the build; prov must be valid.
+func (s *Store) CreateGenerateBuildWithProvenance(ctx context.Context, hash, origin, generator, correlation string, prov *Provenance) (string, error) {
 	if err := validateHash(hash); err != nil {
 		return "", err
 	}
@@ -171,6 +180,13 @@ func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator
 	}
 	if correlation != "" && !CorrelationRE.MatchString(correlation) {
 		return "", fmt.Errorf("correlation must match %s", CorrelationRE)
+	}
+	var pp Provenance
+	if prov != nil {
+		if err := prov.Validate(); err != nil {
+			return "", err
+		}
+		pp = *prov
 	}
 	id, err := newBuildID()
 	if err != nil {
@@ -198,9 +214,10 @@ func (s *Store) CreateGenerateBuild(ctx context.Context, hash, origin, generator
 		return "", fmt.Errorf("create generate build %s: %w", hash, ErrActiveBuild)
 	}
 	if _, err := tx.Exec(ctx,
-		`insert into builds (id, intent_hash, lang, origin, status, translator, kind, correlation)
-		 values ($1, $2, 'go', $3, 'queued', $4, 'generate', nullif($5, ''))`,
-		id, hash, origin, generator, correlation); err != nil {
+		`insert into builds (id, intent_hash, lang, origin, status, translator, kind, correlation,
+		     prov_project, prov_run_id, prov_leaf_id)
+		 values ($1, $2, 'go', $3, 'queued', $4, 'generate', nullif($5, ''), nullif($6, ''), nullif($7, ''), nullif($8, ''))`,
+		id, hash, origin, generator, correlation, pp.Project, pp.RunID, pp.LeafID); err != nil {
 		return "", fmt.Errorf("create generate build %s: %w", hash, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -355,7 +372,8 @@ func (s *Store) PutBuildAttempt(ctx context.Context, id string, a BuildAttempt) 
 // no error class), unconfirmed (generate builds only: version required, no
 // error class) or failed (no version). errorClass is a short machine word
 // matching ^[a-z][a-z_]{0,39}$, or empty for none; free text belongs in an
-// attempt's detail.
+// attempt's detail. A build with provenance that finishes with a version
+// records that provenance on the rendering (source generate).
 func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int, errorClass string) error {
 	if err := validateBuildID(id); err != nil {
 		return err
@@ -385,22 +403,43 @@ func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int
 	default:
 		return fmt.Errorf("finish status %q must be verified, unconfirmed or failed", status)
 	}
-	tag, err := s.pool.Exec(ctx,
-		`update builds set status = $2, version = $3, error_class = nullif($4, ''), finished_at = now()
-		 where id = $1 and status in ('running', 'queued') and ($2 <> 'unconfirmed' or kind = 'generate')`,
-		id, status, version, errorClass)
+	// The build's provenance is copied to the stored rendering in the same transaction as the finish.
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return fmt.Errorf("begin finish build %s: %w", id, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var hash, lang string
+	var project, runID, leafID *string
+	err = tx.QueryRow(ctx,
+		`update builds set status = $2, version = $3, error_class = nullif($4, ''), finished_at = now()
+		 where id = $1 and status in ('running', 'queued') and ($2 <> 'unconfirmed' or kind = 'generate')
+		 returning intent_hash, lang, prov_project, prov_run_id, prov_leaf_id`,
+		id, status, version, errorClass).Scan(&hash, &lang, &project, &runID, &leafID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("finish build %s: %w", id, err)
 	}
-	if tag.RowsAffected() == 0 {
-		if status == "unconfirmed" {
-			if b, gerr := s.GetBuild(ctx, id); gerr == nil && b.Kind != "generate" {
-				return fmt.Errorf("build %s is a %s build; status unconfirmed is only valid for generate builds", id, b.Kind)
+	if err == nil {
+		if version != nil && project != nil && runID != nil && leafID != nil {
+			if _, err := tx.Exec(ctx,
+				`insert into rendering_provenance (intent_hash, lang, version, project, run_id, leaf_id, source)
+				 values ($1, $2, $3, $4, $5, $6, 'generate') on conflict do nothing`,
+				hash, lang, *version, *project, *runID, *leafID); err != nil {
+				return fmt.Errorf("finish build %s: copy provenance: %w", id, err)
 			}
 		}
-		return fmt.Errorf("build %s not in state running or queued", id)
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit finish build %s: %w", id, err)
+		}
+		return nil
 	}
-	return nil
+	_ = tx.Rollback(ctx)
+	if status == "unconfirmed" {
+		if b, gerr := s.GetBuild(ctx, id); gerr == nil && b.Kind != "generate" {
+			return fmt.Errorf("build %s is a %s build; status unconfirmed is only valid for generate builds", id, b.Kind)
+		}
+	}
+	return fmt.Errorf("build %s not in state running or queued", id)
 }
 
 // GetBuild returns the build with its attempt count, or an error wrapping
@@ -410,21 +449,26 @@ func (s *Store) GetBuild(ctx context.Context, id string) (Build, error) {
 		return Build{}, err
 	}
 	var b Build
+	var project, runID, leafID *string
 	err := s.pool.QueryRow(ctx,
 		`select b.id, b.intent_hash, b.lang, b.origin, b.status, b.translator, coalesce(b.error_class, ''),
 		        b.kind, coalesce(b.vectors_source, ''), coalesce(b.correlation, ''),
 		        b.reference_version, b.version, b.vectors_proposed, b.vectors_accepted,
 		        (select count(*) from build_attempts a where a.build_id = b.id),
-		        b.created_at, b.started_at, b.finished_at
+		        b.created_at, b.started_at, b.finished_at, b.prov_project, b.prov_run_id, b.prov_leaf_id
 		 from builds b where b.id = $1`, id).Scan(
 		&b.ID, &b.IntentHash, &b.Lang, &b.Origin, &b.Status, &b.Translator, &b.ErrorClass,
 		&b.Kind, &b.VectorsSource, &b.Correlation,
-		&b.ReferenceVersion, &b.Version, &b.VectorsProposed, &b.VectorsAccepted, &b.Attempts, &b.CreatedAt, &b.StartedAt, &b.FinishedAt)
+		&b.ReferenceVersion, &b.Version, &b.VectorsProposed, &b.VectorsAccepted, &b.Attempts, &b.CreatedAt, &b.StartedAt, &b.FinishedAt,
+		&project, &runID, &leafID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Build{}, fmt.Errorf("get build %s: %w", id, ErrNotFound)
 	}
 	if err != nil {
 		return Build{}, fmt.Errorf("get build %s: %w", id, err)
+	}
+	if project != nil && runID != nil && leafID != nil {
+		b.Provenance = &Provenance{Project: *project, RunID: *runID, LeafID: *leafID}
 	}
 	return b, nil
 }
