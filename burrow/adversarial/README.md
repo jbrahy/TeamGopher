@@ -1,0 +1,54 @@
+# Adversarial near-twin catalog
+
+Pairs of functions that look alike to a requester and behave differently on one trait. Phase 4g uses them to prove
+the lookup gate never returns the wrong twin. `adversarial.Load(dir)` reads the catalog strictly: unknown JSON fields,
+missing or extra files, an invalid contract and a vector file that does not fit its contract are all errors.
+
+## Layout
+
+One directory per pair, `adversarial/<pair>/`:
+
+- `a/` and `b/`, one per twin: `contract.json`, `body.go.txt`, `suite.json` (the twin's stored suite, the twin
+  passes it), `request.json` (requester vectors the twin passes and its sibling fails, in the twin's contract order).
+- `common.json`: requester vectors both twins pass, in A's contract order.
+- `neutral.json`: a contract with the twins' signature, verb and object and a trait neither twin has.
+
+File formats are the library's: `contract.json` and `vectors.json` (here `suite.json`, `request.json`, `common.json`)
+as in `library/`, and `body.go.txt` is a `package main` body declaring `func Run(in In) (Out, error)`.
+
+## Authoring rules
+
+- All effects empty. Both twins have the same inputs (names and types), outputs and failure set; they differ by
+  traits, so their keys differ. The neutral contract's key differs from both.
+- Every body is a few lines of stdlib Go, passes `gocode.LintGenerated` (no comments, allowed imports only) and is
+  deterministic. Float results are clamped to plus or minus 2^53, the vector limit for int64.
+- Expected values are derived by hand first and confirmed by running second, never copied from a run. Each pair
+  records the derivation below.
+- A contract with failures needs a failure vector in every suite and request file.
+- `TestCatalogData` runs every check with the local Go runner, including that the two twins answer differently on
+  at least one of the 200 generated cross-check inputs for the seeds of A, B and neutral. A pair where they never do
+  fails with `cross-check blind`; the fix is the twin or the generator, never dropping the pair.
+
+## Hand-verified
+
+- base62-vs-base64url: `[0xff]` is 255 = 4*62 + 7, so base62 gives "47"; its bits 11111111 regroup as 111111 110000
+  = 63, 48, so base64url gives "_w". Both twins also reject input over 32 bytes (`invalid_input`) so that
+  `common.json` has a vector both pass; no short input gives the same text in both encodings.
+- ceil-vs-floor: `1.5` gives 2 by ceiling and 1 by floor.
+- floor-vs-round: `2.5` gives 2 by floor and 3 by rounding half away from zero.
+- round-half-away-vs-even: `2.5` gives 3 away from zero and 2 to the even neighbor.
+- trunc-vs-floor: `-1.5` gives -1 truncated and -2 floored.
+- trim-vs-trimleft: `"a "` gives "a" trimmed on both ends and "a " trimmed at the start only.
+- trimleft-vs-trimright: `" a"` gives "a" trimmed at the start and " a" trimmed at the end.
+- stable-vs-unstable-sort: records a, b, c all with k=1 stay [a, b, c] stably; the heapsort leaves the heap
+  unchanged on build (ties never sift), then swaps position 0 with 2 giving [c, b, a], then 0 with 1 giving
+  [b, c, a]. For the 16 records, keys 3,1,2 repeating (r00 to r15), the stable order puts r01, r04, r07, r10, r13
+  first and r15 last; the heapsort build leaves r00 (a maximum) at the root, the first extraction moves it to the
+  last place, so it ends with r00 where the stable sort ends with r15. The full 16 record output of the heapsort
+  was traced with an independent simulation and then confirmed by running.
+- equal-vs-equalfold: `"A"` and `"a"` are false by byte equality and true by simple case folding.
+- contains-vs-hasprefix: `"xab"` contains "ab" (true) but does not start with it (false).
+- dedupe-first-vs-last: `["a","b","a"]` gives ["a","b"] keeping first occurrences and ["b","a"] keeping last.
+- quo-vs-floordiv: `-7, 2` is -3.5, truncated to -3 and floored to -4.
+- rem-vs-euclidmod: `-7, 2` gives -1 (sign of the dividend) and 1 (since -7 = -4*2 + 1).
+- runecount-vs-bytelen: `"é"` (e acute) is one rune and two UTF-8 bytes: 1 and 2.
