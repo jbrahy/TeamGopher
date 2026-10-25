@@ -47,18 +47,19 @@ type fixture struct {
 
 var fixtures = []fixture{
 	{"Rendering", renderingJSON, func() validator { return new(Rendering) }, nil},
-	{"LookupResult", `{"outcome":"exact","key":"` + keyVal + `","contract":` + contractJSON + `,"rendering":` + renderingJSON + `,"considered":["a"],"eligible":true,"awaiting_confirmation":false}`,
-		func() validator { return new(LookupResult) }, nil},
-	{"StoreResult", `{"key":"` + keyVal + `","created":true,"status":"candidate","version":1,"behavior":"x","embedded":false,"reused":false,"served":false,"failures":[{"vector":"v","expected":"e","actual":"a"}]}`,
+	{"LookupResult", `{"gate":"legacy","result":null,"reason":null,"bundle":null,"trail":null,"outcome":"exact","key":"` + keyVal + `","contract":` + contractJSON + `,"rendering":` + renderingJSON + `,"considered":[],"eligible":true,"awaiting_confirmation":false}`,
+		func() validator { return new(legacyLookup) }, nil},
+	{"GateResult", wireExample("lookup_hit.json"), func() validator { return &gateReply{nIn: 1, nOut: 1} }, nil},
+	{"StoreResult", `{"key":"` + keyVal + `","created":true,"status":"candidate","version":1,"behavior":"x","embedded":false,"reused":false,"served":false,"failures":[{"vector":"v","expected":"e","actual":"a"}],"provenance":null}`,
 		func() validator { return new(StoreResult) }, nil},
-	{"FunctionResult", `{"key":"` + keyVal + `","rendering":` + renderingJSON + `}`, func() validator { return new(FunctionResult) }, nil},
+	{"FunctionResult", `{"key":"` + keyVal + `","rendering":` + renderingJSON + `,"provenance":[]}`, func() validator { return new(FunctionResult) }, nil},
 	{"VectorsResult", `{"key":"` + keyVal + `","vectors":[{"name":"n","category":"c","input":["a"],"expect":{"output":["b"]}}],"source":"caller","confirmed":true,"suite_sha256":"` + h64a + `"}`,
 		func() validator { return new(VectorsResult) }, map[string]bool{"$.vectors[0].expect.output": true, "$.vectors[0].expect.failure": true}},
 	{"ConfirmResult", `{"key":"` + keyVal + `","source":"model","confirmed":true,"served":true,"embedded":false}`, func() validator { return new(ConfirmResult) }, nil},
 	{"BuildStart", `{"id":"` + id32v + `","key":"` + keyVal + `","lang":"go","status":"queued","rendering":null}`, func() validator { return new(BuildStart) }, nil},
-	{"GenerateStart", `{"id":"` + id32v + `","key":"` + keyVal + `","lang":"go","kind":"generate","status":"queued","vectors_source":null,"rendering":null,"correlation":null}`,
+	{"GenerateStart", `{"id":"` + id32v + `","key":"` + keyVal + `","lang":"go","kind":"generate","status":"queued","vectors_source":null,"rendering":null,"correlation":null,"provenance":null}`,
 		func() validator { return new(GenerateStart) }, nil},
-	{"BuildStatus", `{"id":"` + id32v + `","key":"` + keyVal + `","lang":"go","status":"verified","attempts":1,"error":null,"rendering":` + renderingJSON + `,"created_at":"2026-10-25T10:00:00Z","finished_at":"2026-10-25T10:01:00Z","kind":"generate","vectors_source":"model","vectors_proposed":3,"vectors_accepted":2,"correlation":"c","history":[{"attempt":1,"status":"verified","duration_ms":12}]}`,
+	{"BuildStatus", `{"id":"` + id32v + `","key":"` + keyVal + `","lang":"go","status":"verified","attempts":1,"error":null,"rendering":` + renderingJSON + `,"created_at":"2026-10-25T10:00:00Z","finished_at":"2026-10-25T10:01:00Z","kind":"generate","vectors_source":"model","vectors_proposed":3,"vectors_accepted":2,"correlation":"c","history":[{"attempt":1,"status":"verified","duration_ms":12}],"provenance":null}`,
 		func() validator { return new(BuildStatus) }, nil},
 }
 
@@ -184,8 +185,8 @@ func TestDecodeStrictAllowsNullPointers(t *testing.T) {
 	if err := decodeStrict(jsonResp(doc), "POST /v1/build", new(BuildStart)); err != nil {
 		t.Errorf("null id: %v", err)
 	}
-	doc = `{"outcome":"none","key":null,"contract":null,"rendering":null,"considered":[],"eligible":true,"awaiting_confirmation":false}`
-	if err := decodeStrict(jsonResp(doc), "POST /v1/lookup", new(LookupResult)); err != nil {
+	doc = `{"gate":"legacy","result":null,"reason":null,"bundle":null,"trail":null,"outcome":"none","key":null,"contract":null,"rendering":null,"considered":[],"eligible":true,"awaiting_confirmation":false}`
+	if err := decodeStrict(jsonResp(doc), "POST /v1/lookup", new(legacyLookup)); err != nil {
 		t.Errorf("none lookup: %v", err)
 	}
 	// a null for a non-pointer scalar or struct is rejected
@@ -202,7 +203,7 @@ func TestDecodeStrictNullArray(t *testing.T) {
 		new  string
 		mk   func() validator
 	}{
-		{"considered", `"considered":["a"]`, `"considered":null`, func() validator { return new(LookupResult) }},
+		{"considered", `"considered":[]`, `"considered":null`, func() validator { return new(legacyLookup) }},
 		{"history", `"history":[{"attempt":1,"status":"verified","duration_ms":12}]`, `"history":null`, func() validator { return new(BuildStatus) }},
 		{"failures", `"failures":[{"vector":"v","expected":"e","actual":"a"}]`, `"failures":null`, func() validator { return new(StoreResult) }},
 	}
@@ -302,7 +303,7 @@ func rend(mut func(*Rendering)) *Rendering {
 }
 
 func TestDecodeStrictRejectsNullNonPointer(t *testing.T) {
-	doc := strings.Replace(fixtures[2].doc, `"created":true`, `"created":null`, 1)
+	doc := strings.Replace(fixtureDoc("StoreResult"), `"created":true`, `"created":null`, 1)
 	err := decodeStrict(jsonResp(doc), "POST /v1/store", new(StoreResult))
 	if err == nil || !strings.Contains(err.Error(), "$.created is null") {
 		t.Errorf("null bool: %v", err)

@@ -99,6 +99,10 @@ func calls() []call {
 	return []call{
 		{"Health", `{"status":"ok"}`, func(c *Client) error { return c.Health(ctx) }, true, []int{200}},
 		{"Lookup", fixtureDoc("LookupResult"), func(c *Client) error { _, e := c.Lookup(ctx, testContract, ""); return e }, true, []int{200}},
+		{"LookupWithVectors", fixtureDoc("GateResult"), func(c *Client) error {
+			_, e := c.LookupWithVectors(ctx, LookupRequest{Contract: wordsContract, Vectors: wordsVectors()})
+			return e
+		}, true, []int{200}},
 		{"Store", fixtureDoc("StoreResult"), func(c *Client) error {
 			_, e := c.Store(ctx, StoreRequest{Contract: testContract, Vectors: suite, Body: "package main"})
 			return e

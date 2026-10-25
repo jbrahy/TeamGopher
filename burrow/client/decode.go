@@ -157,30 +157,20 @@ func walk(path string, val any, t reflect.Type) string {
 			return path + " is not an object"
 		}
 		known := map[string]bool{}
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
-			if !f.IsExported() {
-				continue
-			}
-			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if name == "-" {
-				continue
-			}
-			if name == "" {
-				name = f.Name
-			}
+		for _, f := range jsonFields(t) {
+			name := f.name
 			known[name] = true
 			child, present := obj[name]
 			if t == vectorType && name == "input" && present && child == nil {
 				continue // a zero-input vector may carry null; normalize makes it empty
 			}
 			if !present {
-				if !strings.Contains(opts, "omitempty") {
+				if !f.omitempty {
 					return path + "." + name + " missing"
 				}
 				continue
 			}
-			if reason := walk(path+"."+name, child, f.Type); reason != "" {
+			if reason := walk(path+"."+name, child, f.typ); reason != "" {
 				return reason
 			}
 		}
@@ -201,4 +191,47 @@ func walk(path string, val any, t reflect.Type) string {
 		}
 	}
 	return ""
+}
+
+// jsonField is one JSON field of a struct type.
+type jsonField struct {
+	name      string
+	omitempty bool
+	typ       reflect.Type
+}
+
+// jsonFields lists the JSON fields of struct type t the way encoding/json sees them: the fields of an embedded
+// struct without a json tag are promoted, and a field of a shallower level hides one of the same name below it.
+func jsonFields(t reflect.Type) []jsonField {
+	var out []jsonField
+	seen := map[string]bool{}
+	for level := []reflect.Type{t}; len(level) > 0; {
+		var next []reflect.Type
+		for _, st := range level {
+			for i := 0; i < st.NumField(); i++ {
+				f := st.Field(i)
+				name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+				if name == "-" {
+					continue
+				}
+				if f.Anonymous && name == "" && f.Type.Kind() == reflect.Struct {
+					next = append(next, f.Type)
+					continue
+				}
+				if !f.IsExported() {
+					continue
+				}
+				if name == "" {
+					name = f.Name
+				}
+				if seen[name] {
+					continue
+				}
+				seen[name] = true
+				out = append(out, jsonField{name, strings.Contains(opts, "omitempty"), f.Type})
+			}
+		}
+		level = next
+	}
+	return out
 }

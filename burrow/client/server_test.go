@@ -3,6 +3,8 @@ package client_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +22,7 @@ import (
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/client"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/server"
 	"github.com/TeamGopher/burrow/vector"
 )
@@ -38,6 +41,7 @@ type fakeAPI struct {
 	writes atomic.Int64 // Store, StartGenerate, ConfirmVectors, StartBuild
 
 	lookup func(contract.Contract, string) (server.LookupResult, error)
+	gate   func(context.Context, server.GateInput) (server.GateResult, error)
 	store  func(contract.Contract, vector.Suite, []byte, string) (server.StoreResult, error)
 	get    func(ref, lang string) (string, server.RenderingInfo, bool, error)
 	vinfo  func(ref string) (string, vector.Suite, catalog.SuiteInfo, error)
@@ -49,15 +53,23 @@ type fakeAPI struct {
 
 func (f *fakeAPI) LangNames() []string { return []string{"go", "python"} }
 
-func (f *fakeAPI) Lookup(_ context.Context, c contract.Contract, lang string) (server.LookupResult, error) {
+func (f *fakeAPI) LookupExact(_ context.Context, c contract.Contract, lang string) (server.LookupResult, error) {
 	f.calls.Add(1)
 	return f.lookup(c, lang)
 }
 
+func (f *fakeAPI) LookupGate(ctx context.Context, in server.GateInput) (server.GateResult, error) {
+	f.calls.Add(1)
+	return f.gate(ctx, in)
+}
+
+// Store echoes the request's provenance, as the Service does.
 func (f *fakeAPI) Store(_ context.Context, in server.StoreInput) (server.StoreResult, error) {
 	f.calls.Add(1)
 	f.writes.Add(1)
-	return f.store(in.Contract, in.Vectors, in.Body, in.Lang)
+	res, err := f.store(in.Contract, in.Vectors, in.Body, in.Lang)
+	res.Provenance = in.Provenance
+	return res, err
 }
 
 func (f *fakeAPI) Get(_ context.Context, ref, lang string) (string, server.RenderingInfo, bool, error) {
@@ -213,22 +225,32 @@ func TestRealHandlerEveryEndpoint(t *testing.T) {
 		}
 	})
 
-	t.Run("lookup similar", func(t *testing.T) {
+	t.Run("lookup exact python", func(t *testing.T) {
 		api.lookup = func(c contract.Contract, lang string) (server.LookupResult, error) {
 			if lang != "python" {
 				t.Errorf("lang %q", lang)
 			}
 			ct := stored
-			return server.LookupResult{Outcome: "similar", Key: itKey, Contract: &ct, Rendering: itRendering("python", 1)}, nil
+			return server.LookupResult{Outcome: "exact", Key: itKey, Contract: &ct, Rendering: itRendering("python", 1)}, nil
 		}
 		res, err := r.cl.Lookup(ctx, asked, "python")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Outcome != "similar" || res.Key == nil || *res.Key != itKey || res.Contract == nil {
+		if res.Gate != "legacy" || res.Outcome != "exact" || res.Key == nil || *res.Key != itKey || res.Contract == nil {
 			t.Fatalf("result = %+v", res)
 		}
 		wantRendering(t, res.Rendering, "python", 1)
+	})
+
+	t.Run("lookup legacy never similar", func(t *testing.T) {
+		api.lookup = func(contract.Contract, string) (server.LookupResult, error) {
+			ct := stored
+			return server.LookupResult{Outcome: "similar", Key: itKey, Contract: &ct, Rendering: itRendering("go", 1)}, nil
+		}
+		if _, err := r.cl.Lookup(ctx, asked, "go"); !errors.Is(err, client.ErrUpstream) {
+			t.Fatalf("err = %v", err)
+		}
 	})
 
 	t.Run("lookup none", func(t *testing.T) {
@@ -244,7 +266,7 @@ func TestRealHandlerEveryEndpoint(t *testing.T) {
 		}
 	})
 
-	t.Run("lookup none with considered", func(t *testing.T) {
+	t.Run("lookup legacy considered is always empty", func(t *testing.T) {
 		api.lookup = func(contract.Contract, string) (server.LookupResult, error) {
 			return server.LookupResult{Outcome: "none", Considered: []string{itKey, "x/y@000000000000"}}, nil
 		}
@@ -252,7 +274,7 @@ func TestRealHandlerEveryEndpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Considered) != 2 || res.Considered[0] != itKey || res.Considered[1] != "x/y@000000000000" {
+		if res.Considered == nil || len(res.Considered) != 0 {
 			t.Fatalf("considered = %v", res.Considered)
 		}
 	})
@@ -744,4 +766,117 @@ func TestRealHandlerHostileRequests(t *testing.T) {
 	if n := api.calls.Load(); n != 1 {
 		t.Fatalf("api called %d times, want 1 (the correlation case)", n)
 	}
+}
+
+// TestRealHandlerGateAndProvenance runs LookupWithVectors and the provenance fields through the real handler, so the
+// client decodes exactly what the server writes.
+func TestRealHandlerGateAndProvenance(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{}
+	r := newRig(t, api)
+	key, err := stored.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "package main\n\nfunc Run(in In) (Out, error) { return Out{R0: in.A == in.B}, nil }\n"
+	sum := sha256.Sum256([]byte(body))
+	content := hex.EncodeToString(sum[:])
+	version, err := gate.BundleVersion(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotIn server.GateInput
+	var reqID string
+	api.gate = func(ctx context.Context, in server.GateInput) (server.GateResult, error) {
+		gotIn, reqID = in, server.RequestID(ctx)
+		n := len(body)
+		tr := gate.Trail{RequestID: reqID, Key: key.String(), KeyHash: key.Hash, Embedding: "used",
+			Candidates: []gate.TrailCandidate{{Key: key.String(), FoundBy: "exact", Served: true, TypeGate: "pass", Prefilter: "skipped",
+				VectorGate: gate.VectorGate{Status: "pass", Passed: 1, Total: 1, MS: 3}, BundleVersion: &version, BodyBytes: &n}},
+			Verdict: gate.Verdict{Result: "hit", Chosen: sp(key.String()), Rule: sp("only_pass")}}
+		out := gate.Outcome{Result: "hit", Winner: &gate.Candidate{Key: key, Contract: stored, FoundBy: "exact"},
+			Rendering: &gate.Served{Version: 2, Body: body, ContentHash: content, BehaviorHash: itHash, VerifiedAt: itNow},
+			Mapping:   gate.Mapping{Input: []int{1, 0}, Output: []int{0}}, BundleVersion: version, Trail: tr}
+		if in.Pin != nil {
+			out = gate.Outcome{Result: "miss", Reason: "no_candidate", Trail: gate.Trail{RequestID: reqID, Key: key.String(),
+				KeyHash: key.Hash, Embedding: "skipped", Pinned: &gate.TrailPin{ID: in.Pin.ID, Version: in.Pin.Version},
+				Verdict: gate.Verdict{Result: "miss", Reason: sp("no_candidate")}}}
+		}
+		return server.GateResult{Outcome: out, TrailID: 42}, nil
+	}
+
+	t.Run("hit", func(t *testing.T) {
+		vecs := vector.Suite{{Input: []json.RawMessage{json.RawMessage(`"x"`), json.RawMessage(`"x"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`true`)}}}}
+		res, err := r.cl.LookupWithVectors(ctx, client.LookupRequest{Contract: asked, Vectors: vecs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Gate != "vectors" || *res.Result != "hit" || res.Reason != nil || res.Trail.ID != 42 || res.Trail.RequestID != reqID ||
+			res.Outcome != "exact" || res.Origin() != client.OriginReused {
+			t.Fatalf("result %+v", res)
+		}
+		b := res.Bundle
+		if b.ID != gate.BundleID(key) || b.Version != version || fmt.Sprint(b.ParamOrder, b.InputMap, b.OutputMap) != "[b a] [1 0] [0]" ||
+			b.Files[0].Content != body || b.Root.Contract.Inputs[0].Name != "b" || len(b.Helpers) != 0 {
+			t.Fatalf("bundle %+v", b)
+		}
+		// The prepared vectors reached the service with the server's defaults.
+		if len(gotIn.Vectors) != 1 || gotIn.Vectors[0].Name != "v0" || gotIn.Vectors[0].Category != "happy" || gotIn.Pin != nil {
+			t.Fatalf("gate input %+v", gotIn)
+		}
+	})
+
+	t.Run("pinned miss", func(t *testing.T) {
+		vecs := vector.Suite{{Input: []json.RawMessage{json.RawMessage(`"x"`), json.RawMessage(`"y"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`false`)}}}}
+		res, err := r.cl.LookupWithVectors(ctx, client.LookupRequest{Contract: asked, Vectors: vecs, Lang: "go", Burrow: gate.BundleID(key), Pin: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *res.Result != "miss" || *res.Reason != "no_candidate" || res.Bundle != nil || res.Trail.Pinned == nil || res.Trail.Pinned.Resolved ||
+			gotIn.Pin == nil || gotIn.Pin.Version != version || res.Origin() != client.OriginLookupMissed {
+			t.Fatalf("result %+v pin %+v", res, gotIn.Pin)
+		}
+	})
+
+	t.Run("busy", func(t *testing.T) {
+		old := api.gate
+		defer func() { api.gate = old }()
+		api.gate = func(context.Context, server.GateInput) (server.GateResult, error) {
+			return server.GateResult{}, server.ErrBusy
+		}
+		vecs := vector.Suite{{Input: []json.RawMessage{json.RawMessage(`"x"`), json.RawMessage(`"y"`)}, Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`false`)}}}}
+		_, err := r.cl.LookupWithVectors(ctx, client.LookupRequest{Contract: asked, Vectors: vecs})
+		var e *client.Error
+		if !errors.As(err, &e) || !errors.Is(err, client.ErrBusy) || e.RetryAfter != 30*time.Second {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("provenance", func(t *testing.T) {
+		prov := &client.Provenance{Project: "news-site", RunID: "20261025T1830Z-7", LeafID: "l12"}
+		api.store = func(contract.Contract, vector.Suite, []byte, string) (server.StoreResult, error) {
+			return server.StoreResult{Key: itKey, Status: "verified", Version: 1, Behavior: "0123456789ab", Served: true}, nil
+		}
+		res, err := r.cl.Store(ctx, client.StoreRequest{Contract: asked, Vectors: itSuite(), Body: "b", Provenance: prov})
+		if err != nil || res.Provenance == nil || *res.Provenance != *prov {
+			t.Fatalf("store %+v %v", res, err)
+		}
+		if res, err := r.cl.Store(ctx, client.StoreRequest{Contract: asked, Vectors: itSuite(), Body: "b"}); err != nil || res.Provenance != nil {
+			t.Fatalf("store without provenance %+v %v", res, err)
+		}
+		if _, err := r.cl.Store(ctx, client.StoreRequest{Contract: asked, Vectors: itSuite(), Body: "b",
+			Provenance: &client.Provenance{Project: "news site", RunID: "r", LeafID: "l"}}); !errors.Is(err, client.ErrInvalidRequest) {
+			t.Fatalf("bad provenance: %v", err)
+		}
+		api.get = func(string, string) (string, server.RenderingInfo, bool, error) {
+			ri := *itRendering("go", 1)
+			ri.Provenance = []catalog.ProvenanceRecord{{Provenance: catalog.Provenance{Project: "news-site", RunID: "r:1", LeafID: "l12"},
+				Source: "store", RecordedAt: itNow}}
+			return itKey, ri, true, nil
+		}
+		fr, err := r.cl.GetFunction(ctx, itKey, "go")
+		if err != nil || len(fr.Provenance) != 1 || fr.Provenance[0].RunID != "r:1" || !fr.Provenance[0].RecordedAt.Equal(itNow) {
+			t.Fatalf("get %+v %v", fr, err)
+		}
+	})
 }

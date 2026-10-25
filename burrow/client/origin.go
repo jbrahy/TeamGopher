@@ -25,3 +25,18 @@ func (r *LookupResult) Origin() Origin {
 	}
 	return OriginLookupMissed
 }
+
+// Origin maps a gate answer to an origin: not_eligible when Eligible is false, reused for a hit, lookup_missed
+// otherwise. A hit is reused even when AwaitingConfirmation is set (the exact-key function waits for a model suite
+// while another function passed the requester's vectors).
+func (g *GateResult) Origin() Origin {
+	switch {
+	case g == nil:
+		return OriginLookupMissed
+	case !g.Eligible:
+		return OriginNotEligible
+	case g.Result != nil && *g.Result == "hit" && g.Rendering != nil:
+		return OriginReused
+	}
+	return OriginLookupMissed
+}

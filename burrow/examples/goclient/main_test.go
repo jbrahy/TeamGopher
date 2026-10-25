@@ -39,7 +39,7 @@ type fake struct {
 }
 
 func (f *fake) LangNames() []string { return []string{"go"} }
-func (f *fake) Lookup(context.Context, contract.Contract, string) (server.LookupResult, error) {
+func (f *fake) LookupExact(context.Context, contract.Contract, string) (server.LookupResult, error) {
 	return f.lookup(), nil
 }
 func (f *fake) StartGenerate(_ context.Context, in server.GenerateInput) (server.GenerateStartInfo, error) {

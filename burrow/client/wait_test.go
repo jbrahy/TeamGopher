@@ -25,7 +25,7 @@ func statusDoc(status string) string {
 	}
 	return `{"id":"` + id32v + `","key":"` + keyVal + `","lang":"go","status":"` + status + `","attempts":1,"error":` + errDoc +
 		`,"rendering":` + rend + `,"created_at":"2026-10-25T10:00:00Z","finished_at":` + fin +
-		`,"kind":"generate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,"history":[]}`
+		`,"kind":"generate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,"history":[],"provenance":null}`
 }
 
 // fakeClock advances only when the client sleeps.

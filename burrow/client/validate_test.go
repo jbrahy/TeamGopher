@@ -95,10 +95,10 @@ func TestValidateTable(t *testing.T) {
 		{"store served candidate", store(func(s *StoreResult) { s.Status = "candidate" }), false},
 		{"store candidate unserved", store(func(s *StoreResult) { s.Status, s.Served = "candidate", false }), true},
 		// Function
-		{"function valid", &FunctionResult{Key: keyVal, Rendering: ok}, true},
+		{"function valid", &FunctionResult{Key: keyVal, Rendering: ok, Provenance: []ProvenanceRecord{}}, true},
 		{"function key", &FunctionResult{Key: "x", Rendering: ok}, false},
 		{"function no rendering", &FunctionResult{Key: keyVal}, false},
-		{"function bad rendering", &FunctionResult{Key: keyVal, Rendering: rend(func(r *Rendering) { r.Body = "" })}, false},
+		{"function bad rendering", &FunctionResult{Key: keyVal, Rendering: rend(func(r *Rendering) { r.Body = "" }), Provenance: []ProvenanceRecord{}}, false},
 		// Vectors
 		{"vectors valid", vec(func(*VectorsResult) {}), true},
 		{"vectors key", vec(func(v *VectorsResult) { v.Key = "x" }), false},
