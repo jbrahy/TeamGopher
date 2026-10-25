@@ -70,6 +70,9 @@ func TestRenamePackageOnlyClause(t *testing.T) {
 		"// package main is the entry\n/* package main */\npackage main\n\nvar s = `package main`\n",
 		"package main // x\n\nvar s = \"package main\"\n",
 		"package\tmain\n\nfunc f() {}\n",
+		"\ufeffpackage main\n\nfunc f() {}\n",
+		"package main\r\n\r\nvar s = \"package main\"\r\n",
+		"package /* c */ main\n\nfunc f() {}\n",
 	}
 	for _, in := range cases {
 		out, err := RenamePackage([]byte(in), "helper")
@@ -103,6 +106,17 @@ func TestRenamePackageRoundTrip(t *testing.T) {
 	}
 	if _, err := UnrenamePackage(in, HelperPackage); err == nil {
 		t.Error("unrename accepted a clause that is not the old name")
+	}
+	if _, err := RenamePackage(renamed, "other"); err == nil {
+		t.Error("rename accepted a clause that is not main")
+	}
+}
+
+func TestRenamePackageRefusesBadName(t *testing.T) {
+	for _, name := range []string{"x y; import \"os\"", "_", "", "1a", "a-b", "x\n"} {
+		if _, err := RenamePackage([]byte("package main\n"), name); err == nil {
+			t.Errorf("name %q accepted", name)
+		}
 	}
 }
 
@@ -167,9 +181,20 @@ func TestGenerateBundleUnresolvedImport(t *testing.T) {
 	if !errors.Is(err, plugin.ErrInput) {
 		t.Errorf("no helpers given: %v", err)
 	}
-	_, err = GenerateBundle(textContract(), rootImporting(bundleHashA), []HelperSource{{Hash: "short", Contract: textContract(), Body: hb}})
-	if !errors.Is(err, plugin.ErrInput) {
-		t.Errorf("malformed hash: %v", err)
+	for _, h := range []string{"short", strings.ToUpper(bundleHashA), bundleHashA + "a"} {
+		_, err = GenerateBundle(textContract(), rootImporting(bundleHashA), []HelperSource{{Hash: h, Contract: textContract(), Body: hb}})
+		if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), "malformed") {
+			t.Errorf("malformed hash %q: %v", h, err)
+		}
+	}
+}
+
+func TestGenerateBundleDuplicateHash(t *testing.T) {
+	hb := []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n")
+	src := HelperSource{Hash: bundleHashA, Contract: textContract(), Body: hb}
+	_, err := GenerateBundle(textContract(), rootImporting(bundleHashA), []HelperSource{src, src})
+	if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), "given twice") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

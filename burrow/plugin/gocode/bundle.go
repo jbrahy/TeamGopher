@@ -26,7 +26,8 @@ type HelperSource struct {
 // package clause renamed to HelperPackage) and h/<hash>/types.go (types.go.tmpl for the helper's contract with
 // package helper). It checks every body with checkBody as package main before the rename, refuses a helper contract
 // with effects, and requires every helper import of the root and of each helper to name a hash in helpers. With no
-// helpers the result equals Generate(root, body) byte for byte. Errors match plugin.ErrInput.
+// helpers the result equals Generate(root, body) byte for byte. It does not detect helper cycles or unused
+// helpers; CheckClosure does. Errors match plugin.ErrInput.
 func GenerateBundle(root contract.Contract, body []byte, helpers []HelperSource) (Project, error) {
 	known := map[string]bool{}
 	for _, h := range helpers {
@@ -92,10 +93,14 @@ func resolveImports(body []byte, known map[string]bool) error {
 	return nil
 }
 
-// RenamePackage returns body with the identifier of its package clause replaced by name, found by go/parser at
-// file.Name's offset; no other byte changes. UnrenamePackage reverses it and checks the old name.
+// RenamePackage returns body, whose package clause must be main, with the identifier of that clause replaced by
+// name, found by go/parser at file.Name's offset; no other byte changes. UnrenamePackage reverses it and checks the
+// old name.
 func RenamePackage(body []byte, name string) ([]byte, error) {
-	return setPackage(body, "", name)
+	if name == "_" || !token.IsIdentifier(name) {
+		return nil, fmt.Errorf("package name %q is not an identifier", name)
+	}
+	return setPackage(body, "main", name)
 }
 
 // UnrenamePackage returns body with its package clause, which must be name, changed back to main.
@@ -103,14 +108,14 @@ func UnrenamePackage(body []byte, name string) ([]byte, error) {
 	return setPackage(body, name, "main")
 }
 
-// setPackage replaces the package clause identifier with to; from, when not empty, is the name it must have.
+// setPackage replaces the package clause identifier with to; from is the name it must have.
 func setPackage(body []byte, from, to string) ([]byte, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "body.go", body, parser.PackageClauseOnly)
 	if err != nil {
 		return nil, fmt.Errorf("parse body: %w", err)
 	}
-	if from != "" && file.Name.Name != from {
+	if file.Name.Name != from {
 		return nil, fmt.Errorf("body is in package %s, want %s", file.Name.Name, from)
 	}
 	start := fset.Position(file.Name.Pos()).Offset
