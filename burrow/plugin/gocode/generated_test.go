@@ -276,3 +276,10 @@ func TestExampleBodiesLintGenerated(t *testing.T) {
 		}
 	}
 }
+
+func TestLintGeneratedRefusesHelperImport(t *testing.T) {
+	err := LintGenerated(genBody("import h \"burrowfn/h/"+strings.Repeat("a", 64)+"\"\n", "var _ = h.Run\n"))
+	if !errors.Is(err, plugin.ErrInput) {
+		t.Fatalf("err = %v, want ErrInput", err)
+	}
+}
