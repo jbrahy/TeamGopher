@@ -59,7 +59,7 @@ func TestBundleIDFormat(t *testing.T) {
 func TestBundleFilesShape(t *testing.T) {
 	c := testContract()
 	body := []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Value}, nil }\n")
-	files, err := BundleFiles(c, body)
+	files, err := BundleFiles(c, body, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,21 +78,21 @@ func TestBundleFilesShape(t *testing.T) {
 	if strings.Contains(g, "func main") || strings.Contains(g, "func Run") {
 		t.Error("glue carries harness or body code")
 	}
-	again, _ := BundleFiles(c, body)
+	again, _ := BundleFiles(c, body, nil)
 	if !bytes.Equal(again[1].Content, files[1].Content) {
 		t.Error("glue is not deterministic")
 	}
 	// the stored body never changes the glue
-	other, _ := BundleFiles(c, []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"))
+	other, _ := BundleFiles(c, []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"), nil)
 	if !bytes.Equal(other[1].Content, files[1].Content) {
 		t.Error("glue depends on the body")
 	}
 	eff := c
 	eff.Effects = []string{"clock"}
-	if _, err := BundleFiles(eff, body); err == nil {
+	if _, err := BundleFiles(eff, body, nil); err == nil {
 		t.Error("contract with effects accepted")
 	}
-	if _, err := BundleFiles(c, []byte("not go")); err == nil {
+	if _, err := BundleFiles(c, []byte("not go"), nil); err == nil {
 		t.Error("unparseable body accepted")
 	}
 }
@@ -181,7 +181,7 @@ func TestBundleFilesCompileAndRun(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := BundleFiles(c, body)
+			files, err := BundleFiles(c, body, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -218,5 +218,112 @@ func TestBundleFilesCompileAndRun(t *testing.T) {
 				t.Fatalf("%d vectors failed: %+v", len(fails), fails[0])
 			}
 		})
+	}
+}
+
+func TestBundleVersionOfNoHelpersEqualsV1(t *testing.T) {
+	h := strings.Repeat("ab", 32)
+	want, err := BundleVersion(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, direct := range [][]string{nil, {}} {
+		got, err := BundleVersionOf(h, direct)
+		if err != nil || got != want {
+			t.Fatalf("BundleVersionOf(h, %v) = %q, %v; want %q", direct, got, err, want)
+		}
+	}
+	if want != "bv1-3c8de94f1fba4328fe9cd306f1a7009962ec983bd6c0c2fab48d8c54fb2edd08" {
+		t.Fatalf("4g golden moved: %s", want)
+	}
+}
+
+func TestBundleVersionOfGolden(t *testing.T) {
+	h := strings.Repeat("ab", 32)
+	v1, v2 := "bv1-"+strings.Repeat("11", 32), "bv1-"+strings.Repeat("22", 32)
+	const want = "bv1-0bfa1584865b6fd7c9ba02338defbee5c0786351e1125147c1912bca9e1118b3"
+	for _, direct := range [][]string{{v1, v2}, {v2, v1}} {
+		got, err := BundleVersionOf(h, direct)
+		if err != nil || got != want {
+			t.Fatalf("BundleVersionOf(h, %v) = %q, %v; want %q", direct, got, err, want)
+		}
+	}
+	in := []string{v2, v1}
+	if _, err := BundleVersionOf(h, in); err != nil || in[0] != v2 {
+		t.Fatal("the input slice was reordered")
+	}
+}
+
+func TestBundleVersionOfDuplicate(t *testing.T) {
+	h := strings.Repeat("ab", 32)
+	v := "bv1-" + strings.Repeat("11", 32)
+	if _, err := BundleVersionOf(h, []string{v, v}); err == nil {
+		t.Error("repeated version accepted")
+	}
+	for _, bad := range []string{"", "bv1-" + strings.Repeat("1", 63), "bv1-" + strings.Repeat("A", 64), strings.Repeat("11", 32), v + "\n"} {
+		if _, err := BundleVersionOf(h, []string{bad}); err == nil {
+			t.Errorf("malformed version %q accepted", bad)
+		}
+	}
+	if _, err := BundleVersionOf("short", nil); err == nil {
+		t.Error("malformed content hash accepted")
+	}
+}
+
+func helperContract(object string) contract.Contract {
+	return contract.Contract{Verb: "Convert", Object: object, Inputs: []contract.Param{{Name: "text", Type: "string"}},
+		Outputs: []string{"string"}}
+}
+
+func TestBundleFilesWithHelpers(t *testing.T) {
+	root := helperContract("String.Root")
+	hcA, hcB := helperContract("String.HelperA"), helperContract("String.HelperB")
+	kA, _ := hcA.Key()
+	kB, _ := hcB.Key()
+	hbody := "package main\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Text}, nil }\n"
+	rootBody := []byte("package main\n\nimport (\n\ta \"burrowfn/h/" + kA.Hash + "\"\n\tb \"burrowfn/h/" + kB.Hash +
+		"\"\n)\n\nfunc Run(in In) (Out, error) {\n\to, err := a.Run(a.In{Text: in.Text})\n\tif err != nil {\n\t\treturn Out{}, err\n\t}\n" +
+		"\tp, err := b.Run(b.In{Text: o.R0})\n\treturn Out{R0: p.R0}, err\n}\n")
+	// given in reverse id order: the output is sorted by bundle id
+	helpers := []Helper{{Key: kB, Contract: hcB, Body: hbody}, {Key: kA, Contract: hcA, Body: hbody}}
+	files, err := BundleFiles(root, rootBody, helpers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := BundleFiles(root, []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := kA, kB
+	if BundleID(kB) < BundleID(kA) {
+		first, second = kB, kA
+	}
+	wantPaths := []string{"body.go", "types.go", "h/" + first.Hash + "/body.go", "h/" + first.Hash + "/types.go",
+		"h/" + second.Hash + "/body.go", "h/" + second.Hash + "/types.go"}
+	wantRoles := []string{"root", "glue", "helper", "helper_glue", "helper", "helper_glue"}
+	if len(files) != 6 {
+		t.Fatalf("%d files", len(files))
+	}
+	for i, f := range files {
+		if f.Path != wantPaths[i] || f.Role != wantRoles[i] {
+			t.Errorf("file %d = %s %s, want %s %s", i, f.Path, f.Role, wantPaths[i], wantRoles[i])
+		}
+	}
+	if !bytes.Equal(files[0].Content, rootBody) || !bytes.Equal(files[1].Content, plain[1].Content) {
+		t.Error("root files differ from the 4g output")
+	}
+	if !bytes.HasPrefix(files[2].Content, []byte("package helper\n")) || !bytes.HasPrefix(files[3].Content, []byte("package helper\n")) {
+		t.Errorf("helper files lack the renamed clause: %.30q %.30q", files[2].Content, files[3].Content)
+	}
+}
+
+func TestBundleFilesNoHelpersUnchanged(t *testing.T) {
+	c := testContract()
+	body := []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Value}, nil }\n")
+	for _, helpers := range [][]Helper{nil, {}} {
+		files, err := BundleFiles(c, body, helpers)
+		if err != nil || len(files) != 2 || files[0].Path != "body.go" || files[1].Path != "types.go" {
+			t.Fatalf("files %+v err %v", files, err)
+		}
 	}
 }

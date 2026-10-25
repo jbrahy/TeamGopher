@@ -511,7 +511,7 @@ func gateResponse(res GateResult) (lookupResponse, error) {
 		return lookupResponse{}, errors.New("gate hit without a winner")
 	}
 	stored := contractOf(&o.Winner.Contract)
-	files, err := gate.BundleFiles(o.Winner.Contract, []byte(o.Rendering.Body))
+	files, err := gate.BundleFiles(o.Winner.Contract, []byte(o.Rendering.Body), nil)
 	if err != nil {
 		return lookupResponse{}, err
 	}
