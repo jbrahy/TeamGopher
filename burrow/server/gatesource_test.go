@@ -201,3 +201,60 @@ func TestGateSourceNoEmbedder(t *testing.T) {
 		t.Fatalf("embedder error: %v", err)
 	}
 }
+
+// Nearest nominates Go-served functions only: a function verified only in Python is never returned, and closer
+// Python-only neighbours do not push the Go twin out of the k nearest.
+func TestGateSourceNearestGoOnly(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	var py []string
+	for _, verb := range []string{"Slugify", "Slugize"} {
+		key, _, err := st.Put(ctx, otherContract(verb))
+		if err != nil {
+			t.Fatal(err)
+		}
+		putVerifiedLangBody(t, st, key.Hash, "python", "pybody")
+		embedStored(t, st, key.Hash, 3)
+		py = append(py, key.Hash)
+	}
+	twin := otherContract("Slugate")
+	hGo := putVerified(t, st, twin, "package main")
+	farther := unitVec(3)
+	farther[4] = 0.5 // farther from the query than both python-only functions
+	if err := st.SetEmbedding(ctx, hGo, farther, "fake-model"); err != nil {
+		t.Fatal(err)
+	}
+	g := GateSource{Store: st, Embed: &roleEmbedder{vec: unitVec(3)}}
+	for _, k := range []int{1, 2, 4} {
+		got, err := g.Nearest(ctx, otherContract("Slug"), k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Key.Hash != hGo {
+			t.Fatalf("k=%d: nearest %+v, want only the Go twin %s (python-only %v)", k, got, hGo, py)
+		}
+	}
+}
+
+// A stored contract whose key is not the hash it is stored under (a corrupt row) is refused by Exact and Nearest,
+// never nominated as a candidate under the wrong key.
+func TestGateSourceRejectsCorruptStoredContract(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	ctx := context.Background()
+	h := putVerified(t, st, otherContract("Slugify"), "package main")
+	embedStored(t, st, h, 3)
+	other, err := json.Marshal(otherContract("Slugize"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `update functions set contract = $1 where intent_hash = $2`, other, h); err != nil {
+		t.Fatal(err)
+	}
+	g := GateSource{Store: st, Embed: &roleEmbedder{vec: unitVec(3)}}
+	if c, err := g.Exact(ctx, h); err == nil || !strings.Contains(err.Error(), "has key hash") {
+		t.Fatalf("exact: %+v %v", c, err)
+	}
+	if c, err := g.Nearest(ctx, otherContract("Slug"), 4); err == nil || !strings.Contains(err.Error(), "has key hash") {
+		t.Fatalf("nearest: %+v %v", c, err)
+	}
+}

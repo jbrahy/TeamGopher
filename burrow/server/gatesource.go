@@ -14,6 +14,8 @@ import (
 // It lives in server because catalog cannot import gate: gate imports verify, which imports catalog.
 type GateSource struct {
 	Store *catalog.Store
+	// Embed is nil when no embedder is configured (Nearest then returns gate.ErrNoEmbedder). Leave the interface
+	// itself nil: a typed nil pointer stored here is not nil and Nearest calls its methods.
 	Embed catalog.Embedder
 }
 
@@ -41,7 +43,8 @@ func candidate(c contract.Contract, hash string) (*gate.Candidate, error) {
 	return &gate.Candidate{Key: key, Contract: c}, nil
 }
 
-// Nearest embeds want's canonical form as a query and returns up to k served-gated functions nearest to it. It
+// Nearest embeds want's canonical form as a query and returns up to k functions with a served Go rendering nearest
+// to it (functions served only in another language are never nominated). It
 // returns gate.ErrNoEmbedder when Embed is nil; embedder errors are returned.
 func (g GateSource) Nearest(ctx context.Context, want contract.Contract, k int) ([]gate.Candidate, error) {
 	if g.Embed == nil {
@@ -55,7 +58,7 @@ func (g GateSource) Nearest(ctx context.Context, want contract.Contract, k int) 
 	if err != nil {
 		return nil, fmt.Errorf("gate nearest embed: %w", err)
 	}
-	matches, err := g.Store.Nearest(ctx, vec, k, g.Embed.Model())
+	matches, err := g.Store.NearestLang(ctx, vec, k, g.Embed.Model(), "go")
 	if err != nil {
 		return nil, err
 	}

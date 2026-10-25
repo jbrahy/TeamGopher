@@ -1219,3 +1219,79 @@ func TestFinishUnconfirmedTranslateMessage(t *testing.T) {
 		t.Fatalf("finished generate: %v", err)
 	}
 }
+
+// A build finishing with a version that has no rendering still finishes; the provenance copy inserts nothing.
+func TestFinishBuildProvenanceWithoutRendering(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	p := Provenance{Project: "news-site", RunID: "r1", LeafID: "l1"}
+	for _, status := range []string{"verified", "unconfirmed"} {
+		id, err := s.CreateGenerateBuildWithProvenance(ctx, hash, "http", "gen", "", &p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FinishBuild(ctx, id, status, intp(7), ""); err != nil {
+			t.Fatalf("%s finish without a rendering: %v", status, err)
+		}
+		if b, err := s.GetBuild(ctx, id); err != nil || b.Status != status {
+			t.Fatalf("%s build: %+v %v", status, b, err)
+		}
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `select count(*) from rendering_provenance`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("provenance rows = %d %v, want 0", n, err)
+	}
+}
+
+// Provenance rows exist if and only if the finish committed, for verified and unconfirmed builds alike: the copy is
+// in the finish's transaction. A trigger fails the copy itself; a deferred trigger fails the commit after the copy.
+func TestFinishBuildProvenanceAtomic(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	markVerified(t, s, hash)
+	if _, err := s.pool.Exec(ctx, `
+		create function fail_trigger() returns trigger language plpgsql as $$
+		begin raise exception 'injected failure'; end $$;
+		create trigger prov_fail before insert on rendering_provenance for each row
+		    when (new.run_id = 'fail-copy') execute function fail_trigger();
+		create constraint trigger build_commit_fail after update on builds deferrable initially deferred
+		    for each row when (new.prov_run_id = 'fail-commit' and new.status <> 'failed') execute function fail_trigger();`); err != nil {
+		t.Fatal(err)
+	}
+	provRows := func(runID string) int {
+		var n int
+		if err := s.pool.QueryRow(ctx, `select count(*) from rendering_provenance where run_id = $1`, runID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, status := range []string{"verified", "unconfirmed"} {
+		for _, runID := range []string{"ok-" + status, "fail-copy", "fail-commit"} {
+			p := Provenance{Project: "news-site", RunID: runID, LeafID: "l1"}
+			id, err := s.CreateGenerateBuildWithProvenance(ctx, hash, "http", "gen", "", &p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ferr := s.FinishBuild(ctx, id, status, intp(1), "")
+			b, err := s.GetBuild(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			committed := b.Status == status
+			if committed != (ferr == nil) {
+				t.Fatalf("%s %s: finish err %v but build status %s", status, runID, ferr, b.Status)
+			}
+			if want := strings.HasPrefix(runID, "ok-"); committed != want {
+				t.Fatalf("%s %s: committed %v, want %v (err %v)", status, runID, committed, want, ferr)
+			}
+			if got := provRows(runID); (got == 1) != committed || got > 1 {
+				t.Fatalf("%s %s: %d provenance rows, finish committed %v", status, runID, got, committed)
+			}
+			if !committed {
+				if err := s.FinishBuild(ctx, id, "failed", nil, ""); err != nil {
+					t.Fatalf("%s %s: clear the build: %v", status, runID, err)
+				}
+			}
+		}
+	}
+}

@@ -373,7 +373,8 @@ func (s *Store) PutBuildAttempt(ctx context.Context, id string, a BuildAttempt) 
 // error class) or failed (no version). errorClass is a short machine word
 // matching ^[a-z][a-z_]{0,39}$, or empty for none; free text belongs in an
 // attempt's detail. A build with provenance that finishes with a version
-// records that provenance on the rendering (source generate).
+// records that provenance on the rendering (source generate), in the same
+// transaction; when that version has no rendering nothing is recorded.
 func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int, errorClass string) error {
 	if err := validateBuildID(id); err != nil {
 		return err
@@ -421,9 +422,12 @@ func (s *Store) FinishBuild(ctx context.Context, id, status string, version *int
 	}
 	if err == nil {
 		if version != nil && project != nil && runID != nil && leafID != nil {
+			// Inserts nothing when (hash, lang, version) has no rendering, so a missing rendering never fails the finish.
 			if _, err := tx.Exec(ctx,
 				`insert into rendering_provenance (intent_hash, lang, version, project, run_id, leaf_id, source)
-				 values ($1, $2, $3, $4, $5, $6, 'generate') on conflict do nothing`,
+				 select $1, $2, $3, $4, $5, $6, 'generate'
+				 where exists (select 1 from renderings where intent_hash = $1 and lang = $2 and version = $3)
+				 on conflict do nothing`,
 				hash, lang, *version, *project, *runID, *leafID); err != nil {
 				return fmt.Errorf("finish build %s: copy provenance: %w", id, err)
 			}

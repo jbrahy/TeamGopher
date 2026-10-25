@@ -3,10 +3,13 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const trailJSON = `{"id":0,"request_id":"0123456789abcdef","candidates":[],"verdict":{"result":"miss"}}`
@@ -86,7 +89,7 @@ func TestPutTrailMissShape(t *testing.T) {
 		t.Fatalf("valid miss: %v", err)
 	}
 	noVectors := missRecord("not_eligible")
-	noVectors.RequestVectors = nil
+	noVectors.RequestVectors, noVectors.Candidates, noVectors.SandboxRuns = nil, 0, 0
 	if _, err := s.PutTrail(ctx, noVectors); err != nil {
 		t.Fatalf("miss without vectors: %v", err)
 	}
@@ -94,7 +97,7 @@ func TestPutTrailMissShape(t *testing.T) {
 		"no contract":    func(r *TrailRecord) { r.RequestContract = nil },
 		"no reason":      func(r *TrailRecord) { r.Reason = "" },
 		"unknown reason": func(r *TrailRecord) { r.Reason = "timeout" },
-		// The CHECK only rejects a miss carrying all three hit fields (below); PutTrail refuses any of them.
+		// PutTrail and lookup_trails_miss_no_hit_fields both refuse any hit field on a miss.
 		"with hit_hash":        func(r *TrailRecord) { r.HitHash = hash },
 		"with hit_version":     func(r *TrailRecord) { r.HitVersion = 1 },
 		"with bundle_version":  func(r *TrailRecord) { r.BundleVersion = "bv1-" + strings.Repeat("c", 64) },
@@ -128,6 +131,8 @@ func TestPutTrailMissShape(t *testing.T) {
 	}
 }
 
+// The database caps measure jsonb::text, which spells "[1,1]" as "[1, 1]"; they sit at twice the API caps (64 KiB
+// trail, 16 KiB contract, 256 KiB vectors) so a compact value under the API cap always fits.
 func TestPutTrailCaps(t *testing.T) {
 	s, _ := storeWithFunction(t)
 	ctx := context.Background()
@@ -135,27 +140,151 @@ func TestPutTrailCaps(t *testing.T) {
 		return json.RawMessage(`{"pad":"` + strings.Repeat("x", n) + `"}`)
 	}
 	r := missRecord("all_failed")
-	r.Trail = big(70 << 10)
+	r.Trail = big(128<<10 + 1)
 	if _, err := s.PutTrail(ctx, r); err == nil {
-		t.Fatal("70 KiB trail stored")
+		t.Fatal("trail over 128 KiB stored")
 	}
 	r = missRecord("all_failed")
-	r.RequestContract = big(17 << 10)
+	r.RequestContract = big(32<<10 + 1)
 	if _, err := s.PutTrail(ctx, r); err == nil {
-		t.Fatal("17 KiB contract stored")
+		t.Fatal("contract over 32 KiB stored")
 	}
 	r = missRecord("all_failed")
-	r.RequestVectors = big(257 << 10)
+	r.RequestVectors = json.RawMessage(`[` + string(big(512<<10+1)) + `]`)
 	if _, err := s.PutTrail(ctx, r); err == nil {
-		t.Fatal("257 KiB vectors stored")
+		t.Fatal("vectors over 512 KiB stored")
 	}
+	// Many tiny elements: jsonb::text adds a space after every comma.
+	tiny := func(n int) string { return "[" + strings.TrimSuffix(strings.Repeat("1,", n), ",") + "]" }
 	r = missRecord("all_failed")
-	r.Trail = big(60 << 10)
+	r.RequestVectors = json.RawMessage(`[{"input":` + tiny(130950) + `,"expect":{"output":[0]}}]`)
+	if len(r.RequestVectors) < 261000 || len(r.RequestVectors) > MaxVectorsCompact {
+		t.Fatalf("vectors fixture is %d bytes", len(r.RequestVectors))
+	}
 	if _, err := s.PutTrail(ctx, r); err != nil {
-		t.Fatalf("60 KiB trail: %v", err)
+		t.Fatalf("%d bytes of compact vectors: %v", len(r.RequestVectors), err)
 	}
-	if n := trailRows(t, s); n != 1 {
-		t.Fatalf("rows = %d, want 1", n)
+	r = missRecord("all_failed")
+	r.Trail = json.RawMessage(`{"candidates":` + tiny(29990) + `}`)
+	if len(r.Trail) < 59000 || len(r.Trail) > 64<<10 {
+		t.Fatalf("trail fixture is %d bytes", len(r.Trail))
+	}
+	if _, err := s.PutTrail(ctx, r); err != nil {
+		t.Fatalf("%d byte compact trail: %v", len(r.Trail), err)
+	}
+	if n := trailRows(t, s); n != 2 {
+		t.Fatalf("rows = %d, want 2", n)
+	}
+}
+
+// MaxVectorsCompact is the gate's API cap on the vectors (gate.MaxVectorsBytes; catalog cannot import gate).
+const MaxVectorsCompact = 256 << 10
+
+// A NUL reaching PutTrail (the gate refuses one first) comes back as a fixed message, never the pg error, whose
+// Detail would carry the failing row.
+func TestPutTrailNULIsClearError(t *testing.T) {
+	s, _ := storeWithFunction(t)
+	ctx := context.Background()
+	for name, mut := range map[string]func(r *TrailRecord){
+		"vectors":  func(r *TrailRecord) { r.RequestVectors = json.RawMessage(`[{"input":["a\u0000"]}]`) },
+		"contract": func(r *TrailRecord) { r.RequestContract = json.RawMessage(`{"verb":"\u0000"}`) },
+		"trail":    func(r *TrailRecord) { r.Trail = json.RawMessage(`{"key":"\u0000"}`) },
+	} {
+		r := missRecord("all_failed")
+		mut(&r)
+		_, err := s.PutTrail(ctx, r)
+		if err == nil {
+			t.Fatalf("%s: stored", name)
+		}
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) {
+			t.Errorf("%s: error wraps the pg error: %v", name, err)
+		}
+		if !strings.Contains(err.Error(), "NUL") {
+			t.Errorf("%s: error %q does not name the NUL", name, err)
+		}
+	}
+	// Any other rejection is a fixed message naming the constraint, without the pg error.
+	r := missRecord("all_failed")
+	r.Candidates = 5
+	_, err := s.PutTrail(ctx, r)
+	var pe *pgconn.PgError
+	if err == nil || errors.As(err, &pe) || !strings.Contains(err.Error(), "lookup_trails_candidates_check") {
+		t.Fatalf("check violation: %v", err)
+	}
+	if n := trailRows(t, s); n != 0 {
+		t.Fatalf("rows = %d, want 0", n)
+	}
+}
+
+// insertRaw inserts one lookup_trails row with raw SQL, bypassing PutTrail's own checks. set overrides columns.
+func insertRaw(t *testing.T, s *Store, hash string, set map[string]string) error {
+	t.Helper()
+	cols := map[string]string{
+		"request_id": "'0123456789abcdef'", "intent_hash": "'" + strings.Repeat("d", 64) + "'", "intent_path": "'p'",
+		"result": "'miss'", "reason": "'ambiguous'", "hit_hash": "null", "hit_version": "null",
+		"bundle_version": "null", "candidates": "1", "sandbox_runs": "1", "duration_ms": "1", "trail": "'{}'",
+		"request_contract": "'{}'", "request_vectors": "'[]'",
+	}
+	for k, v := range set {
+		cols[k] = strings.ReplaceAll(v, "HASH", hash)
+	}
+	var names, vals []string
+	for k, v := range cols {
+		names = append(names, k)
+		vals = append(vals, v)
+	}
+	_, err := s.pool.Exec(context.Background(),
+		`insert into lookup_trails (`+strings.Join(names, ", ")+`) values (`+strings.Join(vals, ", ")+`)`)
+	return err
+}
+
+func TestLookupTrailsChecks(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	bv := "'bv1-" + strings.Repeat("c", 64) + "'"
+	hit := map[string]string{"result": "'hit'", "reason": "null", "hit_hash": "'HASH'", "hit_version": "1",
+		"bundle_version": bv, "request_contract": "null", "request_vectors": "null"}
+	with := func(base map[string]string, kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	miss := map[string]string{}
+	for name, set := range map[string]map[string]string{
+		"valid miss":         miss,
+		"valid hit":          hit,
+		"valid not_eligible": with(miss, "reason", "'not_eligible'", "candidates", "0", "sandbox_runs", "0"),
+	} {
+		if err := insertRaw(t, s, hash, set); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, set := range map[string]map[string]string{
+		"hit_version 0":            with(hit, "hit_version", "0"),
+		"hit_version -1":           with(hit, "hit_version", "-1"),
+		"trail an array":           with(miss, "trail", "'[]'"),
+		"trail a string":           with(miss, "trail", `'"x"'`),
+		"contract an array":        with(miss, "request_contract", "'[]'"),
+		"contract json null":       with(miss, "request_contract", "'null'"),
+		"vectors an object":        with(miss, "request_vectors", "'{}'"),
+		"vectors json null":        with(miss, "request_vectors", "'null'"),
+		"miss with hit_hash":       with(miss, "hit_hash", "'HASH'"),
+		"miss with hit_version":    with(miss, "hit_version", "1"),
+		"miss with bundle_version": with(miss, "bundle_version", bv),
+		"not_eligible 1 candidate": with(miss, "reason", "'not_eligible'", "candidates", "1", "sandbox_runs", "0"),
+		"not_eligible 1 run":       with(miss, "reason", "'not_eligible'", "candidates", "0", "sandbox_runs", "1"),
+	} {
+		if err := insertRaw(t, s, hash, set); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
+	if n := trailRows(t, s); n != 3 {
+		t.Fatalf("rows = %d, want 3", n)
 	}
 }
 

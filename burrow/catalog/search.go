@@ -112,6 +112,20 @@ func (s *Store) SetEmbedding(ctx context.Context, hash string, v []float32, mode
 // rendering in any language, or whose suite is an unconfirmed model suite, are
 // skipped. n must be positive.
 func (s *Store) Nearest(ctx context.Context, v []float32, n int, model string) ([]Match, error) {
+	return s.nearest(ctx, v, n, model, "")
+}
+
+// NearestLang is Nearest restricted to functions with a verified rendering in lang (under a trusted suite), so
+// functions served only in another language neither appear nor take one of the n places.
+func (s *Store) NearestLang(ctx context.Context, v []float32, n int, model, lang string) ([]Match, error) {
+	if err := validateLang(lang); err != nil {
+		return nil, err
+	}
+	return s.nearest(ctx, v, n, model, lang)
+}
+
+// nearest is Nearest over renderings in lang, or in any language when lang is empty.
+func (s *Store) nearest(ctx context.Context, v []float32, n int, model, lang string) ([]Match, error) {
 	if n <= 0 {
 		return nil, fmt.Errorf("nearest: n must be positive, got %d", n)
 	}
@@ -127,9 +141,9 @@ func (s *Store) Nearest(ctx context.Context, v []float32, n int, model string) (
 		 from functions
 		 where embedding_model = $3 and embedding is not null
 		   and exists (select 1 from renderings r where r.intent_hash = functions.intent_hash and r.status = 'verified'
-		        and `+fmt.Sprintf(servedSQL, "r")+`)
+		        and ($4 = '' or r.lang = $4) and `+fmt.Sprintf(servedSQL, "r")+`)
 		 order by embedding <=> $1::vector, intent_hash
-		 limit $2`, text, n, model)
+		 limit $2`, text, n, model, lang)
 	if err != nil {
 		return nil, fmt.Errorf("select nearest: %w", err)
 	}

@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -210,6 +212,54 @@ func TestMigration0007Applies(t *testing.T) {
 	}
 	if n, err := migrate(ctx, pool); err != nil || n != 0 {
 		t.Fatalf("second migrate: n=%d err=%v", n, err)
+	}
+}
+
+// 0007 sets a 5 s lock_timeout, so an open transaction holding builds fails the migration fast instead of queueing
+// every build behind the ALTER TABLE.
+func TestMigration0007LockTimeout(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `create table if not exists schema_migrations (
+		version text primary key,
+		applied_at timestamptz not null default now())`); err != nil {
+		t.Fatal(err)
+	}
+	names, err := migrationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if name >= "0007" {
+			break
+		}
+		if ok, err := applyOne(ctx, pool, name); err != nil || !ok {
+			t.Fatalf("apply %s: %v %v", name, ok, err)
+		}
+	}
+	blocker, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blocker.Rollback(ctx) }()
+	if _, err := blocker.Exec(ctx, `select count(*) from builds`); err != nil {
+		t.Fatal(err)
+	}
+	mctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err = migrate(mctx, pool)
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || pe.Code != "55P03" {
+		t.Fatalf("migrate with builds held: err %v, want lock_not_available (55P03)", err)
+	}
+	if d := time.Since(start); d > 15*time.Second {
+		t.Fatalf("migrate took %v", d)
+	}
+	_ = blocker.Rollback(ctx)
+	var n int
+	if err := pool.QueryRow(ctx, `select count(*) from schema_migrations where version = '0007_lookup_gate.sql'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("0007 recorded after a failed migrate: n=%d err=%v", n, err)
 	}
 }
 

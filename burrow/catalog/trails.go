@@ -3,8 +3,11 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // MinTrailRetention is the shortest age PruneTrails deletes.
@@ -36,9 +39,11 @@ func jsonArg(b json.RawMessage) any {
 	return string(b)
 }
 
-// PutTrail stores r and returns its id.
+// PutTrail stores r and returns its id. A row the database refuses comes back as a fixed message naming the
+// SQLSTATE and constraint, never the pg error: its Detail ("Failing row contains ...") carries the request's
+// contract and vectors.
 func (s *Store) PutTrail(ctx context.Context, r TrailRecord) (int64, error) {
-	// lookup_trails_hit_shape only rejects a miss that carries all three hit fields.
+	// lookup_trails_miss_no_hit_fields refuses this too; the check here gives a clearer message.
 	if r.Result != "hit" && (r.HitHash != "" || r.HitVersion != 0 || r.BundleVersion != "") {
 		return 0, fmt.Errorf("put trail: a %s carries no hit fields", r.Result)
 	}
@@ -57,9 +62,30 @@ func (s *Store) PutTrail(ctx context.Context, r TrailRecord) (int64, error) {
 		r.Pinned, r.Candidates, r.SandboxRuns, r.DurationMS,
 		jsonArg(r.Trail), jsonArg(r.RequestContract), jsonArg(r.RequestVectors)).Scan(&id)
 	if err != nil {
-		return 0, fmt.Errorf("put trail: %w", err)
+		return 0, trailError(err)
 	}
 	return id, nil
+}
+
+// trailError maps a PutTrail failure to an error that carries none of the row's values.
+func trailError(err error) error {
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) {
+		return fmt.Errorf("put trail: %w", err)
+	}
+	switch pe.Code {
+	case "22P05": // untranslatable_character: jsonb has no \u0000
+		return fmt.Errorf("put trail: the trail, contract or vectors contain a NUL character (\\u0000), which jsonb cannot store")
+	case "22P02": // invalid_text_representation
+		return fmt.Errorf("put trail: the trail, contract or vectors are not valid json")
+	case "23503":
+		return fmt.Errorf("put trail: hit_hash names no stored function")
+	case "23502":
+		return fmt.Errorf("put trail: column %s must not be null", pe.ColumnName)
+	case "23514":
+		return fmt.Errorf("put trail: refused by constraint %s (SQLSTATE %s)", pe.ConstraintName, pe.Code)
+	}
+	return fmt.Errorf("put trail: database error (SQLSTATE %s)", pe.Code)
 }
 
 // TrailStats counts the trails created at or after since by result and reason, ordered by result then reason.
