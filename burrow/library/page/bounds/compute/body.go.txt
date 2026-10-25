@@ -5,6 +5,10 @@ func Run(in In) (Out, error) {
 	if in.Total < 0 || in.Page < 1 || in.Size < 1 {
 		return out, Fail(FailInvalidInput)
 	}
+	const maxOffset = 9007199254740991
+	if in.Page-1 > maxOffset/in.Size {
+		return out, Fail(FailInvalidInput)
+	}
 	pages := in.Total / in.Size
 	if in.Total%in.Size != 0 {
 		pages++

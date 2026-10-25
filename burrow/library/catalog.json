@@ -15,7 +15,7 @@
     "string"
    ],
    "failures": [],
-   "spec": "A word is a maximal run of Unicode letters and digits; a new word also starts at a lower-or-digit to upper transition and before the last upper of an upper run followed by a lower (`HTTPServer` gives `http_server`, `version2Beta` gives `version2_beta`); a transition from a digit to a lowercase letter does not start a new word (`v2beta` is one word); words lowercased, joined by `_`; no words gives `\"\"`.",
+   "spec": "Runes are classified with Go's `unicode` package: letter = `unicode.IsLetter` (category L), digit = `unicode.IsDigit` (category Nd), upper = `unicode.IsUpper`, lower = `unicode.IsLower`. Every other rune (combining marks, No and Nl numbers such as `²`, symbols, emoji, punctuation, white space) is a separator and is dropped, so a decomposed `résumé` gives `re_sume`. A word is a maximal run of letters and digits, further split before an upper rune when the previous rune is lower or a digit, or when the previous rune is upper and the next rune is lower (`HTTPServer` gives `http_server`, `version2Beta` gives `version2_beta`, `HTTP2Server` gives `http2_server`, `IPv6` gives `i_pv6`). Nothing else splits: not digit to lower (`v2beta`), not upper to digit, and never next to a letter that is neither upper nor lower (titlecase `ǅ`, caseless CJK; `東A` gives `東a`). Each rune is lowercased with `unicode.ToLower` alone, no special casing (`Σ` always gives `σ`, `İ` gives `i`); words joined by `_`; no words gives `\"\"`.",
    "batch": 1,
    "tier": "opus",
    "calibration": false,
@@ -105,7 +105,7 @@
    "failures": [
     "invalid_input"
    ],
-   "spec": "Page is 1-based. pages = ceil(total/size) (0 when total is 0); offset = (page-1)*size; limit = max(0, min(size, total-offset)); has_prev = page > 1; has_next = page < pages. A page past the end is allowed (limit 0). total < 0, page < 1 or size < 1 is invalid_input.",
+   "spec": "Page is 1-based. pages = ceil(total/size) (0 when total is 0); offset = (page-1)*size; limit = max(0, min(size, total-offset)); has_prev = page > 1; has_next = page < pages. A page past the end is allowed (limit 0). total < 0, page < 1 or size < 1 is invalid_input. Also invalid_input when the offset (page-1)*size would exceed 9007199254740991 (2^53-1), checked without multiplying as page-1 > 9007199254740991/size (integer division), so an offset of exactly 9007199254740991 is allowed.",
    "batch": 1,
    "tier": "sonnet",
    "calibration": false,
@@ -353,7 +353,7 @@
     "string"
    ],
    "failures": [],
-   "spec": "Word split exactly as #1; first word all lowercase; each later word has its first rune uppercased and the rest lowercased; joined with nothing; no words gives `\"\"`.",
+   "spec": "Word split exactly as #1 (same separators and split rules); first word all lowercase; each later word has its first rune uppercased with `unicode.ToUpper` and the rest lowercased; every lowercasing is per rune with `unicode.ToLower` as in #1; joined with nothing; no words gives `\"\"`.",
    "batch": 3,
    "tier": "opus",
    "calibration": false,
@@ -373,7 +373,7 @@
     "string"
    ],
    "failures": [],
-   "spec": "Word split exactly as #1; words lowercased and joined by `-`; no words gives `\"\"`.",
+   "spec": "Word split exactly as #1 (same separators and split rules); each rune lowercased with `unicode.ToLower` alone as in #1; words joined by `-`; no words gives `\"\"`.",
    "batch": 3,
    "tier": "sonnet",
    "calibration": false,
