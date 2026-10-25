@@ -318,6 +318,14 @@ func Check(e Entry, complete bool) []error {
 			add("mutant: %v", err)
 		}
 	}
+	for _, f := range []struct {
+		name string
+		data []byte
+	}{{"body", e.Body}, {"mutant", e.Mutant}} {
+		for _, v := range packageVars(f.data) {
+			add("%s: %s: package-level var declaration not allowed (use const, type or func)", f.name, v)
+		}
+	}
 	if e.Body != nil && e.Mutant != nil {
 		if n := diffLines(string(e.Body), string(e.Mutant)); n < 1 || n > 3 {
 			add("mutant differs in %d lines, need 1 to 3", n)
@@ -531,6 +539,9 @@ type LedgerLine struct {
 	Model   string `json:"model"`
 	Verdict string `json:"verdict"`
 	Reason  string `json:"reason"`
+	// SHA256 is EntryDigest of the entry; local_pass and mutant_killed lines
+	// carry it, and the seeder refuses an entry whose proof does not match.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // CheckLedger returns every violation in the ledger file: each line must
@@ -584,6 +595,9 @@ func CheckLedger(path string) []error {
 			if strings.TrimSpace(l.Reason) == "" {
 				bad("adjudicated line has no reason")
 			}
+		}
+		if l.SHA256 != "" && !sha256RE.MatchString(l.SHA256) {
+			bad("sha256 must be 64 lowercase hex characters")
 		}
 		if l.Event == "dropped" && strings.TrimSpace(l.Reason) == "" {
 			bad("dropped line has no reason")

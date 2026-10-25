@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,8 +27,40 @@ func seedRoot(t *testing.T) string {
 		}
 		writeSeedFile(t, filepath.Join(root, filepath.FromSlash(rel)), b)
 	}
-	writeSeedFile(t, filepath.Join(root, "ledger.jsonl"), nil)
+	writeProof(t, root, seedPath, "")
 	return root
+}
+
+// proofLines are the ledger lines of a proven entry: implemented, then
+// local_pass and mutant_killed carrying the entry's digest (or sha when set).
+func proofLines(t *testing.T, root, path, sha string) string {
+	t.Helper()
+	if sha == "" {
+		cat, err := seed.LoadCatalog(filepath.Join(root, "catalog.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		es, err := seed.LoadEntries(root, cat, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range es {
+			if e.Path == path {
+				sha = seed.EntryDigest(e)
+			}
+		}
+	}
+	l := `{"time":"%s","path":"%s","batch":1,"event":"%s","role":"%s","model":"%s","verdict":"","reason":""%s}` + "\n"
+	sh := fmt.Sprintf(`,"sha256":"%s"`, sha)
+	return fmt.Sprintf(l, "2026-10-25T10:00:00Z", path, "implemented", "implementer", "sonnet", "") +
+		fmt.Sprintf(l, "2026-10-25T11:00:00Z", path, "local_pass", "controller", "none", sh) +
+		fmt.Sprintf(l, "2026-10-25T11:00:00Z", path, "mutant_killed", "controller", "none", sh)
+}
+
+// writeProof replaces the ledger with a valid proof for path.
+func writeProof(t *testing.T, root, path, sha string) {
+	t.Helper()
+	writeSeedFile(t, filepath.Join(root, "ledger.jsonl"), []byte(proofLines(t, root, path, sha)))
 }
 
 func writeSeedFile(t *testing.T, path string, b []byte) {

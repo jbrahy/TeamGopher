@@ -26,6 +26,12 @@ type fakeTarget struct {
 	storeFn  func(c contract.Contract, body []byte) (server.StoreResult, error)
 	stores   []string
 	storeCtx []context.Context
+	// suiteDiffers lists hashes whose served suite differs from the library's.
+	suiteDiffers map[string]bool
+}
+
+func (f *fakeTarget) SameSuite(ctx context.Context, hash string, suite vector.Suite) (bool, error) {
+	return !f.suiteDiffers[hash], nil
 }
 
 type fakeServed struct {
@@ -130,11 +136,21 @@ func TestSeedSelect(t *testing.T) {
 		{"batch 2", seedOpts{batch: 2}, "b/four"},
 		{"only", seedOpts{only: []string{"b/four", "a/one"}}, "a/one,b/four"},
 		{"only dropped", seedOpts{only: []string{"a/three", "a/one"}}, "a/one"},
-		{"only calibration excluded", seedOpts{only: []string{"a/two", "a/one"}}, "a/one"},
-		{"only calibration included", seedOpts{only: []string{"a/two", "a/one"}, includeCal: true}, "a/one,a/two"},
+		{"only calibration alone included", seedOpts{only: []string{"a/two"}, includeCal: true}, "a/two"},
 	} {
 		if got := paths(tc.o); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	for name, o := range map[string]seedOpts{
+		"calibration without the flag": {only: []string{"a/two"}},
+		"calibration mixed with other": {only: []string{"a/two", "a/one"}, includeCal: true},
+		"mixed without the flag":       {only: []string{"a/two", "a/one"}},
+	} {
+		_, err := seedSelect(entries, o)
+		var ue *seedUsageError
+		if !errors.As(err, &ue) {
+			t.Errorf("%s: err %v, want a usage error", name, err)
 		}
 	}
 	if _, err := seedSelect(entries, seedOpts{only: []string{"nope/x"}}); err == nil {
@@ -666,7 +682,7 @@ func TestSeedServedAdapter(t *testing.T) {
 
 func TestSeedStoreSurvivesInterrupt(t *testing.T) {
 	root := seedRoot(t)
-	items, probs := seedGate(mustSeedOpts(t, "--batch", "1", root))
+	items, probs, _ := seedGate(mustSeedOpts(t, "--batch", "1", root))
 	if len(probs) != 0 {
 		t.Fatal(probs)
 	}
@@ -703,7 +719,7 @@ func TestSeedStopCountsOnStderr(t *testing.T) {
 	tgt := &fakeTarget{storeFn: func(contract.Contract, []byte) (server.StoreResult, error) {
 		return server.StoreResult{}, server.ErrBusy
 	}}
-	items, _ := seedGate(mustSeedOpts(t, "--batch", "1", root))
+	items, _, _ := seedGate(mustSeedOpts(t, "--batch", "1", root))
 	second := items[0]
 	second.path = "text/words/second"
 	busy := func() (float64, error) { return 9, nil }
@@ -828,5 +844,145 @@ func TestSeedEvalInterruptedDuringServedCheck(t *testing.T) {
 	code := seedRun(ctx, mustSeedOpts(t, "--eval", pairs), deps, &out, &errb)
 	if code != 130 || !strings.Contains(out.String(), "interrupted\n") || len(fl.calls) != 0 {
 		t.Fatalf("exit %d out %q", code, out.String())
+	}
+}
+
+func TestSeedOnlyCalibrationExit2(t *testing.T) {
+	root := seedRoot(t)
+	p := filepath.Join(root, "catalog.json")
+	b, _ := os.ReadFile(p)
+	writeSeedFile(t, p, bytes.Replace(b, []byte(`"calibration": false`), []byte(`"calibration": true`), 1))
+	tgt := &fakeTarget{}
+	code, out, errs := runLoad(t, seedFakeDeps(t, tgt, idle, nil), "--only", seedPath, root)
+	if code != 2 || len(tgt.stores) != 0 || out != "" || !strings.Contains(errs, "calibration") {
+		t.Fatalf("exit %d out %q err %q", code, out, errs)
+	}
+	if code, _, _ := runLoad(t, seedFakeDeps(t, tgt, idle, nil), "--only", seedPath, "--include-calibration", root); code != 0 {
+		t.Fatalf("with the flag: exit %d", code)
+	}
+}
+
+func TestSeedProofGate(t *testing.T) {
+	cases := []struct {
+		name string
+		prep func(t *testing.T, root string)
+		want string
+	}{
+		{"missing", func(t *testing.T, root string) { writeSeedFile(t, filepath.Join(root, "ledger.jsonl"), nil) }, "no local_pass line"},
+		{"only local_pass", func(t *testing.T, root string) {
+			l := proofLines(t, root, seedPath, "")
+			writeSeedFile(t, filepath.Join(root, "ledger.jsonl"), []byte(strings.Join(strings.Split(l, "\n")[:2], "\n")+"\n"))
+		}, "no mutant_killed line"},
+		{"stale hash", func(t *testing.T, root string) {
+			p := filepath.Join(root, filepath.FromSlash(seedPath), "body.go.txt")
+			b, _ := os.ReadFile(p)
+			writeSeedFile(t, p, append(b, '\n'))
+		}, "stale"},
+		{"older than implemented", func(t *testing.T, root string) {
+			f, err := os.OpenFile(filepath.Join(root, "ledger.jsonl"), os.O_APPEND|os.O_WRONLY, 0o644)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			fmt.Fprintln(f, `{"time":"2026-10-25T12:00:00Z","path":"`+seedPath+`","batch":1,"event":"implemented","role":"implementer","model":"sonnet","verdict":"","reason":""}`)
+		}, "no local_pass line"},
+		{"older than adjudicated", func(t *testing.T, root string) {
+			f, err := os.OpenFile(filepath.Join(root, "ledger.jsonl"), os.O_APPEND|os.O_WRONLY, 0o644)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			fmt.Fprintln(f, `{"time":"2026-10-25T12:00:00Z","path":"`+seedPath+`","batch":1,"event":"adjudicated","role":"adjudicator","model":"opus","verdict":"vector_wrong","reason":"r"}`)
+		}, "no local_pass line"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := seedRoot(t)
+			tc.prep(t, root)
+			tgt := &fakeTarget{}
+			deps := seedFakeDeps(t, tgt, idle, nil)
+			opened := false
+			inner := deps.open
+			deps.open = func(ctx context.Context) (seedTarget, func(), error) { opened = true; return inner(ctx) }
+			code, out, errs := runLoad(t, deps, "--batch", "1", root)
+			if code != 1 || opened || len(tgt.stores) != 0 || out != "" || !strings.Contains(errs, tc.want) || !strings.Contains(errs, seedPath) {
+				t.Fatalf("exit %d opened %v out %q err %q, want %q", code, opened, out, errs, tc.want)
+			}
+			// A dry run still reports the selection and names the problem.
+			code, out, errs = runLoad(t, deps, "--batch", "1", "--dry-run", root)
+			if code != 1 || !strings.HasPrefix(out, "select "+seedPath+" ") || !strings.Contains(out, "unproven "+seedPath+": ") {
+				t.Fatalf("dry run: exit %d out %q err %q", code, out, errs)
+			}
+		})
+	}
+	root := seedRoot(t)
+	if code, out, _ := runLoad(t, seedFakeDeps(t, &fakeTarget{}, idle, nil), "--batch", "1", "--dry-run", root); code != 0 || strings.Contains(out, "unproven") {
+		t.Fatalf("proven dry run: exit %d out %q", code, out)
+	}
+}
+
+func TestSeedServedSuiteDiffers(t *testing.T) {
+	root := seedRoot(t)
+	body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(seedPath), "body.go.txt"))
+	h := goodHash(t, root)
+	for _, served := range []string{string(body), "other body"} {
+		tgt := &fakeTarget{served: map[string]fakeServed{h: {1, served}}, suiteDiffers: map[string]bool{h: true}}
+		code, out, _ := runLoad(t, seedFakeDeps(t, tgt, idle, nil), "--batch", "1", root)
+		want := "served-suite-differs " + goodKey(t, root) + " v1\nseeded 0, skipped 0 (served-differs 0), candidates 0, errors 1\n"
+		if code != 1 || out != want || len(tgt.stores) != 0 {
+			t.Fatalf("exit %d out %q", code, out)
+		}
+	}
+}
+
+func TestSeedLedgerLocal(t *testing.T) {
+	if bin, skip := seed.LocalGo(); bin == "" || testing.Short() {
+		t.Skipf("no local go: %s", skip)
+	}
+	root := seedRoot(t)
+	writeSeedFile(t, filepath.Join(root, "ledger.jsonl"), nil)
+	code, out, errs := runSeed("--ledger-local", root, seedPath)
+	if code != 0 || !strings.Contains(out, "local_pass "+seedPath) {
+		t.Fatalf("exit %d out %q err %q", code, out, errs)
+	}
+	lines, err := seed.ReadLedger(filepath.Join(root, "ledger.jsonl"))
+	if err != nil || len(lines) != 2 || lines[0].Event != "local_pass" || lines[1].Event != "mutant_killed" {
+		t.Fatalf("ledger %v %v", lines, err)
+	}
+	if code, _, e := runSeed("--check", root); code != 0 {
+		t.Fatalf("check after append: %d %q", code, e)
+	}
+	// The appended proof satisfies the store gate.
+	if code, out, errs := runLoad(t, seedFakeDeps(t, &fakeTarget{}, idle, nil), "--batch", "1", root); code != 0 {
+		t.Fatalf("gate: exit %d out %q err %q", code, out, errs)
+	}
+	// A surviving mutant (mutant == body) appends nothing and fails.
+	root = seedRoot(t)
+	writeSeedFile(t, filepath.Join(root, "ledger.jsonl"), nil)
+	bp := filepath.Join(root, filepath.FromSlash(seedPath), "body.go.txt")
+	b, _ := os.ReadFile(bp)
+	writeSeedFile(t, filepath.Join(root, filepath.FromSlash(seedPath), "mutant.go.txt"), append(b, []byte("\n")...))
+	code, out, _ = runSeed("--ledger-local", root, seedPath)
+	if data, _ := os.ReadFile(filepath.Join(root, "ledger.jsonl")); code != 1 || len(data) != 0 {
+		t.Fatalf("surviving mutant: exit %d ledger %q out %q", code, data, out)
+	}
+	if code, _, _ := runSeed("--ledger-local", root, "no/such/path"); code != 1 {
+		t.Fatalf("unknown path: exit %d", code)
+	}
+}
+
+func TestSeedLedgerLocalArgs(t *testing.T) {
+	for args, ok := range map[string]bool{"seed --ledger-local r p": true, "seed --ledger-local r p q": true, "seed --ledger-local r": false, "seed --ledger-local": false, "seed --ledger-local r -x": false} {
+		if got := validArgs(strings.Fields(args)); got != ok {
+			t.Errorf("%s: %v", args, got)
+		}
+	}
+}
+
+func TestSeedImplementerBriefForbidsPackageVars(t *testing.T) {
+	root := seedRoot(t)
+	code, out, errs := runSeed("--brief", "implementer", root, seedPath)
+	if code != 0 || !strings.Contains(out, "No package-level var declarations") {
+		t.Fatalf("exit %d err %q", code, errs)
 	}
 }

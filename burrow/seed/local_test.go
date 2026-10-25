@@ -2,18 +2,13 @@ package seed
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
-	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin"
@@ -22,233 +17,40 @@ import (
 	"github.com/TeamGopher/burrow/verify"
 )
 
-// goModDirective returns the version of the go directive in a go.mod, or "".
-func goModDirective(mod []byte) string {
-	for _, line := range strings.Split(string(mod), "\n") {
-		f := strings.Fields(line)
-		if len(f) == 2 && f[0] == "go" {
-			return f[1]
-		}
-	}
-	return ""
-}
-
-// goVersionParts reads the leading numeric fields of "go1.26.8", "1.27" or
-// "go1.27rc1" (a pre-release suffix is ignored).
-func goVersionParts(v string) ([]int, bool) {
-	v = strings.TrimPrefix(v, "go")
-	var parts []int
-	for _, p := range strings.Split(v, ".") {
-		end := 0
-		for end < len(p) && p[end] >= '0' && p[end] <= '9' {
-			end++
-		}
-		if end == 0 {
-			break
-		}
-		n, _ := strconv.Atoi(p[:end])
-		parts = append(parts, n)
-		if end < len(p) {
-			break
-		}
-	}
-	return parts, len(parts) >= 2
-}
-
-// goOlderThan reports whether toolchain version have is older than want.
-func goOlderThan(have, want string) (older, ok bool) {
-	h, hok := goVersionParts(have)
-	w, wok := goVersionParts(want)
-	if !hok || !wok {
-		return false, false
-	}
-	for i := 0; i < 3; i++ {
-		var a, b int
-		if i < len(h) {
-			a = h[i]
-		}
-		if i < len(w) {
-			b = w[i]
-		}
-		if a != b {
-			return a < b, true
-		}
-	}
-	return false, true
-}
-
-// localGo returns the local go binary or skips: no go, -short, or a go older
-// than go.mod's directive (checked with GOTOOLCHAIN=local so it never downloads).
+// localGo returns the local go binary or skips (short mode, no go, or a go
+// older than go.mod's directive).
 func localGo(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("short mode")
 	}
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("go not found")
+	bin, skip := LocalGo()
+	if skip != "" {
+		t.Skip(skip)
 	}
-	mod, err := os.ReadFile(filepath.Join("..", "go.mod"))
-	if err != nil {
-		return goBin
-	}
-	cmd := exec.Command(goBin, "env", "GOVERSION")
-	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
-	out, err := cmd.Output()
-	if err != nil {
-		return goBin
-	}
-	have, want := strings.TrimSpace(string(out)), goModDirective(mod)
-	if older, ok := goOlderThan(have, want); ok && older {
-		t.Skipf("local go %s is older than go.mod's go %s", have, want)
-	}
-	return goBin
+	return bin
 }
 
-// runLocal generates the harness project for body, builds and runs it with the
-// local go toolchain and returns one result per vector. The body must pass
-// gocode.LintGenerated first. Only agent-written library bodies run here.
+// runLocal runs body against suite with the local toolchain (see RunLocal).
 func runLocal(t *testing.T, c contract.Contract, suite vector.Suite, body []byte) []plugin.Result {
 	t.Helper()
-	goBin := localGo(t)
-	if err := gocode.LintGenerated(body); err != nil {
-		t.Fatalf("lint: %v", err)
-	}
-	proj, err := gocode.Lang{}.Generate(c, body)
-	if err != nil {
-		t.Fatalf("generate: %v", err)
-	}
-	work := t.TempDir()
-	for n, b := range proj.Files {
-		if err := os.WriteFile(filepath.Join(work, n), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	env := append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "CGO_ENABLED=0", "GOTOOLCHAIN=local")
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	exe := filepath.Join(t.TempDir(), "h")
-	build := exec.CommandContext(ctx, goBin, "build", "-o", exe, ".")
-	build.Dir, build.Env = work, env
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
-	type vec struct {
-		Input []json.RawMessage `json:"input"`
-	}
-	req := struct {
-		Nonce   string `json:"nonce"`
-		Vectors []vec  `json:"vectors"`
-	}{Nonce: "local-nonce", Vectors: make([]vec, 0, len(suite))}
-	for _, v := range suite {
-		req.Vectors = append(req.Vectors, vec{Input: v.Input})
-	}
-	stdin, err := json.Marshal(req)
+	localGo(t)
+	res, err := RunLocal(c, suite, body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, exe)
-	cmd.Dir, cmd.Env = work, env
-	cmd.Stdin = bytes.NewReader(stdin)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			t.Fatalf("harness exit %d: %s", ee.ExitCode(), stderr.String())
-		}
-		t.Fatal(err)
-	}
-	results, err := plugin.ParseResults(stdout.Bytes(), "local-nonce")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return results
+	return res
 }
 
-// capText cuts s to at most 200 bytes on a rune boundary.
-func capText(s string) string {
-	if len(s) <= 200 {
-		return s
-	}
-	n := 200
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n] + "..."
-}
-
-// describeFailures renders failing vectors with expected and actual values.
-func describeFailures(fails []verify.VectorFailure) []string {
-	out := make([]string, 0, len(fails))
-	for _, f := range fails {
-		out = append(out, fmt.Sprintf("vector %q: expected %s, got %s", f.Name, capText(f.Expected), capText(f.Actual)))
-	}
-	return out
-}
-
-// compareRuns is the determinism check: the reversed run must have no failures
-// and the same behavior hash as the first run.
-func compareRuns(hashA, hashB string, failsB []verify.VectorFailure) []string {
-	var p []string
-	for _, s := range describeFailures(failsB) {
-		p = append(p, "reversed run: "+s)
-	}
-	if hashA != hashB {
-		p = append(p, "behavior hash differs between the forward and the reversed run")
-	}
-	return p
-}
-
-// mutantProblems reports a mutant that no vector kills.
-func mutantProblems(failsM []verify.VectorFailure) []string {
-	if len(failsM) == 0 {
-		return []string{"mutant survives: no vector fails against it"}
-	}
-	return nil
-}
-
-func reverseSuite(s vector.Suite) vector.Suite {
-	r := make(vector.Suite, len(s))
-	for i, v := range s {
-		r[len(s)-1-i] = v
-	}
-	return r
-}
-
-func reverseResults(rs []plugin.Result) []plugin.Result {
-	r := make([]plugin.Result, len(rs))
-	for i, v := range rs {
-		r[len(rs)-1-i] = v
-	}
-	return r
-}
-
-// checkBody runs the three local checks (a: every vector passes, b:
-// determinism, c: the mutant fails a vector) and returns the problems found.
+// checkBody runs the three local checks (see CheckLocal).
 func checkBody(t *testing.T, c contract.Contract, suite vector.Suite, body, mutant []byte) []string {
 	t.Helper()
-	var problems []string
-	resA := runLocal(t, c, suite, body)
-	hashA, failsA, err := verify.Evaluate(suite, resA)
+	localGo(t)
+	problems, err := CheckLocal(c, suite, body, mutant)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range describeFailures(failsA) {
-		problems = append(problems, "body: "+s)
-	}
-	rev := reverseSuite(suite)
-	resB := reverseResults(runLocal(t, c, rev, body))
-	hashB, failsB, err := verify.Evaluate(suite, resB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	problems = append(problems, compareRuns(hashA, hashB, failsB)...)
-	_, failsM, err := verify.Evaluate(suite, runLocal(t, c, suite, mutant))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return append(problems, mutantProblems(failsM)...)
+	return problems
 }
 
 // parseFiles decodes contract and vector bytes.

@@ -42,6 +42,8 @@ type seedOpts struct {
 	dryRun     bool
 	maxLoad    float64
 
+	// ledger-local: root and paths reuse root and paths above.
+
 	// eval: the labelled pairs file and the id prefix.
 	pairs string
 	ids   string
@@ -69,6 +71,16 @@ func parseSeedArgs(args []string) (seedOpts, bool) {
 			}
 		}
 		return seedOpts{mode: "brief", role: args[1], root: args[2], paths: args[3:]}, true
+	case "--ledger-local":
+		if len(args) < 3 || args[1] == "" {
+			return seedOpts{}, false
+		}
+		for _, p := range args[2:] {
+			if p == "" || strings.HasPrefix(p, "-") {
+				return seedOpts{}, false
+			}
+		}
+		return seedOpts{mode: "ledger-local", root: args[1], paths: args[2:]}, true
 	case "--eval":
 		if len(args) != 2 && len(args) != 4 {
 			return seedOpts{}, false
@@ -178,6 +190,8 @@ func seedCommand(o seedOpts) (string, error) {
 		return seedCheck(o)
 	case "conventions":
 		return seedConventions(o.root)
+	case "ledger-local":
+		return seedLedgerLocal(o)
 	}
 	return seedBrief(o)
 }
@@ -374,6 +388,8 @@ type seedTarget interface {
 	// Served returns the served Go rendering of the function with hash, if any.
 	Served(ctx context.Context, hash string) (version int, body string, ok bool, err error)
 	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (server.StoreResult, error)
+	// SameSuite reports whether the vectors stored for hash equal suite.
+	SameSuite(ctx context.Context, hash string, suite vector.Suite) (bool, error)
 }
 
 // seedLookup is the lookup half of the service, for --eval.
@@ -427,6 +443,22 @@ func (t catalogTarget) Served(ctx context.Context, hash string) (int, string, bo
 		return 0, "", false, err
 	}
 	return r.Version, r.Body, true, nil
+}
+
+func (t catalogTarget) SameSuite(ctx context.Context, hash string, suite vector.Suite) (bool, error) {
+	stored, err := t.store.Vectors(ctx, hash)
+	if err != nil {
+		return false, err
+	}
+	a, err := catalog.SuiteDigest(stored)
+	if err != nil {
+		return false, err
+	}
+	b, err := catalog.SuiteDigest(suite)
+	if err != nil {
+		return false, err
+	}
+	return a == b, nil
 }
 
 func (t catalogTarget) Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (server.StoreResult, error) {
@@ -521,15 +553,35 @@ type seedItem struct {
 	key   contract.IntentKey
 	suite vector.Suite
 	body  []byte
+	// unproven is why the ledger does not prove local verification, or "".
+	unproven string
 }
+
+// seedUsageError is a selection the operator must correct (exit 2).
+type seedUsageError struct{ msg string }
+
+func (e *seedUsageError) Error() string { return e.msg }
 
 // seedSelect returns the entries of the batch (or the --only paths) in catalog
 // order, minus dropped entries and, unless includeCal, calibration entries.
 func seedSelect(entries []seed.Entry, o seedOpts) ([]seed.Entry, error) {
+	var cal, plain int
 	for _, p := range o.only {
-		if !slices.ContainsFunc(entries, func(e seed.Entry) bool { return e.Path == p }) {
+		i := slices.IndexFunc(entries, func(e seed.Entry) bool { return e.Path == p })
+		if i < 0 {
 			return nil, fmt.Errorf("%s is not in the catalog", p)
 		}
+		if entries[i].Calibration {
+			cal++
+		} else {
+			plain++
+		}
+	}
+	if cal > 0 && !o.includeCal {
+		return nil, &seedUsageError{"--only names a calibration entry: add --include-calibration (calibration entries are seeded on their own)"}
+	}
+	if cal > 0 && plain > 0 {
+		return nil, &seedUsageError{"--only mixes calibration and non-calibration entries: seed them in separate runs"}
 	}
 	var out []seed.Entry
 	for _, e := range entries {
@@ -553,12 +605,11 @@ func seedSelect(entries []seed.Entry, o seedOpts) ([]seed.Entry, error) {
 
 // seedGate loads the library and checks the selected entries as complete. Any
 // problem returns before anything touches the database.
-func seedGate(o seedOpts) ([]seedItem, []string) {
+func seedGate(o seedOpts) (items []seedItem, probs []string, usage bool) {
 	cat, err := seed.LoadCatalog(filepath.Join(o.root, "catalog.json"))
 	if err != nil {
-		return nil, []string{err.Error()}
+		return nil, []string{err.Error()}, false
 	}
-	var probs []string
 	for _, e := range seed.CheckCatalog(cat) {
 		probs = append(probs, "catalog: "+e.Error())
 	}
@@ -567,13 +618,15 @@ func seedGate(o seedOpts) ([]seedItem, []string) {
 	}
 	entries, err := seed.LoadEntries(o.root, cat, "")
 	if err != nil {
-		return nil, append(probs, err.Error())
+		return nil, append(probs, err.Error()), false
 	}
 	sel, err := seedSelect(entries, o)
 	if err != nil {
-		return nil, append(probs, err.Error())
+		var ue *seedUsageError
+		return nil, append(probs, err.Error()), errors.As(err, &ue)
 	}
-	var items []seedItem
+	// A ledger that cannot be read is already reported by CheckLedger above.
+	ledger, _ := seed.ReadLedger(filepath.Join(o.root, "ledger.jsonl"))
 	for _, e := range sel {
 		if errs := seed.Check(e, true); len(errs) > 0 {
 			for _, x := range errs {
@@ -596,9 +649,13 @@ func seedGate(o seedOpts) ([]seedItem, []string) {
 			probs = append(probs, e.Path+": vectors: "+err.Error())
 			continue
 		}
-		items = append(items, seedItem{path: e.Path, c: c, key: k, suite: suite, body: e.Body})
+		it := seedItem{path: e.Path, c: c, key: k, suite: suite, body: e.Body}
+		if err := seed.CheckProof(ledger, e.Path, seed.EntryDigest(e)); err != nil {
+			it.unproven = err.Error()
+		}
+		items = append(items, it)
 	}
-	return items, probs
+	return items, probs, false
 }
 
 type seedCounts struct{ seeded, skipped, differs, candidates, errors int }
@@ -609,19 +666,45 @@ func (n seedCounts) line() string {
 }
 
 func seedLoad(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.Writer) int {
-	items, probs := seedGate(o)
+	items, probs, usage := seedGate(o)
 	if len(probs) > 0 {
 		for _, p := range probs {
 			fmt.Fprintf(stderr, "fail %s\n", p)
 		}
 		fmt.Fprintf(stderr, "burrow: seed: %d problems, nothing stored\n", len(probs))
+		if usage {
+			return 2
+		}
 		return 1
+	}
+	unproven := 0
+	for _, it := range items {
+		if it.unproven != "" {
+			unproven++
+		}
 	}
 	if o.dryRun {
 		for _, it := range items {
 			fmt.Fprintf(stdout, "select %s %s\n", it.path, it.key)
 		}
+		for _, it := range items {
+			if it.unproven != "" {
+				fmt.Fprintf(stdout, "unproven %s: %s\n", it.path, it.unproven)
+			}
+		}
+		if unproven > 0 {
+			return 1
+		}
 		return 0
+	}
+	if unproven > 0 {
+		for _, it := range items {
+			if it.unproven != "" {
+				fmt.Fprintf(stderr, "fail %s: ledger does not prove local verification: %s\n", it.path, it.unproven)
+			}
+		}
+		fmt.Fprintf(stderr, "burrow: seed: %d entries unproven, nothing stored (run seed --ledger-local after the local check)\n", unproven)
+		return 1
 	}
 	tgt, closeFn, err := deps.open(ctx)
 	if err != nil {
@@ -676,6 +759,18 @@ func seedOne(ctx context.Context, o seedOpts, deps seedDeps, tgt seedTarget, it 
 		return 0
 	}
 	if ok {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seedServedTime)
+		same, err := tgt.SameSuite(sctx, it.key.Hash, it.suite)
+		cancel()
+		if err != nil {
+			fail(seedErrClass(err))
+			return 0
+		}
+		if !same {
+			n.errors++
+			fmt.Fprintf(stdout, "served-suite-differs %s v%d\n", it.key, v)
+			return 0
+		}
 		n.skipped++
 		if body == string(it.body) {
 			fmt.Fprintf(stdout, "skip served %s v%d\n", it.key, v)
@@ -947,4 +1042,82 @@ func seedSignals(sigs <-chan os.Signal, cancel func(), stderr io.Writer, kill fu
 	fmt.Fprintln(stderr, "interrupted twice, exiting")
 	kill()
 	exit(exitInterrupted)
+}
+
+// seedLedgerLocal re-runs the local check for the named paths (seed.Check as
+// complete, then the same local verification TestLibraryLocal runs: every
+// vector passes, the reversed run agrees, the mutant is killed) and appends a
+// local_pass and a mutant_killed line, both carrying the current EntryDigest,
+// for each path that passes. It touches no database. It is the controller's
+// step after implementers and adjudicators finish.
+func seedLedgerLocal(o seedOpts) (string, error) {
+	cat, err := seed.LoadCatalog(filepath.Join(o.root, "catalog.json"))
+	if err != nil {
+		return "", err
+	}
+	entries, err := seed.LoadEntries(o.root, cat, "")
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	var lines []string
+	bad := 0
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, p := range o.paths {
+		i := slices.IndexFunc(entries, func(e seed.Entry) bool { return e.Path == p })
+		if i < 0 {
+			fmt.Fprintf(&out, "fail %s: not in the catalog\n", p)
+			bad++
+			continue
+		}
+		e := entries[i]
+		if errs := seed.Check(e, true); len(errs) > 0 {
+			fmt.Fprintf(&out, "fail %s\n", errs[0].Error())
+			bad++
+			continue
+		}
+		c, cerr := contract.Load(bytes.NewReader(e.Contract))
+		suite, verr := vector.Load(bytes.NewReader(e.Vectors))
+		if cerr != nil || verr != nil {
+			fmt.Fprintf(&out, "fail %s: contract or vectors do not load\n", p)
+			bad++
+			continue
+		}
+		problems, err := seed.CheckLocal(c, suite, e.Body, e.Mutant)
+		if err != nil {
+			fmt.Fprintf(&out, "fail %s: local check could not run: %v\n", p, err)
+			bad++
+			continue
+		}
+		if len(problems) > 0 {
+			for _, pr := range problems {
+				fmt.Fprintf(&out, "fail %s: %s\n", p, pr)
+			}
+			bad++
+			continue
+		}
+		sha := seed.EntryDigest(e)
+		for _, ev := range []string{"local_pass", "mutant_killed"} {
+			b, _ := json.Marshal(seed.LedgerLine{Time: now, Path: p, Batch: e.Batch, Event: ev, Role: "controller", Model: "none", SHA256: sha})
+			lines = append(lines, string(b))
+		}
+		fmt.Fprintf(&out, "local_pass %s %s\nmutant_killed %s\n", p, sha[:12], p)
+	}
+	if len(lines) > 0 {
+		f, err := os.OpenFile(filepath.Join(o.root, "ledger.jsonl"), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+		if err != nil {
+			return out.String(), err
+		}
+		_, werr := f.WriteString(strings.Join(lines, "\n") + "\n")
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return out.String(), werr
+		}
+	}
+	if bad > 0 {
+		return out.String(), fmt.Errorf("seed ledger-local: %d paths failed", bad)
+	}
+	return out.String(), nil
 }

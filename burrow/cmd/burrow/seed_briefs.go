@@ -67,6 +67,8 @@ Rules:
 - The mutant is the real body with one plausible bug (an off by one boundary, a flipped comparison, a dropped edge
   case, a wrong constant) changing 1 to 3 lines.
 - Both files must pass the generated-body rules in the conventions below.
+- No package-level var declarations at all (single, grouped or "var _ ="): use const, type and func only, and
+  keep every variable local to a function. The seed check rejects the file otherwise.
 - Your report lists every file you read.
 
 Path: %PATH%

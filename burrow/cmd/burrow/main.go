@@ -38,6 +38,7 @@ const usage = `usage: burrow <command>
   seed --check [--complete] [--vectors-dir DIR] <root>
   seed [--batch N | --only PATH...] [--include-calibration] [--dry-run] [--max-load F] <root>   (exit 4: deferred by load)
   seed --eval <pairs.json> [--ids PREFIX]
+  seed --ledger-local <root> <key path>...   (re-runs the local check, appends local_pass and mutant_killed with the sha256)
   seed --conventions <root>/<path>
   seed --brief author|implementer|adjudicator <root> <key path>...
   verdicts [--clear] [--verifier NAME]
