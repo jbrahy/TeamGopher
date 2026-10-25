@@ -293,7 +293,7 @@ func TestGenerateProposerRetrySucceeds(t *testing.T) {
 
 func TestGenerateProposerLosesToCaller(t *testing.T) {
 	g := newGenEnv(t)
-	proposed := g.suite[:1]
+	proposed := g.suite
 	w := &fakeWriter{}
 	w.proposeScript = func(int, generate.ProposeRequest) (vector.Suite, error) {
 		// a caller stores its own suite while the model is thinking
