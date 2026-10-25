@@ -178,7 +178,7 @@ func TestGateBundleFilePaths(t *testing.T) {
 		{"glue before root", func(m map[string]any) {
 			f := files(m)
 			f[0], f[1] = f[1], f[0]
-		}, "root"},
+		}, "files[0] is not the root"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
