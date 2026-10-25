@@ -1,7 +1,6 @@
 package gate
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
@@ -10,7 +9,9 @@ import (
 	"fmt"
 	"math/bits"
 	"math/rand/v2"
+	"slices"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/vector"
@@ -29,6 +30,14 @@ const (
 	maxTotalBytes = 512 * 1024
 	maxRedraws    = 10
 	maxInt        = 1 << 53
+
+	// Draw budgets, in value nodes. Requester types are untrusted and can nest
+	// 32 deep, so a draw stops growing once its budget is spent and the rest of
+	// the value is minimal (empty collection, zero scalar, null optional).
+	rowNodes    = 300    // per row, split evenly across the input positions
+	minPosNodes = 100    // floor of the per-position share
+	edgeNodes   = 32     // per filler value inside an edge row
+	totalNodes  = 500000 // per Generate call, drawn rows and edge values together
 )
 
 // Seed derives the generator seed from the requester's intent hash: the first 8
@@ -43,35 +52,57 @@ func Seed(keyHash string) uint64 {
 // seed and n give the same rows. Every row is checked against the vector shape
 // rules and a failing row is an error.
 func Generate(inputs []contract.Type, seed uint64, n int) ([][]json.RawMessage, error) {
-	g := &gen{src: rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)}
+	rows, _, err := GenerateWithStats(inputs, seed, n)
+	return rows, err
+}
+
+// Stats reports what Generate left out.
+type Stats struct {
+	// SkippedEdges counts edge rows dropped because they exceeded the row cap.
+	SkippedEdges int
+}
+
+// GenerateWithStats is Generate that also reports skipped edge rows.
+func GenerateWithStats(inputs []contract.Type, seed uint64, n int) ([][]json.RawMessage, Stats, error) {
+	return generate(inputs, seed, n, maxRowBytes)
+}
+
+func generate(inputs []contract.Type, seed uint64, n int, rowCap int) ([][]json.RawMessage, Stats, error) {
+	var stats Stats
+	g := &gen{src: rand.NewPCG(seed, seed^0x9e3779b97f4a7c15), total: totalNodes}
+	if len(inputs) > 0 {
+		g.perPos = max(rowNodes/len(inputs), minPosNodes)
+	}
 	rows := make([][]json.RawMessage, 0, n)
 	total := 0
-	add := func(vals []any) error {
+	add := func(vals []any) (bool, error) {
 		row, size, err := encodeRow(vals)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if size > maxRowBytes {
-			vals = minimalRow(inputs)
-			if row, size, err = encodeRow(vals); err != nil {
-				return err
-			}
-		}
-		if total+size > maxTotalBytes {
-			if row, size, err = encodeRow(minimalRow(inputs)); err != nil {
-				return err
-			}
-			if total+size > maxTotalBytes {
-				return errors.New("generated rows exceed the total size cap")
-			}
+		if size > rowCap || total+size > maxTotalBytes {
+			return false, nil
 		}
 		total += size
 		rows = append(rows, row)
+		return true, nil
+	}
+	addOrMinimal := func(vals []any) error {
+		ok, err := add(vals)
+		if err != nil || ok {
+			return err
+		}
+		if ok, err = add(minimalRow(inputs)); err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("generated rows exceed the size caps")
+		}
 		return nil
 	}
 
 	base := g.row(inputs)
-	if size := rowSize(base); size > maxRowBytes {
+	if rowSize(base) > rowCap {
 		base = minimalRow(inputs)
 	}
 	for i := range inputs {
@@ -81,27 +112,31 @@ func Generate(inputs []contract.Type, seed uint64, n int) ([][]json.RawMessage, 
 			}
 			vals := append([]any(nil), base...)
 			vals[i] = e
-			if err := add(vals); err != nil {
-				return nil, err
+			ok, err := add(vals)
+			if err != nil {
+				return nil, stats, err
+			}
+			if !ok {
+				stats.SkippedEdges++
 			}
 		}
 	}
 	for len(rows) < n {
 		vals := g.row(inputs)
-		for try := 0; rowSize(vals) > maxRowBytes && try < maxRedraws; try++ {
+		for try := 0; rowSize(vals) > rowCap && try < maxRedraws; try++ {
 			vals = g.row(inputs)
 		}
-		if rowSize(vals) > maxRowBytes {
+		if rowSize(vals) > rowCap {
 			vals = base
 		}
-		if err := add(vals); err != nil {
-			return nil, err
+		if err := addOrMinimal(vals); err != nil {
+			return nil, stats, err
 		}
 	}
 	if err := checkRows(inputs, rows); err != nil {
-		return nil, err
+		return nil, stats, err
 	}
-	return rows, nil
+	return rows, stats, nil
 }
 
 // checkRows runs the vector input shape rules on every row.
@@ -141,20 +176,100 @@ func rowSize(vals []any) int {
 	return size
 }
 
+// marshal encodes a drawn value as compact JSON with sorted object keys and no
+// HTML escaping. It handles only the types the generator produces.
 func marshal(v any) (json.RawMessage, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
+	return appendValue(nil, v)
+}
+
+func appendValue(b []byte, v any) ([]byte, error) {
+	switch x := v.(type) {
+	case nil:
+		return append(b, "null"...), nil
+	case json.Number:
+		return append(b, x...), nil
+	case bool:
+		return strconv.AppendBool(b, x), nil
+	case string:
+		return appendString(b, x), nil
+	case []any:
+		b = append(b, '[')
+		for i, e := range x {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			var err error
+			if b, err = appendValue(b, e); err != nil {
+				return nil, err
+			}
+		}
+		return append(b, ']'), nil
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		b = append(b, '{')
+		for i, k := range keys {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = appendString(b, k)
+			b = append(b, ':')
+			var err error
+			if b, err = appendValue(b, x[k]); err != nil {
+				return nil, err
+			}
+		}
+		return append(b, '}'), nil
 	}
-	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+	return nil, fmt.Errorf("cannot encode %T", v)
+}
+
+// appendString writes s as a JSON string: quote, backslash, \n, \r, \t and
+// other control characters escaped, everything else (including non-ASCII) raw.
+func appendString(b []byte, s string) []byte {
+	const hex = "0123456789abcdef"
+	b = append(b, '"')
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			b = append(b, '\\', byte(r))
+		case r == '\n':
+			b = append(b, '\\', 'n')
+		case r == '\r':
+			b = append(b, '\\', 'r')
+		case r == '\t':
+			b = append(b, '\\', 't')
+		case r < 0x20:
+			b = append(b, '\\', 'u', '0', '0', hex[r>>4], hex[r&15])
+		default:
+			b = utf8.AppendRune(b, r)
+		}
+	}
+	return append(b, '"')
 }
 
 // gen draws from PCG directly with its own bounded-integer reduction, so rows
 // depend only on the PCG algorithm and not on math/rand/v2 helper methods.
 type gen struct {
-	src *rand.PCG
+	src    *rand.PCG
+	perPos int // node budget given to each position's draw
+	budget int // nodes left in the current draw
+	total  int // nodes left in this Generate call
+}
+
+// edgeDraw draws a small filler value for an edge row.
+func (g *gen) edgeDraw(t contract.Type, depth int) any {
+	g.budget = edgeNodes
+	return g.value(t, depth)
+}
+
+// draw is value with a fresh per-position budget.
+func (g *gen) draw(t contract.Type, depth int) any {
+	g.budget = g.perPos
+	return g.value(t, depth)
 }
 
 // below returns a value in [0, n).
@@ -173,12 +288,17 @@ func (g *gen) pct(p int) bool { return g.below(100) < uint64(p) }
 func (g *gen) row(types []contract.Type) []any {
 	vals := make([]any, len(types))
 	for i, t := range types {
-		vals[i] = g.value(t, 0)
+		vals[i] = g.draw(t, 0)
 	}
 	return vals
 }
 
 func (g *gen) value(t contract.Type, depth int) any {
+	if g.budget <= 0 || g.total <= 0 {
+		return minimal(t)
+	}
+	g.budget--
+	g.total--
 	switch t.Kind {
 	case contract.KindInt64:
 		return g.int64()
@@ -194,7 +314,7 @@ func (g *gen) value(t contract.Type, depth int) any {
 		return g.list(*t.Elem, depth)
 	case contract.KindMap:
 		m := map[string]any{}
-		for k := g.rng(0, 8); k > 0; k-- {
+		for k := min(g.rng(0, 8), listCap(depth)); k > 0; k-- {
 			m[g.str()] = g.value(*t.Elem, depth+1)
 		}
 		return m
@@ -319,8 +439,10 @@ func listCap(depth int) int64 {
 		return 32
 	case 1:
 		return 8
+	case 2:
+		return 3
 	}
-	return 3
+	return 2
 }
 
 func (g *gen) list(elem contract.Type, depth int) []any {
@@ -367,26 +489,33 @@ func (g *gen) edges(t contract.Type, base any, depth int) []any {
 	case contract.KindBool:
 		return []any{true, false}
 	case contract.KindList:
+		ee := g.edges(*t.Elem, nil, depth+1)
 		out := []any{[]any{}}
-		for _, k := range []int{1, 3} {
-			l := make([]any, k)
-			for i := range l {
-				l[i] = g.value(*t.Elem, depth+1)
-			}
-			out = append(out, l)
+		for _, e := range ee {
+			out = append(out, []any{e})
+		}
+		if len(ee) > 0 {
+			out = append(out, []any{ee[len(ee)-1], ee[(len(ee)+len(ee)-2)%len(ee)], ee[0]})
+		}
+		return append(out, []any{g.edgeDraw(*t.Elem, depth+1), g.edgeDraw(*t.Elem, depth+1), g.edgeDraw(*t.Elem, depth+1)})
+	case contract.KindMap:
+		out := []any{map[string]any{}}
+		for _, e := range g.edges(*t.Elem, nil, depth+1) {
+			out = append(out, map[string]any{g.str(): e})
 		}
 		return out
-	case contract.KindMap:
-		return []any{map[string]any{}, map[string]any{g.str(): g.value(*t.Elem, depth+1)}}
 	case contract.KindOptional:
 		inner := base
 		if inner == nil {
-			inner = g.value(*t.Elem, depth)
+			inner = g.draw(*t.Elem, depth)
 		}
 		out := []any{nil}
 		return append(out, g.edges(*t.Elem, inner, depth)...)
 	case contract.KindRecord:
 		b, _ := base.(map[string]any)
+		if b == nil {
+			b, _ = g.draw(t, depth).(map[string]any)
+		}
 		var out []any
 		for _, f := range t.Fields {
 			for _, e := range g.edges(f.Type, b[f.Name], depth) {

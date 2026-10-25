@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TeamGopher/burrow/contract"
 )
@@ -64,7 +65,7 @@ func TestGenerateDeterministic(t *testing.T) {
 }
 
 func TestGenerateGolden(t *testing.T) {
-	const want = "fe01a5e33184fd612fe8d8ae18b561485fb80e22e4290d242d0952b9f8319854"
+	const want = "e3226acb844b89cb4013302985f5dd66f67634cb42bac313edcb83006ead4f9f"
 	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>")
 	rows := mustGen(t, types, 20261025, CrossCheckInputs)
 	var buf bytes.Buffer
@@ -406,5 +407,150 @@ func TestGenerateReturnsShapeError(t *testing.T) {
 	badMap := contract.Type{Kind: contract.KindMap, Key: &i64, Elem: &str}
 	if _, err := Generate([]contract.Type{badMap}, 1, 10); err == nil {
 		t.Fatal("generator output that fails the shape check was returned")
+	}
+}
+
+func nest(open, inner string, depth int) string {
+	return strings.Repeat(open, depth) + inner + strings.Repeat(">", depth)
+}
+
+// genWithin runs Generate and fails the test if it takes over a second.
+func genWithin(t *testing.T, types []contract.Type) [][]json.RawMessage {
+	t.Helper()
+	type result struct {
+		rows [][]json.RawMessage
+		err  error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		rows, err := Generate(types, 5, CrossCheckInputs)
+		ch <- result{rows, err}
+	}()
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		return r.rows
+	case <-time.After(time.Second):
+		t.Fatal("generation did not finish within 1 s")
+	}
+	return nil
+}
+
+func TestGenerateDeepTypesBounded(t *testing.T) {
+	cases := map[string]string{
+		"maps6":         nest("map<string,", "int64", 6),
+		"maps8":         nest("map<string,", "int64", 8),
+		"maps32":        nest("map<string,", "int64", 32),
+		"lists10":       nest("list<", "int64", 10),
+		"lists32":       nest("list<", "int64", 32),
+		"recordOfMaps":  "record{a:map<string,map<string,map<string,string>>>,b:map<string,list<map<string,int64>>>}",
+		"listListMap":   "list<list<map<string,list<string>>>>",
+		"optionalLists": strings.Repeat("optional<list<", 12) + "string" + strings.Repeat(">>", 12),
+		"mapRecords":    "map<string,record{x:int64,y:map<string,record{x:int64,y:map<string,string>}>}>",
+	}
+	for name, spec := range cases {
+		t.Run(name, func(t *testing.T) {
+			types := mustTypes(t, spec)
+			rows := genWithin(t, types)
+			total := 0
+			for _, r := range rows {
+				for _, c := range r {
+					total += len(c)
+				}
+			}
+			if total > 512*1024 {
+				t.Fatalf("total %d bytes over 512 KiB", total)
+			}
+			if err := checkRows(types, rows); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestGenerateSkipsOversizedEdges(t *testing.T) {
+	types := mustTypes(t, "list<string>", "int64")
+	skipped := 0
+	for seed := uint64(1); seed <= 20; seed++ {
+		rows, stats, err := generate(types, seed, 40, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 40 {
+			t.Fatalf("seed %d: got %d rows, want 40", seed, len(rows))
+		}
+		skipped += stats.SkippedEdges
+		for i, r := range rows {
+			size := 0
+			for _, c := range r {
+				size += len(c)
+			}
+			if size > 100 {
+				t.Fatalf("seed %d row %d is %d bytes over the 100 byte cap", seed, i, size)
+			}
+		}
+	}
+	if skipped == 0 {
+		t.Fatal("no edge skipped under a 100 byte row cap")
+	}
+	_, stats, err := GenerateWithStats(types, 3, 40)
+	if err != nil || stats.SkippedEdges != 0 {
+		t.Fatalf("default cap skipped %d edges, err %v", stats.SkippedEdges, err)
+	}
+}
+
+func TestGenerateElementEdgesInCollections(t *testing.T) {
+	rows := mustGen(t, mustTypes(t, "list<int64>", "map<string,int64>"), 13, CrossCheckInputs)
+	col := column(rows, 0)
+	for _, e := range []string{"0", "1", "-1", "-9007199254740992", "9007199254740992"} {
+		if !has(col, "["+e+"]") {
+			t.Errorf("list with sole element %s missing", e)
+		}
+	}
+	if !has(col, "[9007199254740992,-9007199254740992,0]") {
+		t.Error("list [max,min,0] missing")
+	}
+	mcol := column(rows, 1)
+	for _, e := range []string{"0", "1", "-1", "-9007199254740992", "9007199254740992"} {
+		found := false
+		for _, m := range mcol {
+			var mm map[string]json.Number
+			if err := json.Unmarshal([]byte(m), &mm); err != nil {
+				t.Fatal(err)
+			}
+			if len(mm) == 1 {
+				for _, v := range mm {
+					if v.String() == e {
+						found = true
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("one-key map with value %s missing", e)
+		}
+	}
+}
+
+func TestMarshalMatchesEncodingJSON(t *testing.T) {
+	v := map[string]any{
+		"b": []any{json.Number("1.5"), nil, true, "q\"\\\t\n\r\x01\x7f é日\U0001F600</>&"},
+		"a": map[string]any{},
+		"c": []any{},
+	}
+	got, err := marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.TrimRight(buf.String(), "\n"); string(got) != want {
+		t.Fatalf("marshal = %s, want %s", got, want)
 	}
 }
