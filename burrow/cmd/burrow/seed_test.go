@@ -341,6 +341,7 @@ func TestSeedArgs(t *testing.T) {
 	}
 }
 
+// TestRealLibraryIncomplete: every catalog row is either complete (ok) or still incomplete; none may fail.
 func TestRealLibraryIncomplete(t *testing.T) {
 	code, out, errs := runSeed("--check", filepath.Join("..", "..", "library"))
 	if code != 0 {
@@ -348,7 +349,7 @@ func TestRealLibraryIncomplete(t *testing.T) {
 	}
 	n := 0
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
-		if !strings.HasPrefix(l, "incomplete ") {
+		if !strings.HasPrefix(l, "incomplete ") && !strings.HasPrefix(l, "ok ") {
 			t.Fatalf("unexpected line %q", l)
 		}
 		n++
