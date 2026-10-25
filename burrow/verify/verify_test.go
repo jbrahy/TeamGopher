@@ -9,6 +9,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/vector"
 )
@@ -302,4 +305,39 @@ func TestDecideBehaviorMismatch(t *testing.T) {
 			t.Errorf("%s: status %q err %v", c.name, status, err)
 		}
 	}
+}
+
+func TestBuildProjectWithHelpers(t *testing.T) {
+	c := contract.Contract{Verb: "Convert", Object: "String.Root", Inputs: []contract.Param{{Name: "text", Type: "string"}},
+		Outputs: []string{"string"}}
+	hash := strings.Repeat("a", 64)
+	body := []byte("package main\n\nimport h \"burrowfn/h/" + hash + "\"\n\nfunc Run(in In) (Out, error) {\n\to, err := h.Run(h.In{Text: in.Text})\n\treturn Out{R0: o.R0}, err\n}\n")
+	hbody := []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Text}, nil }\n")
+	opt := Options{Helpers: []gocode.HelperSource{{Hash: hash, Contract: c, Body: hbody}}, Pins: []catalog.HelperPin{{Hash: hash}}}
+	proj, err := buildProject(gocode.Lang{}, c, body, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := proj.Files["h/"+hash+"/body.go"]; !ok {
+		t.Fatalf("project lacks the helper body: %v", proj.Files)
+	}
+	// a plain body takes the Lang path, where a helper import is refused
+	if _, err := buildProject(gocode.Lang{}, c, body, Options{}); !errors.Is(err, plugin.ErrInput) {
+		t.Fatalf("plain build of a helper import: %v", err)
+	}
+	// helpers are Go only
+	if _, err := buildProject(namedLang{"python"}, c, body, opt); !errors.Is(err, plugin.ErrInput) {
+		t.Fatalf("non-go build with helpers: %v", err)
+	}
+}
+
+type namedLang struct{ name string }
+
+func (n namedLang) Name() string                                { return n.name }
+func (namedLang) BodyFile() string                              { return "body" }
+func (namedLang) Lint([]byte) error                             { return nil }
+func (namedLang) Spec() plugin.RunSpec                          { return plugin.RunSpec{} }
+func (namedLang) Conventions(contract.Contract) (string, error) { return "", nil }
+func (namedLang) Generate(contract.Contract, []byte) (plugin.Project, error) {
+	return plugin.Project{}, nil
 }

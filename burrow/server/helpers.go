@@ -1,0 +1,252 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/plugin/langs"
+)
+
+// ErrHelperPinStale marks a store whose helper pin is not the served bundle version of that helper. Callers map it to
+// a conflict (409): look the helper up again and retry.
+var ErrHelperPinStale = errors.New("helper pin is not the served version")
+
+// HelperRef is one declared helper of a store request.
+type HelperRef struct{ Burrow, Pin string }
+
+// resolvedBundle is a store's checked closure.
+type resolvedBundle struct {
+	Pins    []catalog.HelperPin   // direct, sorted by hash
+	Sources []gocode.HelperSource // the whole closure for GenerateBundle
+	Version string                // the root's bundle version
+	Refs    []HelperRef           // the declared pins, sorted by bundle id
+}
+
+// fn is one function of a store's closure as the catalog serves it.
+type fn struct {
+	hash, body, contentHash, behaviorHash string
+	contract                              contract.Contract
+	version                               int
+	pins                                  []catalog.HelperPin // its own direct pins
+	direct                                bool
+	pin                                   string // the bundle version a parent's edge (or the request) stores for it
+	servable                              bool
+}
+
+func invalidHelpers(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
+}
+
+func short(hash string) string {
+	if len(hash) > 12 {
+		return hash[:12]
+	}
+	return hash
+}
+
+// zeroVersion lets ParsePin check an id alone.
+const zeroVersion = "bv1-0000000000000000000000000000000000000000000000000000000000000000"
+
+// resolveHelpers checks refs against body and resolves them against the catalog, all read-only: ParsePin each,
+// CheckHelperImports, no self pin, one version per function across the closure, a served closure, each pin equal to
+// the helper's served bundle version (computed with gate.CheckClosure over its stored closure), no function-level
+// cycle, and the caps. A request fault is ErrInvalid; a pin that is not served is ErrHelperPinStale.
+func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, body []byte, refs []HelperRef) (resolvedBundle, error) {
+	if len(refs) > gate.MaxDirectHelpers {
+		return resolvedBundle{}, invalidHelpers("helpers has more than %d entries", gate.MaxDirectHelpers)
+	}
+	hashes := make([]string, len(refs))
+	seen := map[string]bool{}
+	for i, r := range refs {
+		if _, err := gate.ParsePin(r.Burrow, zeroVersion); err != nil {
+			return resolvedBundle{}, invalidHelpers("helpers[%d].burrow is malformed", i)
+		}
+		if _, err := gate.ParsePin(r.Burrow, r.Pin); err != nil {
+			return resolvedBundle{}, invalidHelpers("helpers[%d].pin is malformed", i)
+		}
+		hashes[i] = r.Burrow[strings.LastIndexByte(r.Burrow, '@')+1:]
+		if seen[hashes[i]] {
+			return resolvedBundle{}, invalidHelpers("helpers[%d] is repeated", i)
+		}
+		seen[hashes[i]] = true
+		if hashes[i] == root.Hash {
+			return resolvedBundle{}, invalidHelpers("a function cannot be its own helper")
+		}
+	}
+	if _, err := gocode.CheckHelperImports(body, hashes); err != nil {
+		return resolvedBundle{}, fmt.Errorf("%w: body: %w", ErrInvalid, err)
+	}
+	stale := func(hash string) error {
+		return fmt.Errorf("%w: helper %s is not the served version; look it up again", ErrHelperPinStale, short(hash))
+	}
+
+	// Gather every function of the closure once. A function reached at two rendering versions, or with two different
+	// pins stored for it, is a version conflict.
+	fns := map[string]*fn{}
+	closures := make(map[string][]catalog.ClosureRow, len(refs))
+	add := func(f *fn) error {
+		if old := fns[f.hash]; old != nil {
+			if old.version != f.version || old.pin != "" && f.pin != "" && old.pin != f.pin {
+				return invalidHelpers("helper version conflict: %s is pinned at two versions", short(f.hash))
+			}
+			old.direct = old.direct || f.direct
+			if old.pin == "" {
+				old.pin = f.pin
+			}
+			return nil
+		}
+		fns[f.hash] = f
+		return nil
+	}
+	order := make([]int, len(refs))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(a, b int) bool { return hashes[order[a]] < hashes[order[b]] })
+	served := map[string]catalog.Rendering{}
+	for _, i := range order {
+		h := hashes[i]
+		r, err := s.Catalog.VerifiedBody(ctx, h, langs.Default)
+		if errors.Is(err, catalog.ErrNotFound) {
+			return resolvedBundle{}, stale(h)
+		}
+		if err != nil {
+			return resolvedBundle{}, fmt.Errorf("store load helper: %w", err)
+		}
+		c, err := s.Catalog.Get(ctx, h)
+		if err != nil {
+			return resolvedBundle{}, fmt.Errorf("store load helper contract: %w", err)
+		}
+		rows, err := s.Catalog.ClosureOf(ctx, h, r.Version)
+		if err != nil {
+			return resolvedBundle{}, fmt.Errorf("store load helper closure: %w", err)
+		}
+		served[h], closures[h] = r, rows
+		if err := add(&fn{hash: h, body: r.Body, contentHash: r.ContentHash, behaviorHash: r.BehaviorHash, contract: c,
+			version: r.Version, pins: r.Helpers, direct: true, pin: refs[i].Pin, servable: true}); err != nil {
+			return resolvedBundle{}, err
+		}
+		for _, row := range rows {
+			if err := add(&fn{hash: row.Hash, body: row.Body, contentHash: row.ContentHash, behaviorHash: row.BehaviorHash,
+				contract: row.Contract, version: row.Version, pins: row.Pins, pin: edgePin(rows, r.Helpers, row.Hash),
+				servable: row.Status == "verified" && row.Trusted && row.Lowest}); err != nil {
+				return resolvedBundle{}, err
+			}
+		}
+	}
+	if fns[root.Hash] != nil {
+		return resolvedBundle{}, invalidHelpers("helper cycle: the root function is reachable from its helpers")
+	}
+	for _, i := range order {
+		h := hashes[i]
+		for _, row := range closures[h] {
+			if !fns[row.Hash].servable {
+				return resolvedBundle{}, stale(row.Hash)
+			}
+		}
+	}
+
+	// Each pin must be the helper's served bundle version, computed over the helper's own stored closure.
+	build := func(rows []catalog.ClosureRow, direct map[string]bool) []gate.Helper {
+		out := make([]gate.Helper, 0, len(rows))
+		for _, row := range rows {
+			f := fns[row.Hash]
+			h := gate.Helper{Key: contract.IntentKey{Path: contract.IntentPath(f.contract.Verb, f.contract.Object), Hash: f.hash},
+				Contract: f.contract, Version: f.version, Body: f.body, ContentHash: f.contentHash, BehaviorHash: f.behaviorHash,
+				Pin: f.pin, Direct: direct[f.hash]}
+			for _, p := range f.pins {
+				h.Requires = append(h.Requires, p.Hash)
+			}
+			out = append(out, h)
+		}
+		return out
+	}
+	for _, i := range order {
+		h := hashes[i]
+		r := served[h]
+		var own []string
+		directOfH := map[string]bool{}
+		for _, p := range r.Helpers {
+			own = append(own, p.Hash)
+			directOfH[p.Hash] = true
+		}
+		v, err := gate.CheckClosure(h, r.Body, r.ContentHash, own, build(closures[h], directOfH))
+		if err != nil {
+			return resolvedBundle{}, invalidHelpers("helper %s: %s", short(h), err)
+		}
+		if v != refs[i].Pin {
+			return resolvedBundle{}, stale(h)
+		}
+	}
+
+	// The root: the union closure, the function-level cycle rule and the caps.
+	union := make([]catalog.ClosureRow, 0, len(fns))
+	directSet := map[string]bool{}
+	for _, h := range hashes {
+		directSet[h] = true
+	}
+	var all []string
+	for h := range fns {
+		all = append(all, h)
+	}
+	sort.Strings(all)
+	for _, h := range all {
+		union = append(union, catalog.ClosureRow{Hash: h})
+	}
+	sortedDirect := append([]string(nil), hashes...)
+	sort.Strings(sortedDirect)
+	helpers := build(union, directSet)
+	version, err := gate.CheckClosure(root.Hash, string(body), sha256Hex(body), sortedDirect, helpers)
+	if err != nil {
+		return resolvedBundle{}, invalidHelpers("%s", err)
+	}
+	if reaches, err := s.Catalog.ReachesFunction(ctx, sortedDirect, root.Hash); err != nil {
+		return resolvedBundle{}, fmt.Errorf("store check helper cycle: %w", err)
+	} else if reaches {
+		return resolvedBundle{}, invalidHelpers("helper cycle: the root function is reachable from its helpers")
+	}
+
+	out := resolvedBundle{Version: version, Refs: append([]HelperRef(nil), refs...)}
+	sort.Slice(out.Refs, func(a, b int) bool { return out.Refs[a].Burrow < out.Refs[b].Burrow })
+	for _, h := range all {
+		f := fns[h]
+		out.Sources = append(out.Sources, gocode.HelperSource{Hash: h, Contract: f.contract, Body: []byte(f.body)})
+	}
+	for _, i := range order {
+		f := fns[hashes[i]]
+		out.Pins = append(out.Pins, catalog.HelperPin{Hash: f.hash, Version: f.version, ContentHash: f.contentHash, BundleVersion: refs[i].Pin})
+	}
+	return out, nil
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// edgePin returns the bundle version a parent's edge stores for child, searching the direct helper's own pins and the
+// pins of the closure rows; empty when no edge names it.
+func edgePin(rows []catalog.ClosureRow, direct []catalog.HelperPin, child string) string {
+	for _, p := range direct {
+		if p.Hash == child {
+			return p.BundleVersion
+		}
+	}
+	for _, r := range rows {
+		for _, p := range r.Pins {
+			if p.Hash == child {
+				return p.BundleVersion
+			}
+		}
+	}
+	return ""
+}

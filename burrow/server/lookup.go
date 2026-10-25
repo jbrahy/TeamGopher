@@ -302,6 +302,10 @@ type StoreResult struct {
 	Failures   []FailureInfo
 	// Provenance echoes the request's provenance, nil when it had none.
 	Provenance *catalog.Provenance
+	// Helpers are the declared helper pins sorted by bundle id and BundleVersion is the stored rendering's bundle
+	// version, also for a candidate. Both are empty for a store without helpers.
+	Helpers       []HelperRef
+	BundleVersion string
 }
 
 // StoreInput is a Store request. Provenance is optional; when set it is
@@ -312,6 +316,8 @@ type StoreInput struct {
 	Body       []byte
 	Lang       string
 	Provenance *catalog.Provenance
+	// Helpers declares the pinned helper functions the Go body imports; see resolveHelpers.
+	Helpers []HelperRef
 }
 
 // Store saves the contract and vectors, verifies body, written in lang,
@@ -361,6 +367,20 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 		}
 	}
 	var opt verify.Options
+	var bundle resolvedBundle
+	if len(in.Helpers) > 0 {
+		if lang != langs.Default {
+			return StoreResult{}, fmt.Errorf("%w: helpers require lang %q", ErrInvalid, langs.Default)
+		}
+		k, err := c.Key()
+		if err != nil {
+			return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
+		}
+		if bundle, err = s.resolveHelpers(ctx, k, body, in.Helpers); err != nil {
+			return StoreResult{}, err
+		}
+		opt.Helpers, opt.Pins = bundle.Sources, bundle.Pins
+	}
 	if lang != langs.Default {
 		k, err := c.Key()
 		if err != nil {
@@ -385,8 +405,8 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 	if err := s.Catalog.PutVectors(ctx, key.Hash, suite); err != nil {
 		return StoreResult{}, fmt.Errorf("store vectors: %w", err)
 	}
-	res := StoreResult{Key: key.String(), Created: created, Provenance: in.Provenance}
-	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, lang, body, nil)
+	res := StoreResult{Key: key.String(), Created: created, Provenance: in.Provenance, Helpers: bundle.Refs, BundleVersion: bundle.Version}
+	prev, err := s.Catalog.FindVerifiedByBody(ctx, key.Hash, lang, body, bundle.Pins)
 	switch {
 	case err == nil:
 		res.Status, res.Version, res.Reused = prev.Status, prev.Version, true
@@ -430,6 +450,8 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 			s.embed(ctx, key.Hash, &res)
 		}
 		return res, nil
+	case errors.Is(err, catalog.ErrHelperCycle):
+		return StoreResult{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	case errors.Is(err, plugin.ErrContract):
 		return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)
 	case errors.Is(err, plugin.ErrInput):

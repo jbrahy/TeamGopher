@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/sandbox"
@@ -38,6 +39,10 @@ type Options struct {
 	// forward order), so state carried from one call to the next shows up. A body that differs between runs (map order, pointer
 	// values) is refused with ErrNondeterministic and nothing is stored.
 	Repeat bool
+	// Helpers are the functions of the bundle's closure (Go only): the project is built with gocode.GenerateBundle.
+	// Pins are the body's direct helper pins, stored with the rendering. Both are empty for a plain body.
+	Helpers []gocode.HelperSource
+	Pins    []catalog.HelperPin
 }
 
 // ErrNondeterministic is wrapped by the error VerifyLang returns when
@@ -129,6 +134,11 @@ func decide(behavior, expect string, fails []VectorFailure) (string, error) {
 // pass whose suite was replaced meanwhile (the error wraps
 // catalog.ErrSuiteChanged).
 func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang plugin.Language, hash string, body []byte, opt Options) (Outcome, error) {
+	return VerifyLangWith(ctx, st, r, lang, hash, body, opt)
+}
+
+// VerifyLangWith is VerifyLang over any Runner; tests use it with the local Go runner.
+func VerifyLangWith(ctx context.Context, st *catalog.Store, r Runner, lang plugin.Language, hash string, body []byte, opt Options) (Outcome, error) {
 	if len(body) >= catalog.MaxBodyBytes {
 		return Outcome{}, errors.New("body too large")
 	}
@@ -148,7 +158,7 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 	if err := suite.Validate(c); err != nil {
 		return Outcome{}, fmt.Errorf("stored vectors invalid: %w", err)
 	}
-	proj, err := lang.Generate(c, body)
+	proj, err := buildProject(lang, c, body, opt)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("generate project: %w", err)
 	}
@@ -156,7 +166,8 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 	if err != nil {
 		return Outcome{}, err
 	}
-	rend := catalog.Rendering{IntentHash: hash, Lang: lang.Name(), Body: string(body), BehaviorHash: behavior, Status: "candidate"}
+	rend := catalog.Rendering{IntentHash: hash, Lang: lang.Name(), Body: string(body), BehaviorHash: behavior, Status: "candidate",
+		Helpers: opt.Pins}
 	status, decideErr := decide(behavior, opt.ExpectBehavior, fails)
 	if status == "verified" && opt.Repeat {
 		again, againFails, err := runSuite(ctx, r, lang, proj, suite, true)
@@ -189,13 +200,24 @@ func VerifyLang(ctx context.Context, st *catalog.Store, r sandbox.Runner, lang p
 	return out, nil
 }
 
+// buildProject is lang.Generate for a plain body and gocode.GenerateBundle for one with helpers, which only Go has.
+func buildProject(lang plugin.Language, c contract.Contract, body []byte, opt Options) (plugin.Project, error) {
+	if len(opt.Helpers) == 0 && len(opt.Pins) == 0 {
+		return lang.Generate(c, body)
+	}
+	if lang.Name() != "go" {
+		return plugin.Project{}, plugin.InputError(errors.New("helpers require lang go"), false)
+	}
+	return gocode.GenerateBundle(c, body, opt.Helpers)
+}
+
 // runSuite runs proj once in r with a fresh nonce and evaluates the results
 // against suite. With reverse, the vectors are sent in reverse order and the
 // results are put back in suite order before they are evaluated, so the
 // behavior hash is over the canonical forward order and state a body carries
 // from one call to the next shows up as a different result for some vector.
 // A compile, sandbox or output-parsing error is returned as is.
-func runSuite(ctx context.Context, r sandbox.Runner, lang plugin.Language, proj plugin.Project, suite vector.Suite, reverse bool) (string, []VectorFailure, error) {
+func runSuite(ctx context.Context, r Runner, lang plugin.Language, proj plugin.Project, suite vector.Suite, reverse bool) (string, []VectorFailure, error) {
 	sent := suite
 	if reverse {
 		sent = slices.Clone(suite)
