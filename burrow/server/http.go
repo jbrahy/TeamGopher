@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -358,7 +359,7 @@ type bundleFileJSON struct {
 
 func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
 	var req lookupRequest
-	if !decodeRequest(w, r, &req) {
+	if !decodeExact(w, r, &req, "contract", "lang", "vectors", "burrow", "pin") {
 		return
 	}
 	if len(req.Vectors) == 0 || string(req.Vectors) == "null" {
@@ -594,7 +595,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		Lang       *string         `json:"lang"`
 		Provenance json.RawMessage `json:"provenance"`
 	}
-	if !decodeRequest(w, r, &req) {
+	if !decodeExact(w, r, &req, "contract", "vectors", "body", "lang", "provenance") {
 		return
 	}
 	lang, ok := requestLang(w, req.Lang)
@@ -868,7 +869,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		Correlation *string         `json:"correlation"`
 		Provenance  json.RawMessage `json:"provenance"`
 	}
-	if !decodeRequest(w, r, &req) {
+	if !decodeExact(w, r, &req, "contract", "lang", "vectors", "correlation", "provenance") {
 		return
 	}
 	if req.Lang == nil || *req.Lang == "" {
@@ -1012,6 +1013,12 @@ func loadContract(w http.ResponseWriter, raw json.RawMessage) (contract.Contract
 // decodes one JSON object strictly into dst. It writes the error response and
 // returns false on any problem.
 func decodeRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return decodeExact(w, r, dst)
+}
+
+// decodeExact is decodeRequest that, given the field names of dst, also refuses a top-level key that appears twice
+// or is not exactly one of fields (encoding/json takes the last duplicate and matches names case-insensitively).
+func decodeExact(w http.ResponseWriter, r *http.Request, dst any, fields ...string) bool {
 	if !jsonContentType(r.Header.Get("Content-Type")) {
 		setClass(w, "unsupported_media_type")
 		writeError(w, http.StatusUnsupportedMediaType, "invalid_request", "content type must be application/json")
@@ -1038,7 +1045,42 @@ func decodeRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
 		writeInvalid(w, "decode request: unexpected data after json object")
 		return false
 	}
+	if len(fields) > 0 {
+		if err := checkTopKeys(b, fields); err != nil {
+			writeInvalid(w, "decode request: "+err.Error())
+			return false
+		}
+	}
 	return true
+}
+
+// checkTopKeys scans the top-level object of the valid JSON b: every key must be one of fields, exact-case, at most
+// once. Anything but an object is left to the caller.
+func checkTopKeys(b []byte, fields []string) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return err
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		kt, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key := kt.(string)
+		if seen[key] {
+			return fmt.Errorf("duplicate key %q", key)
+		}
+		seen[key] = true
+		if !slices.Contains(fields, key) {
+			return fmt.Errorf("unknown field %q (field names are lowercase and exact)", key)
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func jsonContentType(v string) bool {

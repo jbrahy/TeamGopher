@@ -2692,6 +2692,63 @@ func TestGenerateProvenanceField(t *testing.T) {
 	}
 }
 
+// A duplicate top-level key or one that differs from a field only by case never decides the mode or a field:
+// encoding/json would take the last duplicate and match keys case-insensitively.
+func TestTopLevelKeysExact400(t *testing.T) {
+	api, gates := gateAPI(t)
+	var stores []StoreInput
+	api.storeIn = func(_ context.Context, in StoreInput) (StoreResult, error) {
+		stores = append(stores, in)
+		return StoreResult{Key: "k@bc103e9a75b9", Status: "verified", Version: 1}, nil
+	}
+	var gens []GenerateInput
+	api.gen = func(_ context.Context, in GenerateInput) (GenerateStartInfo, error) {
+		gens = append(gens, in)
+		return GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued", VectorsSource: "model"}, nil
+	}
+	h, _ := testHandler(api)
+	vecs := gateVectors(gateHappy, gateFailure)
+	prov := `{"project":"p","run_id":"r","leaf_id":"l"}`
+	cut := func(body string) string { return strings.TrimSuffix(body, "}") }
+	for name, tc := range map[string][2]string{
+		"lookup duplicate vectors":  {"/v1/lookup", gateBody(vecs, `,"vectors":null`)},
+		"lookup case vectors":       {"/v1/lookup", gateBody(vecs, `,"VECTORS":null`)},
+		"lookup duplicate contract": {"/v1/lookup", gateBody(vecs, `,"contract":null`)},
+		"lookup case pin":           {"/v1/lookup", gateBody(vecs, `,"Pin":null`)},
+		"store duplicate prov":      {"/v1/store", cut(provBody(prov)) + `,"provenance":null}`},
+		"store case prov":           {"/v1/store", cut(provBody(prov)) + `,"Provenance":null}`},
+		"store case body":           {"/v1/store", cut(storeBody("b")) + `,"Body":"c"}`},
+		"generate duplicate prov":   {"/v1/generate", genBody(`,"provenance":` + prov + `,"provenance":null`)},
+		"generate case prov":        {"/v1/generate", genBody(`,"provenance":` + prov + `,"Provenance":null`)},
+		"generate case vectors":     {"/v1/generate", genBody(`,"Vectors":null`)},
+	} {
+		msg := wantError(t, do(h, "POST", tc[0], tc[1], nil), 400, "invalid_request")
+		if !strings.Contains(msg, "duplicate key") && !strings.Contains(msg, "lowercase and exact") {
+			t.Errorf("%s: msg %q", name, msg)
+		}
+	}
+	if len(*gates) != 0 || len(stores) != 0 || len(gens) != 0 {
+		t.Fatalf("an ambiguous request reached the service: %d %d %d", len(*gates), len(stores), len(gens))
+	}
+	// the normal requests are unchanged
+	if rec := do(h, "POST", "/v1/lookup", gateBody(vecs, ""), nil); rec.Code != 200 || len(*gates) != 1 {
+		t.Fatalf("gate lookup: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "POST", "/v1/store", provBody(prov), nil); rec.Code != 200 || len(stores) != 1 || stores[0].Provenance == nil {
+		t.Fatalf("store: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "POST", "/v1/generate", genBody(`,"provenance":`+prov), nil); rec.Code != 202 || len(gens) != 1 {
+		t.Fatalf("generate: %d %s", rec.Code, rec.Body)
+	}
+	legacy := okAPI()
+	legacy.gate = noGate(t)
+	lh, _ := testHandler(legacy)
+	if rec := do(lh, "POST", "/v1/lookup", `{"contract":`+gateContractJSON+`,"vectors":null}`, nil); rec.Code != 200 {
+		t.Fatalf("legacy lookup: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, do(lh, "POST", "/v1/lookup", `{"contract":`+gateContractJSON+`,"vectors":null,"vectors":null}`, nil), 400, "invalid_request")
+}
+
 func TestGetProvenanceArray(t *testing.T) {
 	at := time.Date(2026, 10, 25, 18, 30, 0, 0, time.FixedZone("x", 3600))
 	for _, recs := range [][]catalog.ProvenanceRecord{nil, {
