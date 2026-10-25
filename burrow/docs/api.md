@@ -618,3 +618,116 @@ In plain words. Burrow never serves code that was checked only by tests nobody t
   verdicts, `burrow vectors --replace <key> <vectors.json>` replaces a stored suite while the function has no verified
   rendering. A `nomatch` verdict stays cached until it is cleared or `llm.PromptVersion` changes (the cache key
   includes the prompt version), so a wrong `nomatch` needs `burrow verdicts --clear`.
+
+## Go client
+
+Import `github.com/TeamGopher/burrow/client`. It is a package of the main Burrow module, not a module of its own, and it
+compiles only the standard library plus Burrow's `contract` and `vector` packages (a test keeps that import set
+honest). The repository is private: set `GOPRIVATE=github.com/TeamGopher` and fetch over SSH, or use a `replace` to a local
+checkout. Burrow has no tag yet, so pin a commit.
+
+```go
+cl, err := client.NewFromTokenFile("http://127.0.0.1:8085", "/etc/burrow-token/token")
+res, err := cl.Lookup(ctx, c, "go")
+switch res.Origin() {
+case client.OriginReused: // res.Rendering is a verified body; call it in res.Contract's input order
+case client.OriginNotEligible:
+case client.OriginLookupMissed: // start Generate for a pure contract
+}
+```
+
+`NewFromTokenFile(baseURL, path, opts...)` reads the token with `ReadTokenFile`, which refuses a symlink, a file that
+is not regular, a file readable or writable by others, and a token outside 32 to 4096 printable ASCII bytes.
+`New(baseURL, token, opts...)` takes the token directly. Options: `WithHTTPClient`, `WithBackoff` (no arguments turns
+retries off), `WithPolling(interval, limit)` for `Wait`.
+
+| Method | Endpoint | Retried |
+|---|---|---|
+| `Health` | `GET /healthz` | yes |
+| `Lookup(ctx, contract, lang)` | `POST /v1/lookup` | yes |
+| `Store(ctx, StoreRequest)` | `POST /v1/store` | never |
+| `GetFunction(ctx, key, lang)` | `GET /v1/functions/{key}/{lang}` | yes |
+| `Vectors(ctx, key)` | `GET /v1/functions/{key}/vectors` | yes |
+| `ConfirmVectors(ctx, key, suiteSHA256)` | `POST /v1/functions/{key}/vectors/confirm` | yes |
+| `Build(ctx, key, lang)` | `POST /v1/build` | yes |
+| `Generate(ctx, GenerateRequest)` | `POST /v1/generate` | yes |
+| `BuildStatus(ctx, id)` | `GET /v1/builds/{id}` | yes |
+| `Wait(ctx, id)` | polls `GET /v1/builds/{id}` | per poll |
+
+Retries apply only where a repeat is safe (a repeat build or generate POST returns the existing job) and only on 429,
+502 and transport errors, after 5 s, 15 s and 45 s, honoring `Retry-After` up to 60 s. `Store` is tried once because
+a store can run a sandbox verification and its 502 can follow a partial write.
+
+Timeouts are per attempt and are not retried: 7 minutes for `Lookup` and `Store`, 60 seconds for the other calls, 10
+seconds for `Health`, each also bounded by the caller's context. With no context deadline the worst case for `Lookup`
+is about 29 minutes (4 attempts of 7 minutes plus 65 s of waits). Pass a context with a deadline to bound a call
+tighter.
+
+`Wait` polls every 10 seconds for at most 185 minutes (180 plus a few minutes of slack, above the longest a generate job can queue and run). A job that ends
+`failed` is a result, not an error: `Wait` returns the status with a nil error, so read `Status` and `Error.Class`.
+`ErrWaitCapped` means the cap passed with the job still queued or running: the outcome is unknown, not failed, and
+the job can still finish. `Wait` does not treat `unconfirmed` specially: read the suite with `Vectors`, decide, and
+call `ConfirmVectors` with its `SuiteSHA256` (see "Trust model for generated code").
+
+Errors. A non-2xx answer with a valid envelope is a `*client.Error` with `Code`, `Message` (token redacted),
+`RequestID` (the id in the server log), `RetryAfter` (from a 429) and `StatusCode`. Match it with `errors.Is` against
+the sentinels `ErrInvalidRequest`, `ErrUnauthorized`, `ErrNotFound`, `ErrConflict`, `ErrBusy`, `ErrInternal` and
+`ErrUpstream`, or with `errors.As` for the fields. A response that does not match this document is a
+`*client.ProtocolError` (also `errors.Is(err, client.ErrProtocol)`): wrong status or content type, oversize, not one
+JSON value, an unknown or missing field, or a value that breaks a documented rule. Its `Reason` names a JSON path or a
+rule and never repeats response bytes. A key, language or id that cannot be sent safely is a `*client.ArgumentError`
+before any request is made.
+
+Strict decoding and compatibility. Responses are decoded strictly, so a field the client does not know is a
+`*ProtocolError`, not something silently ignored. The consequence: an additive server field needs a client update in
+the same Burrow commit. Callers pin a Burrow commit and update it when Burrow tells them a wire change landed (Burrow
+tells the GopherMind session about every wire change). The conformance suite below turns drift into a failing check.
+
+Token rules. A plain `http://` base URL is accepted only for a loopback host (127.0.0.0/8, `::1` or the name
+`localhost`, which the hosts file resolves); anything else needs `https://`. The client uses no proxy and follows no
+redirects, so the bearer token only ever goes to the address you gave it. The token lives in a redacting type, is
+absent from every error, `%v`, `%+v` and `%#v` output, and the package has no logger. Read it from a mode-600 file,
+never from argv, and do not print it.
+
+`LookupResult.Origin()` returns `reused`, `lookup_missed` or `not_eligible` by the mapping in "The `origin` mapping
+for GopherMind": `not_eligible` wins, then an exact or similar hit with a rendering and no `awaiting_confirmation` is
+`reused`, everything else (including a nil result) is `lookup_missed`. `built` is the caller's own value for a leaf it
+wrote itself; `Origin()` never returns it. Whether a body Burrow generated counts as `built` or `reused` is the
+caller's call.
+
+Stored order, repeated. After a hit, call the rendering with the stored `res.Contract.Inputs` order and read its
+results in the stored `res.Contract.Outputs` order, not the order you asked with.
+
+### Conformance suite and `scripts/run-conformance.sh`
+
+`go test github.com/TeamGopher/burrow/client/conformance` checks a live service against this document through the real
+client. The service listens on loopback on its own host, so run it on the box (a laptop tunnel is not a supported
+target). Variables, read once and never printed:
+
+| Variable | Meaning |
+|---|---|
+| `BURROW_URL` | base URL, for example `http://127.0.0.1:8085`; unset: every test skips |
+| `BURROW_TOKEN_FILE` | path of the mode-600 token file; unset: every test skips |
+| `BURROW_CONFORMANCE_MUTATE` | `1`: also run the mutation checks |
+| `BURROW_CONFORMANCE_QWEN` | `1`: also run the generate check; ignored unless `MUTATE` is `1` |
+| `BURROW_CONFORMANCE_STATE` | path of the qwen failure marker |
+| `BURROW_CONFORMANCE_QWEN_RETRY` | `1`: run the generate check although the marker exists |
+
+- Default (read-only): nothing is written. The miss lookup makes one embedder call and no qwen call.
+- `MUTATE`: also stores one throwaway function, `BurrowConformance.StoreProbe`, with the same contract, vectors and body
+  every run, so a repeat run reuses it and adds nothing. 0 qwen calls.
+- `QWEN` (needs `MUTATE`): also starts at most one generate job for `BurrowConformance.GenerateProbe`, worst case 4
+  qwen calls, and none once the probe is served (a read-only GET of its key comes first). A run whose job ends `failed`
+  writes the marker file; while it exists a qwen run refuses to POST, because the server starts a new job on every
+  repeat POST after a failure. Read the marker, then delete it or set `BURROW_CONFORMANCE_QWEN_RETRY=1`. A verified
+  job removes the marker.
+
+Burrow has no delete route, so the two probe functions stay in the catalog once stored.
+
+On the box, as `ubuntu`: `/srv/burrow/scripts/run-conformance.sh [--mutate] [--qwen]` builds the test binary from the
+checkout at `/srv/burrow` in the pinned golang image, runs it as `gophermind` against `http://127.0.0.1:8085` with
+`/etc/burrow-token/token`, and removes it on exit. It refuses to start a mutation or qwen run while the one-minute
+load is above 1.5, and `--qwen` without `--mutate`. `/srv/burrow/scripts/run-conformance.sh --example
+/absolute/path/contract.json` builds and runs `examples/goclient` once the same way, with `-no-generate`.
+`examples/goclient/main.go` is a worked example: lookup, origin, and on a miss `Generate`, `Wait` and the
+`unconfirmed` hand-off (exit 3, it never confirms a suite itself).
