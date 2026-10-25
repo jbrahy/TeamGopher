@@ -36,3 +36,17 @@ func TestOriginNeverBuilt(t *testing.T) {
 		}
 	}
 }
+
+func TestOriginEdgeCases(t *testing.T) {
+	var nilResult *LookupResult
+	if got := nilResult.Origin(); got != OriginLookupMissed {
+		t.Errorf("nil receiver: %s", got)
+	}
+	if got := (&LookupResult{}).Origin(); got != OriginNotEligible {
+		t.Errorf("zero value: %s", got)
+	}
+	hand := &LookupResult{Outcome: "exact", Eligible: true, AwaitingConfirmation: true, Rendering: &Rendering{}}
+	if got := hand.Origin(); got != OriginLookupMissed {
+		t.Errorf("awaiting confirmation with a rendering: %s", got)
+	}
+}

@@ -11,7 +11,7 @@ import (
 )
 
 func TestTokenType(t *testing.T) {
-	tk := token{v: "secret-value-1234567890"}
+	tk := *newToken("secret-value-1234567890")
 	for _, f := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%x"} {
 		for _, arg := range []any{tk, &tk, []token{tk}, struct{ T token }{tk}, map[string]token{"a": tk}} {
 			if out := fmt.Sprintf(f, arg); strings.Contains(out, "secret-value") {
@@ -85,6 +85,9 @@ func TestReadTokenFile(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "SECRET") {
 			t.Errorf("%s: error contains the content: %v", name, err)
+		}
+		if name == "symlink" && !strings.Contains(err.Error(), "symlink") {
+			t.Errorf("symlink refused for the wrong reason: %v", err)
 		}
 		if name != "directory" && name != "missing" && !strings.Contains(err.Error(), filepath.Base(p)) {
 			t.Errorf("%s: error does not name the path: %v", name, err)

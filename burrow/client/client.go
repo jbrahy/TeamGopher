@@ -3,6 +3,8 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,7 +31,7 @@ var defaultTimeouts = timeouts{lookup: 7 * time.Minute, store: 7 * time.Minute, 
 // Client calls one Burrow service. It is safe for concurrent use.
 type Client struct {
 	base         *url.URL
-	tok          token
+	tok          *token
 	hc           *http.Client
 	backoff      []time.Duration
 	pollInterval time.Duration
@@ -44,9 +46,12 @@ type Option func(*Client)
 
 // WithHTTPClient makes the client use hc's Transport, Jar and Timeout. hc is copied, not modified, and its
 // CheckRedirect is always replaced so that no redirect is followed. Use it to inject a transport (for example
-// with TLS settings); the default transport has no proxy.
+// with TLS settings); the default transport has no proxy. A nil hc is ignored and the default client is used.
 func WithHTTPClient(hc *http.Client) Option {
 	return func(c *Client) {
+		if hc == nil {
+			return
+		}
 		cp := *hc
 		c.hc = &cp
 	}
@@ -63,8 +68,16 @@ func WithPolling(interval, limit time.Duration) Option {
 }
 
 // New returns a client for baseURL (scheme and host, optional port, no path other than "/", no query, fragment or
-// userinfo). Plain http is accepted only for a loopback host. token must be 32 to 4096 printable ASCII bytes.
-// No error from New contains the token or the URL.
+// userinfo). Plain http is accepted only for a loopback host: an IP in 127.0.0.0/8 or ::1, or the name "localhost",
+// which is loopback by name only, so the hosts file decides where it points. token must be 32 to 4096 printable
+// ASCII bytes. No error from New contains the token or the URL.
+//
+// Timeouts apply per attempt, on top of the caller's context and only when earlier than its deadline: 7 minutes for
+// Lookup and Store, 60 seconds for the other calls, 10 seconds for Health. A retried call can therefore take
+// several attempts. With the default backoff (5 s, 15 s, 45 s) and no caller deadline the worst case is about
+// 29 minutes for Lookup (4 x 7 minutes + 65 s of waits; up to 31 if the server answers 429 with Retry-After of
+// 60 s each time) and about 5 minutes for the other retried calls; Store is never retried (7 minutes). Pass a
+// context with a deadline to bound a call tighter. A timeout is not retried.
 func New(baseURL, token string, opts ...Option) (*Client, error) {
 	base, err := parseBase(baseURL)
 	if err != nil {
@@ -74,7 +87,7 @@ func New(baseURL, token string, opts ...Option) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{
-		base: base, tok: tokenOf(token),
+		base: base, tok: newToken(token),
 		backoff:      []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second},
 		pollInterval: 10 * time.Second, waitCap: 185 * time.Minute,
 		timeouts: defaultTimeouts, sleep: sleepCtx, now: time.Now,
@@ -90,8 +103,6 @@ func New(baseURL, token string, opts ...Option) (*Client, error) {
 	c.hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return c, nil
 }
-
-func tokenOf(s string) token { return token{v: s} }
 
 // NewFromTokenFile reads the token with ReadTokenFile and calls New.
 func NewFromTokenFile(baseURL, path string, opts ...Option) (*Client, error) {
@@ -215,8 +226,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 // transportError is a failure to get any response. Its text names the route and the cause, never the URL, the
 // key or the token.
 type transportError struct {
-	op  string
-	msg string
+	op        string
+	msg       string
+	permanent bool // retrying cannot help: certificate, scheme or address errors
 }
 
 func (e *transportError) Error() string { return "burrow: " + e.op + ": request failed: " + e.msg }
@@ -272,7 +284,7 @@ func (c *Client) retryWait(err error, attempt int) (time.Duration, bool) {
 		return 0, false
 	}
 	var te *transportError
-	if errors.As(err, &te) {
+	if errors.As(err, &te) && !te.permanent {
 		return step, true
 	}
 	return 0, false
@@ -302,7 +314,7 @@ func (c *Client) once(ctx context.Context, op, method, target string, auth bool,
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if auth {
-		req.Header.Set("Authorization", "Bearer "+c.tok.v)
+		req.Header.Set("Authorization", "Bearer "+c.tok.value())
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
@@ -346,7 +358,31 @@ func (c *Client) failure(ctx, actx context.Context, op string, err error) error 
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return &transportError{op: op, msg: c.tok.redact(err.Error())}
+	return &transportError{op: op, msg: c.tok.scrub(err.Error()), permanent: isPermanent(err)}
+}
+
+// isPermanent reports transport errors that a retry cannot fix: certificate and TLS record errors, an http/https
+// mismatch, an unsupported scheme and malformed addresses. Connection refused, reset, EOF and timeouts are not.
+func isPermanent(err error) bool {
+	var (
+		unknown  x509.UnknownAuthorityError
+		invalid  x509.CertificateInvalidError
+		hostname x509.HostnameError
+		verify   *tls.CertificateVerificationError
+		record   tls.RecordHeaderError
+		addr     *net.AddrError
+		badAddr  net.InvalidAddrError
+		badNet   net.UnknownNetworkError
+		parse    *net.ParseError
+	)
+	if errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &hostname) || errors.As(err, &verify) ||
+		errors.As(err, &record) || errors.As(err, &addr) || errors.As(err, &badAddr) || errors.As(err, &badNet) ||
+		errors.As(err, &parse) {
+		return true
+	}
+	m := err.Error()
+	return strings.Contains(m, "server gave HTTP response to HTTPS client") || strings.Contains(m, "unsupported protocol scheme") ||
+		strings.Contains(m, "tls: ") && !strings.Contains(m, "timeout")
 }
 
 func isOK(status int, ok []int) bool {

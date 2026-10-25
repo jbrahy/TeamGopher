@@ -12,12 +12,15 @@ const (
 
 // Origin maps a lookup result to an origin per docs/api.md: not_eligible when Eligible is false (wins over the
 // rest), reused for an exact or similar hit with a rendering, lookup_missed otherwise (none, a hit with no
-// rendering, awaiting_confirmation).
+// rendering, awaiting_confirmation, a nil result).
 func (r *LookupResult) Origin() Origin {
+	if r == nil {
+		return OriginLookupMissed
+	}
 	switch {
 	case !r.Eligible:
 		return OriginNotEligible
-	case (r.Outcome == "exact" || r.Outcome == "similar") && r.Rendering != nil:
+	case (r.Outcome == "exact" || r.Outcome == "similar") && r.Rendering != nil && !r.AwaitingConfirmation:
 		return OriginReused
 	}
 	return OriginLookupMissed

@@ -138,9 +138,13 @@ func decodeError(resp *http.Response, op string, redact func(string) string) err
 	if redact != nil {
 		msg = redact(msg)
 	}
+	msg = cleanMessage(msg)
+	if redact != nil {
+		msg = redact(msg) // cleaning can reassemble a token that was split by control characters
+	}
 	e := &Error{
 		Op: op, StatusCode: resp.StatusCode, Code: env.Error.Code,
-		Message: cleanMessage(msg), RequestID: requestID(resp),
+		Message: msg, RequestID: requestID(resp),
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
 		if n, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("Retry-After")), 10, 64); err == nil && n > 0 {
@@ -150,11 +154,11 @@ func decodeError(resp *http.Response, op string, redact func(string) string) err
 	return e
 }
 
-// cleanMessage removes control characters other than newline and tab and caps the result at maxMessageBytes.
+// cleanMessage removes control and format (zero-width) characters other than newline and tab and caps the result at maxMessageBytes.
 func cleanMessage(s string) string {
 	s = strings.ToValidUTF8(s, "")
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+		if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r

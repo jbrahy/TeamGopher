@@ -2,10 +2,10 @@ package client
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/vector"
@@ -89,16 +89,53 @@ func (c *Client) Store(ctx context.Context, req StoreRequest) (*StoreResult, err
 	return out, nil
 }
 
-var errEmptyKey = errors.New("burrow: key must not be empty")
+// checkKey refuses a key that cannot travel as one safe path segment.
+func checkKey(key string) error {
+	if key == "" || key == "." || key == ".." {
+		return &ArgumentError{"key", "must not be empty, \".\" or \"..\""}
+	}
+	if unsafeText(key) {
+		return &ArgumentError{"key", "must not contain control characters or backslashes"}
+	}
+	return nil
+}
+
+// checkLang refuses a language whose "/"-separated parts include an empty one, "." or "..", or that contains
+// control characters or backslashes.
+func checkLang(lang string) error {
+	if lang == "" {
+		return &ArgumentError{"lang", "must not be empty"}
+	}
+	for _, part := range strings.Split(lang, "/") {
+		if part == "" || part == "." || part == ".." {
+			return &ArgumentError{"lang", "must not have an empty, \".\" or \"..\" part"}
+		}
+	}
+	if unsafeText(lang) {
+		return &ArgumentError{"lang", "must not contain control characters or backslashes"}
+	}
+	return nil
+}
+
+func checkID(id string) error {
+	if id == "" || id == "." || id == ".." {
+		return &ArgumentError{"id", "must not be empty, \".\" or \"..\""}
+	}
+	return nil
+}
+
+func unsafeText(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || r == '\\' })
+}
 
 // GetFunction calls GET /v1/functions/{key}/{lang}. lang must not be empty; it may contain "/". Retried on 429,
 // 502 and transport errors.
 func (c *Client) GetFunction(ctx context.Context, key, lang string) (*FunctionResult, error) {
-	if key == "" {
-		return nil, errEmptyKey
+	if err := checkKey(key); err != nil {
+		return nil, err
 	}
-	if lang == "" {
-		return nil, errors.New("burrow: lang must not be empty")
+	if err := checkLang(lang); err != nil {
+		return nil, err
 	}
 	p, raw := paths("/v1/functions/" + escapeKey(key) + "/" + escapeSegments(lang))
 	out := new(FunctionResult)
@@ -110,8 +147,8 @@ func (c *Client) GetFunction(ctx context.Context, key, lang string) (*FunctionRe
 
 // Vectors calls GET /v1/functions/{key}/vectors. Retried on 429, 502 and transport errors.
 func (c *Client) Vectors(ctx context.Context, key string) (*VectorsResult, error) {
-	if key == "" {
-		return nil, errEmptyKey
+	if err := checkKey(key); err != nil {
+		return nil, err
 	}
 	p, raw := paths("/v1/functions/" + escapeKey(key) + "/vectors")
 	out := new(VectorsResult)
@@ -124,8 +161,8 @@ func (c *Client) Vectors(ctx context.Context, key string) (*VectorsResult, error
 // ConfirmVectors calls POST /v1/functions/{key}/vectors/confirm with the digest read from Vectors. A repeat confirm
 // answers 200, so it is retried on 429, 502 and transport errors.
 func (c *Client) ConfirmVectors(ctx context.Context, key, suiteSHA256 string) (*ConfirmResult, error) {
-	if key == "" {
-		return nil, errEmptyKey
+	if err := checkKey(key); err != nil {
+		return nil, err
 	}
 	p, raw := paths("/v1/functions/" + escapeKey(key) + "/vectors/confirm")
 	body := struct {
@@ -180,6 +217,9 @@ func (c *Client) Generate(ctx context.Context, req GenerateRequest) (*GenerateSt
 // BuildStatus calls GET /v1/builds/{id}. The id is path-escaped and not validated here. Retried on 429, 502 and
 // transport errors.
 func (c *Client) BuildStatus(ctx context.Context, id string) (*BuildStatus, error) {
+	if err := checkID(id); err != nil {
+		return nil, err
+	}
 	p, raw := paths("/v1/builds/" + url.PathEscape(id))
 	out := new(BuildStatus)
 	if _, err := c.do(ctx, "GET /v1/builds/{id}", http.MethodGet, p, raw, nil, c.timeouts.other, true, ok200, out); err != nil {
@@ -187,3 +227,9 @@ func (c *Client) BuildStatus(ctx context.Context, id string) (*BuildStatus, erro
 	}
 	return out, nil
 }
+
+// ArgumentError is a key, language or id that cannot be sent safely. Name is "key", "lang" or "id"; the value is
+// never repeated.
+type ArgumentError struct{ Name, Reason string }
+
+func (e *ArgumentError) Error() string { return "burrow: " + e.Name + " " + e.Reason }
