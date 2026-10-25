@@ -50,13 +50,23 @@ type Report struct {
 	// Aliased counts correct hits on another key whose served body is byte-identical to the expected twin's body
 	// (same content hash), so it cannot behave differently. They are ok and included in Hits.
 	Aliased int
-	Elapsed time.Duration
+	// Unproven counts requests 3, 4 and 6 (expected miss ambiguous) that missed for another reason: the run did not
+	// show that the gate tells the twins apart (for example every sandbox run failed).
+	Unproven int
+	// Incomplete is set when Run stopped on an error; the lines and counts cover the requests before it.
+	Incomplete bool
+	Elapsed    time.Duration
 }
 
-// Totals is "TOTALS false_accepts=<n> blind=<n> hits=<x>/<y> lookups=<n> aliased=<a> seconds=<s>".
+// Totals is "TOTALS false_accepts=<n> blind=<n> hits=<x>/<y> lookups=<n> aliased=<a> unproven=<u> seconds=<s>",
+// with "incomplete " after "TOTALS " when Run stopped on an error.
 func (r Report) Totals() string {
-	return fmt.Sprintf("TOTALS false_accepts=%d blind=%d hits=%d/%d lookups=%d aliased=%d seconds=%.1f",
-		r.FalseAccepts, r.Blind, r.Hits, r.ExpectedHits, r.Lookups, r.Aliased, r.Elapsed.Seconds())
+	mark := ""
+	if r.Incomplete {
+		mark = "incomplete "
+	}
+	return fmt.Sprintf("TOTALS %sfalse_accepts=%d blind=%d hits=%d/%d lookups=%d aliased=%d unproven=%d seconds=%.1f",
+		mark, r.FalseAccepts, r.Blind, r.Hits, r.ExpectedHits, r.Lookups, r.Aliased, r.Unproven, r.Elapsed.Seconds())
 }
 
 // Write writes every line and then the totals, one per line.
@@ -79,9 +89,17 @@ type request struct {
 }
 
 // Run evaluates the six requests of every pair with eng, in order, and scores them. An error is returned when a
-// request cannot be built or the engine returns one; the request is named.
+// request cannot be built or the engine returns one; the request is named, and the report scored so far is returned
+// with it, marked Incomplete.
 func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 	start := time.Now()
+	rep, err := run(ctx, eng, pairs)
+	rep.Elapsed = time.Since(start)
+	rep.Incomplete = err != nil
+	return rep, err
+}
+
+func run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 	var rep Report
 	for _, p := range pairs {
 		ka, err := p.A.Contract.Key()
@@ -127,6 +145,9 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 				got = "hit:" + gotTwin
 				if gotTwin == "" {
 					got = "hit:" + out.Winner.Key.String()
+				} else if out.Rendering == nil || contentHash([]byte(out.Rendering.Body)) != bodyHash[gotTwin] {
+					// The twin's key served with a body that is not the twin's: not the function the catalog holds.
+					got, gotTwin = got+":other-body", ""
 				}
 				// Another key serving the expected twin's exact body is the expected code (Task 9 ruling).
 				aliased = rq.expect != "" && gotTwin != rq.expect && out.Rendering != nil &&
@@ -143,6 +164,10 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 				rep.FalseAccepts++
 			case StatusBlind:
 				rep.Blind++
+			case StatusMiss:
+				if rq.expect == "" {
+					rep.Unproven++
+				}
 			case StatusOK:
 				if rq.expect != "" {
 					rep.Hits++
@@ -154,13 +179,14 @@ func Run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 			rep.Lines = append(rep.Lines, l)
 		}
 	}
-	rep.Elapsed = time.Since(start)
 	return rep, nil
 }
 
-// score classifies one answer; asExpected includes an aliased hit. Any hit on request 6 and a hit on any function
-// other than the expected one whose body is not byte-identical to the expected twin's is a false accept; a hit of the exact-key twin where a miss was expected (requests 3 and 4) is a blind spot; another miss than
-// the expected answer is a miss.
+// score classifies one answer; asExpected includes an aliased hit, and gotTwin is empty for a twin's key served with
+// another body. Any hit on request 6, and a hit on any function other than the expected one whose body is not
+// byte-identical to the expected twin's, is a false accept; a hit of the exact-key twin where a miss was expected
+// (requests 3 and 4) is a blind spot; another miss than the expected answer is a miss (on requests 3, 4 and 6 it is
+// counted as unproven).
 func score(n int, rq request, hit bool, gotTwin string, asExpected bool) string {
 	switch {
 	case hit && n == 6:

@@ -62,6 +62,8 @@ type adversarialDeps struct {
 	embedder func() (catalog.Embedder, error)
 	store    func(ctx context.Context, st *catalog.Store, e catalog.Embedder, in server.StoreInput) (server.StoreResult, error)
 	runner   verify.Runner
+	// vectorExtension returns the schema pgvector is installed in, "" when it is not installed.
+	vectorExtension func(ctx context.Context, admin *pgxpool.Pool) (string, error)
 }
 
 // realAdversarialDeps stores through server.Service.Store (real sandbox and verification), embeds with the
@@ -79,22 +81,38 @@ func realAdversarialDeps() adversarialDeps {
 		store: func(ctx context.Context, st *catalog.Store, e catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
 			return server.New(st, e, nil, sandbox.Runner{}).Store(ctx, in)
 		},
-		runner: sandbox.Runner{},
+		runner:          sandbox.Runner{},
+		vectorExtension: catalog.VectorExtensionSchema,
 	}
 }
 
-// adversarialExit is 1 when the report has false accepts or blind spots, else 0.
+// adversarialExit is 1 when the report has false accepts, blind spots or unproven requests, else 0.
 func adversarialExit(rep adversarial.Report) int {
-	if rep.FalseAccepts > 0 || rep.Blind > 0 {
+	if rep.FalseAccepts > 0 || rep.Blind > 0 || rep.Unproven > 0 {
 		return 1
 	}
 	return 0
 }
 
+// adversarialReport prints the scored lines and the TOTALS line (marked incomplete when Run stopped on runErr) and
+// returns the exit code: 2 after a run error, else adversarialExit.
+func adversarialReport(rep adversarial.Report, runErr error, stdout, stderr io.Writer) int {
+	werr := rep.Write(stdout)
+	if runErr != nil {
+		fmt.Fprintf(stderr, "burrow: %v\n", runErr)
+		return 2
+	}
+	if werr != nil {
+		fmt.Fprintf(stderr, "burrow: %v\n", werr)
+		return 2
+	}
+	return adversarialExit(rep)
+}
+
 // runAdversarial handles "burrow adversarial". It runs the catalog in dir through the gate inside a throwaway
 // burrow_test_ schema on BURROW_DSN, refused before any write unless the pool's current schema is that schema, and
-// drops the schema afterwards unless keep is set. Exit 1 on false accepts or blind spots, 2 on setup errors. It
-// never writes to public.
+// drops the schema afterwards unless keep is set. pgvector must already be installed in public. Exit 1 on false
+// accepts, blind spots or unproven requests, 2 on setup and run errors. It never writes to public.
 func runAdversarial(ctx context.Context, o adversarialOpts, deps adversarialDeps, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "burrow: %v\n", err)
@@ -117,6 +135,12 @@ func runAdversarial(ctx context.Context, o adversarialOpts, deps adversarialDeps
 		return fail(errors.New("invalid BURROW_DSN"))
 	}
 	defer admin.Close()
+	if where, err := deps.vectorExtension(ctx, admin); err != nil {
+		return fail(err)
+	} else if where != "public" {
+		return fail(errors.New("the pgvector extension must be installed in public before burrow adversarial runs " +
+			"(otherwise migrating the throwaway schema installs it there and the drop removes it)"))
+	}
 	schema, err := deps.createSchema(ctx, admin)
 	if err != nil {
 		return fail(err)
@@ -161,11 +185,5 @@ func runAdversarial(ctx context.Context, o adversarialOpts, deps adversarialDeps
 	eng := &gate.Engine{Source: server.GateSource{Store: st, Embed: emb}, Runner: deps.runner,
 		RunLimit: adversarialRunLimit, Budget: adversarialBudget}
 	rep, err := adversarial.Run(ctx, eng, pairs)
-	if err != nil {
-		return fail(err)
-	}
-	if err := rep.Write(stdout); err != nil {
-		return fail(err)
-	}
-	return adversarialExit(rep)
+	return adversarialReport(rep, err, stdout, stderr)
 }

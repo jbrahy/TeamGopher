@@ -31,7 +31,9 @@ func TestAdversarialCLIUsage(t *testing.T) {
 			t.Errorf("%v: code %d stderr %q", args, code, errb.String())
 		}
 	}
-	if !strings.Contains(usage, "\n  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts or blind spots)\n") {
+	if !strings.Contains(usage, "\n  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts, blind spots or unproven)\n") ||
+		!strings.Contains(usage, "the guarantee holds over the candidates the gate is shown") ||
+		!strings.Contains(usage, "false_accepts=6 blind=1 (R-crowd, open)") {
 		t.Errorf("usage does not list adversarial:\n%s", usage)
 	}
 	for _, c := range []struct {
@@ -58,10 +60,29 @@ func TestAdversarialExitCode(t *testing.T) {
 		{adversarial.Report{Hits: 1, ExpectedHits: 3}, 0},
 		{adversarial.Report{FalseAccepts: 1}, 1},
 		{adversarial.Report{Blind: 1}, 1},
+		{adversarial.Report{Unproven: 1}, 1},
 	} {
 		if got := adversarialExit(c.rep); got != c.want {
 			t.Errorf("%+v: exit %d, want %d", c.rep, got, c.want)
 		}
+	}
+}
+
+// TestAdversarialReportIncomplete: when Run stops on an error the scored lines and an incomplete TOTALS line are
+// still printed, and the exit is 2.
+func TestAdversarialReportIncomplete(t *testing.T) {
+	rep := adversarial.Report{Lines: []adversarial.Line{{Pair: "p", N: 1, Expected: "hit:A", Got: "hit:A", Status: "ok"}},
+		Hits: 1, ExpectedHits: 1, Lookups: 2, Incomplete: true}
+	var out, errb bytes.Buffer
+	code := adversarialReport(rep, errors.New("p #2: gate exact: catalog down"), &out, &errb)
+	if code != 2 || errb.String() != "burrow: p #2: gate exact: catalog down\n" ||
+		!strings.HasPrefix(out.String(), "p #1 expected=hit:A got=hit:A ok\nTOTALS incomplete false_accepts=0 blind=0 hits=1/1 lookups=2 ") {
+		t.Fatalf("code %d out %q err %q", code, out.String(), errb.String())
+	}
+	out.Reset()
+	errb.Reset()
+	if code := adversarialReport(adversarial.Report{FalseAccepts: 1}, nil, &out, &errb); code != 1 || errb.Len() != 0 {
+		t.Fatalf("code %d err %q", code, errb.String())
 	}
 }
 
@@ -92,7 +113,8 @@ func fakeAdversarialDeps(t *testing.T, stores *int) adversarialDeps {
 			}
 			return server.StoreResult{Key: k.String(), Status: "verified", Served: true}, nil
 		},
-		runner: failRunner{},
+		runner:          failRunner{},
+		vectorExtension: catalog.VectorExtensionSchema,
 	}
 }
 
@@ -165,14 +187,15 @@ func TestAdversarialCLISchemaDropped(t *testing.T) {
 	stores := 0
 	var out, errb bytes.Buffer
 	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, fakeAdversarialDeps(t, &stores), &out, &errb)
-	if code != 0 {
+	// The fakes serve nothing, so every lookup is no_candidate: requests 3, 4 and 6 are unproven and the exit is 1.
+	if code != 1 || errb.Len() != 0 {
 		t.Fatalf("code %d stderr %q", code, errb.String())
 	}
 	if stores != 2*len(pairs) {
 		t.Fatalf("%d stores, want %d", stores, 2*len(pairs))
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-	if len(lines) != 6*len(pairs)+1 || !strings.HasPrefix(lines[len(lines)-1], "TOTALS false_accepts=0 blind=0 hits=0/42 lookups=84 aliased=0 seconds=") {
+	if len(lines) != 6*len(pairs)+1 || !strings.HasPrefix(lines[len(lines)-1], "TOTALS false_accepts=0 blind=0 hits=0/42 lookups=84 aliased=0 unproven=42 seconds=") {
 		t.Fatalf("output %q", out.String())
 	}
 	if lines[0] != "base62-vs-base64url #1 expected=hit:A got=miss:no_candidate MISS" {
@@ -196,10 +219,30 @@ func TestAdversarialCLIKeepSchema(t *testing.T) {
 			}
 		})
 	}
-	if code != 0 || !ok {
+	if code != 1 || !ok {
 		t.Fatalf("code %d stderr %q", code, errb.String())
 	}
 	if got := countRows(t, admin, countTestSchemas); got != start+1 {
 		t.Fatalf("%d test schemas, want %d", got, start+1)
+	}
+}
+
+// TestAdversarialCLIRefusesVectorOutsidePublic: without pgvector in public the run stops before creating a schema.
+func TestAdversarialCLIRefusesVectorOutsidePublic(t *testing.T) {
+	admin, _ := adminPool(t)
+	schemas := countRows(t, admin, countTestSchemas)
+	for _, where := range []string{"", "burrow_test_00000000000000ff"} {
+		stores := 0
+		deps := fakeAdversarialDeps(t, &stores)
+		deps.vectorExtension = func(context.Context, *pgxpool.Pool) (string, error) { return where, nil }
+		var out, errb bytes.Buffer
+		code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
+		if code != 2 || !strings.Contains(errb.String(), "the pgvector extension must be installed in public before burrow adversarial runs") ||
+			stores != 0 || out.Len() != 0 {
+			t.Fatalf("%q: code %d out %q stderr %q stores %d", where, code, out.String(), errb.String(), stores)
+		}
+		if got := countRows(t, admin, countTestSchemas); got != schemas {
+			t.Fatalf("%d test schemas, had %d", got, schemas)
+		}
 	}
 }

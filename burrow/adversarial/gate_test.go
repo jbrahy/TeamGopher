@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"strings"
@@ -152,10 +153,14 @@ func statuses(rep Report) []string {
 	return out
 }
 
-// TestAdversarialZeroFalseAccepts runs the whole catalog through the real engine with the local Go runner.
+// TestAdversarialZeroFalseAccepts runs the whole catalog through the real engine with the local Go runner. The
+// guarantee holds over the candidates the gate is shown: this test uses a stand-in embedder that ranks the same verb
+// and object first (every pair has its own verb and object, so the twin is always nominated); with the spec's by-key
+// worst-case order the same catalog gives false_accepts=6 blind=1 (ruling R-crowd, open for John, escalated;
+// TestAdversarialCrowdedCatalogKnownGap). The real embedder run on the box (burrow adversarial, Task 14) measures it.
 func TestAdversarialZeroFalseAccepts(t *testing.T) {
 	pairs := loadCatalog(t)
-	rep := runReport(t, engine(newMemSource(t, pairs), localRunner(t)), pairs)
+	rep := runReport(t, engine(newMemSource(t, pairs), primaryRunner(t)), pairs)
 	if want := 6 * len(pairs); rep.Lookups != want || len(rep.Lines) != want {
 		t.Fatalf("lookups %d lines %d, want %d", rep.Lookups, len(rep.Lines), want)
 	}
@@ -164,19 +169,23 @@ func TestAdversarialZeroFalseAccepts(t *testing.T) {
 			t.Errorf("%s", l)
 		}
 	}
-	if rep.FalseAccepts != 0 || rep.Blind != 0 {
-		t.Fatalf("%s", rep.Totals())
+	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.Hits < 38 || rep.ExpectedHits != 42 {
+		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and hits at least 38/42: %s", rep.Totals())
 	}
 	t.Logf("%s", rep.Totals())
 }
 
-// TestAdversarialCrowdedCatalogKnownGap documents a known gap; it asserts nothing about false accepts. The gate is
-// only precise over the candidates it is shown: here Nearest returns every same-signature function of the whole
-// catalog ordered by key, so unrelated same-signature functions (eight share float64 to int64, four share two int64s
-// to int64, four share string to string) can crowd the requester's true twin out of the 3 embedding slots, and a
-// function the requester's vectors do not rule out is returned without the cross-check ever seeing the twin. This is
-// escalated to John (ruling R-crowd in docs/plans/2026-10-25-phase-4g-lookup-gate.md). The test checks only that the
-// run completes and that two runs give the same lines, so the measured numbers are reproducible.
+// primaryRunner is the runner of the primary test: the local Go runner. It is a seam for mutation checks only.
+var primaryRunner = func(t *testing.T) verify.Runner { return localRunner(t) }
+
+// TestAdversarialCrowdedCatalogKnownGap documents a known gap; it pins the measured false accepts rather than
+// requiring none. The gate is only precise over the candidates it is shown: here Nearest returns every same-signature
+// function of the whole catalog ordered by key, so unrelated same-signature functions (eight share float64 to int64,
+// four share two int64s to int64, four share string to string) can crowd the requester's true twin out of the 3
+// embedding slots, and a function the requester's vectors do not rule out is returned without the cross-check ever
+// seeing the twin. This is escalated to John (ruling R-crowd in docs/plans/2026-10-25-phase-4g-lookup-gate.md). The
+// test checks that two runs give the same lines and that the totals equal the measured ones, so any drift is
+// visible. The numbers are documented in R-crowd; update both together.
 func TestAdversarialCrowdedCatalogKnownGap(t *testing.T) {
 	pairs := loadCatalog(t)
 	src := newMemSource(t, pairs)
@@ -193,6 +202,10 @@ func TestAdversarialCrowdedCatalogKnownGap(t *testing.T) {
 		}
 	}
 	t.Log(first.Totals())
+	got := [6]int{first.FalseAccepts, first.Blind, first.Hits, first.ExpectedHits, first.Aliased, first.Unproven}
+	if want := [6]int{6, 1, 34, 42, 1, 0}; got != want {
+		t.Fatalf("totals %v (false_accepts blind hits expected aliased unproven), measured %v; update R-crowd too", got, want)
+	}
 }
 
 // swapSource rigs the engine to return the other twin: each twin's key looks up the other twin's candidate, served
@@ -320,7 +333,7 @@ func TestAdversarialScoringAliased(t *testing.T) {
 	if l := rep.Lines[0].String(); l != "ceil-vs-floor #1 expected=hit:A got=hit:"+same.cand.Key.String()+" ok" {
 		t.Fatalf("line %q", l)
 	}
-	if !strings.Contains(rep.Totals(), " lookups=6 aliased=2 seconds=") {
+	if !strings.Contains(rep.Totals(), " lookups=6 aliased=2 unproven=0 seconds=") {
 		t.Fatalf("totals %q", rep.Totals())
 	}
 
@@ -411,7 +424,7 @@ func TestAdversarialHitRateReported(t *testing.T) {
 		t.Fatalf("line %q", l)
 	}
 	tot := rep.Totals()
-	if !strings.HasPrefix(tot, "TOTALS false_accepts=0 blind=0 hits=2/3 lookups=6 aliased=0 seconds=") {
+	if !strings.HasPrefix(tot, "TOTALS false_accepts=0 blind=0 hits=2/3 lookups=6 aliased=0 unproven=1 seconds=") {
 		t.Fatalf("totals %q", tot)
 	}
 	var b bytes.Buffer
@@ -421,5 +434,76 @@ func TestAdversarialHitRateReported(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
 	if len(lines) != 7 || lines[6] != tot {
 		t.Fatalf("written report %q", b.String())
+	}
+}
+
+// errRunner fails every run, as a broken sandbox would.
+type errRunner struct{}
+
+func (errRunner) RunSpec(context.Context, plugin.RunSpec, plugin.Project, []byte) ([]byte, error) {
+	return nil, errors.New("sandbox unavailable")
+}
+
+// TestAdversarialUnprovenWhenRunnerFails: with every run failing no request can be proven ambiguous, so requests 3, 4
+// and 6 are unproven, never ok.
+func TestAdversarialUnprovenWhenRunnerFails(t *testing.T) {
+	p := pairNamed(t, "ceil-vs-floor")
+	rep := runReport(t, engine(newMemSource(t, []Pair{p}), errRunner{}), []Pair{p})
+	if rep.Unproven != 3 || rep.Hits != 0 || rep.FalseAccepts != 0 || rep.Blind != 0 {
+		t.Fatalf("%s", rep.Totals())
+	}
+	if l := rep.Lines[2].String(); l != "ceil-vs-floor #3 expected=miss:ambiguous got=miss:all_failed MISS" {
+		t.Fatalf("line %q", l)
+	}
+	if !strings.Contains(rep.Totals(), " aliased=0 unproven=3 seconds=") {
+		t.Fatalf("totals %q", rep.Totals())
+	}
+}
+
+// otherBodySource serves the pair's A key with a body one byte longer than A's own.
+type otherBodySource struct{ *memSource }
+
+func TestAdversarialScoringKeyMatchOtherBody(t *testing.T) {
+	p := pairNamed(t, "ceil-vs-floor")
+	m := newMemSource(t, []Pair{p})
+	body := string(p.A.Body) + "\n"
+	sum := sha256.Sum256([]byte(body))
+	ha := hashOf(t, p.A.Contract)
+	m.served[ha].Body, m.served[ha].ContentHash = body, hex.EncodeToString(sum[:])
+	rep := runReport(t, engine(otherBodySource{m}, localRunner(t)), []Pair{p})
+	want := []string{StatusFalseAccept, StatusOK, StatusOK, StatusOK, StatusFalseAccept, StatusOK}
+	if got := statuses(rep); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("statuses %v, want %v", got, want)
+	}
+	if l := rep.Lines[0].String(); l != "ceil-vs-floor #1 expected=hit:A got=hit:A:other-body FALSE_ACCEPT" {
+		t.Fatalf("line %q", l)
+	}
+}
+
+// failSecondPair errors on any Exact call for the second pair's keys.
+type failSecondPair struct {
+	*memSource
+	bad map[string]bool
+}
+
+func (f failSecondPair) Exact(ctx context.Context, hash string) (*gate.Candidate, error) {
+	if f.bad[hash] {
+		return nil, errors.New("catalog down")
+	}
+	return f.memSource.Exact(ctx, hash)
+}
+
+func TestAdversarialRunErrorReturnsPartial(t *testing.T) {
+	p, q := pairNamed(t, "ceil-vs-floor"), pairNamed(t, "floor-vs-round")
+	src := failSecondPair{newMemSource(t, []Pair{p, q}), map[string]bool{hashOf(t, q.A.Contract): true}}
+	rep, err := Run(context.Background(), engine(src, localRunner(t)), []Pair{p, q})
+	if err == nil || !strings.HasPrefix(err.Error(), "floor-vs-round #1: gate exact: catalog down") {
+		t.Fatalf("err %v", err)
+	}
+	if len(rep.Lines) != 6 || !rep.Incomplete || rep.Lookups != 7 {
+		t.Fatalf("lines %d incomplete %v lookups %d", len(rep.Lines), rep.Incomplete, rep.Lookups)
+	}
+	if tot := rep.Totals(); !strings.HasPrefix(tot, "TOTALS incomplete false_accepts=0 blind=0 hits=3/3 lookups=7 ") {
+		t.Fatalf("totals %q", tot)
 	}
 }

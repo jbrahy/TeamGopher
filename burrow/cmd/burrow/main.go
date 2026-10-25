@@ -47,7 +47,10 @@ const usage = `usage: burrow <command>
   prune [<key>] [--keep N]
   prune --trails --older-than <days>   (minimum 30)
   sweep-test-schemas
-  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts or blind spots)
+  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts, blind spots or unproven)
+      prints one line per request and TOTALS; the guarantee holds over the candidates the gate is shown,
+      which this run measures with the real embedder; with a by-key worst-case stand-in for the embedder
+      the catalog gives false_accepts=6 blind=1 (R-crowd, open)
   migrate`
 
 const (
