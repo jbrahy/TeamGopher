@@ -54,10 +54,10 @@ func (f *fakeAPI) Lookup(_ context.Context, c contract.Contract, lang string) (s
 	return f.lookup(c, lang)
 }
 
-func (f *fakeAPI) Store(_ context.Context, c contract.Contract, s vector.Suite, b []byte, lang string) (server.StoreResult, error) {
+func (f *fakeAPI) Store(_ context.Context, in server.StoreInput) (server.StoreResult, error) {
 	f.calls.Add(1)
 	f.writes.Add(1)
-	return f.store(c, s, b, lang)
+	return f.store(in.Contract, in.Vectors, in.Body, in.Lang)
 }
 
 func (f *fakeAPI) Get(_ context.Context, ref, lang string) (string, server.RenderingInfo, bool, error) {

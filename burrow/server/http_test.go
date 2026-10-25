@@ -74,8 +74,8 @@ func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract, lang string) (
 	return f.lookup(ctx, c, lang)
 }
 
-func (f fakeAPI) Store(ctx context.Context, c contract.Contract, s vector.Suite, b []byte, lang string) (StoreResult, error) {
-	return f.store(ctx, c, s, b, lang)
+func (f fakeAPI) Store(ctx context.Context, in StoreInput) (StoreResult, error) {
+	return f.store(ctx, in.Contract, in.Vectors, in.Body, in.Lang)
 }
 
 func (f fakeAPI) Get(ctx context.Context, ref, lang string) (string, RenderingInfo, bool, error) {

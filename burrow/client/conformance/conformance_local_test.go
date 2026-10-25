@@ -136,7 +136,8 @@ func (a *localAPI) Lookup(_ context.Context, c contract.Contract, lang string) (
 	return res, nil
 }
 
-func (a *localAPI) Store(_ context.Context, c contract.Contract, s vector.Suite, body []byte, lang string) (server.StoreResult, error) {
+func (a *localAPI) Store(_ context.Context, in server.StoreInput) (server.StoreResult, error) {
+	c, s, body := in.Contract, in.Vectors, in.Body
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := s.Validate(c); err != nil {

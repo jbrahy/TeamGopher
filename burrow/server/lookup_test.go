@@ -382,7 +382,7 @@ func TestStoreGoodBody(t *testing.T) {
 	c, suite := hmacFixture(t)
 	svc := New(st, vecEmbedder{vec: unitVec(2)}, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("ab", 32)}, nil)
-	res, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
+	res, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestStoreGoodBody(t *testing.T) {
 		t.Fatalf("needs embedding %v %v", need, err)
 	}
 	// second store: same suite is a no-op, not created
-	res, err = svc.Store(context.Background(), c, suite, []byte("body"), "go")
+	res, err = svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil || res.Created {
 		t.Fatalf("second store %+v %v", res, err)
 	}
@@ -414,7 +414,7 @@ func TestStoreBadBodyCandidate(t *testing.T) {
 	}
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{Version: 2, Status: "candidate", Failing: items}, &verify.Failures{Items: items})
-	res, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
+	res, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -439,11 +439,11 @@ func TestStoreDifferentVectors(t *testing.T) {
 		calls++
 		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("c", 64)}, nil
 	}
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body"), "go"); err != nil {
+	if _, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"}); err != nil {
 		t.Fatal(err)
 	}
 	other := append(vector.Suite(nil), suite[:len(suite)-1]...)
-	_, err := svc.Store(context.Background(), c, other, []byte("body2"), "go")
+	_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: other, Body: []byte("body2"), Lang: "go"})
 	if !errors.Is(err, catalog.ErrVectorsExist) {
 		t.Fatalf("err = %v", err)
 	}
@@ -478,7 +478,7 @@ func TestStoreRejectsBeforeDB(t *testing.T) {
 		{"too many vectors", c, big, []byte("b"), "vectors must not exceed 1000 entries"},
 	}
 	for _, tc := range cases {
-		_, err := svc.Store(context.Background(), tc.c, tc.suite, tc.body, "go")
+		_, err := svc.Store(context.Background(), StoreInput{Contract: tc.c, Vectors: tc.suite, Body: tc.body, Lang: "go"})
 		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v", tc.name, err)
 		}
@@ -500,7 +500,7 @@ func TestStoreEmbedderDown(t *testing.T) {
 	} {
 		svc := New(st, vecEmbedder{err: tc.err}, nil, sandbox.Runner{})
 		svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "verified", BehaviorHash: strings.Repeat("d", 64)}, nil)
-		res, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
+		res, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -516,7 +516,7 @@ func TestStoreVerifyErrorReturned(t *testing.T) {
 	boom := errors.New("compile failed")
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(verify.Outcome{}, boom)
-	_, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
+	_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if !errors.Is(err, boom) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v", err)
 	}
@@ -538,7 +538,7 @@ func assertSlotsFree(t *testing.T, svc *Service, c contract.Contract, suite vect
 	errs := make(chan error, maxStores)
 	for i := 0; i < maxStores; i++ {
 		go func() {
-			_, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
+			_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 			errs <- err
 		}()
 	}
@@ -554,7 +554,7 @@ func assertSlotsFree(t *testing.T, svc *Service, c contract.Contract, suite vect
 		}
 	}
 	start := time.Now()
-	_, err := svc.Store(context.Background(), c, suite, []byte("body"), "go")
+	_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if !errors.Is(err, ErrBusy) || errors.Is(err, ErrInvalid) {
 		close(block)
 		t.Fatalf("extra store err = %v", err)
@@ -602,12 +602,12 @@ func TestStoreReleasesSlotOnEveryPath(t *testing.T) {
 	}
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = stubVerify(ok, nil)
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body"), "go"); err != nil {
+	if _, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range cases {
 		svc.verifyFn = tc.fn
-		_, err := svc.Store(context.Background(), c, tc.suite, []byte("body"), "go")
+		_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: tc.suite, Body: []byte("body"), Lang: "go"})
 		if !tc.check(err) {
 			t.Fatalf("%s: err = %v", tc.name, err)
 		}
@@ -620,7 +620,7 @@ func TestStoreForbiddenImportIsInvalid(t *testing.T) {
 	c, suite := hmacFixture(t)
 	svc := New(st, nil, nil, sandbox.Runner{})
 	body := "package main\nimport \"os\"\nfunc Run(in In) (Out, error) { _ = os.Args; return Out{}, nil }"
-	_, err := svc.Store(context.Background(), c, suite, []byte(body), "go")
+	_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte(body), Lang: "go"})
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "import not allowed: os") {
 		t.Fatalf("got %v", err)
 	}
@@ -631,7 +631,7 @@ func TestStoreContractProblemLabelled(t *testing.T) {
 	c, suite := hmacFixture(t)
 	c.Effects = []string{"fs"}
 	svc := New(st, nil, nil, sandbox.Runner{})
-	_, err := svc.Store(context.Background(), c, suite, []byte("package main\nfunc Run(in In) (Out, error) { return Out{}, nil }"), "go")
+	_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("package main\nfunc Run(in In) (Out, error) { return Out{}, nil }"), Lang: "go"})
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "invalid request: contract: generate project: effects not supported") || strings.Contains(err.Error(), "body:") {
 		t.Fatalf("got %v", err)
 	}
@@ -746,11 +746,11 @@ func TestStoreIdenticalBodyIsReused(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	first, err := svc.Store(ctx, c, suite, []byte("body"), "go")
+	first, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil || first.Reused || calls.Load() != 1 {
 		t.Fatalf("first %+v %v calls %d", first, err, calls.Load())
 	}
-	second, err := svc.Store(ctx, c, suite, []byte("body"), "go")
+	second, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -765,7 +765,7 @@ func TestStoreIdenticalBodyIsReused(t *testing.T) {
 		t.Fatalf("first body must be served: %+v %+v", first, second)
 	}
 	// a changed body runs verify and gets a new version
-	third, err := svc.Store(ctx, c, suite, []byte("body2"), "go")
+	third, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body2"), Lang: "go"})
 	if err != nil || third.Reused || calls.Load() != 2 || third.Version != first.Version+1 {
 		t.Fatalf("third %+v %v calls %d", third, err, calls.Load())
 	}
@@ -778,11 +778,11 @@ func TestStoreSecondPassingBodyIsVerifiedButNotServed(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	first, err := svc.Store(ctx, c, suite, []byte("body"), "go")
+	first, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil || first.Version != 1 || !first.Served || first.Reused {
 		t.Fatalf("first %+v %v", first, err)
 	}
-	second, err := svc.Store(ctx, c, suite, []byte("body2"), "go")
+	second, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body2"), Lang: "go"})
 	if err != nil || second.Status != "verified" || second.Version != 2 || second.Served || second.Reused {
 		t.Fatalf("second %+v %v", second, err)
 	}
@@ -801,7 +801,7 @@ func TestStoreSecondPassingBodyIsVerifiedButNotServed(t *testing.T) {
 		version int
 		served  bool
 	}{{"body2", 2, false}, {"body", 1, true}} {
-		r, err := svc.Store(ctx, c, suite, []byte(tc.body), "go")
+		r, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte(tc.body), Lang: "go"})
 		if err != nil || !r.Reused || r.Version != tc.version || r.Served != tc.served || r.Behavior == "" || calls.Load() != 2 {
 			t.Fatalf("%s: %+v %v calls %d", tc.body, r, err, calls.Load())
 		}
@@ -815,7 +815,7 @@ func TestStoreCandidateOnlyFunctionIsNotEmbedded(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "candidate")
 	ctx := context.Background()
-	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
+	res, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("bad"), Lang: "go"})
 	if err != nil || res.Status != "candidate" || res.Embedded || res.EmbedError != "" || res.Served {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -825,7 +825,7 @@ func TestStoreCandidateOnlyFunctionIsNotEmbedded(t *testing.T) {
 	}
 	// once a body passes the function is embedded
 	svc.verifyFn = recordingVerify(&calls, "verified")
-	res, err = svc.Store(ctx, c, suite, []byte("good"), "go")
+	res, err = svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("good"), Lang: "go"})
 	if err != nil || !res.Embedded || !res.Served {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -841,12 +841,12 @@ func TestStoreCandidateOfVerifiedFunctionEmbeds(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	if _, err := svc.Store(ctx, c, suite, []byte("good"), "go"); err != nil {
+	if _, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("good"), Lang: "go"}); err != nil {
 		t.Fatal(err)
 	}
 	svc.Embed = vecEmbedder{vec: unitVec(2)}
 	svc.verifyFn = recordingVerify(&calls, "candidate")
-	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
+	res, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("bad"), Lang: "go"})
 	if err != nil || res.Status != "candidate" || !res.Embedded {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -859,14 +859,14 @@ func TestStoreReuseEmbedsFunctionWithoutEmbedding(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	if _, err := svc.Store(ctx, c, suite, []byte("body"), "go"); err != nil {
+	if _, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"}); err != nil {
 		t.Fatal(err)
 	}
 	if need, _ := st.NeedsEmbedding(ctx, "fake-model"); len(need) != 1 {
 		t.Fatalf("needs embedding = %v", need)
 	}
 	svc.Embed = vecEmbedder{vec: unitVec(2)}
-	res, err := svc.Store(ctx, c, suite, []byte("body"), "go")
+	res, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil || !res.Reused || !res.Embedded || calls.Load() != 1 {
 		t.Fatalf("res %+v %v calls %d", res, err, calls.Load())
 	}
@@ -875,7 +875,7 @@ func TestStoreReuseEmbedsFunctionWithoutEmbedding(t *testing.T) {
 	}
 	// already embedded: the embedder is not called again
 	svc.Embed = vecEmbedder{err: errors.New("must not be called")}
-	res, err = svc.Store(ctx, c, suite, []byte("body"), "go")
+	res, err = svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 	if err != nil || !res.Reused || !res.Embedded || res.EmbedError != "" {
 		t.Fatalf("res %+v %v", res, err)
 	}
@@ -889,14 +889,14 @@ func TestStoreCandidateBodyNeverReused(t *testing.T) {
 	svc.verifyFn = recordingVerify(&calls, "candidate")
 	ctx := context.Background()
 	for i := 1; i <= 2; i++ {
-		res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
+		res, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("bad"), Lang: "go"})
 		if err != nil || res.Reused || res.Status != "candidate" || res.Version != i || int(calls.Load()) != i {
 			t.Fatalf("store %d: %+v %v calls %d", i, res, err, calls.Load())
 		}
 	}
 	// the same body, now passing, is verified rather than reused
 	svc.verifyFn = recordingVerify(&calls, "verified")
-	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
+	res, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("bad"), Lang: "go"})
 	if err != nil || res.Reused || res.Status != "verified" || res.Version != 3 || calls.Load() != 3 {
 		t.Fatalf("res %+v %v calls %d", res, err, calls.Load())
 	}
@@ -915,7 +915,7 @@ func TestStoreConcurrentIdenticalStores(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res[i], errs[i] = svc.Store(context.Background(), c, suite, []byte("body"), "go")
+			res[i], errs[i] = svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"})
 		}()
 	}
 	wg.Wait()
@@ -924,7 +924,7 @@ func TestStoreConcurrentIdenticalStores(t *testing.T) {
 			t.Fatalf("store %d: %+v %v", i, res[i], errs[i])
 		}
 	}
-	if _, err := svc.Store(context.Background(), c, suite, []byte("body"), "go"); err != nil {
+	if _, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "go"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1026,7 +1026,7 @@ func TestLookupLangUnknown(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `unknown language "cobol"`) {
 		t.Fatalf("got %v", err)
 	}
-	_, err = svc.Store(context.Background(), c, nil, []byte("x"), "cobol")
+	_, err = svc.Store(context.Background(), StoreInput{Contract: c, Vectors: nil, Body: []byte("x"), Lang: "cobol"})
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `unknown language "cobol"`) {
 		t.Fatalf("store: %v", err)
 	}
@@ -1071,7 +1071,7 @@ func TestStoreNonGoNeedsReference(t *testing.T) {
 	withFakeLang(svc)
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
-	_, err := svc.Store(context.Background(), c, suite, []byte("body"), "fake/x")
+	_, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("body"), Lang: "fake/x"})
 	if !errors.Is(err, verify.ErrNoReference) {
 		t.Fatalf("got %v, want ErrNoReference", err)
 	}
@@ -1092,7 +1092,7 @@ func TestStoreNonGoUsesReferenceBehavior(t *testing.T) {
 		gotLang, gotExpect = lang.Name(), opt.ExpectBehavior
 		return verify.Outcome{Version: 1, Status: "verified", BehaviorHash: ref}, nil
 	}
-	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
+	res, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("xbody"), Lang: "fake/x"})
 	if err != nil || res.Status != "verified" || res.Behavior != ref[:12] {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -1109,7 +1109,7 @@ func TestStoreBehaviorMismatchIsCandidate(t *testing.T) {
 	withFakeLang(svc)
 	svc.verifyFn = stubVerify(verify.Outcome{Version: 1, Status: "candidate", BehaviorHash: strings.Repeat("b", 64)},
 		fmt.Errorf("%w: got x, reference y", verify.ErrBehaviorMismatch))
-	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
+	res, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("xbody"), Lang: "fake/x"})
 	if err != nil || res.Status != "candidate" || res.Version != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -1131,7 +1131,7 @@ func TestStoreNonGoReusesIdenticalBody(t *testing.T) {
 	withFakeLang(svc)
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
-	res, err := svc.Store(context.Background(), c, suite, []byte("xbody"), "fake/x")
+	res, err := svc.Store(context.Background(), StoreInput{Contract: c, Vectors: suite, Body: []byte("xbody"), Lang: "fake/x"})
 	if err != nil || !res.Reused || calls.Load() != 0 {
 		t.Fatalf("%+v %v calls %d", res, err, calls.Load())
 	}
@@ -1184,7 +1184,7 @@ func TestStoreCandidateDoesNotEmbedUnconfirmed(t *testing.T) {
 	var calls atomic.Int32
 	svc.verifyFn = recordingVerify(&calls, "verified")
 	ctx := context.Background()
-	if _, err := svc.Store(ctx, c, suite, []byte("good"), "go"); err != nil {
+	if _, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("good"), Lang: "go"}); err != nil {
 		t.Fatal(err)
 	}
 	k, _ := c.Key()
@@ -1195,7 +1195,7 @@ func TestStoreCandidateDoesNotEmbedUnconfirmed(t *testing.T) {
 		unconfirmModelSuite(t, pool, h)
 		return rec(ctx, st, r, l, h, b, o)
 	}
-	res, err := svc.Store(ctx, c, suite, []byte("bad"), "go")
+	res, err := svc.Store(ctx, StoreInput{Contract: c, Vectors: suite, Body: []byte("bad"), Lang: "go"})
 	if err != nil || res.Status != "candidate" || res.Embedded {
 		t.Fatalf("res %+v %v", res, err)
 	}

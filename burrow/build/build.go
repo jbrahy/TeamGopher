@@ -125,7 +125,7 @@ type store interface {
 	VectorsInfo(ctx context.Context, hash string) (catalog.SuiteInfo, error)
 	PendingBody(ctx context.Context, hash, lang string) (catalog.Rendering, error)
 	LatestBuild(ctx context.Context, hash, lang, kind, status string) (string, error)
-	CreateGenerateBuild(ctx context.Context, hash, origin, generator, correlation string) (string, error)
+	CreateGenerateBuildWithProvenance(ctx context.Context, hash, origin, generator, correlation string, prov *catalog.Provenance) (string, error)
 	StartGenerate(ctx context.Context, id string) error
 	SetBuildVectors(ctx context.Context, id, source string, proposed, accepted *int) error
 }

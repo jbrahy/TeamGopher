@@ -56,7 +56,7 @@ const (
 // GET /v1/functions accepts; otherwise the registered languages do.
 type API interface {
 	Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error)
-	Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte, lang string) (StoreResult, error)
+	Store(ctx context.Context, in StoreInput) (StoreResult, error)
 	Get(ctx context.Context, ref, lang string) (key string, info RenderingInfo, found bool, err error)
 	VectorsInfo(ctx context.Context, ref string) (key string, suite vector.Suite, info catalog.SuiteInfo, err error)
 	StartGenerate(ctx context.Context, in GenerateInput) (GenerateStartInfo, error)
@@ -395,7 +395,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		writeInvalid(w, "body is required")
 		return
 	}
-	res, err := h.api.Store(r.Context(), c, suite, []byte(*req.Body), lang)
+	res, err := h.api.Store(r.Context(), StoreInput{Contract: c, Vectors: suite, Body: []byte(*req.Body), Lang: lang})
 	if err != nil {
 		replyError(w, r, err)
 		return

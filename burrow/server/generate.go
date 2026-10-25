@@ -32,12 +32,14 @@ var errGenerateRunning = errors.New("a generate job for this function is running
 var errSuiteDigest = fmt.Errorf("stored vectors differ from suite_sha256; fetch them again: %w", catalog.ErrSuiteDigest)
 
 // GenerateInput is a request to write a Go body from a contract. Vectors nil
-// means none supplied: Burrow proposes them.
+// means none supplied: Burrow proposes them. Provenance, when set, is stored
+// on the job and recorded for the rendering the job stores.
 type GenerateInput struct {
 	Contract    contract.Contract
 	Vectors     vector.Suite
 	Lang        string
 	Correlation string
+	Provenance  *catalog.Provenance
 }
 
 // GenerateStartInfo is the answer to StartGenerate. Status is queued,
@@ -94,6 +96,11 @@ func validateGenerate(in GenerateInput) error {
 	}
 	if in.Correlation != "" && !catalog.CorrelationRE.MatchString(in.Correlation) {
 		return invalidf("correlation must be 1 to 128 printable ascii characters without spaces")
+	}
+	if in.Provenance != nil {
+		if err := in.Provenance.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
 	}
 	return nil
 }
@@ -219,7 +226,8 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 		return s.fullQueue(ctx, in, hash, out)
 	}
 	start, err := b.PrepareGenerate(ctx, build.GenerateRequest{
-		Contract: in.Contract, Vectors: in.Vectors, Origin: "http", Correlation: in.Correlation})
+		Contract: in.Contract, Vectors: in.Vectors, Origin: "http", Correlation: in.Correlation,
+		Provenance: in.Provenance})
 	switch {
 	case errors.Is(err, catalog.ErrActiveBuild):
 		return GenerateStartInfo{}, fmt.Errorf("%w: %w", errGenerateRunning, err)

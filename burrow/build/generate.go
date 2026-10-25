@@ -30,6 +30,8 @@ type GenerateRequest struct {
 	Vectors     vector.Suite // nil: none supplied
 	Origin      string       // "cli" or "http"
 	Correlation string
+	// Provenance is stored on the build and copied to the rendering it stores; nil for none.
+	Provenance *catalog.Provenance
 }
 
 // GenerateStart is what PrepareGenerate decided.
@@ -88,7 +90,7 @@ func (b *Builder) PrepareGenerate(ctx context.Context, req GenerateRequest) (Gen
 	} else if !errors.Is(err, catalog.ErrNotFound) {
 		return out, err
 	}
-	id, err := st.CreateGenerateBuild(ctx, key.Hash, req.Origin, b.Writer.Name(), req.Correlation)
+	id, err := st.CreateGenerateBuildWithProvenance(ctx, key.Hash, req.Origin, b.Writer.Name(), req.Correlation, req.Provenance)
 	if err != nil {
 		return out, err
 	}

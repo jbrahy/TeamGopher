@@ -462,7 +462,7 @@ func (t catalogTarget) SameSuite(ctx context.Context, hash string, suite vector.
 }
 
 func (t catalogTarget) Store(ctx context.Context, c contract.Contract, suite vector.Suite, body []byte) (server.StoreResult, error) {
-	return t.svc.Store(ctx, c, suite, body, "go")
+	return t.svc.Store(ctx, server.StoreInput{Contract: c, Vectors: suite, Body: body, Lang: "go"})
 }
 
 // openSeedTarget builds the Service with the embedder and no verifier. The

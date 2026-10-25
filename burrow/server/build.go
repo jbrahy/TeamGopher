@@ -56,6 +56,7 @@ type BuildStart struct {
 // failed build. Kind is translate or generate; VectorsSource, Correlation,
 // VectorsProposed and VectorsAccepted are set for generate builds when known.
 // History lists the attempts in order, without their detail text.
+// Provenance is the generate request's provenance, or nil.
 type BuildInfo struct {
 	ID, Key, Lang, Status, ErrorClass string
 	Kind, VectorsSource, Correlation  string
@@ -65,6 +66,7 @@ type BuildInfo struct {
 	Rendering                         *RenderingInfo
 	CreatedAt                         time.Time
 	FinishedAt                        *time.Time
+	Provenance                        *catalog.Provenance
 }
 
 // AttemptInfo is one recorded attempt of a build.
@@ -365,7 +367,7 @@ func (s *Service) BuildStatus(ctx context.Context, id string) (BuildInfo, error)
 	out := BuildInfo{ID: bd.ID, Key: key, Lang: bd.Lang, Status: bd.Status, ErrorClass: bd.ErrorClass,
 		Kind: bd.Kind, VectorsSource: bd.VectorsSource, Correlation: bd.Correlation,
 		VectorsProposed: bd.VectorsProposed, VectorsAccepted: bd.VectorsAccepted,
-		Attempts: bd.Attempts, CreatedAt: bd.CreatedAt, FinishedAt: bd.FinishedAt}
+		Attempts: bd.Attempts, CreatedAt: bd.CreatedAt, FinishedAt: bd.FinishedAt, Provenance: bd.Provenance}
 	attempts, err := s.Catalog.BuildAttempts(ctx, id)
 	if err != nil {
 		return BuildInfo{}, err
