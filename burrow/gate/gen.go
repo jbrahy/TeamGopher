@@ -34,10 +34,12 @@ const (
 	// Draw budgets, in value nodes. Requester types are untrusted and can nest
 	// 32 deep, so a draw stops growing once its budget is spent and the rest of
 	// the value is minimal (empty collection, zero scalar, null optional).
-	rowNodes    = 300    // per row, split evenly across the input positions
-	minPosNodes = 100    // floor of the per-position share
-	edgeNodes   = 32     // per filler value inside an edge row
-	totalNodes  = 500000 // per Generate call, drawn rows and edge values together
+	rowNodes    = 300 // per row, split evenly across the input positions
+	minPosNodes = 100 // floor of the per-position share
+	// edgeNodes is the budget per filler value inside an edge row. The edge
+	// phase itself is unbudgeted but linear in the size of the type.
+	edgeNodes  = 32
+	totalNodes = 500000 // per Generate call, drawn rows and edge values together
 )
 
 // Seed derives the generator seed from the requester's intent hash: the first 8
@@ -75,12 +77,18 @@ func generate(inputs []contract.Type, seed uint64, n int, rowCap int) ([][]json.
 	}
 	rows := make([][]json.RawMessage, 0, n)
 	total := 0
+	// Every row still to come may need the minimal fallback, so a row only fits
+	// if the rows after it can still be minimal within the total cap.
+	_, minSize, err := encodeRow(minimalRow(inputs))
+	if err != nil {
+		return nil, stats, err
+	}
 	add := func(vals []any) (bool, error) {
 		row, size, err := encodeRow(vals)
 		if err != nil {
 			return false, err
 		}
-		if size > rowCap || total+size > maxTotalBytes {
+		if size > rowCap || total+size+(n-len(rows)-1)*minSize > maxTotalBytes {
 			return false, nil
 		}
 		total += size

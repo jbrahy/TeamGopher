@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"time"
@@ -64,10 +65,7 @@ func TestGenerateDeterministic(t *testing.T) {
 	}
 }
 
-func TestGenerateGolden(t *testing.T) {
-	const want = "e3226acb844b89cb4013302985f5dd66f67634cb42bac313edcb83006ead4f9f"
-	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>")
-	rows := mustGen(t, types, 20261025, CrossCheckInputs)
+func rowsHash(rows [][]json.RawMessage) string {
 	var buf bytes.Buffer
 	for _, r := range rows {
 		buf.WriteByte('[')
@@ -80,8 +78,27 @@ func TestGenerateGolden(t *testing.T) {
 		buf.WriteString("]\n")
 	}
 	sum := sha256.Sum256(buf.Bytes())
-	if got := hex.EncodeToString(sum[:]); got != want {
+	return hex.EncodeToString(sum[:])
+}
+
+func TestGenerateGolden(t *testing.T) {
+	const want = "e3226acb844b89cb4013302985f5dd66f67634cb42bac313edcb83006ead4f9f"
+	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>")
+	rows := mustGen(t, types, 20261025, CrossCheckInputs)
+	if got := rowsHash(rows); got != want {
 		t.Fatalf("golden sha256 = %s, want %s (any change needs a gen/v2 name)", got, want)
+	}
+}
+
+// The first golden never exhausts a budget. This one does (four positions of
+// list<list<list<int64>>> give each draw 100 nodes of a much larger space), so
+// raising perPos, rowNodes, edgeNodes or totalNodes changes the rows.
+func TestGenerateGoldenBudgets(t *testing.T) {
+	const want = "882987826f87f709d43422830a12a1e3f0a9af409a69f19a3d5b2d7fea812262"
+	types := mustTypes(t, "list<list<list<int64>>>", "list<list<list<int64>>>", "list<list<list<int64>>>", "list<list<list<list<list<int64>>>>>")
+	rows := mustGen(t, types, 20261025, CrossCheckInputs)
+	if got := rowsHash(rows); got != want {
+		t.Fatalf("budget golden sha256 = %s, want %s (any change needs a gen/v2 name)", got, want)
 	}
 }
 
@@ -470,6 +487,52 @@ func TestGenerateDeepTypesBounded(t *testing.T) {
 	}
 }
 
+// Rows drawn near the per-row cap can fill the total cap and leave no room for
+// the minimal-row fallbacks of the rows still to come. Seed 2 on these inputs
+// hit that before the generator reserved room for them.
+func TestGenerateTotalCapReservesMinimalRows(t *testing.T) {
+	types := mustTypes(t,
+		"optional<record{f0:float64,f1:string,f2:list<map<string,optional<bool>>>}>",
+		"record{f0:record{f0:list<bool>,f1:list<list<map<string,string>>>},f1:list<map<string,bool>>}")
+	rows := mustGen(t, types, 2, CrossCheckInputs)
+	total := 0
+	for _, r := range rows {
+		for _, c := range r {
+			total += len(c)
+		}
+	}
+	if total > maxTotalBytes {
+		t.Fatalf("total %d bytes over the cap", total)
+	}
+}
+
+// rejectedEdgeRows replays the edge phase of generate and counts the edge rows
+// over rowCap.
+func rejectedEdgeRows(types []contract.Type, seed uint64, n, rowCap int) int {
+	g := &gen{src: rand.NewPCG(seed, seed^0x9e3779b97f4a7c15), total: totalNodes}
+	g.perPos = max(rowNodes/len(types), minPosNodes)
+	base := g.row(types)
+	if rowSize(base) > rowCap {
+		base = minimalRow(types)
+	}
+	rejected, kept := 0, 0
+	for i := range types {
+		for _, e := range g.edges(types[i], base[i], 0) {
+			if kept >= n {
+				break
+			}
+			vals := append([]any(nil), base...)
+			vals[i] = e
+			if rowSize(vals) > rowCap {
+				rejected++
+			} else {
+				kept++
+			}
+		}
+	}
+	return rejected
+}
+
 func TestGenerateSkipsOversizedEdges(t *testing.T) {
 	types := mustTypes(t, "list<string>", "int64")
 	skipped := 0
@@ -482,6 +545,9 @@ func TestGenerateSkipsOversizedEdges(t *testing.T) {
 			t.Fatalf("seed %d: got %d rows, want 40", seed, len(rows))
 		}
 		skipped += stats.SkippedEdges
+		if want := rejectedEdgeRows(types, seed, 40, 100); stats.SkippedEdges != want {
+			t.Fatalf("seed %d: skipped %d edges, but %d edge rows are over the cap", seed, stats.SkippedEdges, want)
+		}
 		for i, r := range rows {
 			size := 0
 			for _, c := range r {
