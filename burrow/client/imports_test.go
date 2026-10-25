@@ -2,7 +2,7 @@ package client
 
 import (
 	"go/parser"
-	"go/token"
+	gotoken "go/token"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,7 +24,7 @@ func TestClientImportsOnlyStdlibContractVector(t *testing.T) {
 			if strings.HasSuffix(f, "_test.go") {
 				continue
 			}
-			af, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+			af, err := parser.ParseFile(gotoken.NewFileSet(), f, nil, parser.ImportsOnly)
 			if err != nil {
 				t.Fatal(err)
 			}
