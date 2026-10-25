@@ -116,13 +116,13 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 	if err := req.Vectors.Validate(want); err != nil {
 		return Outcome{}, invalid("vectors: %v", err)
 	}
-	if err := checkContractNUL(want); err != nil {
+	if err := CheckContract(want); err != nil {
 		return Outcome{}, err
 	}
 	if vb, err := json.Marshal(req.Vectors); err != nil {
 		return Outcome{}, invalid("vectors: %v", err)
-	} else if hasNUL(vb) {
-		return Outcome{}, invalid("vectors must not contain a NUL character (\\u0000)")
+	} else if err := checkStoredVectors(vb); err != nil {
+		return Outcome{}, err
 	}
 	var out Outcome
 	tr := &out.Trail

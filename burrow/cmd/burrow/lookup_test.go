@@ -247,6 +247,33 @@ func TestLookupUsage(t *testing.T) {
 	}
 }
 
+// Requests the trail could not store are refused (exit 2) before the service is opened, as the HTTP API refuses them
+// with a 400: a contract whose intent path is over 512 bytes, an unpaired surrogate escape, vectors whose numbers
+// expand past the stored cap, and a pin whose path is over 512 bytes.
+func TestLookupStorageRefusalsBeforeService(t *testing.T) {
+	long := strings.Replace(wordsContract, `"object":"Text.Words"`, `"object":"`+strings.TrimSuffix(strings.Repeat("Ab.", 300), ".")+`"`, 1)
+	floats := "[" + strings.TrimSuffix(strings.Repeat("1e300,", 2600), ",") + "]"
+	numbers := strings.Replace(wordsContract, `"type":"string"`, `"type":"list<float64>"`, 1)
+	pin := []string{"--burrow", "a/" + strings.Repeat("b", 511) + "@" + strings.Repeat("0", 64), "--pin", "bv1-" + strings.Repeat("0", 64)}
+	for _, tc := range []struct {
+		name, contract, vectors, want string
+		extra                         []string
+	}{
+		{"intent path", long, wordsVectors, "intent path", nil},
+		{"surrogate", wordsContract, `[{"input":["\ud800"],"expect":{"output":[1]}}]`, "surrogate", nil},
+		{"number expansion", numbers, `[{"input":[` + floats + `],"expect":{"output":[1]}}]`, "as stored json", nil},
+		{"pin path", wordsContract, wordsVectors, "pin id path", pin},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cp, vp := lookupFiles(t, tc.contract, tc.vectors)
+			code, out, e := runLookupArgs(t, fakeLookupDeps(t, nil, nil), append([]string{cp, "--vectors", vp}, tc.extra...)...)
+			if code != 2 || out != "" || !strings.Contains(e, tc.want) {
+				t.Errorf("code %d out %q err %q", code, out, e)
+			}
+		})
+	}
+}
+
 func TestLookupLegacyOutput(t *testing.T) {
 	cp, _ := lookupFiles(t, wordsContract, wordsVectors)
 	c := mustContract(t, wordsContract)

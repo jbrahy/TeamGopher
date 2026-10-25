@@ -37,13 +37,15 @@ const (
 var ErrInvalid = errors.New("invalid gate request")
 
 // PrepareVectors applies the name and category defaults, enforces the caps on the raw JSON and validates the suite
-// against c with vector.Suite.Validate. A NUL (U+0000) in any string or key of the vectors or of c is refused: the
-// trail stores both as jsonb, which cannot hold it. Every error wraps ErrInvalid.
+// against c with vector.Suite.Validate. A miss's trail stores c and the prepared vectors as jsonb, so everything the
+// database would refuse is refused here first: c fails CheckContract; a string or key of the vectors with a NUL
+// (U+0000), an unpaired UTF-16 surrogate escape or invalid UTF-8; a number too long in plain notation; and prepared
+// vectors over MaxStoredVectorsBytes as stored. Every error wraps ErrInvalid.
 func PrepareVectors(c contract.Contract, raw json.RawMessage) (vector.Suite, error) {
 	if len(raw) > MaxVectorsBytes {
 		return nil, invalid("vectors are %d bytes, the limit is %d bytes", len(raw), MaxVectorsBytes)
 	}
-	if err := checkContractNUL(c); err != nil {
+	if err := CheckContract(c); err != nil {
 		return nil, err
 	}
 	if hasNUL(raw) {
@@ -67,6 +69,9 @@ func PrepareVectors(c contract.Contract, raw json.RawMessage) (vector.Suite, err
 	for i, item := range items {
 		if len(item) > MaxVectorBytes {
 			return nil, invalid("vectors[%d] is %d bytes, the limit is %d bytes", i, len(item), MaxVectorBytes)
+		}
+		if _, err := StoredSize(item); err != nil {
+			return nil, invalid("vectors[%d]: %v", i, err)
 		}
 		if err := checkKeys(item); err != nil {
 			return nil, invalid("vectors[%d]: %v", i, err)
@@ -108,6 +113,13 @@ func PrepareVectors(c contract.Contract, raw json.RawMessage) (vector.Suite, err
 	}
 	if err := checkInputs(c, suite); err != nil {
 		return nil, invalid("%v", err)
+	}
+	b, err := json.Marshal(suite)
+	if err != nil {
+		return nil, invalid("vectors: %v", err)
+	}
+	if err := checkStoredVectors(b); err != nil {
+		return nil, err
 	}
 	return suite, nil
 }
@@ -282,26 +294,18 @@ func hasNUL(raw []byte) bool {
 	}
 }
 
-// checkContractNUL refuses a contract with U+0000 in any of its strings (input names are free text).
-func checkContractNUL(c contract.Contract) error {
-	b, err := json.Marshal(c)
-	if err != nil {
-		return invalid("contract: %v", err)
-	}
-	if hasNUL(b) {
-		return invalid("contract must not contain a NUL character (\\u0000)")
-	}
-	return nil
-}
-
 func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// ParsePin validates a bundle id (`<path>@<64 hex>`, path as in IntentKey.Path) and version (`bv1-<64 hex>`).
+// ParsePin validates a bundle id (`<path>@<64 hex>`, path as in IntentKey.Path and at most MaxIntentPathBytes) and
+// version (`bv1-<64 hex>`).
 func ParsePin(id, version string) (*Pin, error) {
 	if !pinID.MatchString(id) {
 		return nil, invalid("pin id must be <path>@<64 lowercase hex>")
+	}
+	if n := strings.LastIndexByte(id, '@'); n > MaxIntentPathBytes {
+		return nil, invalid("pin id path is %d bytes, the limit is %d bytes", n, MaxIntentPathBytes)
 	}
 	if !pinVersion.MatchString(version) {
 		return nil, invalid("pin version must be bv1-<64 lowercase hex>")
