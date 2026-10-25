@@ -11,8 +11,12 @@ import (
 
 // Mapping maps a candidate's stored positions to the requester's positions:
 // Input[i] is the requester input index for stored input i, and Output[i] the
-// requester output index that stored output i corresponds to.
-type Mapping struct{ Input, Output []int }
+// requester output index that stored output i corresponds to. Failure maps a requester failure name, lowercased and
+// trimmed, to the stored contract's spelling of it.
+type Mapping struct {
+	Input, Output []int
+	Failure       map[string]string
+}
 
 // TypeGate returns "pass" with the mapping, or one of "signature", "effects", "failures", "params".
 // want is the requester's contract and cand the stored one. The mapping never decides acceptance (the vector gate
@@ -39,7 +43,14 @@ func TypeGate(want, cand contract.Contract) (string, Mapping) {
 	if !ok {
 		return "params", Mapping{}
 	}
-	return "pass", Mapping{Input: in, Output: out}
+	fail := map[string]string{}
+	for _, f := range cand.Failures {
+		n := normFailure(f)
+		if _, dup := fail[n]; !dup {
+			fail[n] = f
+		}
+	}
+	return "pass", Mapping{Input: in, Output: out, Failure: fail}
 }
 
 func inputTypes(c contract.Contract) ([]string, bool) {
@@ -87,7 +98,7 @@ func failureSet(c contract.Contract) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, f := range c.Failures {
-		n := strings.ToLower(strings.TrimSpace(f))
+		n := normFailure(f)
 		if !seen[n] {
 			seen[n] = true
 			out = append(out, n)
@@ -96,6 +107,8 @@ func failureSet(c contract.Contract) []string {
 	sort.Strings(out)
 	return out
 }
+
+func normFailure(f string) string { return strings.ToLower(strings.TrimSpace(f)) }
 
 func mapInputs(want, cand contract.Contract, wTypes, cTypes []string) ([]int, bool) {
 	byName := map[string]int{}
@@ -179,13 +192,16 @@ func byDistinctType(wTypes, cTypes []string) ([]int, bool) {
 	return m, true
 }
 
-// MapSuite rewrites a requester suite into stored order (inputs and expected outputs permuted; names kept). The
+// MapSuite rewrites a requester suite into stored order (inputs and expected outputs permuted, failure names respelled as the stored contract spells them; vector names kept). The
 // suite must already be valid for the requester's contract and m must come from TypeGate for the same contracts.
 // The result shares no slices with s.
 func MapSuite(s vector.Suite, m Mapping) vector.Suite {
 	out := make(vector.Suite, len(s))
 	for k, v := range s {
 		nv := vector.Vector{Name: v.Name, Category: v.Category, Expect: vector.Expect{Failure: v.Expect.Failure}}
+		if stored, ok := m.Failure[normFailure(v.Expect.Failure)]; ok {
+			nv.Expect.Failure = stored
+		}
 		nv.Input = make([]json.RawMessage, len(m.Input))
 		for i, j := range m.Input {
 			nv.Input[i] = append(json.RawMessage(nil), v.Input[j]...)

@@ -21,7 +21,7 @@ func wantGate(t *testing.T, want, cand contract.Contract, verdict string, m Mapp
 	if got != verdict {
 		t.Fatalf("verdict %q, want %q", got, verdict)
 	}
-	if verdict == "pass" && !reflect.DeepEqual(gm, m) {
+	if verdict == "pass" && (!reflect.DeepEqual(gm.Input, m.Input) || !reflect.DeepEqual(gm.Output, m.Output)) {
 		t.Fatalf("mapping %+v, want %+v", gm, m)
 	}
 }
@@ -152,5 +152,43 @@ func TestMapSuiteRoundTrip(t *testing.T) {
 	}
 	if err := mapped.Validate(cand); err != nil {
 		t.Fatalf("mapped suite invalid for the stored contract: %v", err)
+	}
+}
+
+func TestTypeGateNameBeforePosition(t *testing.T) {
+	want := con([]contract.Param{p("lo", "int64"), p("hi", "int64")}, []string{"int64"})
+	cand := con([]contract.Param{p("hi", "int64"), p("lo", "int64")}, []string{"int64"})
+	wantGate(t, want, cand, "pass", Mapping{Input: []int{1, 0}, Output: []int{0}})
+}
+
+func TestTypeGateFailureTrim(t *testing.T) {
+	in := []contract.Param{p("a", "string")}
+	wantGate(t, con(in, []string{"bool"}, "bad"), con(in, []string{"bool"}, " bad"), "pass", Mapping{Input: []int{0}, Output: []int{0}})
+}
+
+func TestMapSuiteRespellsFailures(t *testing.T) {
+	in := []contract.Param{p("a", "int64")}
+	want := con(in, []string{"int64"}, "BAD")
+	cand := con(in, []string{"int64"}, "bad")
+	verdict, m := TypeGate(want, cand)
+	if verdict != "pass" {
+		t.Fatalf("verdict %s", verdict)
+	}
+	suite := vector.Suite{
+		{Name: "ok", Category: "happy", Input: raws(`1`), Expect: vector.Expect{Output: raws(`1`)}},
+		{Name: "f", Category: "failure", Input: raws(`2`), Expect: vector.Expect{Failure: "BAD"}},
+	}
+	if err := suite.Validate(want); err != nil {
+		t.Fatal(err)
+	}
+	mapped := MapSuite(suite, m)
+	if mapped[1].Expect.Failure != "bad" || suite[1].Expect.Failure != "BAD" {
+		t.Fatalf("failure not respelled: mapped %q requester %q", mapped[1].Expect.Failure, suite[1].Expect.Failure)
+	}
+	if err := mapped.Validate(cand); err != nil {
+		t.Fatalf("mapped suite invalid for the stored contract: %v", err)
+	}
+	if v, _ := TypeGate(want, con(in, []string{"int64"}, "other")); v != "failures" {
+		t.Fatalf("unknown stored failure gave %s", v)
 	}
 }

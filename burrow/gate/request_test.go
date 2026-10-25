@@ -145,3 +145,76 @@ func TestParsePin(t *testing.T) {
 		}
 	}
 }
+
+func TestPrepareVectorsInputStrictness(t *testing.T) {
+	mk := func(typ, in, out string) (contract.Contract, string) {
+		c := contract.Contract{Verb: "Echo", Object: "Value.Thing", Inputs: []contract.Param{{Name: "a", Type: typ}}, Outputs: []string{"bool"}}
+		return c, `[{"input":[` + in + `],"expect":{"output":[` + out + `]}}]`
+	}
+	for _, tc := range []struct{ typ, in string }{
+		{"float64", `1e400`},
+		{"float64", `-1e999`},
+		{"list<float64>", `[1,1e400]`},
+		{"optional<float64>", `1e400`},
+		{"int64", `-0`},
+		{"list<int64>", `[1,-0]`},
+		{"int64", `1e1`},
+		{"bytes", `"AR=="`},
+		{"bytes", `"AQ"`},
+		{"bytes", `"AQ==\n"`},
+		{"bytes", `"AQ ="`},
+		{"bytes", `"_-8="`},
+		{"map<string,bytes>", `{"k":"AR=="}`},
+		{"list<optional<bytes>>", `["AQ==","AR=="]`},
+	} {
+		c, raw := mk(tc.typ, tc.in, `true`)
+		if _, err := PrepareVectors(c, json.RawMessage(raw)); err == nil || !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s %s accepted: %v", tc.typ, tc.in, err)
+		}
+	}
+	for _, tc := range []struct{ typ, in string }{
+		{"float64", `1.5e300`},
+		{"float64", `-0`},
+		{"float64", `9007199254740993`},
+		{"int64", `0`},
+		{"int64", `-9007199254740992`},
+		{"bytes", `"AQ=="`},
+		{"bytes", `""`},
+		{"optional<bytes>", `null`},
+		{"list<bytes>", `["AQI=","/+8="]`},
+	} {
+		c, raw := mk(tc.typ, tc.in, `true`)
+		if _, err := PrepareVectors(c, json.RawMessage(raw)); err != nil {
+			t.Errorf("%s %s rejected: %v", tc.typ, tc.in, err)
+		}
+	}
+}
+
+func TestPrepareVectorsDefaultNamesAvoidGiven(t *testing.T) {
+	c := testContract()
+	raw := `[{"name":"v1","input":[1,2],"expect":{"output":[2]}},{"input":[3,4],"expect":{"output":[4]}},{"input":[5,9],"expect":{"failure":"invalid_input"}}]`
+	s, err := PrepareVectors(c, json.RawMessage(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s[0].Name != "v1" || s[1].Name != "v2" || s[2].Name != "v3" {
+		t.Fatalf("names %q %q %q", s[0].Name, s[1].Name, s[2].Name)
+	}
+}
+
+func TestPrepareVectorsRejectsAmbiguousKeys(t *testing.T) {
+	c := testContract()
+	good := `{"input":[1,2],"expect":{"output":[2]}}`
+	f := `{"input":[5,9],"expect":{"failure":"invalid_input"}}`
+	mustInvalid(t, c, `[{"INPUT":[1,2],"expect":{"output":[2]}},`+f+`]`, "INPUT")
+	mustInvalid(t, c, `[{"input":[1,2],"Expect":{"output":[2]}},`+f+`]`, "Expect")
+	mustInvalid(t, c, `[{"input":[1,2],"expect":{"Output":[2]}},`+f+`]`, "Output")
+	mustInvalid(t, c, `[{"input":[1,2],"input":[3,4],"expect":{"output":[2]}},`+f+`]`, "duplicate")
+	mustInvalid(t, c, `[{"input":[1,2],"expect":{"output":[2],"output":[3]}},`+f+`]`, "duplicate")
+	mustInvalid(t, c, `[{"name":"a","name":"b","input":[1,2],"expect":{"output":[2]}},`+f+`]`, "duplicate")
+	rc := contract.Contract{Verb: "Echo", Object: "Value.Thing", Inputs: []contract.Param{{Name: "a", Type: "record{x:int64}"}}, Outputs: []string{"bool"}}
+	mustInvalid(t, rc, `[{"input":[{"x":1,"x":2}],"expect":{"output":[true]}}]`, "duplicate")
+	if _, err := PrepareVectors(c, json.RawMessage(`[`+good+`,`+f+`]`)); err != nil {
+		t.Fatal(err)
+	}
+}
