@@ -27,6 +27,7 @@ const usage = `usage: burrow <command>
   store <contract.json>
   find <contract.json>
   lookup <contract.json> [--vectors <file>] [--burrow <id> --pin <version>] [--prefilter] [--json]   (exit 4: miss)
+      --prefilter calls the model outside the 200 s gate budget; the lookup's timeout is 10 minutes with it, 6 without
   lookup --stats [--days N]
   generate <contract.json> [<vectors.json>]   (exit 3: unconfirmed)
   vectors [--replace] <key> <vectors.json>

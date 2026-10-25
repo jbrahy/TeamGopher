@@ -28,10 +28,13 @@ import (
 
 const (
 	// lookupTimeout matches the HTTP handler's: 60 s embed plus the 200 s gate budget plus the database.
-	lookupTimeout    = 6 * time.Minute
-	exitMiss         = 4
-	defaultStatsDays = 7
-	maxStatsDays     = 36500
+	lookupTimeout = 6 * time.Minute
+	// prefilterLookupTimeout is lookupTimeout plus room for --prefilter's model calls (up to three embedding
+	// candidates), which run before the vector gate and outside the 200 s budget.
+	prefilterLookupTimeout = 10 * time.Minute
+	exitMiss               = 4
+	defaultStatsDays       = 7
+	maxStatsDays           = 36500
 )
 
 type lookupOpts struct {
@@ -246,7 +249,11 @@ func runLookup(ctx context.Context, o lookupOpts, deps lookupDeps, stdout, stder
 	if err != nil {
 		return fail(2, err)
 	}
-	ctx, cancel := context.WithTimeout(server.WithRequestID(ctx, id), lookupTimeout)
+	timeout := lookupTimeout
+	if o.prefilter {
+		timeout = prefilterLookupTimeout
+	}
+	ctx, cancel := context.WithTimeout(server.WithRequestID(ctx, id), timeout)
 	defer cancel()
 	var calls atomic.Int64
 	// The gate line goes to stderr in serve's log format, so an operator lookup is logged like an HTTP one.

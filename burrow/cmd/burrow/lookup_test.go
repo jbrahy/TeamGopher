@@ -274,6 +274,37 @@ func TestLookupStorageRefusalsBeforeService(t *testing.T) {
 	}
 }
 
+// A lookup's context has a 6 minute deadline; with --prefilter (model calls outside the 200 s gate budget) it has 10.
+// The service opener sees the context the lookup runs in.
+func TestLookupTimeout(t *testing.T) {
+	cp, vp := lookupFiles(t, wordsContract, wordsVectors)
+	for _, tc := range []struct {
+		args []string
+		want time.Duration
+	}{
+		{[]string{cp}, 6 * time.Minute},
+		{[]string{cp, "--vectors", vp}, 6 * time.Minute},
+		{[]string{cp, "--vectors", vp, "--prefilter"}, 10 * time.Minute},
+	} {
+		var left time.Duration
+		deps := lookupDeps{service: func(ctx context.Context, _ bool, _ *atomic.Int64, _ func(string)) (lookupAPI, func(), error) {
+			dl, ok := ctx.Deadline()
+			if !ok {
+				t.Error("no deadline")
+			}
+			left = time.Until(dl)
+			return &cliFakeLookup{gate: gateMiss(t)}, func() {}, nil
+		}}
+		runLookupArgs(t, deps, tc.args...)
+		if left > tc.want || left < tc.want-30*time.Second {
+			t.Errorf("%v: %v left, want %v", tc.args[1:], left, tc.want)
+		}
+	}
+	if !strings.Contains(usage, "--prefilter calls the model outside the 200 s gate budget") {
+		t.Error("usage does not say --prefilter is outside the gate budget")
+	}
+}
+
 func TestLookupLegacyOutput(t *testing.T) {
 	cp, _ := lookupFiles(t, wordsContract, wordsVectors)
 	c := mustContract(t, wordsContract)
