@@ -36,6 +36,8 @@ const usage = `usage: burrow <command>
   embed <key | --all>
   serve
   seed --check [--complete] [--vectors-dir DIR] <root>
+  seed [--batch N | --only PATH...] [--include-calibration] [--dry-run] [--max-load F] <root>   (exit 4: deferred by load)
+  seed --eval <pairs.json> [--ids PREFIX]
   seed --conventions <root>/<path>
   seed --brief author|implementer|adjudicator <root> <key path>...
   verdicts [--clear] [--verifier NAME]
@@ -65,6 +67,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return runServe(ctx, stderr, realServeDeps())
+	}
+	if args[0] == "seed" {
+		if o, _ := parseSeedArgs(args[1:]); o.mode == "load" || o.mode == "eval" {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return seedRun(ctx, o, realSeedDeps(), stdout, stderr)
+		}
 	}
 	var out string
 	var err error
