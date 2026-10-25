@@ -3,6 +3,7 @@ package client
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 const redacted = "[redacted]"
@@ -30,18 +31,27 @@ func (token) GoString() string { return redacted }
 // Format implements fmt.Formatter so that no verb can print the value.
 func (token) Format(f fmt.State, verb rune) { fmt.Fprint(f, redacted) }
 
-// redact replaces every occurrence of the token in s, ignoring case. Callers that print server or transport text
-// use scrub, which also catches a token that was split by control or invisible characters.
+// minTailPrefix is the shortest token prefix removed from the end of a string (a truncation can leave one).
+const minTailPrefix = 8
+
+// redact replaces every occurrence of the token in s, ignoring case, and a prefix of the token of at least 8
+// bytes at the very end of s (what a length cut leaves of a token it split).
 func (t token) redact(s string) string {
 	v := t.value()
 	if v == "" {
 		return s
 	}
-	return regexp.MustCompile("(?i)"+regexp.QuoteMeta(v)).ReplaceAllLiteralString(s, redacted)
+	s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(v)).ReplaceAllLiteralString(s, redacted)
+	for k := len(v) - 1; k >= minTailPrefix; k-- {
+		if len(s) >= k && strings.EqualFold(s[len(s)-k:], v[:k]) {
+			return s[:len(s)-k] + redacted
+		}
+	}
+	return s
 }
 
-// scrub redacts, removes control and invisible characters (which can reassemble a split token), redacts again and
-// caps the length.
+// scrub strips control and invisible characters first (they can hide a token by splitting it), redacts, cuts to the
+// message cap on a rune boundary, and redacts once more.
 func (t token) scrub(s string) string {
-	return t.redact(cleanMessage(t.redact(s)))
+	return t.redact(capMessage(t.redact(stripMessage(s))))
 }

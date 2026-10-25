@@ -134,13 +134,13 @@ func decodeError(resp *http.Response, op string, redact func(string) string) err
 	if !found {
 		return protocol(resp, op, "error code does not match the status")
 	}
-	msg := env.Error.Message
+	msg := stripMessage(env.Error.Message) // first, so a token split by invisible characters is whole again
 	if redact != nil {
 		msg = redact(msg)
 	}
-	msg = cleanMessage(msg)
+	msg = capMessage(msg)
 	if redact != nil {
-		msg = redact(msg) // cleaning can reassemble a token that was split by control characters
+		msg = redact(msg) // the cut can leave only a shortened token run, which this removes
 	}
 	e := &Error{
 		Op: op, StatusCode: resp.StatusCode, Code: env.Error.Code,
@@ -154,15 +154,19 @@ func decodeError(resp *http.Response, op string, redact func(string) string) err
 	return e
 }
 
-// cleanMessage removes control and format (zero-width) characters other than newline and tab and caps the result at maxMessageBytes.
-func cleanMessage(s string) string {
+// stripMessage drops invalid UTF-8 and removes control and format (zero-width) characters other than newline and tab.
+func stripMessage(s string) string {
 	s = strings.ToValidUTF8(s, "")
-	s = strings.Map(func(r rune) rune {
+	return strings.Map(func(r rune) rune {
 		if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+// capMessage cuts s to maxMessageBytes on a rune boundary.
+func capMessage(s string) string {
 	if len(s) > maxMessageBytes {
 		s = s[:maxMessageBytes]
 		for !utf8.ValidString(s) {
@@ -171,3 +175,7 @@ func cleanMessage(s string) string {
 	}
 	return s
 }
+
+// cleanMessage strips and caps s. Messages that may hold a secret go through token.scrub instead, which redacts
+// between the two steps.
+func cleanMessage(s string) string { return capMessage(stripMessage(s)) }

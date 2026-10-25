@@ -89,10 +89,16 @@ func (c *Client) Store(ctx context.Context, req StoreRequest) (*StoreResult, err
 	return out, nil
 }
 
+// maxArgBytes caps a key, language or id (the server's own key limit is 512 bytes).
+const maxArgBytes = 1024
+
 // checkKey refuses a key that cannot travel as one safe path segment.
 func checkKey(key string) error {
 	if key == "" || key == "." || key == ".." {
 		return &ArgumentError{"key", "must not be empty, \".\" or \"..\""}
+	}
+	if len(key) > maxArgBytes {
+		return &ArgumentError{"key", "is longer than 1024 bytes"}
 	}
 	if unsafeText(key) {
 		return &ArgumentError{"key", "must not contain control characters or backslashes"}
@@ -111,6 +117,9 @@ func checkLang(lang string) error {
 			return &ArgumentError{"lang", "must not have an empty, \".\" or \"..\" part"}
 		}
 	}
+	if len(lang) > maxArgBytes {
+		return &ArgumentError{"lang", "is longer than 1024 bytes"}
+	}
 	if unsafeText(lang) {
 		return &ArgumentError{"lang", "must not contain control characters or backslashes"}
 	}
@@ -120,6 +129,12 @@ func checkLang(lang string) error {
 func checkID(id string) error {
 	if id == "" || id == "." || id == ".." {
 		return &ArgumentError{"id", "must not be empty, \".\" or \"..\""}
+	}
+	if len(id) > maxArgBytes {
+		return &ArgumentError{"id", "is longer than 1024 bytes"}
+	}
+	if unsafeText(id) {
+		return &ArgumentError{"id", "must not contain control characters or backslashes"}
 	}
 	return nil
 }

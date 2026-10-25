@@ -40,18 +40,30 @@ func mangled(tok string) []string {
 	}
 }
 
+// longMangled puts the token across the 2048 byte cut, split by each class of invisible character.
+func longMangled(tok string) []string {
+	var out []string
+	for _, sep := range []string{"\x01", "\u200b", "\u00ad", "\ufeff", "\x00\x01"} {
+		for _, pad := range []int{2048 - len(tok) + 1, 2048 - len(tok), 2048 - len(tok) + 5, 2048 - 3, 2050} {
+			out = append(out, strings.Repeat("x", pad)+tok[:1]+sep+tok[1:])
+			out = append(out, strings.Repeat("x", pad)+strings.ToUpper(tok[:7])+sep+tok[7:])
+		}
+	}
+	return out
+}
+
 func TestMangledEchoIsRedacted(t *testing.T) {
 	var idx atomic.Int32
 	var tok string
 	c, tk, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
-		m := mangled(tok)[idx.Load()]
+		m := append(mangled(tok), longMangled(tok)...)[idx.Load()]
 		b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "unauthorized", "message": "denied: " + m + " end"}})
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(401)
 		w.Write(b)
 	}, WithBackoff())
 	tok = tk
-	for i := range mangled(tok) {
+	for i := range append(mangled(tok), longMangled(tok)...) {
 		idx.Store(int32(i))
 		_, err := c.Vectors(context.Background(), keyVal)
 		var e *Error
@@ -59,17 +71,17 @@ func TestMangledEchoIsRedacted(t *testing.T) {
 			t.Fatalf("case %d: %v", i, err)
 		}
 		for _, out := range []string{e.Message, err.Error(), fmt.Sprintf("%v", err), fmt.Sprintf("%+v", e), fmt.Sprintf("%#v", e)} {
-			if strings.Contains(squash(out), strings.ToLower(tok)) || strings.Contains(out, tok) {
-				t.Errorf("case %d leaks the token: %q", i, out)
+			if strings.Contains(squash(out), strings.ToLower(tok[:12])) || strings.Contains(out, tok) {
+				t.Errorf("case %d leaks the token (%d bytes)", i, len(out))
 			}
 		}
 	}
 	// the same through a transport error
-	for i, m := range mangled(tok) {
+	for i, m := range append(mangled(tok), longMangled(tok)...) {
 		rt := roundTripFunc(func(r *http.Request) (*http.Response, error) { return nil, errors.New("dial: " + m) })
 		c2, _ := New("http://127.0.0.1:1", tok, WithHTTPClient(&http.Client{Transport: rt}), WithBackoff())
 		err := c2.Health(context.Background())
-		if err == nil || strings.Contains(squash(err.Error()), strings.ToLower(tok)) {
+		if err == nil || strings.Contains(squash(err.Error()), strings.ToLower(tok[:12])) {
 			t.Errorf("transport case %d leaks: %v", i, err)
 		}
 	}
@@ -127,7 +139,16 @@ func TestSegmentsRefusedLocally(t *testing.T) {
 			t.Errorf("lang %q: %v", l, err)
 		}
 	}
-	for _, id := range []string{"", ".", ".."} {
+	long := strings.Repeat("a", 1025)
+	for _, k := range []string{long} {
+		if _, err := c.Vectors(ctx, k); !errors.As(err, new(*ArgumentError)) {
+			t.Errorf("long key: %v", err)
+		}
+	}
+	if _, err := c.GetFunction(ctx, keyVal, long); !errors.As(err, new(*ArgumentError)) {
+		t.Errorf("long lang: %v", err)
+	}
+	for _, id := range []string{"", ".", "..", "a\x00", "a\nb", long} {
 		var ae *ArgumentError
 		if _, err := c.BuildStatus(ctx, id); !errors.As(err, &ae) || ae.Name != "id" {
 			t.Errorf("id %q: %v", id, err)
@@ -160,6 +181,10 @@ func TestTransportErrorClassification(t *testing.T) {
 		"hostname":          x509.HostnameError{Certificate: &x509.Certificate{}, Host: "x"},
 		"http to https":     errors.New("http: server gave HTTP response to HTTPS client"),
 		"unsupported":       errors.New(`unsupported protocol scheme "ftp"`),
+		"tls verify":        errors.New("tls: failed to verify certificate: x509: certificate signed by unknown authority"),
+		"tls bad cert":      errors.New("remote error: tls: bad certificate"),
+		"tls handshake":     errors.New("remote error: tls: handshake failure"),
+		"tls version":       errors.New("tls: protocol version not supported"),
 		"addr":              &net.AddrError{Err: "missing port in address", Addr: "x"},
 		"invalid addr":      net.InvalidAddrError("bad"),
 		"unknown network":   net.UnknownNetworkError("x"),
@@ -205,5 +230,21 @@ func TestRealTLSAndSchemeMismatchNotRetried(t *testing.T) {
 	c2, _ := New(tlsSrv.URL, strings.Repeat("a", 40), withSleep(sl2.fn))
 	if err := c2.Health(context.Background()); err == nil || len(sl2.list()) != 0 || m.Load() != 0 {
 		t.Fatalf("unknown authority: %v sleeps %v requests %d", err, sl2.list(), m.Load())
+	}
+}
+
+func TestRedactRemovesTruncatedTokenTail(t *testing.T) {
+	tk := newToken("abcdef0123456789abcdef0123456789abcdef01")
+	if got := tk.redact("x ABCDEF0123456789ABCDEF"); got != "x [redacted]" {
+		t.Errorf("tail prefix: %q", got)
+	}
+	if got := tk.redact("x abcdef0"); got != "x abcdef0" {
+		t.Errorf("a 7 byte tail is too short to be treated as the token: %q", got)
+	}
+	if got := tk.redact("abcdef0123456789abcdef0123456789abcdef0 more"); got != "abcdef0123456789abcdef0123456789abcdef0 more" {
+		t.Errorf("a prefix in the middle stays: %q", got)
+	}
+	if got := tk.scrub(strings.Repeat("x", 2040) + "abcdef0123​456789abcdef0123456789abcdef01"); strings.Contains(got, "abcdef01") {
+		t.Errorf("scrub leaves a token run: %d bytes", len(got))
 	}
 }

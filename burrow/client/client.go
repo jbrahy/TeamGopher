@@ -381,8 +381,16 @@ func isPermanent(err error) bool {
 		return true
 	}
 	m := err.Error()
-	return strings.Contains(m, "server gave HTTP response to HTTPS client") || strings.Contains(m, "unsupported protocol scheme") ||
-		strings.Contains(m, "tls: ") && !strings.Contains(m, "timeout")
+	for _, frag := range []string{
+		"server gave HTTP response to HTTPS client", "unsupported protocol scheme",
+		"x509:", "certificate", "handshake failure", "protocol version", "unknown ca", "no application protocol",
+		"first record does not look like a TLS handshake",
+	} {
+		if strings.Contains(m, frag) {
+			return true
+		}
+	}
+	return false // other tls errors (bad record MAC, EOF, reset) are transient
 }
 
 func isOK(status int, ok []int) bool {
