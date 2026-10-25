@@ -26,6 +26,7 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
@@ -55,7 +56,8 @@ const (
 // An API that also has LangNames() []string decides which language suffixes
 // GET /v1/functions accepts; otherwise the registered languages do.
 type API interface {
-	Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error)
+	LookupExact(ctx context.Context, c contract.Contract, lang string) (LookupResult, error)
+	LookupGate(ctx context.Context, in GateInput) (GateResult, error)
 	Store(ctx context.Context, in StoreInput) (StoreResult, error)
 	Get(ctx context.Context, ref, lang string) (key string, info RenderingInfo, found bool, err error)
 	VectorsInfo(ctx context.Context, ref string) (key string, suite vector.Suite, info catalog.SuiteInfo, err error)
@@ -146,7 +148,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(rec, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), handlerTimeout)
+	ctx, cancel := context.WithTimeout(WithRequestID(r.Context(), id), handlerTimeout)
 	defer cancel()
 	h.mux.ServeHTTP(rec, r.WithContext(ctx))
 }
@@ -300,7 +302,23 @@ func contractOf(c *contract.Contract) *contract.Contract {
 	return &out
 }
 
+// lookupRequest is the body of POST /v1/lookup. Vectors absent or null is the legacy mode.
+type lookupRequest struct {
+	Contract json.RawMessage `json:"contract"`
+	Lang     *string         `json:"lang"`
+	Vectors  json.RawMessage `json:"vectors"`
+	Burrow   *string         `json:"burrow"`
+	Pin      *string         `json:"pin"`
+}
+
+// lookupResponse is the answer of POST /v1/lookup in both modes. Gate is legacy or vectors; Result, Reason, Bundle
+// and Trail are null in the legacy mode.
 type lookupResponse struct {
+	Gate       string             `json:"gate"`
+	Result     *string            `json:"result"`
+	Reason     *string            `json:"reason"`
+	Bundle     *bundleJSON        `json:"bundle"`
+	Trail      *gate.Trail        `json:"trail"`
 	Outcome    string             `json:"outcome"`
 	Key        *string            `json:"key"`
 	Contract   *contract.Contract `json:"contract"`
@@ -311,14 +329,51 @@ type lookupResponse struct {
 	AwaitingConfirmation bool `json:"awaiting_confirmation"`
 }
 
+// bundleJSON is the hit's bundle. Helpers is always empty in Phase 4g.
+type bundleJSON struct {
+	ID         string            `json:"id"`
+	Version    string            `json:"version"`
+	Root       bundleRootJSON    `json:"root"`
+	Files      []bundleFileJSON  `json:"files"`
+	Helpers    []json.RawMessage `json:"helpers"`
+	ParamOrder []string          `json:"param_order"`
+	InputMap   []int             `json:"input_map"`
+	OutputMap  []int             `json:"output_map"`
+}
+
+type bundleRootJSON struct {
+	Key              string             `json:"key"`
+	Contract         *contract.Contract `json:"contract"`
+	Lang             string             `json:"lang"`
+	RenderingVersion int                `json:"rendering_version"`
+	BehaviorHash     string             `json:"behavior_hash"`
+	ContentHash      string             `json:"content_hash"`
+}
+
+type bundleFileJSON struct {
+	Path    string `json:"path"`
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
 func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Contract json.RawMessage `json:"contract"`
-		Lang     *string         `json:"lang"`
-	}
+	var req lookupRequest
 	if !decodeRequest(w, r, &req) {
 		return
 	}
+	if len(req.Vectors) == 0 || string(req.Vectors) == "null" {
+		if req.Burrow != nil || req.Pin != nil {
+			writeInvalid(w, "burrow and pin require vectors")
+			return
+		}
+		h.lookupLegacy(w, r, req)
+		return
+	}
+	h.lookupGate(w, r, req)
+}
+
+// lookupLegacy answers a lookup without vectors: exact intent key only, never similar, considered always [].
+func (h *handler) lookupLegacy(w http.ResponseWriter, r *http.Request, req lookupRequest) {
 	lang, ok := requestLang(w, req.Lang)
 	if !ok {
 		return
@@ -327,23 +382,189 @@ func (h *handler) lookup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.api.Lookup(r.Context(), c, lang)
+	res, err := h.api.LookupExact(r.Context(), c, lang)
 	if err != nil {
 		replyError(w, r, err)
 		return
 	}
-	out := lookupResponse{
-		Outcome: res.Outcome, Contract: contractOf(res.Contract), Rendering: renderingOf(res.Rendering),
-		Considered: res.Considered, Eligible: len(c.Effects) == 0 && (res.Contract == nil || len(res.Contract.Effects) == 0),
-		AwaitingConfirmation: res.AwaitingConfirmation,
+	if res.Outcome != "exact" && res.Outcome != "none" {
+		// the legacy mode has no other answer
+		setClass(w, "upstream:inconsistent_state")
+		writeError(w, http.StatusBadGateway, "upstream", "upstream failure")
+		return
 	}
-	if out.Considered == nil {
-		out.Considered = []string{}
+	out := lookupResponse{
+		Gate: "legacy", Outcome: res.Outcome, Contract: contractOf(res.Contract), Rendering: renderingOf(res.Rendering),
+		Considered: []string{}, Eligible: len(c.Effects) == 0 && (res.Contract == nil || len(res.Contract.Effects) == 0),
+		AwaitingConfirmation: res.AwaitingConfirmation,
 	}
 	if res.Key != "" {
 		out.Key = &res.Key
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// lookupGate answers a lookup with vectors: everything the request carries is validated before the service runs.
+func (h *handler) lookupGate(w http.ResponseWriter, r *http.Request, req lookupRequest) {
+	if req.Lang != nil && *req.Lang != langs.Default {
+		writeInvalid(w, `vectors require lang "go"`)
+		return
+	}
+	c, ok := loadContract(w, req.Contract)
+	if !ok {
+		return
+	}
+	var pin *gate.Pin
+	if (req.Burrow == nil) != (req.Pin == nil) {
+		writeInvalid(w, "burrow and pin must be given together")
+		return
+	}
+	if req.Burrow != nil {
+		p, err := gate.ParsePin(*req.Burrow, *req.Pin)
+		if err != nil {
+			replyError(w, r, err)
+			return
+		}
+		pin = p
+	}
+	suite, err := gate.PrepareVectors(c, req.Vectors)
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	res, err := h.api.LookupGate(r.Context(), GateInput{Contract: c, Vectors: suite, Pin: pin})
+	if err != nil {
+		replyError(w, r, err)
+		return
+	}
+	out, err := gateResponse(res)
+	if err != nil {
+		setClass(w, "internal:gate_response")
+		writeError(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// gateResponse builds the gate-mode answer: the trail with its stored id, considered in trail order, and for a hit
+// the bundle and the legacy fields describing the winner.
+func gateResponse(res GateResult) (lookupResponse, error) {
+	o := res.Outcome
+	tr := o.Trail
+	tr.ID = res.TrailID
+	if tr.Candidates == nil {
+		tr.Candidates = []gate.TrailCandidate{}
+	}
+	if tr.CrossCheck != nil && tr.CrossCheck.Candidates == nil {
+		cc := *tr.CrossCheck
+		cc.Candidates = []string{}
+		tr.CrossCheck = &cc
+	}
+	result := o.Result
+	out := lookupResponse{
+		Gate: "vectors", Result: &result, Trail: &tr, Outcome: "none", Considered: make([]string, 0, len(tr.Candidates)),
+		Eligible: true, AwaitingConfirmation: res.AwaitingConfirmation,
+	}
+	for _, c := range tr.Candidates {
+		out.Considered = append(out.Considered, c.Key)
+	}
+	switch o.Result {
+	case "miss":
+		reason := o.Reason
+		out.Reason, out.Eligible = &reason, reason != "not_eligible"
+		return out, nil
+	case "hit":
+	default:
+		return lookupResponse{}, fmt.Errorf("gate result %q", o.Result)
+	}
+	if o.Winner == nil || o.Rendering == nil || o.BundleVersion == "" {
+		return lookupResponse{}, errors.New("gate hit without a winner")
+	}
+	stored := contractOf(&o.Winner.Contract)
+	files, err := gate.BundleFiles(o.Winner.Contract, []byte(o.Rendering.Body))
+	if err != nil {
+		return lookupResponse{}, err
+	}
+	key := o.Winner.Key.String()
+	b := &bundleJSON{
+		ID: gate.BundleID(o.Winner.Key), Version: o.BundleVersion,
+		Root: bundleRootJSON{Key: key, Contract: stored, Lang: langs.Default, RenderingVersion: o.Rendering.Version,
+			BehaviorHash: o.Rendering.BehaviorHash, ContentHash: o.Rendering.ContentHash},
+		Files: make([]bundleFileJSON, 0, len(files)), Helpers: []json.RawMessage{}, ParamOrder: make([]string, 0, len(stored.Inputs)),
+		InputMap: append([]int{}, o.Mapping.Input...), OutputMap: append([]int{}, o.Mapping.Output...),
+	}
+	for _, f := range files {
+		b.Files = append(b.Files, bundleFileJSON{Path: f.Path, Role: f.Role, Content: string(f.Content)})
+	}
+	for _, in := range stored.Inputs {
+		b.ParamOrder = append(b.ParamOrder, in.Name)
+	}
+	out.Reason, out.Bundle, out.Key, out.Contract = nil, b, &key, stored
+	out.Rendering = renderingOf(&RenderingInfo{Lang: langs.Default, Version: o.Rendering.Version, Body: o.Rendering.Body,
+		BehaviorHash: o.Rendering.BehaviorHash, ContentHash: o.Rendering.ContentHash, VerifiedAt: o.Rendering.VerifiedAt})
+	if o.Winner.FoundBy == "exact" || (o.Winner.FoundBy == "pinned" && o.Winner.Key.Hash == tr.KeyHash) {
+		out.Outcome = "exact"
+	} else {
+		out.Outcome = "similar"
+	}
+	return out, nil
+}
+
+// provenanceJSON is the provenance object of store and generate requests and of their answers.
+type provenanceJSON struct {
+	Project string `json:"project"`
+	RunID   string `json:"run_id"`
+	LeafID  string `json:"leaf_id"`
+}
+
+// provenanceRecordJSON is one recorded provenance of a served rendering.
+type provenanceRecordJSON struct {
+	Project    string `json:"project"`
+	RunID      string `json:"run_id"`
+	LeafID     string `json:"leaf_id"`
+	RecordedAt string `json:"recorded_at"`
+}
+
+func provenanceOf(p *catalog.Provenance) *provenanceJSON {
+	if p == nil {
+		return nil
+	}
+	return &provenanceJSON{Project: p.Project, RunID: p.RunID, LeafID: p.LeafID}
+}
+
+// loadProvenance parses the optional provenance object: absent or null is nil; otherwise exactly the three fields,
+// each a string matching its pattern. Field names are exact. It writes a 400 and returns false on any problem.
+func loadProvenance(w http.ResponseWriter, raw json.RawMessage) (*catalog.Provenance, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, true
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		writeInvalid(w, "provenance must be an object with project, run_id and leaf_id")
+		return nil, false
+	}
+	for k := range fields {
+		if k != "project" && k != "run_id" && k != "leaf_id" {
+			writeInvalid(w, "provenance has an unknown field")
+			return nil, false
+		}
+	}
+	var p catalog.Provenance
+	for _, f := range []struct {
+		name string
+		dst  *string
+	}{{"project", &p.Project}, {"run_id", &p.RunID}, {"leaf_id", &p.LeafID}} {
+		v, ok := fields[f.name]
+		if !ok || json.Unmarshal(v, f.dst) != nil {
+			writeInvalid(w, "provenance."+f.name+" is invalid")
+			return nil, false
+		}
+	}
+	if err := p.Validate(); err != nil {
+		writeInvalid(w, err.Error())
+		return nil, false
+	}
+	return &p, true
 }
 
 type failureJSON struct {
@@ -353,23 +574,25 @@ type failureJSON struct {
 }
 
 type storeResponse struct {
-	Key      string        `json:"key"`
-	Created  bool          `json:"created"`
-	Status   string        `json:"status"`
-	Version  int           `json:"version"`
-	Behavior string        `json:"behavior"`
-	Embedded bool          `json:"embedded"`
-	Reused   bool          `json:"reused"`
-	Served   bool          `json:"served"`
-	Failures []failureJSON `json:"failures"`
+	Key        string          `json:"key"`
+	Created    bool            `json:"created"`
+	Status     string          `json:"status"`
+	Version    int             `json:"version"`
+	Behavior   string          `json:"behavior"`
+	Embedded   bool            `json:"embedded"`
+	Reused     bool            `json:"reused"`
+	Served     bool            `json:"served"`
+	Failures   []failureJSON   `json:"failures"`
+	Provenance *provenanceJSON `json:"provenance"`
 }
 
 func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Contract json.RawMessage `json:"contract"`
-		Vectors  json.RawMessage `json:"vectors"`
-		Body     *string         `json:"body"`
-		Lang     *string         `json:"lang"`
+		Contract   json.RawMessage `json:"contract"`
+		Vectors    json.RawMessage `json:"vectors"`
+		Body       *string         `json:"body"`
+		Lang       *string         `json:"lang"`
+		Provenance json.RawMessage `json:"provenance"`
 	}
 	if !decodeRequest(w, r, &req) {
 		return
@@ -395,7 +618,11 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		writeInvalid(w, "body is required")
 		return
 	}
-	res, err := h.api.Store(r.Context(), StoreInput{Contract: c, Vectors: suite, Body: []byte(*req.Body), Lang: lang})
+	prov, ok := loadProvenance(w, req.Provenance)
+	if !ok {
+		return
+	}
+	res, err := h.api.Store(r.Context(), StoreInput{Contract: c, Vectors: suite, Body: []byte(*req.Body), Lang: lang, Provenance: prov})
 	if err != nil {
 		replyError(w, r, err)
 		return
@@ -406,6 +633,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	out := storeResponse{
 		Key: res.Key, Created: res.Created, Status: res.Status, Version: res.Version,
 		Behavior: res.Behavior, Embedded: res.Embedded, Reused: res.Reused, Served: res.Served, Failures: []failureJSON{},
+		Provenance: provenanceOf(res.Provenance),
 	}
 	for _, f := range res.Failures {
 		out.Failures = append(out.Failures, failureJSON(f))
@@ -435,10 +663,19 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no verified "+lang+" rendering")
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Key       string         `json:"key"`
-		Rendering *renderingJSON `json:"rendering"`
-	}{k, renderingOf(&info)})
+	out := getResponse{Key: k, Rendering: renderingOf(&info), Provenance: make([]provenanceRecordJSON, 0, len(info.Provenance))}
+	for _, p := range info.Provenance {
+		out.Provenance = append(out.Provenance, provenanceRecordJSON{Project: p.Project, RunID: p.RunID, LeafID: p.LeafID,
+			RecordedAt: p.RecordedAt.UTC().Format(time.RFC3339)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// getResponse is the answer of GET /v1/functions/{key}/{lang}. Provenance is never null.
+type getResponse struct {
+	Key        string                 `json:"key"`
+	Rendering  *renderingJSON         `json:"rendering"`
+	Provenance []provenanceRecordJSON `json:"provenance"`
 }
 
 const badKeyMessage = "key must be path@prefix or a full hash, URL-encoded once, followed by /<lang> or /vectors"
@@ -528,12 +765,13 @@ type buildStatusResponse struct {
 	CreatedAt  string         `json:"created_at"`
 	FinishedAt *string        `json:"finished_at"`
 
-	Kind            string        `json:"kind"`
-	VectorsSource   *string       `json:"vectors_source"`
-	VectorsProposed *int          `json:"vectors_proposed"`
-	VectorsAccepted *int          `json:"vectors_accepted"`
-	Correlation     *string       `json:"correlation"`
-	History         []historyJSON `json:"history"`
+	Kind            string          `json:"kind"`
+	VectorsSource   *string         `json:"vectors_source"`
+	VectorsProposed *int            `json:"vectors_proposed"`
+	VectorsAccepted *int            `json:"vectors_accepted"`
+	Correlation     *string         `json:"correlation"`
+	History         []historyJSON   `json:"history"`
+	Provenance      *provenanceJSON `json:"provenance"`
 }
 
 type historyJSON struct {
@@ -570,6 +808,7 @@ func (h *handler) buildStatus(w http.ResponseWriter, r *http.Request) {
 		Rendering: renderingOf(info.Rendering), CreatedAt: info.CreatedAt.UTC().Format(time.RFC3339),
 		Kind: info.Kind, VectorsSource: nullable(info.VectorsSource), Correlation: nullable(info.Correlation),
 		VectorsProposed: info.VectorsProposed, VectorsAccepted: info.VectorsAccepted, History: []historyJSON{},
+		Provenance: provenanceOf(info.Provenance),
 	}
 	for _, a := range info.History {
 		out.History = append(out.History, historyJSON{Attempt: a.Attempt, Status: a.Status, DurationMS: a.Duration.Milliseconds()})
@@ -610,14 +849,15 @@ func (h *handler) vectors(w http.ResponseWriter, r *http.Request, rest string) {
 }
 
 type generateResponse struct {
-	ID            *string        `json:"id"`
-	Key           string         `json:"key"`
-	Lang          string         `json:"lang"`
-	Kind          string         `json:"kind"`
-	Status        string         `json:"status"`
-	VectorsSource *string        `json:"vectors_source"`
-	Rendering     *renderingJSON `json:"rendering"`
-	Correlation   *string        `json:"correlation"`
+	ID            *string         `json:"id"`
+	Key           string          `json:"key"`
+	Lang          string          `json:"lang"`
+	Kind          string          `json:"kind"`
+	Status        string          `json:"status"`
+	VectorsSource *string         `json:"vectors_source"`
+	Rendering     *renderingJSON  `json:"rendering"`
+	Correlation   *string         `json:"correlation"`
+	Provenance    *provenanceJSON `json:"provenance"`
 }
 
 func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
@@ -626,6 +866,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		Lang        *string         `json:"lang"`
 		Vectors     json.RawMessage `json:"vectors"`
 		Correlation *string         `json:"correlation"`
+		Provenance  json.RawMessage `json:"provenance"`
 	}
 	if !decodeRequest(w, r, &req) {
 		return
@@ -662,6 +903,9 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Correlation = *req.Correlation
 	}
+	if in.Provenance, ok = loadProvenance(w, req.Provenance); !ok {
+		return
+	}
 	res, err := h.api.StartGenerate(r.Context(), in)
 	if err != nil {
 		replyError(w, r, err)
@@ -669,7 +913,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 	}
 	out := generateResponse{
 		Key: res.Key, Lang: res.Lang, Kind: "generate", Status: res.Status, VectorsSource: nullable(res.VectorsSource),
-		Correlation: nullable(res.Correlation),
+		Correlation: nullable(res.Correlation), Provenance: provenanceOf(in.Provenance),
 	}
 	if res.ID != "" {
 		out.ID = &res.ID
@@ -822,6 +1066,15 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrInvalid):
 		msg := strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		writeInvalid(w, msg)
+	case errors.Is(err, gate.ErrInvalid):
+		text := err.Error()
+		if i := strings.Index(text, gate.ErrInvalid.Error()+": "); i >= 0 {
+			text = text[i+len(gate.ErrInvalid.Error())+2:]
+		}
+		writeInvalid(w, text)
+	case errors.Is(err, ErrGateTrail):
+		setClass(w, "gate_trail_failed")
+		writeError(w, http.StatusInternalServerError, "internal", ErrGateTrail.Error())
 	case errors.Is(err, sandbox.ErrCompile):
 		text := err.Error()
 		if i := strings.Index(text, sandbox.ErrCompile.Error()+": "); i >= 0 {
@@ -856,6 +1109,10 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 		setClass(w, "busy")
 		w.Header().Set("Retry-After", retryAfter)
 		writeError(w, http.StatusTooManyRequests, "busy", "too many builds queued, retry later")
+	case errors.Is(err, errGatesBusy):
+		setClass(w, "busy")
+		w.Header().Set("Retry-After", retryAfter)
+		writeError(w, http.StatusTooManyRequests, "busy", "too many gate lookups in flight, retry later")
 	case errors.Is(err, ErrBusy):
 		setClass(w, "busy")
 		w.Header().Set("Retry-After", retryAfter)

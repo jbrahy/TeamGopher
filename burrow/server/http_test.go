@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +24,7 @@ import (
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
@@ -35,14 +39,17 @@ const (
 
 type fakeAPI struct {
 	lookup func(context.Context, contract.Contract, string) (LookupResult, error)
+	gate   func(context.Context, GateInput) (GateResult, error)
 	store  func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error)
-	get    func(context.Context, string, string) (string, RenderingInfo, bool, error)
-	vecs   func(context.Context, string) (string, vector.Suite, error)
-	start  func(context.Context, string, string) (BuildStart, error)
-	status func(context.Context, string) (BuildInfo, error)
-	gen    func(context.Context, GenerateInput) (GenerateStartInfo, error)
-	conf   func(context.Context, string, string, string) (ConfirmInfo, error)
-	vinfo  func(context.Context, string) (string, vector.Suite, catalog.SuiteInfo, error)
+	// storeIn, when set, replaces store and sees the whole input (provenance).
+	storeIn func(context.Context, StoreInput) (StoreResult, error)
+	get     func(context.Context, string, string) (string, RenderingInfo, bool, error)
+	vecs    func(context.Context, string) (string, vector.Suite, error)
+	start   func(context.Context, string, string) (BuildStart, error)
+	status  func(context.Context, string) (BuildInfo, error)
+	gen     func(context.Context, GenerateInput) (GenerateStartInfo, error)
+	conf    func(context.Context, string, string, string) (ConfirmInfo, error)
+	vinfo   func(context.Context, string) (string, vector.Suite, catalog.SuiteInfo, error)
 }
 
 func (f fakeAPI) StartGenerate(ctx context.Context, in GenerateInput) (GenerateStartInfo, error) {
@@ -70,11 +77,22 @@ func (f fakeAPI) BuildStatus(ctx context.Context, id string) (BuildInfo, error) 
 	return f.status(ctx, id)
 }
 
-func (f fakeAPI) Lookup(ctx context.Context, c contract.Contract, lang string) (LookupResult, error) {
+func (f fakeAPI) LookupExact(ctx context.Context, c contract.Contract, lang string) (LookupResult, error) {
 	return f.lookup(ctx, c, lang)
 }
 
+// LookupGate uses gate; with none set it fails like an unexpected upstream.
+func (f fakeAPI) LookupGate(ctx context.Context, in GateInput) (GateResult, error) {
+	if f.gate == nil {
+		return GateResult{}, errors.New("unexpected gate lookup")
+	}
+	return f.gate(ctx, in)
+}
+
 func (f fakeAPI) Store(ctx context.Context, in StoreInput) (StoreResult, error) {
+	if f.storeIn != nil {
+		return f.storeIn(ctx, in)
+	}
 	return f.store(ctx, in.Contract, in.Vectors, in.Body, in.Lang)
 }
 
@@ -422,18 +440,19 @@ func TestLookupNoneAndNullRendering(t *testing.T) {
 	if _, ok := out["rendering"]; !ok {
 		t.Fatal("rendering key missing, want null")
 	}
-	if c := out["considered"].([]any); len(c) != 1 {
+	// the legacy mode never considers candidates: always []
+	if c := out["considered"].([]any); len(c) != 0 {
 		t.Fatalf("considered %v", c)
 	}
 	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}}
 	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
-		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
+		return LookupResult{Outcome: "exact", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
 	}
 	h, _ = testHandler(api)
 	rec = do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
 	out = nil
 	json.Unmarshal(rec.Body.Bytes(), &out)
-	if v, ok := out["rendering"]; !ok || v != nil || out["outcome"] != "similar" {
+	if v, ok := out["rendering"]; !ok || v != nil || out["outcome"] != "exact" {
 		t.Fatalf("got %s", rec.Body)
 	}
 }
@@ -450,7 +469,7 @@ func TestLookupEligibleFalseWithEffects(t *testing.T) {
 	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}, Effects: []string{"fs"}}
 	api := okAPI()
 	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
-		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
+		return LookupResult{Outcome: "exact", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
 	}
 	h, _ = testHandler(api)
 	rec = do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
@@ -1283,7 +1302,7 @@ func TestBuildStatusRoute(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
 			t.Fatal(err)
 		}
-		if len(m) != 15 {
+		if len(m) != 16 {
 			t.Fatalf("%s: fields %s", w, rec.Body)
 		}
 		return m
@@ -1423,7 +1442,7 @@ func TestGenerateRoute202Location(t *testing.T) {
 		}
 		checkHeaders(t, rec)
 		m := decodeMap(t, rec)
-		want := map[string]any{"id": buildID, "key": genKey, "lang": "go", "kind": "generate", "status": st, "vectors_source": "caller", "rendering": nil, "correlation": "gm-42/leaf-7"}
+		want := map[string]any{"id": buildID, "key": genKey, "lang": "go", "kind": "generate", "status": st, "vectors_source": "caller", "rendering": nil, "correlation": "gm-42/leaf-7", "provenance": nil}
 		if !reflect.DeepEqual(m, want) {
 			t.Fatalf("%s: body %v", st, m)
 		}
@@ -1862,5 +1881,960 @@ func TestGetVectorsNilInputServedAsArray(t *testing.T) {
 	}
 	if suite[0].Input != nil {
 		t.Error("handler mutated the stored suite")
+	}
+}
+
+// Phase 4g: the lookup modes, provenance fields and errors.
+
+const (
+	// gateContractJSON has every input kind the vector checks look at and one failure.
+	gateContractJSON = `{"verb":"Pad","object":"Text.Left","inputs":[{"name":"s","type":"string"},{"name":"n","type":"int64"},` +
+		`{"name":"b","type":"bytes"},{"name":"f","type":"float64"},{"name":"l","type":"list<int64>"}],"outputs":["string"],` +
+		`"effects":[],"traits":[],"failures":["too_long"]}`
+	gateHappy   = `{"input":["x",1,"AA==",1.5,[1]],"expect":{"output":["x"]}}`
+	gateFailure = `{"input":["xx",0,"AA==",0,[]],"expect":{"failure":"too_long"}}`
+	pinID       = "hmac/signature/verify@" + "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12"
+	pinVersion  = "bv1-" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)
+
+func gateBody(vectors string, extra string) string {
+	return `{"contract":` + gateContractJSON + `,"vectors":` + vectors + extra + `}`
+}
+
+func gateVectors(items ...string) string { return "[" + strings.Join(items, ",") + "]" }
+
+// gateAPI is a fake whose gate lookup records its inputs and answers miss no_candidate; LookupExact fails the test.
+func gateAPI(t *testing.T) (fakeAPI, *[]GateInput) {
+	api := okAPI()
+	var got []GateInput
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+		t.Error("legacy lookup called in gate mode")
+		return LookupResult{}, errors.New("legacy lookup called")
+	}
+	api.gate = func(ctx context.Context, in GateInput) (GateResult, error) {
+		got = append(got, in)
+		return missResult(t, in.Contract, "no_candidate", RequestID(ctx)), nil
+	}
+	return api, &got
+}
+
+// missResult is a gate miss for want with the given reason and an empty candidate list.
+func missResult(t *testing.T, want contract.Contract, reason, requestID string) GateResult {
+	t.Helper()
+	k, err := want.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reason
+	return GateResult{TrailID: 7, Outcome: gate.Outcome{Result: "miss", Reason: reason, Trail: gate.Trail{
+		RequestID: requestID, Key: k.String(), KeyHash: k.Hash, Embedding: "used",
+		Verdict: gate.Verdict{Result: "miss", Reason: &r}}}}
+}
+
+// noGate fails the test when a gate lookup is made.
+func noGate(t *testing.T) func(context.Context, GateInput) (GateResult, error) {
+	return func(context.Context, GateInput) (GateResult, error) {
+		t.Error("gate lookup called")
+		return GateResult{}, errors.New("gate called")
+	}
+}
+
+func TestLookupLegacyShape(t *testing.T) {
+	c := contract.Contract{Verb: "validate", Object: "Hmac.Signature", Inputs: []contract.Param{{Name: "s", Type: "string"}}, Outputs: []string{"bool"}}
+	api := okAPI()
+	api.gate = noGate(t)
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+		return LookupResult{Outcome: "exact", Key: "hmac/signature/validate@bc103e9a75b9", Contract: &c,
+			Rendering: &RenderingInfo{Lang: "go", Version: 1, Body: "package main", BehaviorHash: "bh", ContentHash: "ch"}}, nil
+	}
+	h, _ := testHandler(api)
+	m := decodeMap(t, do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil))
+	if m["gate"] != "legacy" || m["outcome"] != "exact" || m["rendering"] == nil {
+		t.Fatalf("%v", m)
+	}
+	for _, k := range []string{"result", "reason", "bundle", "trail"} {
+		if v, ok := m[k]; !ok || v != nil {
+			t.Errorf("%s = %v (present %v), want null", k, v, ok)
+		}
+	}
+	want := []string{"awaiting_confirmation", "bundle", "considered", "contract", "eligible", "gate", "key", "outcome", "reason",
+		"rendering", "result", "trail"}
+	var keys []string
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sortStrings(keys)
+	if !reflect.DeepEqual(keys, want) {
+		t.Fatalf("fields %v, want %v", keys, want)
+	}
+	// considered is always [] and the outcome is never similar in the legacy mode
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+		return LookupResult{Outcome: "none", Considered: []string{"a/b@aaaaaaaaaaaa"}}, nil
+	}
+	h, _ = testHandler(api)
+	m = decodeMap(t, do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil))
+	if cons, ok := m["considered"].([]any); !ok || len(cons) != 0 || m["outcome"] != "none" {
+		t.Fatalf("%v", m)
+	}
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+		return LookupResult{Outcome: "similar", Key: "k@aaaaaaaaaaaa", Contract: &c}, nil
+	}
+	h, logs := testHandler(api)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+`}`, nil)
+	wantError(t, rec, 502, "upstream")
+	if strings.Contains(rec.Body.String(), "similar") || !strings.Contains(logs.String(), "class=upstream:inconsistent_state") {
+		t.Fatalf("similar in legacy: %s %s", rec.Body, logs)
+	}
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+func TestLookupLegacyNullVectors(t *testing.T) {
+	api := okAPI()
+	api.gate = noGate(t)
+	called := 0
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+		called++
+		return LookupResult{Outcome: "none", Considered: []string{}}, nil
+	}
+	h, _ := testHandler(api)
+	for _, body := range []string{`{"contract":` + contractJSON + `,"vectors":null}`, `{"contract":` + contractJSON + `,"vectors":null,"burrow":null,"pin":null}`} {
+		m := decodeMap(t, do(h, "POST", "/v1/lookup", body, nil))
+		if m["gate"] != "legacy" || m["trail"] != nil {
+			t.Fatalf("%v", m)
+		}
+	}
+	if called != 2 {
+		t.Fatalf("legacy calls %d", called)
+	}
+}
+
+func TestLookupEmptyVectors400(t *testing.T) {
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	msg := wantError(t, do(h, "POST", "/v1/lookup", gateBody(`[]`, ""), nil), 400, "invalid_request")
+	if msg != "vectors must have at least one vector" || len(*got) != 0 {
+		t.Fatalf("msg %q calls %d", msg, len(*got))
+	}
+}
+
+func TestLookupVectorsWrongLang400(t *testing.T) {
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	vecs := gateVectors(gateHappy, gateFailure)
+	for _, lang := range []string{`"python"`, `""`, `"Go"`} {
+		msg := wantError(t, do(h, "POST", "/v1/lookup", gateBody(vecs, `,"lang":`+lang), nil), 400, "invalid_request")
+		if msg != `vectors require lang "go"` {
+			t.Errorf("%s: msg %q", lang, msg)
+		}
+	}
+	if len(*got) != 0 {
+		t.Fatalf("gate called %d times", len(*got))
+	}
+	for _, extra := range []string{`,"lang":"go"`, ``, `,"lang":null`} {
+		if rec := do(h, "POST", "/v1/lookup", gateBody(vecs, extra), nil); rec.Code != 200 {
+			t.Fatalf("%q: %d %s", extra, rec.Code, rec.Body)
+		}
+	}
+	if len(*got) != 3 {
+		t.Fatalf("gate calls %d, want 3", len(*got))
+	}
+}
+
+func TestLookupVectorsInvalid400(t *testing.T) {
+	nulName := strings.Replace(gateContractJSON, `"name":"s"`, `"name":"s\u0000"`, 1)
+	deep := `{"input":["x",1,"AA==",1.5,[[1]]],"expect":{"output":["x"]}}`
+	cases := []struct {
+		name, body, want string
+	}{
+		{"arity", gateBody(gateVectors(`{"input":["x"],"expect":{"output":["x"]}}`, gateFailure), ""),
+			"vectors[0] input count 1 does not match contract inputs 5"},
+		{"int64 as string", gateBody(gateVectors(`{"input":["x","1","AA==",1.5,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "vectors[0] "},
+		{"float overflow", gateBody(gateVectors(`{"input":["x",1,"AA==",1e400,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "vectors[0]"},
+		{"int64 overflow", gateBody(gateVectors(`{"input":["x",1e400,"AA==",1,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "vectors[0]"},
+		{"negative zero", gateBody(gateVectors(`{"input":["x",-0,"AA==",1,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "negative zero"},
+		{"base64", gateBody(gateVectors(`{"input":["x",1,"AB==",1,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "canonical"},
+		{"unknown failure", gateBody(gateVectors(gateHappy, `{"input":["x",1,"AA==",1,[1]],"expect":{"failure":"nope"}}`), ""), "is not one of the contract failures"},
+		{"no failure vector", gateBody(gateVectors(gateHappy), ""), "at least one failure vector"},
+		{"deep nesting", gateBody(gateVectors(deep, gateFailure), ""), "vectors[0] "},
+		{"bad category", gateBody(gateVectors(`{"category":"typical","input":["x",1,"AA==",1,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "category"},
+		{"duplicate name", gateBody(gateVectors(`{"name":"a","input":["x",1,"AA==",1,[1]],"expect":{"output":["x"]}}`, `{"name":"a","input":["xx",0,"AA==",0,[]],"expect":{"failure":"too_long"}}`), ""), "duplicated"},
+		{"unknown vector field", gateBody(gateVectors(`{"input":["x",1,"AA==",1,[1]],"expect":{"output":["x"]},"extra":1}`, gateFailure), ""), "vectors[0]"},
+		{"both expects", gateBody(gateVectors(`{"input":["x",1,"AA==",1,[1]],"expect":{"output":["x"],"failure":"too_long"}}`, gateFailure), ""), "exactly one"},
+		{"nul in vectors", gateBody(gateVectors(`{"input":["x\u0000",1,"AA==",1,[1]],"expect":{"output":["x"]}}`, gateFailure), ""), "NUL"},
+		{"nul in contract", `{"contract":` + nulName + `,"vectors":` + gateVectors(gateHappy, gateFailure) + `}`, "NUL"},
+		{"not an array", gateBody(`{"input":[]}`, ""), "json array"},
+		{"string", gateBody(`"x"`, ""), "json array"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			api, got := gateAPI(t)
+			h, logs := testHandler(api)
+			msg := wantError(t, do(h, "POST", "/v1/lookup", tc.body, nil), 400, "invalid_request")
+			if !strings.Contains(msg, tc.want) || strings.HasPrefix(msg, "invalid gate request") {
+				t.Errorf("msg %q, want it to contain %q", msg, tc.want)
+			}
+			if len(*got) != 0 {
+				t.Errorf("gate called")
+			}
+			if !strings.Contains(logs.String(), "POST /v1/lookup 400 ") || !strings.Contains(logs.String(), "class=invalid_request") {
+				t.Errorf("log %q", logs.String())
+			}
+		})
+	}
+	// only the first problem is described: a later vector's values never reach the message
+	api, _ := gateAPI(t)
+	h, _ := testHandler(api)
+	bad := `{"input":["x"],"expect":{"output":["x"]}}`
+	later := `{"input":["` + marker + `",1,"AB==",1,[1]],"expect":{"output":["` + marker + `"]}}`
+	msg := wantError(t, do(h, "POST", "/v1/lookup", gateBody(gateVectors(bad, later, gateFailure), ""), nil), 400, "invalid_request")
+	if strings.Contains(msg, marker) || !strings.HasPrefix(msg, "vectors[0]") {
+		t.Fatalf("msg %q", msg)
+	}
+	// an engine-side gate.ErrInvalid maps to 400 with its message
+	api.gate = func(context.Context, GateInput) (GateResult, error) {
+		return GateResult{}, fmt.Errorf("%w: contract: verb must not be empty", gate.ErrInvalid)
+	}
+	h, _ = testHandler(api)
+	if msg := wantError(t, do(h, "POST", "/v1/lookup", gateBody(gateVectors(gateHappy, gateFailure), ""), nil), 400, "invalid_request"); msg != "contract: verb must not be empty" {
+		t.Fatalf("msg %q", msg)
+	}
+}
+
+func TestLookupVectorsCaps400(t *testing.T) {
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	many := make([]string, 0, 65)
+	for i := 0; i < 64; i++ {
+		many = append(many, gateHappy)
+	}
+	many = append(many, gateFailure)
+	big := `{"input":["` + strings.Repeat("a", 17<<10) + `",1,"AA==",1,[1]],"expect":{"output":["x"]}}`
+	chunk := `{"input":["` + strings.Repeat("a", 15<<10) + `",1,"AA==",1,[1]],"expect":{"output":["x"]}}`
+	total := []string{gateFailure}
+	for len(strings.Join(total, ",")) <= 257<<10 {
+		total = append(total, chunk)
+	}
+	for name, tc := range map[string]struct{ vecs, want string }{
+		"65 vectors":  {gateVectors(many...), "65 vectors, the limit is 64"},
+		"17 KiB":      {gateVectors(big, gateFailure), "vectors[0] is "},
+		"257 KiB":     {gateVectors(total...), "the limit is 262144 bytes"},
+		"64 accepted": {gateVectors(many[1:]...), ""},
+	} {
+		rec := do(h, "POST", "/v1/lookup", gateBody(tc.vecs, ""), nil)
+		if tc.want == "" {
+			if rec.Code != 200 {
+				t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+			}
+			continue
+		}
+		if msg := wantError(t, rec, 400, "invalid_request"); !strings.Contains(msg, tc.want) {
+			t.Errorf("%s: msg %q", name, msg)
+		}
+	}
+	if len(*got) != 1 {
+		t.Fatalf("gate calls %d, want 1", len(*got))
+	}
+	huge := gateBody(gateVectors(gateHappy, `{"input":["`+strings.Repeat("a", MaxBodyBytes)+`",1,"AA==",1,[1]],"expect":{"output":["x"]}}`), "")
+	wantError(t, do(h, "POST", "/v1/lookup", huge, nil), 413, "invalid_request")
+}
+
+func TestLookupPinWithoutVectors400(t *testing.T) {
+	api := okAPI()
+	api.gate = noGate(t)
+	api.lookup = func(context.Context, contract.Contract, string) (LookupResult, error) {
+		t.Error("legacy lookup called")
+		return LookupResult{}, nil
+	}
+	h, _ := testHandler(api)
+	for _, extra := range []string{
+		`,"burrow":"` + pinID + `","pin":"` + pinVersion + `"`,
+		`,"burrow":"` + pinID + `"`,
+		`,"pin":"` + pinVersion + `"`,
+		`,"vectors":null,"burrow":"` + pinID + `","pin":"` + pinVersion + `"`,
+	} {
+		msg := wantError(t, do(h, "POST", "/v1/lookup", `{"contract":`+contractJSON+extra+`}`, nil), 400, "invalid_request")
+		if msg != "burrow and pin require vectors" {
+			t.Errorf("%s: msg %q", extra, msg)
+		}
+	}
+}
+
+func TestLookupPinHalf400(t *testing.T) {
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	vecs := gateVectors(gateHappy, gateFailure)
+	for _, extra := range []string{`,"burrow":"` + pinID + `"`, `,"pin":"` + pinVersion + `"`, `,"burrow":"` + pinID + `","pin":null`} {
+		msg := wantError(t, do(h, "POST", "/v1/lookup", gateBody(vecs, extra), nil), 400, "invalid_request")
+		if msg != "burrow and pin must be given together" {
+			t.Errorf("%s: msg %q", extra, msg)
+		}
+	}
+	if len(*got) != 0 {
+		t.Fatal("gate called")
+	}
+}
+
+func TestLookupPinMalformed400(t *testing.T) {
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	vecs := gateVectors(gateHappy, gateFailure)
+	pin := func(id, v string) string {
+		b, _ := json.Marshal(map[string]string{"burrow": id, "pin": v})
+		return "," + strings.TrimSuffix(strings.TrimPrefix(string(b), "{"), "}")
+	}
+	hex64 := strings.Repeat("ab", 32)
+	for name, extra := range map[string]string{
+		"12 hex id":       pin("hmac/signature/verify@ab12cd34ef56", pinVersion),
+		"bv2 version":     pin(pinID, "bv2-"+hex64),
+		"uppercase id":    pin("hmac/signature/verify@"+strings.ToUpper(hex64), pinVersion),
+		"uppercase pin":   pin(pinID, "bv1-"+strings.ToUpper(hex64)),
+		"traversal":       pin("../../etc/passwd@"+hex64, pinVersion),
+		"trailing nl":     pin(pinID+"\n", pinVersion),
+		"empty":           pin("", ""),
+		"short version":   pin(pinID, "bv1-abc"),
+		"no path segment": pin("hmac@"+hex64, pinVersion),
+	} {
+		msg := wantError(t, do(h, "POST", "/v1/lookup", gateBody(vecs, extra), nil), 400, "invalid_request")
+		if !strings.HasPrefix(msg, "pin ") {
+			t.Errorf("%s: msg %q", name, msg)
+		}
+	}
+	if len(*got) != 0 {
+		t.Fatal("gate called")
+	}
+	if rec := do(h, "POST", "/v1/lookup", gateBody(vecs, pin(pinID, pinVersion)), nil); rec.Code != 200 {
+		t.Fatalf("valid pin: %d %s", rec.Code, rec.Body)
+	}
+	if len(*got) != 1 || (*got)[0].Pin == nil || *(*got)[0].Pin != (gate.Pin{ID: pinID, Version: pinVersion}) {
+		t.Fatalf("pin handed over: %+v", *got)
+	}
+	if len((*got)[0].Vectors) != 2 || (*got)[0].Vectors[0].Name != "v0" || (*got)[0].Vectors[1].Category != "failure" {
+		t.Fatalf("vectors not prepared: %+v", (*got)[0].Vectors)
+	}
+}
+
+// hmacHit is a gate hit on the hmac example whose requester asked with the inputs in the order signature, key,
+// message (so the input map is not the identity).
+func hmacHit(t *testing.T) (GateResult, contract.Contract) {
+	t.Helper()
+	c, _ := hmacFixture(t)
+	k, err := c.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := hmacBody(t)
+	sum := sha256.Sum256([]byte(body))
+	content := hex.EncodeToString(sum[:])
+	bv, err := gate.BundleVersion(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := len(body)
+	chosen, rule := k.String(), "only_pass"
+	ver := time.Date(2026, 10, 25, 18, 30, 0, 0, time.FixedZone("x", -7*3600))
+	o := gate.Outcome{
+		Result: "hit", Winner: &gate.Candidate{Key: k, Contract: c, FoundBy: "exact"},
+		Rendering:     &gate.Served{Version: 2, Body: body, ContentHash: content, BehaviorHash: strings.Repeat("b", 64), VerifiedAt: ver},
+		Mapping:       gate.Mapping{Input: []int{1, 2, 0}, Output: []int{0}},
+		BundleVersion: bv,
+		Trail: gate.Trail{RequestID: "0123456789abcdef", Key: k.String(), KeyHash: k.Hash, Embedding: "used",
+			Candidates: []gate.TrailCandidate{{Key: k.String(), FoundBy: "exact", Served: true, TypeGate: "pass",
+				Prefilter: "skipped", VectorGate: gate.VectorGate{Status: "pass", Passed: 4, Total: 4, MS: 3},
+				BundleVersion: &bv, BodyBytes: &n}},
+			Verdict: gate.Verdict{Result: "hit", Chosen: &chosen, Rule: &rule}, MS: 9},
+	}
+	return GateResult{Outcome: o, TrailID: 4711, Stored: &c, Key: k.String()}, c
+}
+
+var (
+	bundleIDRE      = regexp.MustCompile(`^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)+@[0-9a-f]{64}$`)
+	bundleVersionRE = regexp.MustCompile(`^bv1-[0-9a-f]{64}$`)
+)
+
+// checkHit checks every field of a hit response against the stored contract c, the served body and the maps.
+func checkHit(t *testing.T, m map[string]any, c contract.Contract, body string, version float64, inputMap []any) {
+	t.Helper()
+	k, _ := c.Key()
+	if m["gate"] != "vectors" || m["result"] != "hit" || m["reason"] != nil || m["outcome"] != "exact" || m["key"] != k.String() ||
+		m["eligible"] != true || m["awaiting_confirmation"] != false {
+		t.Fatalf("top fields %v", m)
+	}
+	b, ok := m["bundle"].(map[string]any)
+	if !ok {
+		t.Fatalf("bundle %v", m["bundle"])
+	}
+	if len(b) != 8 {
+		t.Errorf("bundle has %d fields: %v", len(b), b)
+	}
+	sum := sha256.Sum256([]byte(body))
+	content := hex.EncodeToString(sum[:])
+	wantVersion, _ := gate.BundleVersion(content)
+	id, _ := b["id"].(string)
+	if id != k.Path+"@"+k.Hash || !bundleIDRE.MatchString(id) || b["version"] != wantVersion || !bundleVersionRE.MatchString(wantVersion) {
+		t.Errorf("bundle id %v version %v", b["id"], b["version"])
+	}
+	root, _ := b["root"].(map[string]any)
+	if len(root) != 6 || root["key"] != k.String() || root["lang"] != "go" || root["rendering_version"] != version ||
+		root["content_hash"] != content || !behaviorHashRE.MatchString(fmt.Sprint(root["behavior_hash"])) {
+		t.Errorf("root %v", root)
+	}
+	if !reflect.DeepEqual(root["contract"], m["contract"]) {
+		t.Errorf("root contract %v, top contract %v", root["contract"], m["contract"])
+	}
+	ct, _ := m["contract"].(map[string]any)
+	for _, f := range []string{"inputs", "outputs", "effects", "traits", "failures"} {
+		if _, ok := ct[f].([]any); !ok {
+			t.Errorf("contract.%s = %v, want array", f, ct[f])
+		}
+	}
+	files, _ := b["files"].([]any)
+	if len(files) != 2 {
+		t.Fatalf("files %v", b["files"])
+	}
+	f0, _ := files[0].(map[string]any)
+	f1, _ := files[1].(map[string]any)
+	if len(f0) != 3 || f0["path"] != "body.go" || f0["role"] != "root" || f0["content"] != body {
+		t.Errorf("files[0] %v", f0)
+	}
+	if f1["path"] != "types.go" || f1["role"] != "glue" || !strings.Contains(fmt.Sprint(f1["content"]), "type In struct") {
+		t.Errorf("files[1] %v", f1)
+	}
+	if h, ok := b["helpers"].([]any); !ok || len(h) != 0 {
+		t.Errorf("helpers %v", b["helpers"])
+	}
+	var order []any
+	for _, in := range c.Inputs {
+		order = append(order, in.Name)
+	}
+	if !reflect.DeepEqual(b["param_order"], order) || !reflect.DeepEqual(b["input_map"], inputMap) ||
+		!reflect.DeepEqual(b["output_map"], []any{float64(0)}) {
+		t.Errorf("param_order %v input_map %v output_map %v", b["param_order"], b["input_map"], b["output_map"])
+	}
+	r, _ := m["rendering"].(map[string]any)
+	if r["body"] != body || r["lang"] != "go" || r["version"] != version || r["content_hash"] != content {
+		t.Errorf("rendering %v", r)
+	}
+	tr, _ := m["trail"].(map[string]any)
+	if id, _ := tr["id"].(float64); id <= 0 {
+		t.Errorf("trail.id %v", tr["id"])
+	}
+	cands, _ := tr["candidates"].([]any)
+	var keys []any
+	for _, cd := range cands {
+		keys = append(keys, cd.(map[string]any)["key"])
+	}
+	if !reflect.DeepEqual(m["considered"], keys) || len(keys) == 0 {
+		t.Errorf("considered %v, trail keys %v", m["considered"], keys)
+	}
+}
+
+func TestLookupHitShape(t *testing.T) {
+	res, c := hmacHit(t)
+	api := okAPI()
+	var in GateInput
+	api.gate = func(_ context.Context, g GateInput) (GateResult, error) {
+		in = g
+		return res, nil
+	}
+	h, _ := testHandler(api)
+	// the requester's contract lists the inputs as signature, key, message
+	req := `{"contract":{"verb":"Verify","object":"HMAC.Signature","inputs":[{"name":"signature","type":"bytes"},` +
+		`{"name":"key","type":"bytes"},{"name":"message","type":"bytes"}],"outputs":["bool"],"effects":[],` +
+		`"traits":["constant time","sha256"],"failures":["invalid_input"]},"vectors":[{"input":["AA==","AA==","AA=="],` +
+		`"expect":{"output":[false]}},{"input":["AA==","","AA=="],"expect":{"failure":"invalid_input"}}]}`
+	rec := do(h, "POST", "/v1/lookup", req, nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	checkHeaders(t, rec)
+	m := decodeMap(t, rec)
+	checkHit(t, m, c, hmacBody(t), 2, []any{float64(1), float64(2), float64(0)})
+	if r := m["rendering"].(map[string]any); r["verified_at"] != "2026-10-26T01:30:00Z" {
+		t.Errorf("verified_at %v", r["verified_at"])
+	}
+	if tr := m["trail"].(map[string]any); tr["id"] != float64(4711) {
+		t.Errorf("trail id %v", tr["id"])
+	}
+	if in.Contract.Inputs[0].Name != "signature" || len(in.Vectors) != 2 || in.Pin != nil {
+		t.Fatalf("gate input %+v", in)
+	}
+	// a pinned candidate with the requester's key is exact; any other winner is similar
+	res.Outcome.Winner.FoundBy = "pinned"
+	m = decodeMap(t, do(h, "POST", "/v1/lookup", req, nil))
+	if m["outcome"] != "exact" {
+		t.Fatalf("pinned own key: %v", m["outcome"])
+	}
+	res.Outcome.Trail.KeyHash = strings.Repeat("0", 64)
+	if m = decodeMap(t, do(h, "POST", "/v1/lookup", req, nil)); m["outcome"] != "similar" {
+		t.Fatalf("pinned other key: %v", m["outcome"])
+	}
+	res.Outcome.Winner.FoundBy = "embedding"
+	if m = decodeMap(t, do(h, "POST", "/v1/lookup", req, nil)); m["outcome"] != "similar" {
+		t.Fatalf("embedding: %v", m["outcome"])
+	}
+	// a body that cannot be rendered into a bundle is never answered
+	res.Outcome.Rendering.Body = "package main\nfunc Run( {"
+	rec = do(h, "POST", "/v1/lookup", req, nil)
+	wantError(t, rec, 500, "internal")
+	if strings.Contains(rec.Body.String(), "package main") {
+		t.Fatalf("body in error: %s", rec.Body)
+	}
+}
+
+// requestSuite is the hmac suite without the vectors over the per-vector cap of a lookup request.
+func requestSuite(t *testing.T, s vector.Suite) string {
+	t.Helper()
+	var out vector.Suite
+	for _, v := range s {
+		if b, _ := json.Marshal(v); len(b) <= gate.MaxVectorBytes {
+			out = append(out, v)
+		}
+	}
+	b, err := json.Marshal(out)
+	if err != nil || len(out) < 2 {
+		t.Fatalf("suite %d %v", len(out), err)
+	}
+	return string(b)
+}
+
+// The real service: the gate runs the stored hmac body with the local Go runner, the trail is stored, and the
+// response carries the stored trail's id and the HTTP request id.
+func TestLookupHitShapeReal(t *testing.T) {
+	needLocalGo(t)
+	st, pool := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	putCandidateV1(t, st, c, suite)
+	putVerifiedLang(t, st, c, suite, "go", hmacBody(t), refBehavior)
+	svc := localGateService(t, st, nil)
+	h, logs := testHandler(svc)
+	cj, _ := json.Marshal(c)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+string(cj)+`,"vectors":`+requestSuite(t, suite)+`}`, nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	m := decodeMap(t, rec)
+	checkHit(t, m, c, hmacBody(t), 2, []any{float64(0), float64(1), float64(2)})
+	tr := m["trail"].(map[string]any)
+	if tr["request_id"] != rec.Header().Get("X-Request-Id") {
+		t.Fatalf("trail.request_id %v, X-Request-Id %q", tr["request_id"], rec.Header().Get("X-Request-Id"))
+	}
+	row := loadTrail(t, pool, int64(tr["id"].(float64)))
+	if row.result != "hit" {
+		t.Fatalf("row %+v", row)
+	}
+	if strings.Contains(logs.String(), "HMAC") || strings.Contains(logs.String(), "hmac") {
+		t.Fatalf("log leaks:\n%s", logs)
+	}
+	// the legacy mode over the same service: exact, no gate
+	rec = do(h, "POST", "/v1/lookup", `{"contract":`+string(cj)+`}`, nil)
+	m = decodeMap(t, rec)
+	if m["gate"] != "legacy" || m["outcome"] != "exact" || m["trail"] != nil {
+		t.Fatalf("legacy %v", m)
+	}
+}
+
+func TestLookupMissShapes(t *testing.T) {
+	c, _ := hmacFixture(t)
+	k, _ := c.Key()
+	for _, reason := range []string{"not_eligible", "no_candidate", "all_failed", "ambiguous"} {
+		for _, awaiting := range []bool{false, true} {
+			api := okAPI()
+			res := missResult(t, c, reason, "0123456789abcdef")
+			res.AwaitingConfirmation = awaiting
+			if reason == "all_failed" || reason == "ambiguous" {
+				ff := 1
+				res.Outcome.Trail.Candidates = []gate.TrailCandidate{
+					{Key: k.String(), FoundBy: "exact", Served: true, TypeGate: "pass", Prefilter: "skipped",
+						VectorGate: gate.VectorGate{Status: "fail", Passed: 1, Total: 2, FirstFailed: &ff}},
+					{Key: "string/whitespace/trim@58ab01cd9e22", FoundBy: "embedding", Rank: 1, Served: true, TypeGate: "signature",
+						Prefilter: "skipped", VectorGate: gate.VectorGate{Status: "skipped"}}}
+			}
+			api.gate = func(context.Context, GateInput) (GateResult, error) { return res, nil }
+			h, _ := testHandler(api)
+			cj, _ := json.Marshal(c)
+			body := `{"contract":` + string(cj) + `,"vectors":[{"input":["AA==","AA==","AA=="],"expect":{"output":[false]}},` +
+				`{"input":["","AA==","AA=="],"expect":{"failure":"invalid_input"}}]}`
+			m := decodeMap(t, do(h, "POST", "/v1/lookup", body, nil))
+			if m["gate"] != "vectors" || m["result"] != "miss" || m["reason"] != reason || m["outcome"] != "none" ||
+				m["awaiting_confirmation"] != awaiting || m["eligible"] != (reason != "not_eligible") {
+				t.Fatalf("%s: %v", reason, m)
+			}
+			for _, f := range []string{"bundle", "key", "contract", "rendering"} {
+				if v, ok := m[f]; !ok || v != nil {
+					t.Errorf("%s: %s = %v present %v, want null", reason, f, v, ok)
+				}
+			}
+			cons, ok := m["considered"].([]any)
+			if !ok || len(cons) != len(res.Outcome.Trail.Candidates) {
+				t.Fatalf("%s: considered %v", reason, m["considered"])
+			}
+			for i, cd := range res.Outcome.Trail.Candidates {
+				if cons[i] != cd.Key {
+					t.Errorf("%s: considered[%d] %v", reason, i, cons[i])
+				}
+			}
+			tr, _ := m["trail"].(map[string]any)
+			if tr["id"] != float64(7) {
+				t.Errorf("%s: trail.id %v", reason, tr["id"])
+			}
+			if cands, ok := tr["candidates"].([]any); !ok || len(cands) != len(cons) {
+				t.Errorf("%s: trail.candidates %v", reason, tr["candidates"])
+			}
+			if v := tr["verdict"].(map[string]any); v["reason"] != reason || v["chosen"] != nil || v["rule"] != nil {
+				t.Errorf("%s: verdict %v", reason, v)
+			}
+		}
+	}
+}
+
+func TestLookupGateBusy429(t *testing.T) {
+	// the real service: two gate lookups hold the slots, the third is 429 at once
+	svc := New(nil, nil, nil, sandbox.Runner{})
+	hold, entered := make(chan struct{}), make(chan struct{}, 2)
+	svc.gateFn = func(ctx context.Context, _ *gate.Engine, _ gate.Request) (gate.Outcome, error) {
+		entered <- struct{}{}
+		<-hold
+		return gate.Outcome{}, errScripted
+	}
+	h, logs := testHandler(svc)
+	body := gateBody(gateVectors(gateHappy, gateFailure), "")
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			do(h, "POST", "/v1/lookup", body, nil)
+		}()
+	}
+	<-entered
+	<-entered
+	rec := do(h, "POST", "/v1/lookup", body, nil)
+	close(hold)
+	wg.Wait()
+	msg := wantError(t, rec, 429, "busy")
+	if rec.Header().Get("Retry-After") != "30" || msg != "too many gate lookups in flight, retry later" {
+		t.Fatalf("Retry-After %q msg %q", rec.Header().Get("Retry-After"), msg)
+	}
+	if !strings.Contains(logs.String(), "POST /v1/lookup 429 ") || !strings.Contains(logs.String(), "class=busy") {
+		t.Fatalf("log %s", logs)
+	}
+}
+
+func TestLookupGateEmbedder502(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err   error
+		class string
+	}{
+		"embedder": {fmt.Errorf("gate nearest: embed %s: %w", marker, catalog.ErrEmbedder), "upstream:embedder"},
+		"timeout":  {fmt.Errorf("gate nearest: %w", catalog.ErrEmbedderTimeout), "upstream:embedder_timeout"},
+	} {
+		api := okAPI()
+		api.gate = func(context.Context, GateInput) (GateResult, error) { return GateResult{}, tc.err }
+		h, logs := testHandler(api)
+		rec := do(h, "POST", "/v1/lookup", gateBody(gateVectors(gateHappy, gateFailure), ""), nil)
+		if msg := wantError(t, rec, 502, "upstream"); msg != "upstream failure" || strings.Contains(rec.Body.String(), marker) {
+			t.Errorf("%s: %s", name, rec.Body)
+		}
+		if !strings.Contains(logs.String(), "class="+tc.class) || strings.Contains(logs.String(), marker) {
+			t.Errorf("%s: log %s", name, logs)
+		}
+	}
+}
+
+func TestLookupTrailFailure500(t *testing.T) {
+	api := okAPI()
+	api.gate = func(context.Context, GateInput) (GateResult, error) {
+		return GateResult{}, ErrGateTrail
+	}
+	h, logs := testHandler(api)
+	rec := do(h, "POST", "/v1/lookup", gateBody(gateVectors(gateHappy, gateFailure), ""), nil)
+	if msg := wantError(t, rec, 500, "internal"); msg != "the lookup trail could not be stored" {
+		t.Fatalf("msg %q", msg)
+	}
+	if !strings.Contains(logs.String(), "POST /v1/lookup 500 ") || !strings.HasSuffix(strings.TrimSpace(logs.String()), "class=gate_trail_failed") {
+		t.Fatalf("log %s", logs)
+	}
+}
+
+// The real service: a hit on a function that is not stored makes the database refuse the trail row; the answer is
+// a 500 and nothing of the request or the database error reaches the response or the log.
+func TestLookupTrailFailure500Real(t *testing.T) {
+	st, _ := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	c.Verb = "SecretVerbText"
+	svc := New(st, nil, nil, sandbox.Runner{})
+	svc.gateFn = scripted(hitOutcome(t, c), nil)
+	h, logs := testHandler(svc)
+	cj, _ := json.Marshal(c)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+string(cj)+`,"vectors":`+requestSuite(t, suite)+`}`, nil)
+	if msg := wantError(t, rec, 500, "internal"); msg != "the lookup trail could not be stored" {
+		t.Fatalf("msg %q", msg)
+	}
+	for _, bad := range []string{"SecretVerbText", "secretverbtext", "Failing row", "hit_hash", "body"} {
+		if strings.Contains(rec.Body.String()+logs.String(), bad) {
+			t.Fatalf("leaks %q: %s %s", bad, rec.Body, logs)
+		}
+	}
+	if !strings.Contains(logs.String(), "class=gate_trail_failed") {
+		t.Fatalf("log %s", logs)
+	}
+}
+
+func TestLookupRequestIDInTrail(t *testing.T) {
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	for i := 0; i < 3; i++ {
+		rec := do(h, "POST", "/v1/lookup", gateBody(gateVectors(gateHappy, gateFailure), ""), map[string]string{"X-Request-Id": "ffffffffffffffff"})
+		m := decodeMap(t, rec)
+		tr, _ := m["trail"].(map[string]any)
+		id := rec.Header().Get("X-Request-Id")
+		if !requestIDRE.MatchString(id) || tr["request_id"] != id || id == "ffffffffffffffff" {
+			t.Fatalf("X-Request-Id %q trail.request_id %v", id, tr["request_id"])
+		}
+	}
+	if len(*got) != 3 {
+		t.Fatalf("calls %d", len(*got))
+	}
+}
+
+func provBody(prov string) string {
+	return strings.TrimSuffix(storeBody("b"), "}") + `,"provenance":` + prov + `}`
+}
+
+// invalidProvenance lists provenance objects that are a 400, each with the message.
+var invalidProvenance = map[string][2]string{
+	"at in run id":     {`{"project":"news-site","run_id":"a@b","leaf_id":"l12"}`, "provenance.run_id is invalid"},
+	"space in project": {`{"project":"news site","run_id":"r1","leaf_id":"l12"}`, "provenance.project is invalid"},
+	"65 chars leaf":    {`{"project":"p","run_id":"r1","leaf_id":"` + strings.Repeat("l", 65) + `"}`, "provenance.leaf_id is invalid"},
+	"missing leaf":     {`{"project":"p","run_id":"r1"}`, "provenance.leaf_id is invalid"},
+	"empty project":    {`{"project":"","run_id":"r1","leaf_id":"l"}`, "provenance.project is invalid"},
+	"null run id":      {`{"project":"p","run_id":null,"leaf_id":"l"}`, "provenance.run_id is invalid"},
+	"number leaf":      {`{"project":"p","run_id":"r1","leaf_id":12}`, "provenance.leaf_id is invalid"},
+	"unknown key":      {`{"project":"p","run_id":"r1","leaf_id":"l","source":"x"}`, "provenance has an unknown field"},
+	"case variant":     {`{"Project":"p","run_id":"r1","leaf_id":"l"}`, "provenance has an unknown field"},
+	"not an object":    {`"p@r1"`, "provenance must be an object with project, run_id and leaf_id"},
+	"array":            {`[]`, "provenance must be an object with project, run_id and leaf_id"},
+	"empty object":     {`{}`, "provenance.project is invalid"},
+}
+
+func TestStoreProvenanceField(t *testing.T) {
+	api := okAPI()
+	var got []StoreInput
+	api.storeIn = func(_ context.Context, in StoreInput) (StoreResult, error) {
+		got = append(got, in)
+		return StoreResult{Key: "k@bc103e9a75b9", Status: "verified", Version: 1, Provenance: in.Provenance}, nil
+	}
+	h, _ := testHandler(api)
+	m := decodeMap(t, do(h, "POST", "/v1/store", provBody(`{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}`), nil))
+	want := map[string]any{"project": "news-site", "run_id": "20261025T1830Z-7", "leaf_id": "l12"}
+	if !reflect.DeepEqual(m["provenance"], want) {
+		t.Fatalf("echo %v", m["provenance"])
+	}
+	if len(got) != 1 || got[0].Provenance == nil || *got[0].Provenance != (catalog.Provenance{Project: "news-site", RunID: "20261025T1830Z-7", LeafID: "l12"}) {
+		t.Fatalf("service got %+v", got)
+	}
+	for _, body := range []string{storeBody("b"), provBody(`null`)} {
+		m = decodeMap(t, do(h, "POST", "/v1/store", body, nil))
+		if v, ok := m["provenance"]; !ok || v != nil {
+			t.Fatalf("absent: %v", m)
+		}
+	}
+	if len(got) != 3 || got[1].Provenance != nil || got[2].Provenance != nil {
+		t.Fatalf("absent provenance handed over: %+v", got[1:])
+	}
+	for name, tc := range invalidProvenance {
+		msg := wantError(t, do(h, "POST", "/v1/store", provBody(tc[0]), nil), 400, "invalid_request")
+		if msg != tc[1] {
+			t.Errorf("%s: msg %q, want %q", name, msg, tc[1])
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("invalid provenance reached the service: %d calls", len(got))
+	}
+}
+
+func TestGenerateProvenanceField(t *testing.T) {
+	api, got := genAPI(GenerateStartInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued", VectorsSource: "model"})
+	h, _ := testHandler(api)
+	m := decodeMap(t, do(h, "POST", "/v1/generate", genBody(`,"provenance":{"project":"news-site","run_id":"r:1","leaf_id":"l12"}`), nil))
+	if !reflect.DeepEqual(m["provenance"], map[string]any{"project": "news-site", "run_id": "r:1", "leaf_id": "l12"}) {
+		t.Fatalf("echo %v", m)
+	}
+	if len(*got) != 1 || (*got)[0].Provenance == nil || (*got)[0].Provenance.RunID != "r:1" {
+		t.Fatalf("service got %+v", *got)
+	}
+	m = decodeMap(t, do(h, "POST", "/v1/generate", genBody(``), nil))
+	if v, ok := m["provenance"]; !ok || v != nil || (*got)[1].Provenance != nil {
+		t.Fatalf("absent: %v", m)
+	}
+	for name, tc := range invalidProvenance {
+		msg := wantError(t, do(h, "POST", "/v1/generate", genBody(`,"provenance":`+tc[0]), nil), 400, "invalid_request")
+		if msg != tc[1] {
+			t.Errorf("%s: msg %q, want %q", name, msg, tc[1])
+		}
+	}
+	if len(*got) != 2 {
+		t.Fatalf("invalid provenance reached the service: %d calls", len(*got))
+	}
+	// the served answer echoes it too
+	api, _ = genAPI(GenerateStartInfo{Key: genKey, Lang: "go", Status: "verified", Rendering: &RenderingInfo{Lang: "go", Version: 1, Body: "b"}})
+	h, _ = testHandler(api)
+	m = decodeMap(t, do(h, "POST", "/v1/generate", genBody(`,"provenance":{"project":"p","run_id":"r","leaf_id":"l"}`), nil))
+	if m["provenance"] == nil || m["status"] != "verified" {
+		t.Fatalf("served: %v", m)
+	}
+}
+
+func TestGetProvenanceArray(t *testing.T) {
+	at := time.Date(2026, 10, 25, 18, 30, 0, 0, time.FixedZone("x", 3600))
+	for _, recs := range [][]catalog.ProvenanceRecord{nil, {
+		{Provenance: catalog.Provenance{Project: "p", RunID: "r", LeafID: "l"}, Source: "store", RecordedAt: at},
+		{Provenance: catalog.Provenance{Project: "q", RunID: "s", LeafID: "m"}, Source: "generate", RecordedAt: at.Add(-time.Hour)},
+	}} {
+		api := okAPI()
+		api.get = func(context.Context, string, string) (string, RenderingInfo, bool, error) {
+			return "k@bc103e9a75b9", RenderingInfo{Lang: "go", Version: 1, Body: "b", Provenance: recs}, true, nil
+		}
+		h, _ := testHandler(api)
+		m := decodeMap(t, do(h, "GET", "/v1/functions/k%40bc103e9a75b9/go", "", nil))
+		p, ok := m["provenance"].([]any)
+		if !ok || len(p) != len(recs) || len(m) != 3 {
+			t.Fatalf("provenance %v", m)
+		}
+		if len(recs) > 0 {
+			want := map[string]any{"project": "p", "run_id": "r", "leaf_id": "l", "recorded_at": "2026-10-25T17:30:00Z"}
+			if !reflect.DeepEqual(p[0], want) {
+				t.Fatalf("provenance[0] %v", p[0])
+			}
+		}
+	}
+}
+
+func TestBuildStatusProvenance(t *testing.T) {
+	created := time.Date(2026, 10, 25, 1, 2, 3, 0, time.UTC)
+	info := BuildInfo{ID: buildID, Key: genKey, Lang: "go", Status: "queued", Kind: "generate", CreatedAt: created,
+		Provenance: &catalog.Provenance{Project: "news-site", RunID: "r1", LeafID: "l12"}}
+	api := buildAPI()
+	api.status = func(context.Context, string) (BuildInfo, error) { return info, nil }
+	h, _ := testHandler(api)
+	m := decodeMap(t, do(h, "GET", "/v1/builds/"+buildID, "", nil))
+	if !reflect.DeepEqual(m["provenance"], map[string]any{"project": "news-site", "run_id": "r1", "leaf_id": "l12"}) {
+		t.Fatalf("%v", m["provenance"])
+	}
+	info.Provenance = nil
+	m = decodeMap(t, do(h, "GET", "/v1/builds/"+buildID, "", nil))
+	if v, ok := m["provenance"]; !ok || v != nil {
+		t.Fatalf("%v", m)
+	}
+}
+
+func TestLookupLogNoBody(t *testing.T) {
+	api, _ := gateAPI(t)
+	h, logs := testHandler(api)
+	hostile := strings.Replace(gateContractJSON, `"traits":[]`, `"traits":["`+marker+`"]`, 1)
+	vecs := gateVectors(`{"name":"`+marker+`","input":["`+marker+`",1,"AA==",1.5,[1]],"expect":{"output":["`+marker+`"]}}`, gateFailure)
+	do(h, "POST", "/v1/lookup", `{"contract":`+hostile+`,"vectors":`+vecs+`}`, nil)
+	do(h, "POST", "/v1/lookup", `{"contract":`+hostile+`,"vectors":`+vecs+`,"burrow":"`+pinID+`","pin":"`+pinVersion+`"}`, nil)
+	do(h, "POST", "/v1/lookup", `{"contract":`+hostile+`,"vectors":[{"input":["`+marker+`"],"expect":{"output":["x"]}}]}`, nil)
+	api.gate = func(context.Context, GateInput) (GateResult, error) { return GateResult{}, ErrGateTrail }
+	h2, logs2 := testHandler(api)
+	do(h2, "POST", "/v1/lookup", `{"contract":`+hostile+`,"vectors":`+vecs+`}`, nil)
+	out := logs.String() + logs2.String()
+	for _, bad := range []string{marker, "Text.Left", "text/left/pad", "hmac/signature", pinVersion, "AA==", "too_long", "input"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("log contains %q:\n%s", bad, out)
+		}
+	}
+	lineRE := regexp.MustCompile(`^POST /v1/lookup (200|400|500) \d+(\.\d+)?(ns|µs|ms|s) 127\.0\.0\.1:5555 id=[0-9a-f]{16}( class=[a-z_]+)?$`)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("lines %q", lines)
+	}
+	for _, l := range lines {
+		if !lineRE.MatchString(l) {
+			t.Errorf("line %q", l)
+		}
+	}
+}
+
+// wireExample decodes one testdata/gate_wire example strictly into v, then requires that encoding v gives back exactly
+// the example: every field of the example is known, nothing is dropped, and the server emits no field (or null for
+// an array) the example does not have.
+func wireExample(t *testing.T, name string, v any) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "gate_wire", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err := json.Unmarshal(b, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("%s does not round-trip:\nwant %v\ngot  %v", name, want, got)
+	}
+}
+
+func TestWireExamplesDecode(t *testing.T) {
+	var req lookupRequest
+	wireExample(t, "lookup_request.json", &req)
+	for _, name := range []string{"lookup_hit.json", "lookup_miss.json", "lookup_legacy.json"} {
+		var r lookupResponse
+		wireExample(t, name, &r)
+		if r.Trail != nil {
+			var keys []string
+			for _, c := range r.Trail.Candidates {
+				keys = append(keys, c.Key)
+			}
+			if !reflect.DeepEqual(keys, r.Considered) {
+				t.Errorf("%s: considered %v, trail keys %v", name, r.Considered, keys)
+			}
+		}
+		if r.Bundle != nil {
+			bv, err := gate.BundleVersion(r.Bundle.Root.ContentHash)
+			sum := sha256.Sum256([]byte(r.Bundle.Files[0].Content))
+			if err != nil || bv != r.Bundle.Version || hex.EncodeToString(sum[:]) != r.Bundle.Root.ContentHash ||
+				!bundleIDRE.MatchString(r.Bundle.ID) || !strings.HasPrefix(r.Bundle.ID, *r.Key) {
+				t.Errorf("%s: bundle identity %s %s", name, r.Bundle.ID, r.Bundle.Version)
+			}
+		}
+	}
+	for _, name := range []string{"trail.json", "trail_cross_check.json", "trail_pinned.json"} {
+		var tr gate.Trail
+		wireExample(t, name, &tr)
+	}
+	var p provenanceJSON
+	wireExample(t, "provenance.json", &p)
+	if err := (catalog.Provenance{Project: p.Project, RunID: p.RunID, LeafID: p.LeafID}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+	// the request example is accepted as it stands
+	b, err := os.ReadFile(filepath.Join("testdata", "gate_wire", "lookup_request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, got := gateAPI(t)
+	h, _ := testHandler(api)
+	if rec := do(h, "POST", "/v1/lookup", string(b), nil); rec.Code != 200 || len(*got) != 1 || (*got)[0].Pin == nil {
+		t.Fatalf("request example: %d %s", rec.Code, rec.Body)
 	}
 }

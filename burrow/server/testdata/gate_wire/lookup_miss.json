@@ -1,0 +1,70 @@
+{
+  "gate": "vectors",
+  "result": "miss",
+  "reason": "all_failed",
+  "bundle": null,
+  "trail": {
+    "id": 4712,
+    "request_id": "fedcba9876543210",
+    "key": "text/words/count@3f0c1d2e4b5a",
+    "key_hash": "3f0c1d2e4b5a1fcff1fe7e601e10bb94291b44e0c531fd855f5c9335805f1f78",
+    "pinned": null,
+    "embedding": "used",
+    "candidates": [
+      {
+        "key": "text/words/count@3f0c1d2e4b5a",
+        "found_by": "exact",
+        "rank": 0,
+        "served": true,
+        "type_gate": "pass",
+        "prefilter": "skipped",
+        "vector_gate": {
+          "status": "fail",
+          "passed": 2,
+          "total": 3,
+          "first_failed": 1,
+          "error": null,
+          "ms": 398
+        },
+        "bundle_version": null,
+        "body_bytes": null
+      },
+      {
+        "key": "string/whitespace/trim@58ab01cd9e22",
+        "found_by": "embedding",
+        "rank": 1,
+        "served": true,
+        "type_gate": "signature",
+        "prefilter": "skipped",
+        "vector_gate": {
+          "status": "skipped",
+          "passed": 0,
+          "total": 0,
+          "first_failed": null,
+          "error": null,
+          "ms": 0
+        },
+        "bundle_version": null,
+        "body_bytes": null
+      }
+    ],
+    "cross_check": null,
+    "verdict": {
+      "result": "miss",
+      "reason": "all_failed",
+      "chosen": null,
+      "rule": null
+    },
+    "ms": 905
+  },
+  "outcome": "none",
+  "key": null,
+  "contract": null,
+  "rendering": null,
+  "considered": [
+    "text/words/count@3f0c1d2e4b5a",
+    "string/whitespace/trim@58ab01cd9e22"
+  ],
+  "eligible": true,
+  "awaiting_confirmation": false
+}

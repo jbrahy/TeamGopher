@@ -1,0 +1,54 @@
+{
+  "id": 4711,
+  "request_id": "0123456789abcdef",
+  "key": "text/words/count@3f0c1d2e4b5a",
+  "key_hash": "3f0c1d2e4b5a1fcff1fe7e601e10bb94291b44e0c531fd855f5c9335805f1f78",
+  "pinned": null,
+  "embedding": "used",
+  "candidates": [
+    {
+      "key": "text/words/count@3f0c1d2e4b5a",
+      "found_by": "exact",
+      "rank": 0,
+      "served": true,
+      "type_gate": "pass",
+      "prefilter": "skipped",
+      "vector_gate": {
+        "status": "pass",
+        "passed": 3,
+        "total": 3,
+        "first_failed": null,
+        "error": null,
+        "ms": 412
+      },
+      "bundle_version": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7",
+      "body_bytes": 245
+    },
+    {
+      "key": "string/whitespace/trim@58ab01cd9e22",
+      "found_by": "embedding",
+      "rank": 1,
+      "served": true,
+      "type_gate": "signature",
+      "prefilter": "skipped",
+      "vector_gate": {
+        "status": "skipped",
+        "passed": 0,
+        "total": 0,
+        "first_failed": null,
+        "error": null,
+        "ms": 0
+      },
+      "bundle_version": null,
+      "body_bytes": null
+    }
+  ],
+  "cross_check": null,
+  "verdict": {
+    "result": "hit",
+    "reason": null,
+    "chosen": "text/words/count@3f0c1d2e4b5a",
+    "rule": "only_pass"
+  },
+  "ms": 1830
+}

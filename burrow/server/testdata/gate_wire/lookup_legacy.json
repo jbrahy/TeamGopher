@@ -1,0 +1,36 @@
+{
+  "gate": "legacy",
+  "result": null,
+  "reason": null,
+  "bundle": null,
+  "trail": null,
+  "outcome": "exact",
+  "key": "text/words/count@3f0c1d2e4b5a",
+  "contract": {
+    "verb": "Count",
+    "object": "Text.Words",
+    "inputs": [
+      {
+        "name": "text",
+        "type": "string"
+      }
+    ],
+    "outputs": [
+      "int64"
+    ],
+    "effects": [],
+    "traits": [],
+    "failures": []
+  },
+  "rendering": {
+    "lang": "go",
+    "version": 1,
+    "body": "package main\n\nimport \"unicode\"\n\nfunc Run(in In) (Out, error) {\n\tvar n int64\n\tinWord := false\n\tfor _, r := range in.Text {\n\t\tif unicode.IsSpace(r) {\n\t\t\tinWord = false\n\t\t} else if !inWord {\n\t\t\tinWord = true\n\t\t\tn++\n\t\t}\n\t}\n\treturn Out{R0: n}, nil\n}\n",
+    "behavior_hash": "501553ae9e592e33ea72536ab25b2afe5e489be5e0d63b9090126ebabf30f62b",
+    "content_hash": "1e9cc2ba839ca1317c5cbc71ffda24f72049310293ff047dc81f1fa841a5e578",
+    "verified_at": "2026-10-25T18:30:00Z"
+  },
+  "considered": [],
+  "eligible": true,
+  "awaiting_confirmation": false
+}

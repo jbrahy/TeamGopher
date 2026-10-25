@@ -1,0 +1,121 @@
+{
+  "gate": "vectors",
+  "result": "hit",
+  "reason": null,
+  "bundle": {
+    "id": "text/words/count@3f0c1d2e4b5a1fcff1fe7e601e10bb94291b44e0c531fd855f5c9335805f1f78",
+    "version": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7",
+    "root": {
+      "key": "text/words/count@3f0c1d2e4b5a",
+      "contract": {
+        "verb": "Count",
+        "object": "Text.Words",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "outputs": [
+          "int64"
+        ],
+        "effects": [],
+        "traits": [],
+        "failures": []
+      },
+      "lang": "go",
+      "rendering_version": 1,
+      "behavior_hash": "501553ae9e592e33ea72536ab25b2afe5e489be5e0d63b9090126ebabf30f62b",
+      "content_hash": "1e9cc2ba839ca1317c5cbc71ffda24f72049310293ff047dc81f1fa841a5e578"
+    },
+    "files": [
+      {
+        "path": "body.go",
+        "role": "root",
+        "content": "package main\n\nimport \"unicode\"\n\nfunc Run(in In) (Out, error) {\n\tvar n int64\n\tinWord := false\n\tfor _, r := range in.Text {\n\t\tif unicode.IsSpace(r) {\n\t\t\tinWord = false\n\t\t} else if !inWord {\n\t\t\tinWord = true\n\t\t\tn++\n\t\t}\n\t}\n\treturn Out{R0: n}, nil\n}\n"
+      },
+      {
+        "path": "types.go",
+        "role": "glue",
+        "content": "package main\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 int64\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return &failure{kind: kind} }\n"
+      }
+    ],
+    "helpers": [],
+    "param_order": [
+      "text"
+    ],
+    "input_map": [
+      0
+    ],
+    "output_map": [
+      0
+    ]
+  },
+  "trail": {
+    "id": 4711,
+    "request_id": "0123456789abcdef",
+    "key": "text/words/count@3f0c1d2e4b5a",
+    "key_hash": "3f0c1d2e4b5a1fcff1fe7e601e10bb94291b44e0c531fd855f5c9335805f1f78",
+    "pinned": null,
+    "embedding": "used",
+    "candidates": [
+      {
+        "key": "text/words/count@3f0c1d2e4b5a",
+        "found_by": "exact",
+        "rank": 0,
+        "served": true,
+        "type_gate": "pass",
+        "prefilter": "skipped",
+        "vector_gate": {
+          "status": "pass",
+          "passed": 3,
+          "total": 3,
+          "first_failed": null,
+          "error": null,
+          "ms": 412
+        },
+        "bundle_version": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7",
+        "body_bytes": 245
+      }
+    ],
+    "cross_check": null,
+    "verdict": {
+      "result": "hit",
+      "reason": null,
+      "chosen": "text/words/count@3f0c1d2e4b5a",
+      "rule": "only_pass"
+    },
+    "ms": 1830
+  },
+  "outcome": "exact",
+  "key": "text/words/count@3f0c1d2e4b5a",
+  "contract": {
+    "verb": "Count",
+    "object": "Text.Words",
+    "inputs": [
+      {
+        "name": "text",
+        "type": "string"
+      }
+    ],
+    "outputs": [
+      "int64"
+    ],
+    "effects": [],
+    "traits": [],
+    "failures": []
+  },
+  "rendering": {
+    "lang": "go",
+    "version": 1,
+    "body": "package main\n\nimport \"unicode\"\n\nfunc Run(in In) (Out, error) {\n\tvar n int64\n\tinWord := false\n\tfor _, r := range in.Text {\n\t\tif unicode.IsSpace(r) {\n\t\t\tinWord = false\n\t\t} else if !inWord {\n\t\t\tinWord = true\n\t\t\tn++\n\t\t}\n\t}\n\treturn Out{R0: n}, nil\n}\n",
+    "behavior_hash": "501553ae9e592e33ea72536ab25b2afe5e489be5e0d63b9090126ebabf30f62b",
+    "content_hash": "1e9cc2ba839ca1317c5cbc71ffda24f72049310293ff047dc81f1fa841a5e578",
+    "verified_at": "2026-10-25T18:30:00Z"
+  },
+  "considered": [
+    "text/words/count@3f0c1d2e4b5a"
+  ],
+  "eligible": true,
+  "awaiting_confirmation": false
+}

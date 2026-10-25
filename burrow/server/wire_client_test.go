@@ -105,11 +105,27 @@ func diffStructs(path string, s, c reflect.Type) []string {
 	return out
 }
 
+// pendingClient lists the server fields Phase 4g Task 7 added that the Go client adds in Task 11 (client.LookupResult
+// gains gate, and the gate-mode answer the rest; StoreResult, GenerateStart, BuildStatus and FunctionResult gain
+// provenance). Each entry must still be a difference: remove it when the client has the field.
+var pendingClient = map[string]bool{
+	`lookupResponse: field "bundle" is on the server only`:          true,
+	`lookupResponse: field "gate" is on the server only`:            true,
+	`lookupResponse: field "reason" is on the server only`:          true,
+	`lookupResponse: field "result" is on the server only`:          true,
+	`lookupResponse: field "trail" is on the server only`:           true,
+	`storeResponse: field "provenance" is on the server only`:       true,
+	`generateResponse: field "provenance" is on the server only`:    true,
+	`buildStatusResponse: field "provenance" is on the server only`: true,
+	`getResponse: field "provenance" is on the server only`:         true,
+}
+
 func TestServerWireMatchesClient(t *testing.T) {
 	pairs := []struct {
 		name string
 		s, c any
 	}{
+		{"getResponse", getResponse{}, client.FunctionResult{}},
 		{"renderingJSON", renderingJSON{}, client.Rendering{}},
 		{"lookupResponse", lookupResponse{}, client.LookupResult{}},
 		{"storeResponse", storeResponse{}, client.StoreResult{}},
@@ -120,12 +136,22 @@ func TestServerWireMatchesClient(t *testing.T) {
 		{"buildError", buildError{}, client.BuildError{}},
 		{"historyJSON", historyJSON{}, client.Attempt{}},
 	}
+	seen := map[string]bool{}
 	for _, p := range pairs {
 		t.Run(p.name, func(t *testing.T) {
 			for _, d := range diffStructs(p.name, reflect.TypeOf(p.s), reflect.TypeOf(p.c)) {
+				if pendingClient[d] {
+					seen[d] = true
+					continue
+				}
 				t.Error(d)
 			}
 		})
+	}
+	for d := range pendingClient {
+		if !seen[d] {
+			t.Errorf("pending client field is no longer a difference, remove it from pendingClient: %s", d)
+		}
 	}
 }
 
