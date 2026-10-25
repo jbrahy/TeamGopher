@@ -93,7 +93,10 @@ type lookupVector struct {
 // against them in the sandbox and the answer is hit or miss with its trail. The request is checked first (1 to 64
 // vectors, each with one input per contract input; Burrow and Pin both set or both empty and well formed; Lang ""
 // or "go"), and a refusal is an *ArgumentError with nothing sent. A hit's bundle is checked against req.Contract:
-// InputMap and OutputMap are permutations of its input and output indexes. Retried on 429 (the server allows two
+// InputMap and OutputMap are permutations of its input and output indexes that pair equal types. A hit must also agree
+// with itself and its trail (contract, root body, bundle id and bv1 version, plain .go file names with the root
+// first, a passing trail candidate for the winner), and a miss's candidates must fit its reason; any violation is
+// ErrProtocol. Retried on 429 (the server allows two
 // gate lookups at a time and answers a third with Retry-After), 502 and transport errors, 7 minutes per attempt; a
 // repeat only adds a trail row.
 func (c *Client) LookupWithVectors(ctx context.Context, req LookupRequest) (*GateResult, error) {
@@ -115,7 +118,7 @@ func (c *Client) LookupWithVectors(ctx context.Context, req LookupRequest) (*Gat
 		Burrow   string            `json:"burrow,omitempty"`
 		Pin      string            `json:"pin,omitempty"`
 	}{wireContract(req.Contract), req.Lang, vs, req.Burrow, req.Pin}
-	out := &gateReply{nIn: len(req.Contract.Inputs), nOut: len(req.Contract.Outputs)}
+	out := &gateReply{want: req.Contract}
 	if _, err := c.do(ctx, "POST /v1/lookup", http.MethodPost, "/v1/lookup", "", body, c.timeouts.lookup, true, ok200, out); err != nil {
 		return nil, err
 	}
@@ -152,8 +155,12 @@ func checkLookupRequest(req LookupRequest) error {
 }
 
 // Store calls POST /v1/store. It is never retried: a store can run a sandbox verification and a 502 can follow a
-// partial write. Lang "" and a nil Provenance are omitted.
+// partial write. Lang "" and a nil Provenance are omitted; a malformed Provenance is an *ArgumentError with nothing
+// sent.
 func (c *Client) Store(ctx context.Context, req StoreRequest) (*StoreResult, error) {
+	if err := checkProvenance(req.Provenance); err != nil {
+		return nil, err
+	}
 	body := struct {
 		Contract   contract.Contract `json:"contract"`
 		Vectors    vector.Suite      `json:"vectors"`
@@ -284,10 +291,13 @@ func (c *Client) Build(ctx context.Context, key, lang string) (*BuildStart, erro
 }
 
 // Generate calls POST /v1/generate. Lang "" is sent as "go". A nil Vectors lets the model propose them; a non-nil
-// empty suite is sent as [] (the server answers 400). Correlation "" and a nil Provenance are omitted. 200 means
-// already verified, 202 a queued job; a repeat POST returns the existing job, so it is retried on 429, 502 and
+// empty suite is sent as [] (the server answers 400). Correlation "" and a nil Provenance are omitted; a malformed
+// Provenance is an *ArgumentError with nothing sent. 200 means already verified, 202 a queued job; a repeat POST returns the existing job, so it is retried on 429, 502 and
 // transport errors.
 func (c *Client) Generate(ctx context.Context, req GenerateRequest) (*GenerateStart, error) {
+	if err := checkProvenance(req.Provenance); err != nil {
+		return nil, err
+	}
 	lang := req.Lang
 	if lang == "" {
 		lang = "go"
@@ -324,8 +334,23 @@ func (c *Client) BuildStatus(ctx context.Context, id string) (*BuildStatus, erro
 	return out, nil
 }
 
+// checkProvenance refuses a provenance the server would refuse, with the patterns of catalog/provenance.go.
+func checkProvenance(p *Provenance) error {
+	switch {
+	case p == nil:
+		return nil
+	case !provNameRe.MatchString(p.Project):
+		return &ArgumentError{"provenance", "project must be 1 to 64 of A-Z a-z 0-9 . _ - starting with a letter or digit"}
+	case !provRunRe.MatchString(p.RunID):
+		return &ArgumentError{"provenance", "run_id must be 1 to 64 of A-Z a-z 0-9 . _ : - starting with a letter or digit"}
+	case !provNameRe.MatchString(p.LeafID):
+		return &ArgumentError{"provenance", "leaf_id must be 1 to 64 of A-Z a-z 0-9 . _ - starting with a letter or digit"}
+	}
+	return nil
+}
+
 // ArgumentError is an argument that cannot be sent safely or that the server would refuse for its shape. Name is
-// "key", "lang", "id", "vectors", "burrow" or "pin"; the value is never repeated.
+// "key", "lang", "id", "vectors", "burrow", "pin" or "provenance"; the value is never repeated.
 type ArgumentError struct{ Name, Reason string }
 
 func (e *ArgumentError) Error() string { return "burrow: " + e.Name + " " + e.Reason }

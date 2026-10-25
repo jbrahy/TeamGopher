@@ -1,11 +1,18 @@
 package client
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/TeamGopher/burrow/contract"
 )
 
 var (
@@ -91,10 +98,10 @@ func (r *legacyLookup) validate() error {
 	return r.LookupResult.validate()
 }
 
-// gateReply is the decode target of LookupWithVectors; nIn and nOut are the requester's input and output counts.
+// gateReply is the decode target of LookupWithVectors; want is the requester's contract.
 type gateReply struct {
 	GateResult
-	nIn, nOut int
+	want contract.Contract
 }
 
 var (
@@ -163,11 +170,29 @@ func (r *gateReply) validate() error {
 	if err := g.Rendering.validate(); err != nil {
 		return err
 	}
-	if g.Rendering.Lang != "go" || g.Rendering.Version != g.Bundle.Root.RenderingVersion ||
-		g.Rendering.ContentHash != g.Bundle.Root.ContentHash || g.Rendering.BehaviorHash != g.Bundle.Root.BehaviorHash {
-		return bad("rendering differs from bundle.root (lang, version, behavior_hash or content_hash)")
+	b := g.Bundle
+	switch {
+	case g.Rendering.ContentHash != b.Root.ContentHash:
+		return bad("rendering.content_hash differs from bundle.root.content_hash")
+	case g.Rendering.Lang != "go" || g.Rendering.Version != b.Root.RenderingVersion || g.Rendering.BehaviorHash != b.Root.BehaviorHash:
+		return bad("rendering differs from bundle.root (lang, version or behavior_hash)")
+	case b.Root.Contract == nil || !reflect.DeepEqual(*g.Contract, *b.Root.Contract):
+		return bad("contract differs from bundle.root.contract")
 	}
-	return g.Bundle.validate(r.nIn, r.nOut)
+	if err := b.validate(r.want); err != nil {
+		return err
+	}
+	if b.Files[0].Content != g.Rendering.Body {
+		return bad("bundle root file content differs from rendering.body")
+	}
+	// The winner is a trail candidate that passed the vector gate with this bundle's version (gate/engine.go finish).
+	chosen := *g.Trail.Verdict.Chosen
+	if chosen != b.Root.Key || !slices.ContainsFunc(g.Trail.Candidates, func(c TrailCandidate) bool {
+		return c.Key == chosen && c.VectorGate.Status == "pass" && c.BundleVersion != nil && *c.BundleVersion == b.Version
+	}) {
+		return bad("trail has no passing candidate that is verdict.chosen, bundle.root.key and bundle.version")
+	}
+	return nil
 }
 
 // validate checks the trail against the answer's result and reason.
@@ -216,6 +241,11 @@ func (t *Trail) validate(result string, reason *string) error {
 			return bad("trail.candidates bundle_version is malformed")
 		}
 	}
+	if result == "miss" && reason != nil {
+		if err := t.missAgrees(*reason); err != nil {
+			return err
+		}
+	}
 	if x := t.CrossCheck; x != nil {
 		switch {
 		case !slices.Contains(crossStatus, x.Status):
@@ -229,10 +259,49 @@ func (t *Trail) validate(result string, reason *string) error {
 	return nil
 }
 
+// missAgrees checks the candidates against a miss reason, by the rules of gate/engine.go: not_eligible returns
+// before any candidate is nominated; no_candidate is a miss with nothing reaching a vector gate verdict; all_failed has
+// no pass and at least one fail or error; ambiguous has at least one pass (one pass with an undecided candidate, or
+// passes that the cross-check did not show to agree).
+func (t *Trail) missAgrees(reason string) error {
+	has := func(status ...string) bool {
+		return slices.ContainsFunc(t.Candidates, func(c TrailCandidate) bool { return slices.Contains(status, c.VectorGate.Status) })
+	}
+	switch {
+	case reason == "not_eligible" && len(t.Candidates) != 0:
+		return bad("trail of a not_eligible miss has candidates")
+	case reason == "no_candidate" && has("pass"):
+		return bad("trail of a no_candidate miss has a passing candidate")
+	case reason == "all_failed" && !has("fail", "error"):
+		return bad("trail of an all_failed miss has no failed or erroring candidate")
+	case reason == "ambiguous" && !has("pass"):
+		return bad("trail of an ambiguous miss has no passing candidate")
+	}
+	return nil
+}
+
+// bundleVersion is gate.BundleVersion for a bundle without helpers: "bv1-" and the lowercase hex sha256 of
+// "burrow-bundle/v1\nroot go <content hash>\n".
+func bundleVersion(contentHash string) string {
+	sum := sha256.Sum256([]byte("burrow-bundle/v1\nroot go " + contentHash + "\n"))
+	return "bv1-" + hex.EncodeToString(sum[:])
+}
+
+// maxBundlePath is the longest bundle file path the client accepts.
+const maxBundlePath = 64
+
+// plainGoFile reports whether p is safe to write as a file name inside a directory: a base name ending in .go, at
+// most 64 bytes, without separators, NUL or other control characters.
+func plainGoFile(p string) bool {
+	return p != "" && p != "." && p != ".." && len(p) <= maxBundlePath && strings.HasSuffix(p, ".go") &&
+		!strings.ContainsAny(p, "/\\") && !strings.ContainsFunc(p, unicode.IsControl)
+}
+
 func equalPtr(a, b *string) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
 
-// validate checks a hit's bundle; nIn and nOut are the requester's input and output counts.
-func (b *Bundle) validate(nIn, nOut int) error {
+// validate checks a hit's bundle against want, the requester's contract.
+func (b *Bundle) validate(want contract.Contract) error {
+	nIn, nOut := len(want.Inputs), len(want.Outputs)
 	switch {
 	case !bundleIDRe.MatchString(b.ID):
 		return bad("bundle.id is malformed")
@@ -250,16 +319,27 @@ func (b *Bundle) validate(nIn, nOut int) error {
 		return bad("bundle.root.behavior_hash is not 64 lowercase hex characters")
 	case !hex64.MatchString(b.Root.ContentHash):
 		return bad("bundle.root.content_hash is not 64 lowercase hex characters")
+	case b.Version != bundleVersion(b.Root.ContentHash):
+		return bad("bundle.version is not the bv1 version of bundle.root.content_hash")
 	case len(b.Files) == 0:
 		return bad("bundle.files is empty")
 	case len(b.Helpers) != 0:
 		return bad("bundle.helpers is not empty (this client knows bundles without helpers only)")
+	case b.Files[0].Role != "root":
+		return bad("bundle.files[0] is not the root file")
+	}
+	at := strings.LastIndexByte(b.Root.Key, '@') // keyRe guarantees one
+	keyPath, keySuffix := b.Root.Key[:at], b.Root.Key[at+1:]
+	if idPath, idHash, _ := strings.Cut(b.ID, "@"); idPath != keyPath || !strings.HasPrefix(idHash, keySuffix) {
+		return bad("bundle.id is not the path of bundle.root.key with a hash starting with its suffix")
 	}
 	roots, paths := 0, map[string]bool{}
 	for _, f := range b.Files {
 		switch {
-		case f.Path == "" || paths[f.Path]:
-			return bad("bundle.files path is empty or repeated")
+		case !plainGoFile(f.Path):
+			return bad("bundle.files path is not a plain .go file name of at most 64 bytes")
+		case paths[f.Path]:
+			return bad("bundle.files path is repeated")
 		case f.Role != "root" && f.Role != "glue":
 			return bad("bundle.files role is not root or glue")
 		case f.Content == "":
@@ -288,7 +368,29 @@ func (b *Bundle) validate(nIn, nOut int) error {
 	if len(b.Root.Contract.Outputs) != nOut || !permutation(b.OutputMap, nOut) {
 		return bad("bundle.output_map is not a permutation of the requester's output indexes")
 	}
+	// Stored input i is called with requester input InputMap[i], and stored output i is requester output
+	// OutputMap[i], so each pair must have one type.
+	for i, p := range stored {
+		if !sameType(p.Type, want.Inputs[b.InputMap[i]].Type) {
+			return bad("bundle.input_map pairs a stored input with a requester input of another input type")
+		}
+	}
+	for i, o := range b.Root.Contract.Outputs {
+		if !sameType(o, want.Outputs[b.OutputMap[i]]) {
+			return bad("bundle.output_map pairs a stored output with a requester output of another output type")
+		}
+	}
 	return nil
+}
+
+// sameType reports whether two contract types parse to the same canonical type.
+func sameType(a, b string) bool {
+	ta, err := contract.ParseType(a)
+	if err != nil {
+		return false
+	}
+	tb, err := contract.ParseType(b)
+	return err == nil && ta.String() == tb.String()
 }
 
 // permutation reports whether m holds each of 0 to n-1 exactly once.

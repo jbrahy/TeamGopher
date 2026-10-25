@@ -864,8 +864,10 @@ func TestRealHandlerGateAndProvenance(t *testing.T) {
 		if res, err := r.cl.Store(ctx, client.StoreRequest{Contract: asked, Vectors: itSuite(), Body: "b"}); err != nil || res.Provenance != nil {
 			t.Fatalf("store without provenance %+v %v", res, err)
 		}
+		// The client refuses a provenance the server would refuse, before sending.
+		var ae *client.ArgumentError
 		if _, err := r.cl.Store(ctx, client.StoreRequest{Contract: asked, Vectors: itSuite(), Body: "b",
-			Provenance: &client.Provenance{Project: "news site", RunID: "r", LeafID: "l"}}); !errors.Is(err, client.ErrInvalidRequest) {
+			Provenance: &client.Provenance{Project: "news site", RunID: "r", LeafID: "l"}}); !errors.As(err, &ae) || ae.Name != "provenance" {
 			t.Fatalf("bad provenance: %v", err)
 		}
 		api.get = func(string, string) (string, server.RenderingInfo, bool, error) {

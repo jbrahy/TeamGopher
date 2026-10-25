@@ -71,8 +71,8 @@ func obj(m map[string]any, path ...string) map[string]any {
 	return m
 }
 
-func decodeGate(doc string, nIn, nOut int) (*GateResult, error) {
-	r := &gateReply{nIn: nIn, nOut: nOut}
+func decodeGate(doc string, want contract.Contract) (*GateResult, error) {
+	r := &gateReply{want: want}
 	if err := decodeStrict(jsonResp(doc), "POST /v1/lookup", r); err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func decodeGate(doc string, nIn, nOut int) (*GateResult, error) {
 }
 
 func TestDecodeGateHit(t *testing.T) {
-	g, err := decodeGate(wireExample("lookup_hit.json"), 1, 1)
+	g, err := decodeGate(wireExample("lookup_hit.json"), wordsContract)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestDecodeGateHit(t *testing.T) {
 	doc := mutateDoc(t, wireExample("lookup_hit.json"), func(m map[string]any) {
 		m["awaiting_confirmation"], m["outcome"] = true, "similar"
 	})
-	if g, err := decodeGate(doc, 1, 1); err != nil || g.Origin() != OriginReused {
+	if g, err := decodeGate(doc, wordsContract); err != nil || g.Origin() != OriginReused {
 		t.Fatalf("similar hit with awaiting_confirmation: %v", err)
 	}
 	// A cross-check and a pinned trail decode too.
@@ -127,7 +127,7 @@ func TestDecodeGateHit(t *testing.T) {
 			}
 			m["considered"] = cons
 		})
-		if _, err := decodeGate(doc, 1, 1); err != nil {
+		if _, err := decodeGate(doc, wordsContract); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -135,12 +135,16 @@ func TestDecodeGateHit(t *testing.T) {
 
 func TestDecodeGateMissReasons(t *testing.T) {
 	for _, reason := range []string{"not_eligible", "no_candidate", "all_failed", "ambiguous"} {
-		doc := mutateDoc(t, wireExample("lookup_miss.json"), func(m map[string]any) {
-			m["reason"] = reason
-			obj(m, "trail", "verdict")["reason"] = reason
-			m["eligible"] = reason != "not_eligible"
-		})
-		g, err := decodeGate(doc, 1, 1)
+		// The trail is made consistent with the reason (gate/engine.go decide).
+		doc := mutateDoc(t, wireExample("lookup_miss.json"), missWith(reason, func(m map[string]any) {
+			switch reason {
+			case "not_eligible":
+				obj(m, "trail")["candidates"], m["considered"] = []any{}, []any{}
+			case "ambiguous":
+				setPass(m, 0)
+			}
+		}))
+		g, err := decodeGate(doc, wordsContract)
 		if err != nil {
 			t.Fatalf("%s: %v", reason, err)
 		}
@@ -157,7 +161,7 @@ func TestDecodeGateMissReasons(t *testing.T) {
 	}
 	// A miss can say awaiting_confirmation.
 	doc := mutateDoc(t, wireExample("lookup_miss.json"), func(m map[string]any) { m["awaiting_confirmation"] = true })
-	if _, err := decodeGate(doc, 1, 1); err != nil {
+	if _, err := decodeGate(doc, wordsContract); err != nil {
 		t.Fatalf("awaiting miss: %v", err)
 	}
 }
@@ -175,7 +179,7 @@ func TestDecodeGateProtocolErrors(t *testing.T) {
 	cases := []struct {
 		name, doc string
 		fn        func(m map[string]any)
-		nIn       int
+		nIn       int // 2 asks with a two-input requester contract
 		want      string
 	}{
 		{"hit without bundle", hit, func(m map[string]any) { m["bundle"] = nil }, 1, "bundle"},
@@ -223,7 +227,11 @@ func TestDecodeGateProtocolErrors(t *testing.T) {
 			if c.fn != nil {
 				doc = mutateDoc(t, doc, c.fn)
 			}
-			g, err := decodeGate(doc, c.nIn, 1)
+			req := wordsContract
+			if c.nIn == 2 {
+				req.Inputs = []contract.Param{{Name: "text", Type: "string"}, {Name: "sep", Type: "string"}}
+			}
+			g, err := decodeGate(doc, req)
 			var pe *ProtocolError
 			if !errors.As(err, &pe) || g != nil {
 				t.Fatalf("err = %v (%T)", err, err)

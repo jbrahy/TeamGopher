@@ -80,6 +80,23 @@ func decodeStrict(resp *http.Response, op string, v validator) error {
 	return nil
 }
 
+// sinceField is a response type with a top-level field that a server older than the client's API never sends.
+// since returns the field and what such a server predates; its absence is reported as that, so a caller talking to an
+// old server is told to upgrade it instead of reading a bare "missing".
+type sinceField interface{ since() (field, what string) }
+
+const (
+	sinceGate       = "the lookup gate (needs a Burrow server with the gate, Phase 4g)"
+	sinceProvenance = "provenance (needs a Burrow server with provenance, Phase 4g)"
+)
+
+func (*legacyLookup) since() (string, string)   { return "gate", sinceGate }
+func (*gateReply) since() (string, string)      { return "gate", sinceGate }
+func (*StoreResult) since() (string, string)    { return "provenance", sinceProvenance }
+func (*FunctionResult) since() (string, string) { return "provenance", sinceProvenance }
+func (*GenerateStart) since() (string, string)  { return "provenance", sinceProvenance }
+func (*BuildStatus) since() (string, string)    { return "provenance", sinceProvenance }
+
 // decodeBytes checks and decodes b into v (a pointer to a struct) and returns a failure reason, or "".
 func decodeBytes(b []byte, v any) string {
 	rt := reflect.TypeOf(v)
@@ -94,6 +111,14 @@ func decodeBytes(b []byte, v any) string {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return "body is not exactly one json value"
+	}
+	if s, ok := v.(sinceField); ok {
+		field, what := s.since()
+		if obj, isObj := doc.(map[string]any); isObj {
+			if _, present := obj[field]; !present {
+				return "$." + field + " missing: the server predates " + what
+			}
+		}
 	}
 	if reason := walk("$", doc, rt.Elem()); reason != "" {
 		return reason

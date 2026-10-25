@@ -539,6 +539,10 @@ func TestPerCallTimeout(t *testing.T) {
 	}{
 		"health": {timeouts{big, big, big, small}, func(c *Client) error { return c.Health(context.Background()) }},
 		"lookup": {timeouts{small, big, big, big}, func(c *Client) error { _, e := c.Lookup(context.Background(), testContract, ""); return e }},
+		"lookup with vectors": {timeouts{small, big, big, big}, func(c *Client) error {
+			_, e := c.LookupWithVectors(context.Background(), LookupRequest{Contract: wordsContract, Vectors: wordsVectors()})
+			return e
+		}},
 		"store": {timeouts{big, small, big, big}, func(c *Client) error {
 			_, e := c.Store(context.Background(), StoreRequest{Contract: testContract, Body: "b"})
 			return e

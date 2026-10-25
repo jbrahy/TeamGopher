@@ -49,7 +49,7 @@ var fixtures = []fixture{
 	{"Rendering", renderingJSON, func() validator { return new(Rendering) }, nil},
 	{"LookupResult", `{"gate":"legacy","result":null,"reason":null,"bundle":null,"trail":null,"outcome":"exact","key":"` + keyVal + `","contract":` + contractJSON + `,"rendering":` + renderingJSON + `,"considered":[],"eligible":true,"awaiting_confirmation":false}`,
 		func() validator { return new(legacyLookup) }, nil},
-	{"GateResult", wireExample("lookup_hit.json"), func() validator { return &gateReply{nIn: 1, nOut: 1} }, nil},
+	{"GateResult", wireExample("lookup_hit.json"), func() validator { return &gateReply{want: wordsContract} }, nil},
 	{"StoreResult", `{"key":"` + keyVal + `","created":true,"status":"candidate","version":1,"behavior":"x","embedded":false,"reused":false,"served":false,"failures":[{"vector":"v","expected":"e","actual":"a"}],"provenance":null}`,
 		func() validator { return new(StoreResult) }, nil},
 	{"FunctionResult", `{"key":"` + keyVal + `","rendering":` + renderingJSON + `,"provenance":[]}`, func() validator { return new(FunctionResult) }, nil},
