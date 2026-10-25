@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,6 +85,7 @@ exit127) echo not found >&2; exit 127;;
 compile) echo 'main.go:1: syntax error' >&2; exit 97;;
 fail) head -c 20000 /dev/zero | tr '\0' x >&2; exit 3;;
 hang) exec sleep 30;;
+group) ps -o pgid= -p $$ > "$FAKE_DIR/pgid"; echo $$ > "$FAKE_DIR/pid"; sleep 30 & echo $! > "$FAKE_DIR/child"; wait;;
 serial) echo start >> "$FAKE_DIR/events"; sleep 1; echo end >> "$FAKE_DIR/events"; printf out;;
 esac
 `
@@ -512,4 +514,56 @@ func TestRunSpecAcceptsPlainEnvValues(t *testing.T) {
 	if _, err := (Runner{LockPath: filepath.Join(t.TempDir(), "lock")}).RunSpec(context.Background(), spec, proj(), nil); err != nil {
 		t.Fatalf("plain env values rejected: %v", err)
 	}
+}
+
+func readInt(t *testing.T, path string) int {
+	t.Helper()
+	var n int
+	for i := 0; i < 100; i++ {
+		b, _ := os.ReadFile(path)
+		if _, err := fmt.Sscanf(strings.TrimSpace(string(b)), "%d", &n); err == nil && n > 0 {
+			return n
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("no number in %s", path)
+	return 0
+}
+
+// TestRunOwnProcessGroup: the podman child leads its own process group, so a
+// terminal Ctrl-C (SIGINT to the foreground group) does not reach it.
+func TestRunOwnProcessGroup(t *testing.T) {
+	d := fakePodman(t, "group")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		readInt(t, filepath.Join(d, "child"))
+		cancel()
+	}()
+	Runner{}.Run(ctx, proj(), nil)
+	pid, pgid := readInt(t, filepath.Join(d, "pid")), readInt(t, filepath.Join(d, "pgid"))
+	if pgid != pid || pgid == syscall.Getpgrp() {
+		t.Fatalf("pid %d pgid %d, own group %d: child must lead its own group", pid, pgid, syscall.Getpgrp())
+	}
+}
+
+// TestRunCancelKillsGroup: cancelling the context kills the whole group, so a
+// process podman started does not outlive the run.
+func TestRunCancelKillsGroup(t *testing.T) {
+	d := fakePodman(t, "group")
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		readInt(t, filepath.Join(d, "child"))
+		cancel()
+	}()
+	Runner{}.Run(ctx, proj(), nil)
+	child := readInt(t, filepath.Join(d, "child"))
+	for i := 0; i < 60; i++ {
+		if err := syscall.Kill(child, 0); err != nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	syscall.Kill(child, syscall.SIGKILL)
+	t.Fatalf("child %d survived the cancel", child)
 }

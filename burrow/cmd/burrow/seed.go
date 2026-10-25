@@ -19,7 +19,6 @@ import (
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/embed"
-	"github.com/TeamGopher/burrow/llm"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/seed"
@@ -379,6 +378,8 @@ type seedTarget interface {
 
 // seedLookup is the lookup half of the service, for --eval.
 type seedLookup interface {
+	// Served reports whether the function with hash has a served Go rendering.
+	Served(ctx context.Context, hash string) (version int, body string, ok bool, err error)
 	Lookup(ctx context.Context, c contract.Contract, lang string) (server.LookupResult, error)
 }
 
@@ -386,7 +387,7 @@ type seedLookup interface {
 // gate and a dry run touch none of them.
 type seedDeps struct {
 	open       func(ctx context.Context) (seedTarget, func(), error)
-	openLookup func(ctx context.Context) (seedLookup, func(), error)
+	openLookup func(ctx context.Context, stderr io.Writer) (seedLookup, func(), error)
 	loadavg    func() (float64, error)
 	// sleep waits d and reports false when ctx ended first.
 	sleep func(ctx context.Context, d time.Duration) bool
@@ -446,29 +447,33 @@ func openSeedTarget(ctx context.Context) (seedTarget, func(), error) {
 	return catalogTarget{store: st, svc: server.New(st, e, nil, sandbox.Runner{})}, closePool, nil
 }
 
-// openSeedLookup builds the lookup Service exactly as "burrow serve" does:
-// same environment names, defaults, verifier and verdict cache name.
-func openSeedLookup(ctx context.Context) (seedLookup, func(), error) {
-	e, err := embed.New(envOr("BURROW_EMBED_URL", defaultEmbedURL), envOr("BURROW_EMBED_MODEL", defaultEmbedModel))
+// openSeedLookup builds the lookup Service exactly as "burrow serve" does
+// (shared lookupParts), with cache failures logged to stderr.
+func openSeedLookup(ctx context.Context, stderr io.Writer) (seedLookup, func(), error) {
+	lp, err := newLookupParts()
 	if err != nil {
 		return nil, nil, err
-	}
-	chatModel := envOr("BURROW_LLM_MODEL", defaultLLMModel)
-	chat, err := llm.New(envOr("BURROW_LLM_URL", defaultLLMURL), chatModel)
-	if err != nil {
-		return nil, nil, err
-	}
-	name := cacheName(chatModel)
-	if err := catalog.ValidateVerifierName(name); err != nil {
-		return nil, nil, fmt.Errorf("llm model: %w", err)
 	}
 	st, closePool, err := openEnvStore(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	svc := server.New(st, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})
-	svc.CacheName = name
-	return svc, closePool, nil
+	svc := lp.service(st, func(line string) { fmt.Fprintln(stderr, line) })
+	return evalTarget{svc: svc, store: st}, closePool, nil
+}
+
+// evalTarget is the real seedLookup.
+type evalTarget struct {
+	svc   *server.Service
+	store *catalog.Store
+}
+
+func (t evalTarget) Lookup(ctx context.Context, c contract.Contract, lang string) (server.LookupResult, error) {
+	return t.svc.Lookup(ctx, c, lang)
+}
+
+func (t evalTarget) Served(ctx context.Context, hash string) (int, string, bool, error) {
+	return catalogTarget{store: t.store}.Served(ctx, hash)
 }
 
 // openEnvStore opens the store from BURROW_DSN; errors never include the DSN.
@@ -625,6 +630,14 @@ func seedLoad(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 	}
 	defer closeFn()
 
+	return seedStoreLoop(ctx, o, deps, tgt, items, stdout, stderr)
+}
+
+// seedStoreLoop stores items in order. Exit codes, highest priority first: 130
+// (interrupted), 4 (deferred by load), 1 (any candidate or error), 0. For 130
+// and 4 the candidate and error counts so far go to stderr, since the exit
+// code no longer says whether entries failed.
+func seedStoreLoop(ctx context.Context, o seedOpts, deps seedDeps, tgt seedTarget, items []seedItem, stdout, stderr io.Writer) int {
 	var n seedCounts
 	code := 0
 	for _, it := range items {
@@ -639,6 +652,9 @@ func seedLoad(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 		}
 	}
 	fmt.Fprint(stdout, n.line())
+	if code == exitInterrupted || code == exitSeedDefer {
+		fmt.Fprintf(stderr, "burrow: seed stopped (exit %d): candidates %d, errors %d\n", code, n.candidates, n.errors)
+	}
 	if code == 0 && (n.candidates > 0 || n.errors > 0) {
 		return 1
 	}
@@ -652,7 +668,7 @@ func seedOne(ctx context.Context, o seedOpts, deps seedDeps, tgt seedTarget, it 
 		n.errors++
 		fmt.Fprintf(stdout, "error %s: %s\n", it.path, class)
 	}
-	sctx, cancel := context.WithTimeout(context.Background(), seedServedTime)
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seedServedTime)
 	v, body, ok, err := tgt.Served(sctx, it.key.Hash)
 	cancel()
 	if err != nil {
@@ -689,7 +705,7 @@ func seedOne(ctx context.Context, o seedOpts, deps seedDeps, tgt seedTarget, it 
 	}
 	// The store runs under its own deadline, not the signal context, so an
 	// interrupt lets the current entry finish.
-	sctx, cancel = context.WithTimeout(context.Background(), seedStoreTime)
+	sctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), seedStoreTime)
 	res, err := tgt.Store(sctx, it.c, it.suite, it.body)
 	cancel()
 	switch {
@@ -786,7 +802,10 @@ func loadEvalPairs(path string) ([]evalPair, error) {
 
 // seedEval scores Service.Lookup over the labelled pairs whose id has the
 // prefix. A hit on a false pair, or on another key for a true pair, is a false
-// positive. Recall is true positives over all true pairs.
+// positive. Recall is true positives over all true pairs that could be scored.
+// A pair whose want function is not served cannot be scored: it is reported as
+// unseeded, costs no verifier call, and makes the run exit 1 (a gate over a
+// subset proves nothing). A lookup error prints the totals so far and exits 1.
 func seedEval(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.Writer) int {
 	pairs, err := loadEvalPairs(o.pairs)
 	if err != nil {
@@ -798,30 +817,83 @@ func seedEval(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 		fmt.Fprintf(stderr, "burrow: no pair id has prefix %q\n", o.ids)
 		return 1
 	}
-	lk, closeFn, err := deps.openLookup(ctx)
+	lk, closeFn, err := deps.openLookup(ctx, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "burrow: %v\n", err)
 		return 1
 	}
 	defer closeFn()
-	var tp, fp, tn, fn, positives int
+	fmt.Fprintln(stderr, "eval: verifier verdicts are cached under model/prompt version; a repeat run reads the cache, not the model")
+
+	served := map[string]bool{}
+	for _, p := range pairs {
+		wk, _ := p.Want.Key()
+		if _, done := served[wk.Hash]; done {
+			continue
+		}
+		sctx, cancel := context.WithTimeout(ctx, seedServedTime)
+		_, _, ok, err := lk.Served(sctx, wk.Hash)
+		cancel()
+		if err != nil {
+			fmt.Fprintf(stdout, "error served-check: %s\n", seedErrClass(err))
+			return 1
+		}
+		served[wk.Hash] = ok
+		if !ok {
+			fmt.Fprintf(stderr, "eval: not served: %s\n", wk)
+		}
+	}
+
+	var tp, fp, tn, fn, positives, unseeded int
+	var fpIDs []string
+	totals := func() {
+		recall := 100.0
+		if positives > 0 {
+			recall = 100 * float64(tp) / float64(positives)
+		}
+		extra := ""
+		if unseeded > 0 {
+			extra = fmt.Sprintf(" unseeded=%d", unseeded)
+		}
+		fmt.Fprintf(stdout, "TOTALS TP=%d FP=%d TN=%d FN=%d recall=%.0f%%%s\n", tp, fp, tn, fn, recall, extra)
+	}
+	code := func() int {
+		recall := 100.0
+		if positives > 0 {
+			recall = 100 * float64(tp) / float64(positives)
+		}
+		if fp > 0 || recall < evalMinRecall || unseeded > 0 {
+			return 1
+		}
+		return 0
+	}
+	stop := func(c int, msg string) int {
+		fmt.Fprintln(stdout, msg)
+		totals()
+		if c == exitInterrupted {
+			fmt.Fprintf(stderr, "burrow: eval stopped (exit %d): FP=%d\n", c, fp)
+		}
+		return c
+	}
 	for _, p := range pairs {
 		if ctx.Err() != nil {
-			fmt.Fprintln(stdout, "interrupted")
-			return exitInterrupted
+			return stop(exitInterrupted, "interrupted")
 		}
 		wk, _ := p.Want.Key()
+		if !served[wk.Hash] {
+			unseeded++
+			fmt.Fprintf(stdout, "%s unseeded\n", p.ID)
+			continue
+		}
 		lctx, cancel := context.WithTimeout(ctx, evalLookupTime)
 		start := time.Now()
 		res, err := lk.Lookup(lctx, p.Candidate, "go")
 		cancel()
 		if err != nil {
 			if ctx.Err() != nil {
-				fmt.Fprintln(stdout, "interrupted")
-				return exitInterrupted
+				return stop(exitInterrupted, "interrupted")
 			}
-			fmt.Fprintf(stdout, "error %s: %s\n", p.ID, seedErrClass(err))
-			return 1
+			return stop(1, fmt.Sprintf("error %s: %s", p.ID, seedErrClass(err)))
 		}
 		hit := res.Outcome == "exact" || res.Outcome == "similar"
 		key := "-"
@@ -836,6 +908,7 @@ func seedEval(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 			tp++
 		case hit:
 			fp++
+			fpIDs = append(fpIDs, p.ID)
 		case p.Expected:
 			fn++
 		default:
@@ -843,13 +916,28 @@ func seedEval(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 		}
 		fmt.Fprintf(stdout, "%s expected=%t match=%s key=%s %.1fs\n", p.ID, p.Expected, res.Outcome, key, time.Since(start).Seconds())
 	}
-	recall := 100.0
-	if positives > 0 {
-		recall = 100 * float64(tp) / float64(positives)
+	totals()
+	if fp > 0 {
+		for _, id := range fpIDs {
+			fmt.Fprintf(stderr, "eval: false positive: %s\n", id)
+		}
+		fmt.Fprintln(stderr, "eval: the verifier cached these verdicts; fix the cause, then clear them before re-running."+
+			" The CLI cannot delete single rows: `burrow verdicts --clear --verifier <model>/<prompt version>` clears the WHOLE cache of that verifier"+
+			" (`burrow verdicts --verifier <name>` lists the rows first).")
 	}
-	fmt.Fprintf(stdout, "TOTALS TP=%d FP=%d TN=%d FN=%d recall=%.0f%%\n", tp, fp, tn, fn, recall)
-	if fp > 0 || recall < evalMinRecall {
-		return 1
+	return code()
+}
+
+// seedSignals cancels the run on the first signal, so the current entry
+// finishes, and forces exit 130 on the second.
+func seedSignals(sigs <-chan os.Signal, cancel func(), stderr io.Writer, exit func(int)) {
+	if _, ok := <-sigs; !ok {
+		return
 	}
-	return 0
+	cancel()
+	if _, ok := <-sigs; !ok {
+		return
+	}
+	fmt.Fprintln(stderr, "interrupted twice, exiting")
+	exit(exitInterrupted)
 }

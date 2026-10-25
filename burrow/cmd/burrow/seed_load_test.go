@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -433,6 +434,12 @@ type fakeLookup struct {
 	answers map[string]server.LookupResult // by candidate key hash
 	err     error
 	calls   []string
+	// unserved lists want hashes that are not served.
+	unserved map[string]bool
+}
+
+func (f *fakeLookup) Served(ctx context.Context, hash string) (int, string, bool, error) {
+	return 1, "", !f.unserved[hash], nil
 }
 
 func (f *fakeLookup) Lookup(ctx context.Context, c contract.Contract, lang string) (server.LookupResult, error) {
@@ -531,7 +538,7 @@ func TestSeedEvalScoring(t *testing.T) {
 			fl := &fakeLookup{answers: c.answers}
 			args := append([]string{"--eval", writePairs(t, c.pairs)}, c.args...)
 			var out, errb bytes.Buffer
-			deps := seedDeps{openLookup: func(ctx context.Context) (seedLookup, func(), error) { return fl, func() {}, nil }}
+			deps := seedDeps{openLookup: func(ctx context.Context, _ io.Writer) (seedLookup, func(), error) { return fl, func() {}, nil }}
 			code := seedRun(context.Background(), mustSeedOpts(t, args...), deps, &out, &errb)
 			if code != c.code {
 				t.Fatalf("exit %d, want %d; out %q err %q", code, c.code, out.String(), errb.String())
@@ -561,7 +568,7 @@ func TestSeedEvalErrors(t *testing.T) {
 	want := evalContract("Count")
 	good := writePairs(t, []map[string]any{{"id": "s01", "expected": true, "want": want, "candidate": evalContract("Aaa")}})
 	deps := func(fl *fakeLookup) seedDeps {
-		return seedDeps{openLookup: func(ctx context.Context) (seedLookup, func(), error) { return fl, func() {}, nil }}
+		return seedDeps{openLookup: func(ctx context.Context, _ io.Writer) (seedLookup, func(), error) { return fl, func() {}, nil }}
 	}
 	run1 := func(d seedDeps, args ...string) (int, string, string) {
 		var out, errb bytes.Buffer
@@ -570,12 +577,12 @@ func TestSeedEvalErrors(t *testing.T) {
 	}
 	// A lookup error stops the run with exit 1 and a class, not the error text.
 	code, out, errs := run1(deps(&fakeLookup{err: errors.New("embedder secret-text")}), "--eval", good)
-	if code != 1 || strings.Contains(out+errs, "secret-text") || !strings.Contains(out, "error s01: ") || strings.Contains(out, "TOTALS") {
+	if code != 1 || strings.Contains(out+errs, "secret-text") || !strings.Contains(out, "error s01: ") || !strings.Contains(out, "TOTALS TP=0 FP=0 TN=0 FN=0") {
 		t.Fatalf("lookup error: exit %d out %q err %q", code, out, errs)
 	}
 	// No selected id, unknown field, duplicate ids, and a missing file are all rejected before the database.
 	opened := false
-	d := seedDeps{openLookup: func(ctx context.Context) (seedLookup, func(), error) {
+	d := seedDeps{openLookup: func(ctx context.Context, _ io.Writer) (seedLookup, func(), error) {
 		opened = true
 		return &fakeLookup{}, func() {}, nil
 	}}
@@ -650,5 +657,153 @@ func TestSeedServedAdapter(t *testing.T) {
 	v, body, ok, err := ad.Served(ctx, key.Hash)
 	if err != nil || !ok || body != "gobody" || v != 2 {
 		t.Fatalf("served: v %d body %q ok %v err %v", v, body, ok, err)
+	}
+}
+
+func TestSeedStoreSurvivesInterrupt(t *testing.T) {
+	root := seedRoot(t)
+	items, probs := seedGate(mustSeedOpts(t, "--batch", "1", root))
+	if len(probs) != 0 {
+		t.Fatal(probs)
+	}
+	second := items[0]
+	second.path = "text/words/second"
+	second.key.Path = second.path
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var storeErr error
+	tgt := &fakeTarget{}
+	tgt.storeFn = func(c contract.Contract, body []byte) (server.StoreResult, error) {
+		cancel() // the interrupt arrives mid-store
+		time.Sleep(20 * time.Millisecond)
+		storeErr = tgt.storeCtx[0].Err()
+		return server.StoreResult{Key: "k", Status: "verified", Version: 1, Behavior: "abcdef012345", Embedded: true, Served: true}, nil
+	}
+	var out, errb bytes.Buffer
+	o := mustSeedOpts(t, "--batch", "1", root)
+	code := seedStoreLoop(ctx, o, seedFakeDeps(t, tgt, idle, nil), tgt, []seedItem{items[0], second}, &out, &errb)
+	if storeErr != nil {
+		t.Fatalf("store context was cancelled by the interrupt: %v", storeErr)
+	}
+	if code != 130 || len(tgt.stores) != 1 || !strings.Contains(out.String(), "verified ") ||
+		!strings.Contains(out.String(), "interrupted\n") || !strings.Contains(out.String(), "seeded 1,") {
+		t.Fatalf("exit %d stores %d out %q", code, len(tgt.stores), out.String())
+	}
+	if !strings.Contains(errb.String(), "stopped (exit 130): candidates 0, errors 0") {
+		t.Fatalf("stderr %q", errb.String())
+	}
+}
+
+func TestSeedStopCountsOnStderr(t *testing.T) {
+	root := seedRoot(t)
+	tgt := &fakeTarget{storeFn: func(contract.Contract, []byte) (server.StoreResult, error) {
+		return server.StoreResult{}, server.ErrBusy
+	}}
+	items, _ := seedGate(mustSeedOpts(t, "--batch", "1", root))
+	second := items[0]
+	second.path = "text/words/second"
+	busy := func() (float64, error) { return 9, nil }
+	n := 0
+	la := func() (float64, error) {
+		n++
+		if n == 1 {
+			return 0, nil
+		}
+		return busy()
+	}
+	var out, errb bytes.Buffer
+	code := seedStoreLoop(context.Background(), mustSeedOpts(t, "--batch", "1", root), seedFakeDeps(t, tgt, la, nil), tgt, []seedItem{items[0], second}, &out, &errb)
+	if code != 4 || !strings.Contains(errb.String(), "stopped (exit 4): candidates 0, errors 1") {
+		t.Fatalf("exit %d err %q out %q", code, errb.String(), out.String())
+	}
+}
+
+func TestSeedSignals(t *testing.T) {
+	sigs := make(chan os.Signal, 2)
+	cancelled := make(chan struct{})
+	exited := make(chan int, 1)
+	var errb bytes.Buffer
+	done := make(chan struct{})
+	go func() {
+		seedSignals(sigs, func() { close(cancelled) }, &errb, func(c int) { exited <- c })
+		close(done)
+	}()
+	sigs <- os.Interrupt
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first signal did not cancel")
+	}
+	select {
+	case c := <-exited:
+		t.Fatalf("exited %d on the first signal", c)
+	case <-time.After(100 * time.Millisecond):
+	}
+	sigs <- os.Interrupt
+	select {
+	case c := <-exited:
+		if c != 130 {
+			t.Fatalf("exit %d", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("second signal did not force exit")
+	}
+	<-done
+	if !strings.Contains(errb.String(), "interrupted twice, exiting") {
+		t.Fatalf("stderr %q", errb.String())
+	}
+}
+
+func TestSeedEvalUnseededAndAdvice(t *testing.T) {
+	want := evalContract("Count")
+	other := evalContract("Tally")
+	wk, _ := want.Key()
+	ok, _ := other.Key()
+	hit := server.LookupResult{Outcome: "similar", Key: wk.String()}
+	pairs := writePairs(t, []map[string]any{
+		{"id": "s01", "expected": true, "want": want, "candidate": evalContract("Aaa")},
+		{"id": "s02", "expected": false, "want": other, "candidate": evalContract("Bbb")},
+		{"id": "s03", "expected": false, "want": want, "candidate": evalContract("Ccc")},
+	})
+	candHash := func(v string) string { k, _ := evalContract(v).Key(); return k.Hash }
+	fl := &fakeLookup{
+		unserved: map[string]bool{ok.Hash: true},
+		answers:  map[string]server.LookupResult{candHash("Aaa"): hit, candHash("Ccc"): hit},
+	}
+	var out, errb bytes.Buffer
+	deps := seedDeps{openLookup: func(context.Context, io.Writer) (seedLookup, func(), error) { return fl, func() {}, nil }}
+	code := seedRun(context.Background(), mustSeedOpts(t, "--eval", pairs), deps, &out, &errb)
+	if code != 1 || !strings.Contains(out.String(), "s02 unseeded\n") || len(fl.calls) != 2 {
+		t.Fatalf("exit %d calls %d out %q", code, len(fl.calls), out.String())
+	}
+	if !strings.Contains(out.String(), "TOTALS TP=1 FP=1 TN=0 FN=0 recall=100% unseeded=1") {
+		t.Fatalf("totals: %q", out.String())
+	}
+	e := errb.String()
+	for _, w := range []string{"not served: " + ok.String(), "false positive: s03", "cached under model/prompt version", "WHOLE cache", "cannot delete single rows"} {
+		if !strings.Contains(e, w) {
+			t.Errorf("stderr lacks %q: %q", w, e)
+		}
+	}
+	if strings.Contains(e, "false positive: s01") {
+		t.Errorf("true positive listed as false positive")
+	}
+}
+
+func TestLookupPartsMatchServe(t *testing.T) {
+	t.Setenv("BURROW_LLM_MODEL", "m-1")
+	t.Setenv("BURROW_LLM_URL", "http://127.0.0.1:9")
+	t.Setenv("BURROW_EMBED_URL", "http://127.0.0.1:9")
+	lp, err := newLookupParts()
+	if err != nil || lp.name != cacheName("m-1") || lp.chat == nil || lp.embedder == nil {
+		t.Fatalf("%+v %v", lp, err)
+	}
+	svc := lp.service(nil, func(string) {})
+	if svc.CacheName != lp.name || svc.CacheLog == nil {
+		t.Fatalf("service cache config: %q", svc.CacheName)
+	}
+	t.Setenv("BURROW_LLM_URL", "not a url")
+	if _, err := newLookupParts(); err == nil {
+		t.Fatal("bad llm url accepted")
 	}
 }

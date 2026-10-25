@@ -67,6 +67,42 @@ func sweepInterrupted(ctx context.Context, st *catalog.Store, origin string) (in
 // verifier prompt version, so a change of either starts with an empty cache.
 func cacheName(model string) string { return model + "/" + llm.PromptVersion }
 
+// lookupParts are the settings every lookup service shares, read from the
+// same environment names and defaults by "burrow serve" and "burrow seed --eval".
+type lookupParts struct {
+	embedder *embed.Client
+	chat     *llm.Chat
+	name     string // verdict cache name
+}
+
+// newLookupParts builds and validates the embedder, chat client and verdict
+// cache name, before any database is opened.
+func newLookupParts() (lookupParts, error) {
+	e, err := embed.New(envOr("BURROW_EMBED_URL", defaultEmbedURL), envOr("BURROW_EMBED_MODEL", defaultEmbedModel))
+	if err != nil {
+		return lookupParts{}, err
+	}
+	chatModel := envOr("BURROW_LLM_MODEL", defaultLLMModel)
+	chat, err := llm.New(envOr("BURROW_LLM_URL", defaultLLMURL), chatModel)
+	if err != nil {
+		return lookupParts{}, err
+	}
+	name := cacheName(chatModel)
+	if err := catalog.ValidateVerifierName(name); err != nil {
+		return lookupParts{}, fmt.Errorf("llm model: %w", err)
+	}
+	return lookupParts{embedder: e, chat: chat, name: name}, nil
+}
+
+// service returns the lookup Service over store: the contract verifier, the
+// verdict cache name and the cache failure log.
+func (p lookupParts) service(store *catalog.Store, cacheLog func(string)) *server.Service {
+	svc := server.New(store, p.embedder, llm.ContractVerifier{Chat: p.chat}, sandbox.Runner{})
+	svc.CacheName = p.name
+	svc.CacheLog = cacheLog
+	return svc
+}
+
 // runServe handles "burrow serve" and returns the exit code. Every setting
 // is validated before the database is opened or the port is bound. It blocks
 // until ctx is done.
@@ -83,18 +119,9 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err := server.CheckListenAddr(addr, os.Getenv("BURROW_ALLOW_NONLOOPBACK") == "1"); err != nil {
 		return fail(err)
 	}
-	e, err := embed.New(envOr("BURROW_EMBED_URL", defaultEmbedURL), envOr("BURROW_EMBED_MODEL", defaultEmbedModel))
+	lp, err := newLookupParts()
 	if err != nil {
 		return fail(err)
-	}
-	chatModel := envOr("BURROW_LLM_MODEL", defaultLLMModel)
-	chat, err := llm.New(envOr("BURROW_LLM_URL", defaultLLMURL), chatModel)
-	if err != nil {
-		return fail(err)
-	}
-	name := cacheName(chatModel)
-	if err := catalog.ValidateVerifierName(name); err != nil {
-		return fail(fmt.Errorf("llm model: %w", err))
 	}
 	translator, err := newTranslator()
 	if err != nil {
@@ -128,10 +155,8 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 		ln.Close()
 		return fail(errors.New("cannot fail interrupted builds"))
 	}
-	svc := server.New(store, e, llm.ContractVerifier{Chat: chat}, sandbox.Runner{})
 	logger := log.New(stderr, "", log.LstdFlags)
-	svc.CacheName = name
-	svc.CacheLog = func(line string) { logger.Print(line) }
+	svc := lp.service(store, func(line string) { logger.Print(line) })
 	svc.BuildLog = func(line string) { logger.Print(line) }
 	svc.Builder = &build.Builder{Store: store, Runner: sandbox.Runner{}, Translator: translator,
 		Writer: writer, Logf: func(format string, args ...any) { logger.Printf(format, args...) }}

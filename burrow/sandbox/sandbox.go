@@ -188,6 +188,11 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 5 * time.Second
+	// podman leads its own process group, so a terminal Ctrl-C (SIGINT to the
+	// foreground group) does not kill a run in progress; a cancelled context
+	// kills the whole group instead of only podman.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	runErr := cmd.Run()
 
 	if runErr != nil || runCtx.Err() != nil {
