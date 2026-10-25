@@ -2499,6 +2499,41 @@ func TestLookupHitOutputMapReal(t *testing.T) {
 	}
 }
 
+// A real hit whose requester lists the three inputs (distinct types) rotated: input_map is a 3-cycle, which differs
+// from its own inverse (a swap does not), so the response must carry the engine's map and not its inverse. The
+// requester's vectors only pass when the engine feeds stored input i from requester input input_map[i].
+func TestLookupHitInputMapThreeCycleReal(t *testing.T) {
+	needLocalGo(t)
+	st, _ := newTestStorePool(t)
+	stored := contract.Contract{Verb: "Score", Object: "Text.Weighted",
+		Inputs:  []contract.Param{{Name: "s", Type: "string"}, {Name: "n", Type: "int64"}, {Name: "b", Type: "bool"}},
+		Outputs: []string{"int64"}}
+	suite, err := vector.Load(strings.NewReader(`[{"name":"v0","category":"happy","input":["ab",3,true],"expect":{"output":[108]}}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "package main\n\nfunc Run(in In) (Out, error) {\n\tr := 2*in.N + int64(len(in.S))\n\tif in.B {\n\t\tr += 100\n\t}\n" +
+		"\treturn Out{R0: r}, nil\n}\n"
+	putCandidateV1(t, st, stored, suite)
+	putVerifiedLang(t, st, stored, suite, "go", body, refBehavior)
+	h, _ := testHandler(localGateService(t, st, nil))
+	req := `{"contract":{"verb":"Score","object":"Text.Weighted","inputs":[{"name":"n","type":"int64"},` +
+		`{"name":"b","type":"bool"},{"name":"s","type":"string"}],"outputs":["int64"],"effects":[],"traits":[],"failures":[]},` +
+		`"vectors":[{"input":[3,true,"ab"],"expect":{"output":[108]}},{"input":[5,false,""],"expect":{"output":[10]}},` +
+		`{"input":[0,false,"abcd"],"expect":{"output":[4]}}]}`
+	rec := do(h, "POST", "/v1/lookup", req, nil)
+	m := decodeMap(t, rec)
+	if rec.Code != 200 || m["result"] != "hit" || m["outcome"] != "exact" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	b := m["bundle"].(map[string]any)
+	// stored input i is requester input input_map[i]: s -> 2, n -> 0, b -> 1 (the inverse would be [1, 2, 0])
+	if !reflect.DeepEqual(b["input_map"], []any{float64(2), float64(0), float64(1)}) ||
+		!reflect.DeepEqual(b["param_order"], []any{"s", "n", "b"}) || !reflect.DeepEqual(b["output_map"], []any{float64(0)}) {
+		t.Fatalf("param_order %v input_map %v output_map %v", b["param_order"], b["input_map"], b["output_map"])
+	}
+}
+
 func TestLookupMissShapes(t *testing.T) {
 	c, _ := hmacFixture(t)
 	k, _ := c.Key()
