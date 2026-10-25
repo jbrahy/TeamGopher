@@ -236,6 +236,36 @@ func TestGateSourceNearestGoOnly(t *testing.T) {
 	}
 }
 
+// Nearest ranks functions with the requester's verb and object first (ruling R-crowd): a same verb and object twin
+// farther from the query than three unrelated same-signature functions still takes the first of the k places, the
+// rest follow by distance, and k caps the list.
+func TestGateSourceNearestRanksVerbObject(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	for _, verb := range []string{"Slugify", "Slugize", "Slugate"} {
+		embedStored(t, st, putVerified(t, st, otherContract(verb), "package main"), 3) // distance 0 from the query
+	}
+	twin := otherContract("slug")
+	twin.Failures = []string{"too_long"}
+	hTwin := putVerified(t, st, twin, "package main")
+	embedStored(t, st, hTwin, 5) // distance 1
+	g := GateSource{Store: st, Embed: &roleEmbedder{vec: unitVec(3)}}
+	for _, k := range []int{1, 2, 4} {
+		got, err := g.Nearest(ctx, otherContract("Slug"), k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != k || got[0].Key.Hash != hTwin {
+			t.Fatalf("k=%d: nearest %+v, want %d with the verb and object twin %s first", k, got, k, hTwin)
+		}
+		for _, c := range got[1:] {
+			if c.Key.Hash == hTwin {
+				t.Fatalf("k=%d: twin nominated twice", k)
+			}
+		}
+	}
+}
+
 // A stored contract whose key is not the hash it is stored under (a corrupt row) is refused by Exact and Nearest,
 // never nominated as a candidate under the wrong key.
 func TestGateSourceRejectsCorruptStoredContract(t *testing.T) {
