@@ -182,13 +182,20 @@ Burrow keeps an **adversarial catalog** of near-twins (base62 vs base64url, ceil
 
 **Lookup trail** (stored by Burrow, shown by GopherMind): the key, the candidates considered and how each was found (exact key, embedding rank), each gate result, the cross-check result, and the verdict.
 
+**Hit fields added by Burrow (Phase 4g; wire shapes in Burrow's `docs/api.md`, `POST /v1/lookup`):**
+- `input_map`: `input_map[i]` is the index in the REQUESTER's contract inputs of the value to pass as stored input `i`.
+- `output_map`: `output_map[i]` is the index in the REQUESTER's contract outputs that stored output `i` corresponds to.
+- Both are permutations and are the mapping the vector gate ran the requester's vectors under. Call the root with the stored parameter order (`param_order`) and these maps.
+- **Bundle id:** `<intent path>@<full 64 hex intent hash>` of the root function.
+- **Bundle version:** `bv1-` followed by the lowercase hex sha256 of the UTF-8 text `"burrow-bundle/v1\nroot go <content_hash>\n"` (`content_hash` is the sha256 hex of the root's stored body), followed, once helpers exist, by one line `"helper <helper bundle version>\n"` per helper in byte order. With no helpers the text is exactly the first part, so a version computed today stays valid when helpers arrive. A `burrow=` value is a bundle id and a `pin=` value is a bundle version.
+
 ### 6.2 The gate (every candidate, including exact-key hits and pinned versions)
 
-1. **Candidates.** Exact key first, then top 3 by embedding (after Burrow phase 4). The embedding nominates; it never decides.
+1. **Candidates.** Exact key first, then top 3 by embedding (after Burrow phase 4). The embedding nominates; it never decides. With `burrow=` and `pin=`, only the pinned candidate is evaluated (no exact or embedding candidates), and only when `pin=` equals the bundle version of the function's currently served rendering; otherwise the lookup misses with `no_candidate` (rule R3 of Burrow's Phase 4g plan).
 2. **Type gate.** Signature matches by `Key()`; effects `none`; failure names equal.
 3. **Vector gate.** Run the candidate in the sandbox against the **requester's** vectors. Every vector must pass. The candidate's own stored tests are not used here (they would be circular).
 4. **No model in the accept path.** A model check may filter candidates before step 3, never accept one.
-5. **Cross-check.** If more than one candidate passes step 3, run all passing candidates on 200 inputs generated from the types (seed derived from the key, recorded in the trail) and compare outputs. Any disagreement: return miss with reason `ambiguous`. If all agree, return the one with the smallest bundle.
+5. **Cross-check.** If more than one candidate passes step 3, run all passing candidates on 200 inputs generated from the types (seed derived from the key, recorded in the trail) and compare outputs. Any disagreement: return miss with reason `ambiguous`. If all agree, return the one with the smallest bundle. Amended by Burrow (rule R4 of its Phase 4g plan): if all agree and the exact-key candidate is among them, return the exact-key candidate; only otherwise the smallest bundle. If the cross-check missed a real difference, the exact key is the function the requester's contract named, so this can only remove false accepts.
 
 ### 6.3 Bundles
 
@@ -205,6 +212,17 @@ Stored only when the built leaf is eligible, passed every gate, and its tests ar
 ### 6.5 Miss log
 
 Every miss is kept with its full contract, vectors and trail. This is the data for revisiting chains (section 3.7) and for tuning embeddings.
+
+### 6.6 Burrow implementation notes (Phase 4g)
+
+Where Burrow's implementation differs from the text of this spec. Recorded here as facts; the owning sessions are asked to record them in section 11.
+
+1. Section 6.1 lists `key` in the request. The wire request has no `key`: Burrow derives it from the contract, and an unknown field, `key` included, is rejected (400).
+2. Section 4 compares failure names exactly. Burrow lowercases and trims failure names before comparing, and checks a requester vector's expected failure against the stored failure with the same normalized name.
+3. Section 6.2 step 2 matches signatures by `Key()`. Burrow's type gate compares the sorted multisets of input types and of output types (plus effects and failure names) and then maps parameters: inputs by name when the name sets match, else by position when the types match position by position, else by type when all types are distinct; outputs by position, else by distinct type.
+4. Section 6.2 step 5 returns the smallest bundle when all passing candidates agree. Burrow returns the exact-key candidate first, then the smallest bundle (see the amendment in step 5).
+5. Section 4 has the executor map a reused function's parameters by name. A caller must use `input_map` and `output_map` from the hit (section 6.1): the stored function's parameters can be in another order, with types in another order, than the requester's, and names can differ.
+6. Section 6.5 keeps every miss. A miss is not kept when the request is cancelled while the gate runs (no answer, no trail) or rejected at validation (a 400 is not a lookup).
 
 ---
 
