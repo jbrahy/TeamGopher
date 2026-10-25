@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 )
 
@@ -273,5 +274,12 @@ func TestCheckClosureErrorOrderIndependent(t *testing.T) {
 	_, e2 := g.check()
 	if e1 == nil || e2 == nil || e1.Error() != e2.Error() {
 		t.Fatalf("errors depend on input order: %v / %v", e1, e2)
+	}
+}
+
+// TestCatalogDepthMatchesGate: catalog cannot import gate, so it repeats the depth cap.
+func TestCatalogDepthMatchesGate(t *testing.T) {
+	if catalog.MaxClosureDepth != MaxDepth {
+		t.Fatalf("catalog.MaxClosureDepth = %d, gate.MaxDepth = %d", catalog.MaxClosureDepth, MaxDepth)
 	}
 }

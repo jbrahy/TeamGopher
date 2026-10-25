@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -459,11 +460,17 @@ func TestFindVerifiedByBodyMatchesPinSet(t *testing.T) {
 		t.Errorf("only (hash, version) are compared: %v", err)
 	}
 	for name, pins := range map[string][]HelperPin{
-		"no pins": nil, "empty": {}, "other version": {{Hash: h1, Version: 2}}, "other helper": {{Hash: h2, Version: 1}},
+		"no pins": nil, "empty": {}, "other version": {withVersion(p1, 2)}, "other helper": {p2},
 		"more pins": {p1, p2},
 	} {
 		if err := find(pins); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: err = %v, want ErrNotFound", name, err)
+		}
+	}
+	for name, pins := range map[string][]HelperPin{"same hash twice": {p1, p1}, "same hash two versions": {p1, withVersion(p1, 2)},
+		"self": {pinOf(r, 1, "package r")}, "malformed": {{Hash: h1, Version: 1}}} {
+		if err := find(pins); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: err = %v, want a validation error", name, err)
 		}
 	}
 	// a body without pins is not found with pins
@@ -591,4 +598,85 @@ func TestReachesFunction(t *testing.T) {
 		}
 	}
 	_ = pb
+}
+
+func withVersion(p HelperPin, v int) HelperPin {
+	p.Version = v
+	return p
+}
+
+// TestWalkQueriesUseIndexes: the recursive walks run under the global helpers lock, so they must reach rendering_helpers
+// and renderings by their primary keys. A cast on a char(64) key column (hash::text) keeps the planner from using the
+// key and shows in the plan as a cast in a join condition. Whether a tiny table is joined by nested loop or hash is
+// the planner's cost choice, so the test looks for the cast, not for the join method.
+func TestWalkQueriesUseIndexes(t *testing.T) {
+	s, pool := newTestStore(t)
+	ctx := context.Background()
+	h, r := newFn(t, s, "Test.H"), newFn(t, s, "Test.R")
+	p := verifyFn(t, s, h, "package h")
+	verifyFn(t, s, r, "package r", p)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	keyCast := regexp.MustCompile(`\(\w*\.?(intent_hash|helper_hash)\)::text`)
+	for name, q := range map[string]struct {
+		sql  string
+		args []any
+	}{
+		"reaches": {reachSQL, []any{[]string{h}, r}},
+		"closure": {closureSQL, []any{r, 1, MaxClosureDepth + 1}},
+	} {
+		var raw []byte
+		if err := tx.QueryRow(ctx, "explain (format json) "+q.sql, q.args...).Scan(&raw); err != nil {
+			t.Fatalf("%s: explain: %v", name, err)
+		}
+		if m := keyCast.Find(raw); m != nil {
+			t.Errorf("%s: plan casts a key column: %s", name, m)
+		}
+	}
+}
+
+// TestPinWaitsForRetire: a store that pins H takes a share lock on H's function row, so it cannot slip between a
+// retire's pinned-check and its update. The retire here is driven by hand: its transaction holds the function row
+// lock (as lockFunction does) and has run the pinned-check; the store must wait for it, then see H retired.
+func TestPinWaitsForRetire(t *testing.T) {
+	s, pool := newTestStore(t)
+	ctx := context.Background()
+	h, r := newFn(t, s, "Test.H"), newFn(t, s, "Test.R")
+	p := verifyFn(t, s, h, "package h")
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockFunction(ctx, tx, h); err != nil {
+		t.Fatal(err)
+	}
+	if pinned, err := pinnedAmong(ctx, tx, h); err != nil || pinned {
+		t.Fatalf("pinned-check: %v %v", pinned, err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := putWith(t, s, r, "package r", "verified", p)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the store finished while the retire held the function row: %v", err)
+	case <-time.After(700 * time.Millisecond):
+	}
+	if _, err := tx.Exec(ctx, `update renderings set status = 'retired' where intent_hash = $1`, h); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, ErrHelperChanged) {
+		t.Fatalf("err = %v, want ErrHelperChanged", err)
+	}
+	if n := countWhere(t, pool, `select count(*) from rendering_helpers`); n != 0 {
+		t.Fatalf("%d edges to a retired rendering", n)
+	}
 }

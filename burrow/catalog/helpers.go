@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -39,8 +40,9 @@ var (
 	ErrPinnedHelper = errors.New("rendering is pinned as a helper")
 )
 
-// maxClosureDepth is gate.MaxDepth; ClosureOf walks one level further so an over-deep closure is visible.
-const maxClosureDepth = 4
+// MaxClosureDepth is gate.MaxDepth, repeated because gate imports this package; a gate test keeps them equal.
+// ClosureOf walks one level further so an over-deep closure is visible.
+const MaxClosureDepth = 4
 
 // pinSelectSQL reads the direct pins of one rendering, sorted by helper hash.
 const pinSelectSQL = `select helper_hash, helper_version, helper_content_hash, helper_bundle_version
@@ -108,6 +110,14 @@ func validatePins(hash, lang string, pins []HelperPin) ([]HelperPin, error) {
 // with the pinned content hash.
 func checkPinsInTx(ctx context.Context, tx pgx.Tx, root string, pins []HelperPin) error {
 	for _, p := range pins {
+		// Share lock on the function row, which a retire holds exclusively (lockFunction) while it checks for pins
+		// and updates, so the two cannot interleave. pins are sorted by hash, so concurrent stores lock in one order.
+		var locked int
+		if err := tx.QueryRow(ctx, `select 1 from functions where intent_hash = $1 for share`, p.Hash).Scan(&locked); errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("helper %s: %w", p.Hash[:12], ErrHelperChanged)
+		} else if err != nil {
+			return fmt.Errorf("lock helper function %s: %w", p.Hash[:12], err)
+		}
 		var content string
 		err := tx.QueryRow(ctx,
 			`select r.content_hash from renderings r
@@ -150,6 +160,26 @@ func insertPins(ctx context.Context, tx pgx.Tx, hash, lang string, version int, 
 	return nil
 }
 
+// closureSQL walks the pins from $1 (hash) and $2 (version) to depth $3.
+const closureTemplate = `with recursive walk(h, v, depth) as (
+		     select helper_hash, helper_version, 1 from rendering_helpers
+		      where intent_hash = $1 and lang = 'go' and version = $2
+		     union all
+		     select p.helper_hash, p.helper_version, w.depth + 1
+		       from walk w join rendering_helpers p on p.intent_hash = w.h and p.lang = 'go' and p.version = w.v
+		      where w.depth < $3
+		 ), deepest as (select h, v, max(depth) as depth from walk group by h, v)
+		 select r.intent_hash, r.version, r.body, r.content_hash, r.behavior_hash, r.status, f.contract, d.depth,
+		        __served__,
+		        r.version = (select min(m.version) from renderings m
+		                     where m.intent_hash = r.intent_hash and m.lang = r.lang and m.status = 'verified')
+		 from deepest d
+		 join renderings r on r.intent_hash = d.h and r.lang = 'go' and r.version = d.v
+		 join functions f on f.intent_hash = r.intent_hash
+		 order by d.depth, r.intent_hash, r.version`
+
+var closureSQL = strings.ReplaceAll(closureTemplate, "__served__", fmt.Sprintf(servedSQL, "r"))
+
 // ClosureOf returns every rendering reachable from (hash, "go", version) through rendering_helpers, each once, with
 // depth (the longest path from the root, 1 for direct). It walks at most MaxDepth+1 levels so an over-deep closure
 // is visible to the caller.
@@ -157,23 +187,7 @@ func (s *Store) ClosureOf(ctx context.Context, hash string, version int) ([]Clos
 	if err := validateHash(hash); err != nil {
 		return nil, fmt.Errorf("closure of: %w", err)
 	}
-	rows, err := s.pool.Query(ctx,
-		`with recursive walk(h, v, depth) as (
-		     select helper_hash::text, helper_version, 1 from rendering_helpers
-		      where intent_hash = $1 and lang = 'go' and version = $2
-		     union all
-		     select p.helper_hash::text, p.helper_version, w.depth + 1
-		       from walk w join rendering_helpers p on p.intent_hash = w.h and p.lang = 'go' and p.version = w.v
-		      where w.depth < $3
-		 ), deepest as (select h, v, max(depth) as depth from walk group by h, v)
-		 select r.intent_hash, r.version, r.body, r.content_hash, r.behavior_hash, r.status, f.contract, d.depth,
-		        `+fmt.Sprintf(servedSQL, "r")+`,
-		        r.version = (select min(m.version) from renderings m
-		                     where m.intent_hash = r.intent_hash and m.lang = r.lang and m.status = 'verified')
-		 from deepest d
-		 join renderings r on r.intent_hash = d.h and r.lang = 'go' and r.version = d.v
-		 join functions f on f.intent_hash = r.intent_hash
-		 order by d.depth, r.intent_hash, r.version`, hash, version, maxClosureDepth+1)
+	rows, err := s.pool.Query(ctx, closureSQL, hash, version, MaxClosureDepth+1)
 	if err != nil {
 		return nil, fmt.Errorf("select closure: %w", err)
 	}
@@ -209,6 +223,17 @@ func (s *Store) ReachesFunction(ctx context.Context, from []string, target strin
 	return reachesFunction(ctx, s.pool, from, target)
 }
 
+// reachSQL walks the pins of non-retired renderings from the functions $1 and asks whether $2 is reached.
+const reachSQL = `with recursive reach(h) as (
+		     select unnest($1::text[]::bpchar[])
+		     union
+		     select p.helper_hash from reach
+		       join rendering_helpers p on p.intent_hash = reach.h
+		       join renderings r on r.intent_hash = p.intent_hash and r.lang = p.lang and r.version = p.version
+		      where r.status <> 'retired'
+		 )
+		 select exists (select 1 from reach where h = $2::bpchar)`
+
 func reachesFunction(ctx context.Context, q queryer, from []string, target string) (bool, error) {
 	if err := validateHash(target); err != nil {
 		return false, fmt.Errorf("reaches function: %w", err)
@@ -219,16 +244,7 @@ func reachesFunction(ctx context.Context, q queryer, from []string, target strin
 		}
 	}
 	var reaches bool
-	err := q.QueryRow(ctx,
-		`with recursive reach(h) as (
-		     select unnest($1::text[])
-		     union
-		     select p.helper_hash::text from reach
-		       join rendering_helpers p on p.intent_hash = reach.h
-		       join renderings r on r.intent_hash = p.intent_hash and r.lang = p.lang and r.version = p.version
-		      where r.status <> 'retired'
-		 )
-		 select exists (select 1 from reach where h = $2)`, from, target).Scan(&reaches)
+	err := q.QueryRow(ctx, reachSQL, from, target).Scan(&reaches)
 	if err != nil {
 		return false, fmt.Errorf("select reachability: %w", err)
 	}

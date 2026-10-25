@@ -444,6 +444,9 @@ func (s *Store) FindVerifiedByBody(ctx context.Context, hash, lang string, body 
 	if err := validateLang(lang); err != nil {
 		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
 	}
+	if _, err := validatePins(hash, lang, pins); err != nil {
+		return Rendering{}, fmt.Errorf("find verified by body: %w", err)
+	}
 	sum := sha256.Sum256(body)
 	want := make(map[string]int, len(pins))
 	for _, p := range pins {
