@@ -1,0 +1,7 @@
+[
+  {"name": "kelvin sign folds to k", "category": "edge", "input": ["\u212a", "k"], "expect": {"output": [true]}},
+  {"name": "long s folds to s", "category": "edge", "input": ["\u017f", "s"], "expect": {"output": [true]}},
+  {"name": "ascii case differs", "category": "happy", "input": ["Go", "gO"], "expect": {"output": [true]}},
+  {"name": "e acute capital folds to e acute", "category": "edge", "input": ["\u00c9", "\u00e9"], "expect": {"output": [true]}},
+  {"name": "different", "category": "happy", "input": ["x", "y"], "expect": {"output": [false]}}
+]

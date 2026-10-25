@@ -53,3 +53,11 @@ as in `library/`, and `body.go.txt` is a `package main` body declaring `func Run
 - quo-vs-floordiv: `-7, 2` is -3.5, truncated to -3 and floored to -4.
 - rem-vs-euclidmod: `-7, 2` gives -1 (sign of the dividend) and 1 (since -7 = -4*2 + 1).
 - runecount-vs-bytelen: U+00E9 (e acute) is one rune and two UTF-8 bytes: 1 and 2.
+- equalfold-unicode: the Kelvin sign U+212A is the three bytes E2 84 AA and `"k"` is one byte, so ASCII-only
+  folding (lengths differ) gives false; U+212A is in the simple folding orbit of k (K, k, U+212A), so
+  strings.EqualFold gives true. Likewise long s U+017F (C5 BF) and `"s"`, and U+00C9 and U+00E9 (C3 89 and C3 A9,
+  whose second bytes are not ASCII letters). gen/v1 before 2026-10-25 was blind to this pair (no non-ASCII capitals,
+  ASCII case swap only); the fold row "kÉσsß" against its Unicode swap tells them apart.
+- trimspace-unicode: `"a "` gives "a" by strings.TrimSpace (U+00A0 is Unicode white space) and "a " by
+  trimming " \t\n\r"; the same for `"　a"` and `"a\u000b"`. gen/v1 before 2026-10-25 was blind to this pair
+  (padding was space and tab only); the widened padding pool tells them apart.

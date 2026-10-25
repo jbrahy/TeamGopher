@@ -1,0 +1,19 @@
+{
+  "verb": "Trim",
+  "object": "Text.Edges",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "string"
+  ],
+  "effects": [],
+  "traits": [
+    "white space is ascii space tab newline and carriage return only",
+    "white space is removed at both ends"
+  ],
+  "failures": []
+}

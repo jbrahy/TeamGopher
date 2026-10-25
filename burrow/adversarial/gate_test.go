@@ -156,7 +156,7 @@ func statuses(rep Report) []string {
 // TestAdversarialZeroFalseAccepts runs the whole catalog through the real engine with the local Go runner. The
 // guarantee holds over the candidates the gate is shown: this test uses a stand-in embedder that ranks the same verb
 // and object first (every pair has its own verb and object, so the twin is always nominated); with the spec's by-key
-// worst-case order the same catalog gives false_accepts=6 blind=1 (TestAdversarialCrowdedCatalogKnownGap); John ruled
+// worst-case order the same catalog gives false_accepts=8 blind=1 (TestAdversarialCrowdedCatalogKnownGap); John ruled
 // R-crowd option 2, verb and object first in catalog.NearestLang (TestAdversarialCrowdedCatalogVerbObjectRanked). The
 // real embedder run on the box (burrow adversarial, Task 14) measures it.
 func TestAdversarialZeroFalseAccepts(t *testing.T) {
@@ -170,8 +170,8 @@ func TestAdversarialZeroFalseAccepts(t *testing.T) {
 			t.Errorf("%s", l)
 		}
 	}
-	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.Hits < 38 || rep.ExpectedHits != 42 {
-		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and hits at least 38/42: %s", rep.Totals())
+	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.Hits < 46 || rep.ExpectedHits != 48 {
+		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and hits at least 46/48: %s", rep.Totals())
 	}
 	t.Logf("%s", rep.Totals())
 }
@@ -182,7 +182,7 @@ var primaryRunner = func(t *testing.T) verify.Runner { return localRunner(t) }
 // TestAdversarialCrowdedCatalogKnownGap documents a known gap; it pins the measured false accepts rather than
 // requiring none. The gate is only precise over the candidates it is shown: here Nearest returns every same-signature
 // function of the whole catalog ordered by key, so unrelated same-signature functions (eight share float64 to int64,
-// four share two int64s to int64, four share string to string) can crowd the requester's true twin out of the 3
+// four share two int64s to int64, six share string to string, six share two strings to bool) can crowd the requester's true twin out of the 3
 // embedding slots, and a function the requester's vectors do not rule out is returned without the cross-check ever
 // seeing the twin. It models the old arbitrary nominee order and is kept as the historical worst case: John ruled
 // R-crowd option 2 on 2026-10-25 (docs/plans/2026-10-25-phase-4g-lookup-gate.md), and the ranked order is
@@ -205,7 +205,7 @@ func TestAdversarialCrowdedCatalogKnownGap(t *testing.T) {
 	}
 	t.Log(first.Totals())
 	got := [6]int{first.FalseAccepts, first.Blind, first.Hits, first.ExpectedHits, first.Aliased, first.Unproven}
-	if want := [6]int{6, 1, 34, 42, 1, 0}; got != want {
+	if want := [6]int{8, 1, 41, 48, 2, 0}; got != want {
 		t.Fatalf("totals %v (false_accepts blind hits expected aliased unproven), measured %v; update R-crowd too", got, want)
 	}
 }
@@ -252,7 +252,7 @@ func (v verbObjectSource) Nearest(_ context.Context, want contract.Contract, k i
 var verbObjectRanked = true
 
 // TestAdversarialCrowdedCatalogVerbObjectRanked runs the crowded catalog of TestAdversarialCrowdedCatalogKnownGap
-// (all 28 twins in one Source) through a stand-in Nearest with the ordering rule John ruled for R-crowd and
+// (all 32 twins in one Source) through a stand-in Nearest with the ordering rule John ruled for R-crowd and
 // catalog.NearestLang implements: same verb and object first, then the rest in an adversarial order, capped by k. The
 // twins are then always nominated and the cross-check sees them, so nothing is falsely accepted.
 func TestAdversarialCrowdedCatalogVerbObjectRanked(t *testing.T) {

@@ -1,0 +1,5 @@
+[
+  {"name": "no-break space trimmed", "category": "edge", "input": ["a\u00a0"], "expect": {"output": ["a"]}},
+  {"name": "ideographic space trimmed", "category": "edge", "input": ["\u3000a"], "expect": {"output": ["a"]}},
+  {"name": "both sides", "category": "happy", "input": [" a\n"], "expect": {"output": ["a"]}}
+]
