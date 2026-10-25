@@ -2440,6 +2440,65 @@ func TestLookupHitShapeReal(t *testing.T) {
 	}
 }
 
+// A gate hit carries the service's awaiting_confirmation, and a cross check with no candidate list serves [].
+func TestLookupHitAwaitingAndCrossCheck(t *testing.T) {
+	res, c := hmacHit(t)
+	res.AwaitingConfirmation = true
+	res.Outcome.Trail.CrossCheck = &gate.CrossCheck{Generator: "gen/v1", Seed: strings.Repeat("0", 16), Inputs: 200, Status: "error"}
+	api := okAPI()
+	api.gate = func(context.Context, GateInput) (GateResult, error) { return res, nil }
+	h, _ := testHandler(api)
+	cj, _ := json.Marshal(c)
+	rec := do(h, "POST", "/v1/lookup", `{"contract":`+string(cj)+`,"vectors":[{"input":["AA==","AA==","AA=="],"expect":{"output":[false]}},`+
+		`{"input":["AA==","","AA=="],"expect":{"failure":"invalid_input"}}]}`, nil)
+	m := decodeMap(t, rec)
+	if rec.Code != 200 || m["result"] != "hit" || m["awaiting_confirmation"] != true {
+		t.Fatalf("%d awaiting_confirmation %v: %s", rec.Code, m["awaiting_confirmation"], rec.Body)
+	}
+	cc, _ := m["trail"].(map[string]any)["cross_check"].(map[string]any)
+	if cands, ok := cc["candidates"].([]any); !ok || len(cands) != 0 {
+		t.Fatalf("cross_check.candidates %#v", cc["candidates"])
+	}
+	if res.Outcome.Trail.CrossCheck.Candidates != nil {
+		t.Fatal("the service's trail was changed")
+	}
+}
+
+// A real hit whose stored function has three outputs of distinct types: the requester lists both the inputs
+// and the outputs in another order, so output_map is neither the identity, nor the input map, nor its own inverse.
+// The key is the same (the canonical form does not depend on the order), so the stored function is the exact
+// candidate. The requester's vectors only pass when the engine applies the map as documented, and the response must carry it.
+func TestLookupHitOutputMapReal(t *testing.T) {
+	needLocalGo(t)
+	st, _ := newTestStorePool(t)
+	stored := contract.Contract{Verb: "Describe", Object: "Text.Repeat",
+		Inputs:  []contract.Param{{Name: "s", Type: "string"}, {Name: "n", Type: "int64"}},
+		Outputs: []string{"int64", "string", "bool"}}
+	suite, err := vector.Load(strings.NewReader(`[{"name":"v0","category":"happy","input":["ab",2],"expect":{"output":[4,"ab!",true]}}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "package main\n\nfunc Run(in In) (Out, error) {\n\treturn Out{R0: in.N + int64(len(in.S)), R1: in.S + \"!\", R2: in.N > 0}, nil\n}\n"
+	putCandidateV1(t, st, stored, suite)
+	putVerifiedLang(t, st, stored, suite, "go", body, refBehavior)
+	h, _ := testHandler(localGateService(t, st, nil))
+	req := `{"contract":{"verb":"Describe","object":"Text.Repeat","inputs":[{"name":"n","type":"int64"},` +
+		`{"name":"s","type":"string"}],"outputs":["bool","int64","string"],"effects":[],"traits":[],"failures":[]},` +
+		`"vectors":[{"input":[2,"ab"],"expect":{"output":[true,4,"ab!"]}},{"input":[0,""],"expect":{"output":[false,0,"!"]}}]}`
+	rec := do(h, "POST", "/v1/lookup", req, nil)
+	m := decodeMap(t, rec)
+	if rec.Code != 200 || m["result"] != "hit" || m["outcome"] != "exact" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	b := m["bundle"].(map[string]any)
+	// stored output i is requester output output_map[i]: int64 -> 1, string -> 2, bool -> 0
+	if !reflect.DeepEqual(b["output_map"], []any{float64(1), float64(2), float64(0)}) ||
+		!reflect.DeepEqual(b["input_map"], []any{float64(1), float64(0)}) ||
+		!reflect.DeepEqual(b["param_order"], []any{"s", "n"}) {
+		t.Fatalf("param_order %v input_map %v output_map %v", b["param_order"], b["input_map"], b["output_map"])
+	}
+}
+
 func TestLookupMissShapes(t *testing.T) {
 	c, _ := hmacFixture(t)
 	k, _ := c.Key()
