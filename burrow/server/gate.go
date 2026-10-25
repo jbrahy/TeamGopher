@@ -13,8 +13,8 @@ import (
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin"
-	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/verify"
 )
 
 const (
@@ -66,7 +66,7 @@ func RequestID(ctx context.Context) string {
 
 // countingRunner counts the sandbox runs of one lookup.
 type countingRunner struct {
-	r sandbox.Runner
+	r verify.Runner
 	n atomic.Int32
 }
 
@@ -82,12 +82,17 @@ func (p gatePrefilter) Keep(ctx context.Context, want, cand contract.Contract) (
 	return p.v.Verify(ctx, want, cand)
 }
 
-// gateEngine builds the engine for one lookup: the catalog source, a copy of the service runner limited to
-// gateRunLimit per run, the budget, and the prefilter only when GatePrefilter is set.
+// gateEngine builds the engine for one lookup: the catalog source, a copy of the service runner with Timeout 0 (so
+// the engine's RunLimit of gateRunLimit is the single per-run limit), the budget, and the prefilter only when
+// GatePrefilter is set.
 func (s *Service) gateEngine() (*gate.Engine, *countingRunner) {
-	r := s.Runner
-	r.Timeout = gateRunLimit
-	cr := &countingRunner{r: r}
+	var inner verify.Runner = s.gateRunner
+	if inner == nil {
+		r := s.Runner
+		r.Timeout = 0
+		inner = r
+	}
+	cr := &countingRunner{r: inner}
 	e := &gate.Engine{Source: GateSource{Store: s.Catalog, Embed: s.Embed}, Runner: cr,
 		RunLimit: gateRunLimit, Budget: gateBudget}
 	if s.GatePrefilter && s.Verifier != nil {

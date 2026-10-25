@@ -68,8 +68,10 @@ type Service struct {
 	stores  chan struct{}
 	gates   chan struct{}
 	// gateFn replaces Engine.Lookup; tests use it.
-	gateFn   func(ctx context.Context, e *gate.Engine, req gate.Request) (gate.Outcome, error)
-	verifier chan struct{}
+	gateFn func(ctx context.Context, e *gate.Engine, req gate.Request) (gate.Outcome, error)
+	// gateRunner replaces the sandbox runner copy of gate lookups (still counted); tests use it.
+	gateRunner verify.Runner
+	verifier   chan struct{}
 	// runner replaces Builder; tests use it.
 	runner   buildRunner
 	bmu      sync.Mutex

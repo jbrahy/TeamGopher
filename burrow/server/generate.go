@@ -178,7 +178,8 @@ func (s *Service) generateConfigured() bool {
 // returns its id and real status, unless the request carries vectors that
 // differ from the stored suite (errGenerateRunning); a full queue answers
 // with the served rendering if there is one, else errBuildsBusy; a function
-// with a served rendering returns it with status verified and no id; one
+// with a served rendering returns it with status verified and no id (and
+// records the request's provenance on that version, source generate); one
 // waiting for its vectors to be confirmed returns status unconfirmed, the
 // latest unconfirmed job id and no rendering; otherwise a job is queued. At
 // most one generate job exists per function, so a failed job is followed by a
@@ -238,6 +239,13 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 	switch {
 	case start.Served != nil:
 		out.Status, out.Rendering = "verified", renderingInfo(*start.Served)
+		// The caller's provenance is recorded on the served version (validated above, idempotent), as a reused store
+		// does. Full-queue and unconfirmed answers record none.
+		if in.Provenance != nil {
+			if err := s.Catalog.AddProvenance(ctx, hash, "go", start.Served.Version, *in.Provenance, "generate"); err != nil {
+				return GenerateStartInfo{}, fmt.Errorf("generate provenance: %w", err)
+			}
+		}
 		if in.Vectors != nil {
 			// A resubmitted suite may have just confirmed the model suite and
 			// served the body: embed it like a confirm does.

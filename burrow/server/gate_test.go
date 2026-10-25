@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -16,8 +18,10 @@ import (
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/internal/localrun"
 	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/seed"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
 )
@@ -129,10 +133,11 @@ func TestLookupGateRunnerLimit(t *testing.T) {
 		if !ok {
 			t.Fatalf("runner is %T", e.Runner)
 		}
-		if cr.r.Timeout != 30*time.Second || cr.r.Podman != "podman-x" {
-			t.Errorf("runner %+v, want the service runner with Timeout 30s", cr.r)
+		// Timeout 0: the engine's RunLimit is the single effective per-run limit.
+		if sr, ok := cr.r.(sandbox.Runner); !ok || sr.Timeout != 0 || sr.Podman != "podman-x" {
+			t.Errorf("runner %#v, want the service runner with Timeout 0", cr.r)
 		}
-		if e.RunLimit != 30*time.Second || e.Budget != 200*time.Second {
+		if e.RunLimit != gateRunLimit || gateRunLimit != 30*time.Second || e.Budget != 200*time.Second {
 			t.Errorf("run limit %v budget %v", e.RunLimit, e.Budget)
 		}
 		if _, ok := e.Source.(GateSource); !ok {
@@ -590,24 +595,332 @@ func TestGenerateProvenanceCopied(t *testing.T) {
 	}
 }
 
+// Get returns the provenance of the served version only: version 1 is a candidate with its own records, version 2
+// is served.
 func TestGetEchoesProvenance(t *testing.T) {
 	st := newTestStore(t)
 	c, suite := hmacFixture(t)
 	svc := New(st, nil, nil, sandbox.Runner{})
 	svc.verifyFn = storingVerify("verified")
-	hash := putVerifiedLang(t, st, c, suite, "go", "body", refBehavior)
+	hash := putCandidateV1(t, st, c, suite)
+	putVerifiedLang(t, st, c, suite, "go", "body", refBehavior)
+	v1 := catalog.Provenance{Project: "cand", RunID: "r", LeafID: "l"}
+	if err := st.AddProvenance(context.Background(), hash, "go", 1, v1, "store"); err != nil {
+		t.Fatal(err)
+	}
 	_, info, found, err := svc.Get(context.Background(), hash, "go")
-	if err != nil || !found || info.Provenance == nil || len(info.Provenance) != 0 {
-		t.Fatalf("empty: %+v %v %v", info.Provenance, found, err)
+	if err != nil || !found || info.Version != 2 || info.Provenance == nil || len(info.Provenance) != 0 {
+		t.Fatalf("empty: v%d %+v %v %v", info.Version, info.Provenance, found, err)
 	}
 	for i := 0; i < 22; i++ {
 		p := catalog.Provenance{Project: "p", RunID: "r" + strings.Repeat("1", i+1), LeafID: "l"}
-		if err := st.AddProvenance(context.Background(), hash, "go", 1, p, "store"); err != nil {
+		if err := st.AddProvenance(context.Background(), hash, "go", 2, p, "store"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	_, info, _, err = svc.Get(context.Background(), hash, "go")
 	if err != nil || len(info.Provenance) != 20 || info.Provenance[0].Source != "store" || info.Provenance[0].RecordedAt.IsZero() {
 		t.Fatalf("got %d %+v %v", len(info.Provenance), info.Provenance, err)
+	}
+	for _, r := range info.Provenance {
+		if r.Project != "p" {
+			t.Fatalf("provenance of another version: %+v", r)
+		}
+	}
+}
+
+// putCandidateV1 stores c with suite and a candidate go rendering (version 1), so the next verified rendering is
+// version 2 and the served version is not 1.
+func putCandidateV1(t *testing.T, st *catalog.Store, c contract.Contract, suite vector.Suite) string {
+	t.Helper()
+	ctx := context.Background()
+	key, _, err := st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutVectors(ctx, key.Hash, suite); err != nil {
+		t.Fatal(err)
+	}
+	sj, err := json.Marshal(suite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := st.PutRendering(ctx, catalog.Rendering{IntentHash: key.Hash, Lang: "go", Body: "candidate body",
+		BehaviorHash: refBehavior, Status: "candidate", SuiteJSON: sj})
+	if err != nil || v != 1 {
+		t.Fatalf("candidate v%d %v", v, err)
+	}
+	return key.Hash
+}
+
+// A generate request answered by an already-served function (no job) records the caller's provenance on the served
+// version with source generate, idempotently. Full-queue and unconfirmed answers record nothing.
+func TestGenerateServedAddsProvenance(t *testing.T) {
+	env := newGenEnv(t, func(context.Context, string) (build.Result, error) { t.Fatal("run"); return build.Result{}, nil })
+	ctx := context.Background()
+	hash := putCandidateV1(t, env.st, env.c, env.suite)
+	putVerifiedLang(t, env.st, env.c, env.suite, "go", "gobody", refBehavior)
+	in := env.in(env.c, nil)
+	p := testProv
+	in.Provenance = &p
+	for i := 0; i < 2; i++ {
+		got, err := env.svc.StartGenerate(ctx, in)
+		if err != nil || got.ID != "" || got.Status != "verified" || got.Rendering == nil || got.Rendering.Version != 2 {
+			t.Fatalf("served %d: %+v %v", i, got, err)
+		}
+	}
+	recs, err := env.st.ProvenanceOf(ctx, hash, "go", 2, 20)
+	if err != nil || len(recs) != 1 || recs[0].Provenance != testProv || recs[0].Source != "generate" {
+		t.Fatalf("served provenance %+v %v", recs, err)
+	}
+	if recs, _ := env.st.ProvenanceOf(ctx, hash, "go", 1, 20); len(recs) != 0 {
+		t.Fatalf("candidate provenance %+v", recs)
+	}
+	// Invalid provenance is refused before any write.
+	bad := catalog.Provenance{Project: "p", RunID: "a@b", LeafID: "l"}
+	in.Provenance = &bad
+	if _, err := env.svc.StartGenerate(ctx, in); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid: %v", err)
+	}
+	// A full queue answers the served rendering read-only: nothing recorded.
+	fillQueue(env)
+	q := catalog.Provenance{Project: "other", RunID: "r2", LeafID: "l2"}
+	in.Provenance = &q
+	if got, err := env.svc.StartGenerate(ctx, in); err != nil || got.Status != "verified" {
+		t.Fatalf("full queue: %+v %v", got, err)
+	}
+	if n := count(t, env.pool, "rendering_provenance"); n != 1 {
+		t.Fatalf("%d provenance rows after invalid and full-queue requests", n)
+	}
+}
+
+// An unconfirmed answer records no provenance.
+func TestGenerateUnconfirmedNoProvenance(t *testing.T) {
+	env := newGenEnv(t, func(context.Context, string) (build.Result, error) { t.Fatal("run"); return build.Result{}, nil })
+	pendingGenerate(t, env)
+	in := env.in(env.c, nil)
+	p := testProv
+	in.Provenance = &p
+	if got, err := env.svc.StartGenerate(context.Background(), in); err != nil || got.Status != "unconfirmed" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if n := count(t, env.pool, "rendering_provenance"); n != 0 {
+		t.Fatalf("%d provenance rows", n)
+	}
+}
+
+// needLocalGo skips a test that builds and runs generated Go with the local toolchain (internal/localrun).
+func needLocalGo(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("short mode")
+	}
+	if _, skip := seed.LocalGo(); skip != "" {
+		t.Skip(skip)
+	}
+}
+
+// hmacBody is the reviewed Go body of the hmac example.
+func hmacBody(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "examples", "hmac", "body.go.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// localGateService is a service over st whose gate lookups run through the real engine with the local Go runner.
+func localGateService(t *testing.T, st *catalog.Store, e catalog.Embedder) *Service {
+	t.Helper()
+	r := &localrun.Runner{}
+	t.Cleanup(r.Close)
+	svc := New(st, e, nil, sandbox.Runner{})
+	svc.gateRunner = r
+	return svc
+}
+
+func loadBundleVersion(t *testing.T, pool *pgxpool.Pool, id int64) string {
+	t.Helper()
+	var v *string
+	if err := pool.QueryRow(context.Background(), `select bundle_version from lookup_trails where id = $1`, id).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
+// A real hit through the real engine (no gateFn): one sandbox run, counted, and the stored row names the served
+// version (2, a candidate is version 1), its hash and its bundle version.
+func TestLookupGateRealHit(t *testing.T) {
+	needLocalGo(t)
+	st, pool := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	putCandidateV1(t, st, c, suite)
+	hash := putVerifiedLang(t, st, c, suite, "go", hmacBody(t), refBehavior)
+	svc := localGateService(t, st, nil)
+	var lines []string
+	svc.GateLog = func(l string) { lines = append(lines, l) }
+	res, err := svc.LookupGate(context.Background(), GateInput{Contract: c, Vectors: suite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome.Result != "hit" || res.Outcome.Rendering == nil || res.Outcome.Rendering.Version != 2 || res.Stored == nil {
+		t.Fatalf("got %+v trail %+v", res, res.Outcome.Trail)
+	}
+	served, err := st.VerifiedBody(context.Background(), hash, "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bv, err := gate.BundleVersion(served.ContentHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := loadTrail(t, pool, res.TrailID)
+	if row.result != "hit" || row.hitHash != hash || row.hitVersion == nil || *row.hitVersion != 2 || row.runs != 1 ||
+		row.candidates != 1 {
+		t.Fatalf("row %+v", row)
+	}
+	if got := loadBundleVersion(t, pool, res.TrailID); got != bv || res.Outcome.BundleVersion != bv {
+		t.Fatalf("bundle_version %q outcome %q want %q", got, res.Outcome.BundleVersion, bv)
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], " runs=1 ") {
+		t.Fatalf("lines %q", lines)
+	}
+}
+
+// The real engine gets the embedder: a Nearest candidate reaches the trail (embedding used), passes with the exact
+// candidate and both are cross-checked, so four sandbox runs are counted. GatePrefilter with no Verifier must not
+// build a prefilter (the embedding candidate would reach it).
+func TestLookupGateRealEmbeddingCandidate(t *testing.T) {
+	needLocalGo(t)
+	st, pool := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	body := hmacBody(t)
+	putVerifiedLang(t, st, c, suite, "go", body, refBehavior)
+	near := c
+	near.Object = "HMAC.Digest"
+	nearHash := putVerifiedLang(t, st, near, suite, "go", body, refBehavior)
+	emb := vecEmbedder{vec: unitVec(0)}
+	if err := catalog.EmbedFunction(context.Background(), st, emb, nearHash); err != nil {
+		t.Fatal(err)
+	}
+	svc := localGateService(t, st, emb)
+	svc.GatePrefilter = true
+	res, err := svc.LookupGate(context.Background(), GateInput{Contract: c, Vectors: suite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := res.Outcome.Trail
+	if tr.Embedding != "used" || len(tr.Candidates) != 2 {
+		t.Fatalf("trail %+v", tr)
+	}
+	nk, _ := near.Key()
+	e := tr.Candidates[1]
+	if e.FoundBy != "embedding" || e.Key != nk.String() || e.Prefilter != "skipped" || e.VectorGate.Status != "pass" {
+		t.Fatalf("embedding candidate %+v", e)
+	}
+	if res.Outcome.Result != "hit" || tr.CrossCheck == nil || tr.CrossCheck.Status != "agree" {
+		t.Fatalf("got %+v cross %+v", res.Outcome.Result, tr.CrossCheck)
+	}
+	if row := loadTrail(t, pool, res.TrailID); row.runs != 4 || row.candidates != 2 {
+		t.Fatalf("row %+v", row)
+	}
+}
+
+// blockRunner blocks every run until its context ends.
+type blockRunner struct{ entered chan struct{} }
+
+func (b blockRunner) RunSpec(ctx context.Context, _ plugin.RunSpec, _ plugin.Project, _ []byte) ([]byte, error) {
+	b.entered <- struct{}{}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A client that goes away mid-engine gets no answer and leaves no trail (only answered lookups are recorded), and the
+// slot is released.
+func TestLookupGateCancelledNoTrail(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	putVerifiedLang(t, st, c, suite, "go", hmacBody(t), refBehavior)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	br := blockRunner{entered: make(chan struct{}, 1)}
+	svc.gateRunner = br
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-br.entered
+		cancel()
+	}()
+	res, err := svc.LookupGate(ctx, GateInput{Contract: c, Vectors: suite})
+	if !errors.Is(err, context.Canceled) || res.TrailID != 0 || res.Outcome.Result != "" {
+		t.Fatalf("got %+v %v", res, err)
+	}
+	if n := count(t, pool, "lookup_trails"); n != 0 {
+		t.Fatalf("%d trails", n)
+	}
+	if n := len(svc.gates); n != 0 {
+		t.Fatalf("%d slots held", n)
+	}
+}
+
+// The real engine's AwaitingConfirmation (exact function whose body waits for its model suite) reaches the result.
+func TestLookupGateAwaitingConfirmation(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	c, suite := hmacFixture(t)
+	hash := putVerifiedLang(t, st, c, suite, "go", "body", refBehavior)
+	unconfirmModelSuite(t, pool, hash)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	res, err := svc.LookupGate(context.Background(), GateInput{Contract: c, Vectors: suite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Outcome.AwaitingConfirmation || !res.AwaitingConfirmation || res.Outcome.Result != "miss" {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+// Client-supplied request ids are kept only when they are exactly 16 lowercase hex characters.
+func TestLookupGateClientRequestIDs(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	svc := New(st, nil, nil, sandbox.Runner{})
+	re := regexp.MustCompile(`^[0-9a-f]{16}$`)
+	for _, id := range []string{
+		"0123456789abcdef\n",
+		"0123456789abcdef\ngate id=0123456789abcdef result=hit",
+		"0123456789abcdef0",
+		"0123456789ABCDEF",
+		"0123456789abcdeg",
+		"0123456789abcde",
+		"",
+	} {
+		res, err := svc.LookupGate(WithRequestID(context.Background(), id), gateInput(t))
+		if err != nil {
+			t.Fatalf("%q: %v", id, err)
+		}
+		row := loadTrail(t, pool, res.TrailID)
+		if row.requestID == id || !re.MatchString(row.requestID) || res.Outcome.Trail.RequestID != row.requestID {
+			t.Fatalf("%q kept or not replaced: row %q trail %q", id, row.requestID, res.Outcome.Trail.RequestID)
+		}
+	}
+	res, err := svc.LookupGate(WithRequestID(context.Background(), "fedcba9876543210"), gateInput(t))
+	if err != nil || loadTrail(t, pool, res.TrailID).requestID != "fedcba9876543210" {
+		t.Fatalf("valid id not kept: %v", err)
+	}
+}
+
+// GatePrefilter with no Verifier builds no prefilter.
+func TestLookupGatePrefilterNeedsVerifier(t *testing.T) {
+	svc := New(nil, nil, nil, sandbox.Runner{})
+	svc.GatePrefilter = true
+	svc.gateFn = func(_ context.Context, e *gate.Engine, _ gate.Request) (gate.Outcome, error) {
+		if e.Prefilter != nil {
+			t.Error("prefilter built without a verifier")
+		}
+		return gate.Outcome{}, errScripted
+	}
+	if _, err := svc.LookupGate(context.Background(), gateInput(t)); !errors.Is(err, errScripted) {
+		t.Fatal(err)
 	}
 }
