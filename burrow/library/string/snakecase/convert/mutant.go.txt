@@ -1,0 +1,35 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func Run(in In) (Out, error) {
+	var words []string
+	var cur []rune
+	flush := func() {
+		if len(cur) > 0 {
+			words = append(words, strings.ToLower(string(cur)))
+			cur = nil
+		}
+	}
+	rs := []rune(in.Text)
+	for i, r := range rs {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			flush()
+			continue
+		}
+		if len(cur) > 0 && unicode.IsUpper(r) {
+			p := cur[len(cur)-1]
+			if unicode.IsLower(p) {
+				flush()
+			} else if unicode.IsUpper(p) && i+1 < len(rs) && unicode.IsLower(rs[i+1]) {
+				flush()
+			}
+		}
+		cur = append(cur, r)
+	}
+	flush()
+	return Out{R0: strings.Join(words, "_")}, nil
+}

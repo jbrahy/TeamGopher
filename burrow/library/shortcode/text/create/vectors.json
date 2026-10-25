@@ -1,0 +1,20 @@
+[
+  {"name": "bytes 0 to 7 give digits", "category": "happy", "input": ["AAECAwQFBgc=", 8], "expect": {"output": ["01234567"]}},
+  {"name": "alphabet range ends", "category": "happy", "input": ["CiMkPQ==", 4], "expect": {"output": ["AZaz"]}},
+  {"name": "ascii hello bytes", "category": "happy", "input": ["SGVsbG8=", 5], "expect": {"output": ["Adkkn"]}},
+  {"name": "upper cycles map mod 62", "category": "happy", "input": ["lsg=", 2], "expect": {"output": ["QE"]}},
+  {"name": "wrap at 62 and 124 and 247", "category": "edge", "input": ["Pnt89w==", 4], "expect": {"output": ["0z0z"]}},
+  {"name": "byte 247 is used", "category": "edge", "input": ["9w==", 1], "expect": {"output": ["z"]}},
+  {"name": "byte 248 is skipped", "category": "edge", "input": ["+GQ=", 1], "expect": {"output": ["c"]}},
+  {"name": "bytes 248 and 255 skipped", "category": "edge", "input": ["+P8F", 1], "expect": {"output": ["5"]}},
+  {"name": "exactly enough usable bytes after skips", "category": "edge", "input": ["+gD7PQ==", 2], "expect": {"output": ["0z"]}},
+  {"name": "extra bytes ignored", "category": "edge", "input": ["AQIDBA==", 2], "expect": {"output": ["12"]}},
+  {"name": "length 1 minimum", "category": "edge", "input": ["AA==", 1], "expect": {"output": ["0"]}},
+  {"name": "length 64 maximum", "category": "edge", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", 64], "expect": {"output": ["0000000000000000000000000000000000000000000000000000000000000000"]}},
+  {"name": "length 0 invalid", "category": "failure", "input": ["AAECAwQFBgc=", 0], "expect": {"failure": "invalid_input"}},
+  {"name": "length negative invalid", "category": "failure", "input": ["AAECAwQFBgc=", -1], "expect": {"failure": "invalid_input"}},
+  {"name": "length 65 invalid", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 65], "expect": {"failure": "invalid_input"}},
+  {"name": "too few bytes invalid", "category": "failure", "input": ["AQI=", 3], "expect": {"failure": "invalid_input"}},
+  {"name": "too few usable bytes after skips invalid", "category": "failure", "input": ["+AH5", 2], "expect": {"failure": "invalid_input"}},
+  {"name": "empty entropy invalid", "category": "failure", "input": ["", 1], "expect": {"failure": "invalid_input"}}
+]

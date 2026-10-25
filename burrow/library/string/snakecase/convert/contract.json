@@ -1,0 +1,17 @@
+{
+  "verb": "Convert",
+  "object": "String.SnakeCase",
+  "inputs": [
+    {"name": "text", "type": "string"}
+  ],
+  "outputs": ["string"],
+  "effects": [],
+  "traits": [
+    "words are maximal runs of letters and digits",
+    "split at lower or digit to upper",
+    "acronym ends before upper followed by lower",
+    "digit to lower does not split",
+    "words lowercased joined by underscore"
+  ],
+  "failures": []
+}

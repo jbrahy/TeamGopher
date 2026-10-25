@@ -1,0 +1,26 @@
+package main
+
+func Run(in In) (Out, error) {
+	var out Out
+	if in.Total < 0 || in.Page < 1 || in.Size < 1 {
+		return out, Fail(FailInvalidInput)
+	}
+	pages := in.Total / in.Size
+	if in.Total%in.Size != 0 {
+		pages++
+	}
+	offset := (in.Page - 1) * in.Size
+	limit := in.Total - offset
+	if limit > in.Size {
+		limit = in.Size
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	out.R0.HasNext = in.Page < pages
+	out.R0.HasPrev = in.Page > 1
+	out.R0.Limit = limit
+	out.R0.Offset = offset
+	out.R0.Pages = pages
+	return out, nil
+}

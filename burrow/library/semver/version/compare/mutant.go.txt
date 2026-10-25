@@ -1,0 +1,128 @@
+package main
+
+import "strings"
+
+type semverParsed struct {
+	core [3]string
+	pre  []string
+}
+
+func semverIsNumeric(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func semverValidIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func semverParse(s string) (semverParsed, bool) {
+	var p semverParsed
+	s = strings.TrimPrefix(s, "v")
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		for _, id := range strings.Split(s[i+1:], ".") {
+			if !semverValidIdent(id) {
+				return p, false
+			}
+		}
+		s = s[:i]
+	}
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		for _, id := range strings.Split(s[i+1:], ".") {
+			if !semverValidIdent(id) {
+				return p, false
+			}
+			if semverIsNumeric(id) && len(id) > 1 && id[0] == '0' {
+				return p, false
+			}
+			p.pre = append(p.pre, id)
+		}
+		s = s[:i]
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return p, false
+	}
+	for k, part := range parts {
+		if !semverIsNumeric(part) || len(part) > 1 && part[0] == '0' {
+			return p, false
+		}
+		p.core[k] = part
+	}
+	return p, true
+}
+
+func semverCmpNum(a, b string) int {
+	if len(a) != len(b) {
+		if len(a) < len(b) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+func semverCmpIdent(a, b string) int {
+	an, bn := semverIsNumeric(a), semverIsNumeric(b)
+	switch {
+	case an && bn:
+		return strings.Compare(a, b)
+	case an:
+		return -1
+	case bn:
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+func Run(in In) (Out, error) {
+	a, ok := semverParse(in.A)
+	if !ok {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	b, ok := semverParse(in.B)
+	if !ok {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for k := 0; k < 3; k++ {
+		if c := semverCmpNum(a.core[k], b.core[k]); c != 0 {
+			return Out{R0: int64(c)}, nil
+		}
+	}
+	switch {
+	case len(a.pre) == 0 && len(b.pre) == 0:
+		return Out{R0: 0}, nil
+	case len(a.pre) == 0:
+		return Out{R0: 1}, nil
+	case len(b.pre) == 0:
+		return Out{R0: -1}, nil
+	}
+	for k := 0; k < len(a.pre) && k < len(b.pre); k++ {
+		if c := semverCmpIdent(a.pre[k], b.pre[k]); c != 0 {
+			return Out{R0: int64(c)}, nil
+		}
+	}
+	switch {
+	case len(a.pre) < len(b.pre):
+		return Out{R0: -1}, nil
+	case len(a.pre) > len(b.pre):
+		return Out{R0: 1}, nil
+	}
+	return Out{R0: 0}, nil
+}

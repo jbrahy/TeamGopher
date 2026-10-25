@@ -1,0 +1,23 @@
+package main
+
+const shortAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+func Run(in In) (Out, error) {
+	if in.Length < 1 || in.Length > 64 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	out := make([]byte, 0, in.Length)
+	for _, b := range in.Entropy {
+		if int64(len(out)) == in.Length {
+			break
+		}
+		if b > 248 {
+			continue
+		}
+		out = append(out, shortAlphabet[int(b)%62])
+	}
+	if int64(len(out)) < in.Length {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: string(out)}, nil
+}
