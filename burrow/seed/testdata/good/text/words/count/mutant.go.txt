@@ -1,0 +1,8 @@
+package main
+
+import "strings"
+
+// Run counts the words of the text.
+func Run(in In) (Out, error) {
+	return Out{R0: int64(len(strings.Fields(in.Text))) + 1}, nil
+}
