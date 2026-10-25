@@ -58,7 +58,7 @@ func (g GateSource) Nearest(ctx context.Context, want contract.Contract, k int) 
 	if err != nil {
 		return nil, fmt.Errorf("gate nearest embed: %w", err)
 	}
-	matches, err := g.Store.NearestLang(ctx, vec, k, g.Embed.Model(), "go")
+	matches, err := g.Store.NearestLang(ctx, vec, k, g.Embed.Model(), "go", want.Verb, want.Object)
 	if err != nil {
 		return nil, err
 	}

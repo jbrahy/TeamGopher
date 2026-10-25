@@ -290,3 +290,77 @@ func TestNearestSkipsFunctionsWithoutVerifiedRendering(t *testing.T) {
 		t.Fatalf("got %v, %v; want only %v (not %v %v %v)", got, err, ver, none, cand, retired)
 	}
 }
+
+// NearestLang ranks functions with the requester's verb and object (compared canonically, as in the intent path)
+// before every other function, whatever their embedding distance, then by distance; n caps the whole list and only
+// functions served in lang are returned (ruling R-crowd, option 2).
+func TestNearestLangRanksVerbObjectFirst(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	mk := func(verb, object, failure string, v []float32, lang string) contract.IntentKey {
+		c := loadFixture(t, "retry_a.json")
+		c.Verb, c.Object, c.Failures = verb, object, []string{failure}
+		k, _, err := s.Put(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetEmbedding(ctx, k.Hash, v, fakeModel); err != nil {
+			t.Fatal(err)
+		}
+		r := validRendering()
+		r.IntentHash, r.Lang = k.Hash, lang
+		if _, err := putR(t, s, r); err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	// The requester is parse csv.row. Its twins are farther from the query than every unrelated function.
+	twinFar := mk("Parse", "CSV.Row", "far", vec(-1, 0, 0), "go")
+	twinMid := mk("parse", "csv.row", "mid", vec(0, 1, 0), "go")
+	mk("parse", "csv.row", "python_only", vec(1, 0, 0), "python") // same verb and object, closest, not served in Go
+	sameObj := mk("drop", "csv.row", "same_object", vec(1, 0, 0), "go")
+	sameVerb := mk("parse", "json.doc", "same_verb", vec(1, 0.1, 0), "go")
+	other := mk("merge", "csv.table", "other", vec(1, 0.2, 0), "go")
+
+	for _, tc := range []struct {
+		n    int
+		want []contract.IntentKey
+	}{
+		{1, []contract.IntentKey{twinMid}},
+		{2, []contract.IntentKey{twinMid, twinFar}},
+		{3, []contract.IntentKey{twinMid, twinFar, sameObj}},
+		{4, []contract.IntentKey{twinMid, twinFar, sameObj, sameVerb}},
+		{10, []contract.IntentKey{twinMid, twinFar, sameObj, sameVerb, other}},
+	} {
+		got, err := s.NearestLang(ctx, vec(1, 0, 0), tc.n, fakeModel, "go", "parse", "csv.row")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys []contract.IntentKey
+		for _, m := range got {
+			keys = append(keys, m.Key)
+		}
+		if len(keys) != len(tc.want) {
+			t.Fatalf("n=%d: got %v, want %v", tc.n, keys, tc.want)
+		}
+		for i := range keys {
+			if keys[i] != tc.want[i] {
+				t.Fatalf("n=%d: got %v, want %v", tc.n, keys, tc.want)
+			}
+		}
+		if tc.n >= 2 && math.Abs(got[1].Distance-2) > epsilon {
+			t.Fatalf("n=%d: twin distance %v, want 2", tc.n, got[1].Distance)
+		}
+	}
+	// The plain Nearest is unranked: the closest function comes first.
+	got, err := s.Nearest(ctx, vec(1, 0, 0), 1, fakeModel)
+	if err != nil || len(got) != 1 || got[0].Key == twinMid || got[0].Key == twinFar {
+		t.Fatalf("Nearest: %v %v, want the closest unrelated function", got, err)
+	}
+	if _, err := s.NearestLang(ctx, vec(1, 0, 0), 1, fakeModel, "go", "", "csv.row"); err == nil {
+		t.Fatal("empty verb accepted")
+	}
+	if _, err := s.NearestLang(ctx, vec(1, 0, 0), 1, fakeModel, "go", "parse", ""); err == nil {
+		t.Fatal("empty object accepted")
+	}
+}

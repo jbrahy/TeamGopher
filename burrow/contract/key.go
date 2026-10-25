@@ -21,8 +21,13 @@ func (c Contract) Key() (IntentKey, error) {
 		return IntentKey{}, err
 	}
 	sum := sha256.Sum256([]byte(canon))
-	path := strings.ReplaceAll(strings.ToLower(c.Object), ".", "/") + "/" + canonicalVerb(c.Verb)
-	return IntentKey{Path: path, Hash: hex.EncodeToString(sum[:])}, nil
+	return IntentKey{Path: IntentPath(c.Verb, c.Object), Hash: hex.EncodeToString(sum[:])}, nil
+}
+
+// IntentPath returns the Path of the intent key of any contract with this verb and object: two contracts have the
+// same verb and object, compared canonically, exactly when their paths are equal.
+func IntentPath(verb, object string) string {
+	return strings.ReplaceAll(strings.ToLower(object), ".", "/") + "/" + canonicalVerb(verb)
 }
 
 // String returns the path and the first 12 hex characters of the hash, joined by "@". A hash shorter than 12 characters is used whole.

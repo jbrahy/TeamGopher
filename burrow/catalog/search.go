@@ -112,20 +112,28 @@ func (s *Store) SetEmbedding(ctx context.Context, hash string, v []float32, mode
 // rendering in any language, or whose suite is an unconfirmed model suite, are
 // skipped. n must be positive.
 func (s *Store) Nearest(ctx context.Context, v []float32, n int, model string) ([]Match, error) {
-	return s.nearest(ctx, v, n, model, "")
+	return s.nearest(ctx, v, n, model, "", "")
 }
 
 // NearestLang is Nearest restricted to functions with a verified rendering in lang (under a trusted suite), so
-// functions served only in another language neither appear nor take one of the n places.
-func (s *Store) NearestLang(ctx context.Context, v []float32, n int, model, lang string) ([]Match, error) {
+// functions served only in another language neither appear nor take one of the n places, and ranked so that
+// functions with the requester's verb and object (compared canonically, as in the intent path) come before every
+// other function whatever their distance; each group is ordered by distance, then hash. So unrelated functions
+// cannot crowd the requester's own twins out of the n places (ruling R-crowd).
+func (s *Store) NearestLang(ctx context.Context, v []float32, n int,
+	model, lang, verb, object string) ([]Match, error) {
 	if err := validateLang(lang); err != nil {
 		return nil, err
 	}
-	return s.nearest(ctx, v, n, model, lang)
+	if verb == "" || object == "" {
+		return nil, fmt.Errorf("nearest: verb and object must not be empty")
+	}
+	return s.nearest(ctx, v, n, model, lang, contract.IntentPath(verb, object))
 }
 
-// nearest is Nearest over renderings in lang, or in any language when lang is empty.
-func (s *Store) nearest(ctx context.Context, v []float32, n int, model, lang string) ([]Match, error) {
+// nearest is Nearest over renderings in lang, or in any language when lang is empty, with functions whose intent path
+// is path first (none when path is empty).
+func (s *Store) nearest(ctx context.Context, v []float32, n int, model, lang, path string) ([]Match, error) {
 	if n <= 0 {
 		return nil, fmt.Errorf("nearest: n must be positive, got %d", n)
 	}
@@ -136,14 +144,22 @@ func (s *Store) nearest(ctx context.Context, v []float32, n int, model, lang str
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx,
-		`select intent_path, intent_hash, (embedding <=> $1::vector)::float8 as dist
-		 from functions
-		 where embedding_model = $3 and embedding is not null
+	// Two capped branches, one per rank, so each keeps its own index (intent_path, embedding) and n caps the union.
+	where := `embedding_model = $3 and embedding is not null
 		   and exists (select 1 from renderings r where r.intent_hash = functions.intent_hash and r.status = 'verified'
-		        and ($4 = '' or r.lang = $4) and `+fmt.Sprintf(servedSQL, "r")+`)
-		 order by embedding <=> $1::vector, intent_hash
-		 limit $2`, text, n, model, lang)
+		        and ($4 = '' or r.lang = $4) and ` + fmt.Sprintf(servedSQL, "r") + `)`
+	rows, err := s.pool.Query(ctx,
+		`select intent_path, intent_hash, dist from (
+		   (select 0 as rank, intent_path, intent_hash, (embedding <=> $1::vector)::float8 as dist
+		    from functions where intent_path = $5 and `+where+`
+		    order by embedding <=> $1::vector, intent_hash limit $2)
+		   union all
+		   (select 1, intent_path, intent_hash, (embedding <=> $1::vector)::float8
+		    from functions where intent_path <> $5 and `+where+`
+		    order by embedding <=> $1::vector, intent_hash limit $2)
+		 ) ranked
+		 order by rank, dist, intent_hash
+		 limit $2`, text, n, model, lang, path)
 	if err != nil {
 		return nil, fmt.Errorf("select nearest: %w", err)
 	}
