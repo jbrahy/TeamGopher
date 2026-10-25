@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -281,6 +282,10 @@ type gen struct {
 	perPos int // node budget given to each position's draw
 	budget int // nodes left in the current draw
 	total  int // nodes left in this Generate call
+
+	// Cycle positions in longLengths and floatBoundaries, so every listed
+	// value appears once a kind has had that many such draws.
+	longStr, longBytes, floatEdge int
 }
 
 // edgeDraw draws a small filler value for an edge row.
@@ -369,10 +374,25 @@ func (g *gen) int64() json.Number {
 	return json.Number(strconv.FormatInt(v, 10))
 }
 
+// floatBoundaries are the float64 values around the int32, uint32 and 2^53
+// limits where float-to-int conversions saturate, wrap or lose precision. All
+// are exact float64 values within the vector limit of plus or minus 2^53.
+var floatBoundaries = []string{
+	"2147483647", "2147483647.5", "2147483648", "-2147483648", "-2147483648.5", "-2147483649",
+	"4294967295", "4294967296", "-4294967296",
+	"9007199254740991", "9007199254740992", "-9007199254740991", "-9007199254740992",
+}
+
 // float64 builds the decimal literal from integer units, so no float formatting
-// is involved: k/8 is thousandths, the wide values are millionths.
+// is involved: k/8 is thousandths, the wide values are millionths. One draw in
+// ten is the next value of floatBoundaries.
 func (g *gen) float64() json.Number {
-	if g.pct(60) {
+	switch r := g.below(100); {
+	case r < 10:
+		v := floatBoundaries[g.floatEdge%len(floatBoundaries)]
+		g.floatEdge++
+		return json.Number(v)
+	case r < 65:
 		return json.Number(decimal(g.rng(-800, 800)*125, 3))
 	}
 	return json.Number(decimal(g.rng(-1e15, 1e15), 6))
@@ -419,10 +439,34 @@ var stringPool = func() []rune {
 		p = append(p, r)
 	}
 	p = append(p, []rune("-_.,: /\t")...)
-	return append(p, '\u00e9', '\u00df', '\u65e5', '\U0001F600')
+	p = append(p, '\u00e9', '\u00df', '\u65e5', '\U0001F600')
+	// Non-ASCII letters whose case mapping or folding differs from ASCII rules:
+	// E acute, capital sharp s, the three Greek sigmas, dotted capital I and
+	// dotless small i, the Kelvin sign (folds to k) and long s (folds to s).
+	p = append(p, '\u00c9', '\u1e9e', '\u03c3', '\u03c2', '\u03a3', '\u0130', '\u0131', '\u212a', '\u017f')
+	// Combining acute accent and diaeresis, so "e" plus U+0301 appears beside
+	// the precomposed U+00E9.
+	return append(p, '\u0301', '\u0308')
 }()
 
+// padPool is the padding of padded strings: ASCII white space and the Unicode
+// white space that strings.TrimSpace removes and an ASCII-only trim keeps.
+var padPool = []rune(" \t\n\r\v\f\u00a0\u0085\u2000\u2003\u200a\u3000")
+
+// longLengths are the lengths of one string or bytes draw in ten: at and just
+// over the common limits 32 and 64 (runes for strings, bytes for bytes).
+var longLengths = []int64{32, 33, 64, 65}
+
 func (g *gen) str() string {
+	if g.pct(10) {
+		n := longLengths[g.longStr%len(longLengths)]
+		g.longStr++
+		rs := make([]rune, n)
+		for i := range rs {
+			rs[i] = stringPool[g.below(uint64(len(stringPool)))]
+		}
+		return string(rs)
+	}
 	n := g.rng(0, 24)
 	rs := make([]rune, 0, n+6)
 	for ; n > 0; n-- {
@@ -433,7 +477,7 @@ func (g *gen) str() string {
 		pad := func() []rune {
 			var p []rune
 			for k := g.rng(1, 3); k > 0; k-- {
-				p = append(p, []rune{' ', '\t'}[g.below(2)])
+				p = append(p, padPool[g.below(uint64(len(padPool)))])
 			}
 			return p
 		}
@@ -447,10 +491,20 @@ func (g *gen) str() string {
 	return string(rs)
 }
 
+// bytes draws 0 to 24 bytes, or one draw in ten the next of longLengths; 15
+// percent of non-empty draws start with a zero byte.
 func (g *gen) bytes() string {
-	b := make([]byte, g.rng(0, 24))
+	n := g.rng(0, 24)
+	if g.pct(10) {
+		n = longLengths[g.longBytes%len(longLengths)]
+		g.longBytes++
+	}
+	b := make([]byte, n)
 	for i := range b {
 		b[i] = byte(g.below(256))
+	}
+	if n > 0 && g.pct(15) {
+		b[0] = 0
 	}
 	return base64.StdEncoding.EncodeToString(b)
 }
@@ -557,7 +611,7 @@ func (g *gen) edges(t contract.Type, base any, depth int) []any {
 
 // maxRelationalInputs bounds the relational rows: only the first 4 top-level
 // inputs of each relational kind take part, so a kind gives at most 4*3 = 12
-// ordered pairs (72 string or bytes rows, 36 int64 or float64 rows).
+// ordered pairs (96 string or bytes rows, 36 int64 or float64 rows).
 const maxRelationalInputs = 4
 
 var relationalKinds = []contract.Kind{contract.KindString, contract.KindBytes, contract.KindInt64, contract.KindFloat64}
@@ -565,8 +619,9 @@ var relationalKinds = []contract.Kind{contract.KindString, contract.KindBytes, c
 // relational returns the relational edge rows. For each ordered pair (i, j) of
 // top-level inputs of the same string, bytes, int64 or float64 type, input i
 // takes a source value and input j a value derived from it; every other
-// position stays at base. Kinds go in the fixed order above and pairs in
-// position order. Nothing here draws from the generator.
+// position stays at base. string and bytes pairs then get one more row, i at
+// foldSource and j at its Unicode case swap. Kinds go in the fixed order above
+// and pairs in position order. Nothing here draws from the generator.
 func relational(types []contract.Type, base []any) [][]any {
 	var out [][]any
 	for _, k := range relationalKinds {
@@ -588,6 +643,11 @@ func relational(types []contract.Type, base []any) [][]any {
 					vals[j] = d
 					out = append(out, vals)
 				}
+				if k == contract.KindString || k == contract.KindBytes {
+					vals := append([]any(nil), base...)
+					vals[i], vals[j] = foldPair(k)
+					out = append(out, vals)
+				}
 			}
 		}
 	}
@@ -598,11 +658,27 @@ func relational(types []contract.Type, base []any) [][]any {
 // shorter than 3 or has no ASCII letter, so every derived value differs.
 const relationalSource = "aB1"
 
+// foldSource has a rune of every kind of simple folding orbit gen/v1 targets:
+// k (whose orbit holds the Kelvin sign), E acute, a Greek sigma, s (whose orbit
+// holds long s) and sharp s. Its Unicode case swap "\u212a\u00e9\u03a3\u017f\u1e9e"
+// is equal to it under strings.EqualFold and unequal under ASCII-only folding.
+const foldSource = "k\u00c9\u03c3s\u00df"
+
+// foldPair returns foldSource and its Unicode case swap, as k's JSON values.
+func foldPair(k contract.Kind) (any, any) {
+	swapped := unicodeSwapCase([]byte(foldSource))
+	if k == contract.KindBytes {
+		enc := base64.StdEncoding.EncodeToString
+		return enc([]byte(foldSource)), enc(swapped)
+	}
+	return foldSource, string(swapped)
+}
+
 // related returns the source value for a relational pair and the values derived
-// from it. string and bytes: an identical copy, the ASCII case swap, the proper
-// prefix without the last rune (byte), the proper suffix without the first, the
-// middle without both, and the source with one byte appended ('x' for strings,
-// a zero byte for bytes). int64 and float64: the same value, its negation and
+// from it. string and bytes: an identical copy, the ASCII case swap, the Unicode
+// case swap, the proper prefix without the last rune (byte), the proper suffix
+// without the first, the middle without both, and the source with one byte
+// appended ('x' for strings, a zero byte for bytes). int64 and float64: the same value, its negation and
 // the value plus 1, from a source that is never 0 and never 2^53.
 func related(k contract.Kind, v any) (any, []any) {
 	switch k {
@@ -614,7 +690,7 @@ func related(k contract.Kind, v any) (any, []any) {
 			rs = []rune(s)
 		}
 		n := len(rs)
-		return s, []any{s, string(swapASCIICase([]byte(s))), string(rs[:n-1]), string(rs[1:]), string(rs[1 : n-1]), s + "x"}
+		return s, []any{s, string(swapASCIICase([]byte(s))), string(unicodeSwapCase([]byte(s))), string(rs[:n-1]), string(rs[1:]), string(rs[1 : n-1]), s + "x"}
 	case contract.KindBytes:
 		s, _ := v.(string)
 		b, err := base64.StdEncoding.DecodeString(s)
@@ -623,7 +699,7 @@ func related(k contract.Kind, v any) (any, []any) {
 		}
 		enc := base64.StdEncoding.EncodeToString
 		n := len(b)
-		return enc(b), []any{enc(b), enc(swapASCIICase(b)), enc(b[:n-1]), enc(b[1:]), enc(b[1 : n-1]), enc(append(b[:n:n], 0))}
+		return enc(b), []any{enc(b), enc(swapASCIICase(b)), enc(unicodeSwapCase(b)), enc(b[:n-1]), enc(b[1:]), enc(b[1 : n-1]), enc(append(b[:n:n], 0))}
 	case contract.KindInt64:
 		num, _ := v.(json.Number)
 		x, _ := strconv.ParseInt(string(num), 10, 64)
@@ -682,6 +758,25 @@ func swapASCIICase(b []byte) []byte {
 			c ^= 0x20
 		}
 		out[i] = c
+	}
+	return out
+}
+
+// unicodeSwapCase returns a copy of b with every UTF-8 encoded rune replaced by
+// the next rune of its simple case folding orbit (unicode.SimpleFold): a and A
+// swap, k becomes the Kelvin sign, s becomes long s, sigma becomes capital
+// sigma. Bytes that are not valid UTF-8 are copied unchanged.
+func unicodeSwapCase(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); {
+		r, size := utf8.DecodeRune(b[i:])
+		if r == utf8.RuneError && size == 1 {
+			out = append(out, b[i])
+			i++
+			continue
+		}
+		out = utf8.AppendRune(out, unicode.SimpleFold(r))
+		i += size
 	}
 	return out
 }

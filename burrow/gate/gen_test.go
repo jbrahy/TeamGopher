@@ -7,9 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math/rand/v2"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/TeamGopher/burrow/contract"
 )
@@ -82,7 +85,7 @@ func rowsHash(rows [][]json.RawMessage) string {
 }
 
 func TestGenerateGolden(t *testing.T) {
-	const want = "e3226acb844b89cb4013302985f5dd66f67634cb42bac313edcb83006ead4f9f"
+	const want = "ccdc716ad01a7e33464b85193a76437c5d0c6c7e3640c80c9f3159064660c7ba"
 	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>")
 	rows := mustGen(t, types, 20261025, CrossCheckInputs)
 	if got := rowsHash(rows); got != want {
@@ -241,8 +244,8 @@ func TestGenerateShapesValid(t *testing.T) {
 		if err != nil || base64.StdEncoding.EncodeToString(dec) != s {
 			t.Fatalf("bytes %q not canonical base64", s)
 		}
-		if len(dec) > 24 {
-			t.Fatalf("bytes length %d over 24", len(dec))
+		if len(dec) > 65 {
+			t.Fatalf("bytes length %d over 65", len(dec))
 		}
 	}
 }
@@ -362,7 +365,7 @@ func TestGenerateRandomStringsVary(t *testing.T) {
 		if err := json.Unmarshal(r[0], &s); err != nil {
 			t.Fatal(err)
 		}
-		if len([]rune(s)) > 30 {
+		if len([]rune(s)) > 65 {
 			t.Fatalf("string too long: %q", s)
 		}
 		if s != strings.Trim(s, " \t") {
@@ -749,7 +752,7 @@ func TestGenerateRelationalOtherKinds(t *testing.T) {
 	}
 }
 
-// Ten string inputs: only the first 4 take part (12 ordered pairs, 6 rows
+// Ten string inputs: only the first 4 take part (12 ordered pairs, 8 rows
 // each), and generation stays within the caps and the time limit.
 func TestGenerateRelationalBounded(t *testing.T) {
 	specs := make([]string, 10)
@@ -757,8 +760,8 @@ func TestGenerateRelationalBounded(t *testing.T) {
 		specs[i] = "string"
 	}
 	types := mustTypes(t, specs...)
-	if got := len(relational(types, minimalRow(types))); got != 4*3*6 {
-		t.Fatalf("%d relational rows, want %d", got, 4*3*6)
+	if got := len(relational(types, minimalRow(types))); got != 4*3*8 {
+		t.Fatalf("%d relational rows, want %d", got, 4*3*8)
 	}
 	start := time.Now()
 	rows := genWithin(t, types)
@@ -804,7 +807,7 @@ func TestGenerateRelationalNoneForSingleInputs(t *testing.T) {
 
 // Pins the relational rows the way TestGenerateGolden pins the rest.
 func TestGenerateGoldenRelational(t *testing.T) {
-	const want = "3d18c542334c681334d4a52b8126efd9946e608cdaa6e29336629ca223a36574"
+	const want = "18890c58b4bcc9a9575fc6db935f8d1162c6d17b57cbe5a4ef55d7a69d87d4ad"
 	types := mustTypes(t, "string", "string", "bytes", "bytes", "int64", "int64", "float64", "float64")
 	rows := mustGen(t, types, 20261025, CrossCheckInputs)
 	if got := rowsHash(rows); got != want {
@@ -829,5 +832,228 @@ func TestGenerateSkipsOversizedRelationalRows(t *testing.T) {
 	}
 	if skipped == 0 {
 		t.Fatal("no relational row skipped under a 40 byte row cap")
+	}
+}
+
+// asciiFoldEqual is case-insensitive equality over ASCII letters only, the
+// near-twin of strings.EqualFold that gen/v1 must tell apart.
+func asciiFoldEqual(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if x >= 'A' && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if y >= 'A' && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
+}
+
+// Blind spot 1: two inputs equal under Unicode simple case folding but not
+// under ASCII-only folding (the Kelvin sign and k, long s and s) appear in
+// both directions, for strings and for bytes.
+func TestGenerateUnicodeCaseFoldPair(t *testing.T) {
+	for _, spec := range []string{"string", "bytes"} {
+		types := mustTypes(t, spec, spec)
+		for _, seed := range []uint64{1, 7, 20261025, Seed("abc123")} {
+			rows := mustGen(t, types, seed, CrossCheckInputs)
+			for _, dir := range [][2]int{{0, 1}, {1, 0}} {
+				found := false
+				for _, r := range rows {
+					var a, b string
+					if spec == "string" {
+						_ = json.Unmarshal(r[dir[0]], &a)
+						_ = json.Unmarshal(r[dir[1]], &b)
+					} else {
+						var p, q []byte
+						_ = json.Unmarshal(r[dir[0]], &p)
+						_ = json.Unmarshal(r[dir[1]], &q)
+						a, b = string(p), string(q)
+					}
+					if strings.EqualFold(a, b) && !asciiFoldEqual(a, b) {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("%s seed %d, %d from %d: no pair equal by EqualFold and unequal by ASCII folding", spec, seed, dir[1], dir[0])
+				}
+			}
+		}
+	}
+	// The Unicode swap moves every cased rune to the next rune of its simple
+	// folding orbit, so k becomes the Kelvin sign and s the long s.
+	if got := string(unicodeSwapCase([]byte("kSsÉσ1"))); got != "KsſéΣ1" {
+		t.Fatalf("unicodeSwapCase = %q", got)
+	}
+	// Invalid UTF-8 bytes are kept as they are.
+	if got := unicodeSwapCase([]byte{0xff, 'a'}); !bytes.Equal(got, []byte{0xff, 'A'}) {
+		t.Fatalf("unicodeSwapCase on invalid UTF-8 = %x", got)
+	}
+}
+
+// The pool holds non-ASCII letters with both cases.
+func TestGenerateStringPoolHasUnicodeCase(t *testing.T) {
+	in := map[rune]bool{}
+	for _, r := range stringPool {
+		in[r] = true
+	}
+	for _, r := range []rune("KßẞσςΣİıÉéſ́̈") {
+		if !in[r] {
+			t.Errorf("pool lacks %U", r)
+		}
+	}
+}
+
+// Blind spot 2: strings padded with Unicode white space that an ASCII-only trim
+// keeps, and every padding rune in use across a few seeds.
+func TestGenerateUnicodeWhitespacePadding(t *testing.T) {
+	seen := map[rune]bool{}
+	for _, seed := range []uint64{1, 2, 3, 17} {
+		rows := mustGen(t, mustTypes(t, "string"), seed, CrossCheckInputs)
+		unicodePad := false
+		for _, r := range rows {
+			var s string
+			if err := json.Unmarshal(r[0], &s); err != nil {
+				t.Fatal(err)
+			}
+			if strings.TrimSpace(s) != strings.Trim(s, " \t\n\r") {
+				unicodePad = true
+			}
+			for _, end := range []string{strings.TrimLeftFunc(s, func(r rune) bool { return !unicode.IsSpace(r) }), s} {
+				if rs := []rune(end); len(rs) > 0 && unicode.IsSpace(rs[0]) {
+					seen[rs[0]] = true
+				}
+				if rs := []rune(end); len(rs) > 0 && unicode.IsSpace(rs[len(rs)-1]) {
+					seen[rs[len(rs)-1]] = true
+				}
+			}
+		}
+		if !unicodePad {
+			t.Errorf("seed %d: no string whose TrimSpace differs from an ASCII trim", seed)
+		}
+	}
+	for _, r := range []rune(" \t\n\r\v\f \u0085   　") {
+		if !seen[r] {
+			t.Errorf("padding rune %U never seen", r)
+		}
+	}
+}
+
+// Blind spot 3: lengths just over common limits (32 and 64) are reached.
+func TestGenerateLongLengths(t *testing.T) {
+	for _, seed := range []uint64{1, 7, 20261025} {
+		rows := mustGen(t, mustTypes(t, "string", "bytes"), seed, CrossCheckInputs)
+		runes := map[int]bool{}
+		lens := map[int]bool{}
+		for _, r := range rows {
+			var s string
+			var b []byte
+			if err := json.Unmarshal(r[0], &s); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(r[1], &b); err != nil {
+				t.Fatal(err)
+			}
+			runes[len([]rune(s))] = true
+			lens[len(b)] = true
+		}
+		for _, n := range []int{33, 65} {
+			if !runes[n] {
+				t.Errorf("seed %d: no string of %d runes", seed, n)
+			}
+		}
+		for _, n := range []int{33, 64, 65} {
+			if !lens[n] {
+				t.Errorf("seed %d: no bytes of length %d", seed, n)
+			}
+		}
+	}
+}
+
+// Blind spot 4: float64 values around plus or minus 2^31, 2^32 and 2^53.
+func TestGenerateFloatBoundaries(t *testing.T) {
+	for _, seed := range []uint64{1, 7, 20261025} {
+		col := column(mustGen(t, mustTypes(t, "float64"), seed, CrossCheckInputs), 0)
+		for _, v := range floatBoundaries {
+			if !has(col, v) {
+				t.Errorf("seed %d: float boundary %s missing", seed, v)
+			}
+		}
+	}
+	for _, v := range []string{"2147483647.5", "-2147483648.5", "4294967296", "9007199254740992", "-9007199254740992"} {
+		if !slices.Contains(floatBoundaries, v) {
+			t.Errorf("floatBoundaries lacks %s", v)
+		}
+	}
+}
+
+// Blind spot 5: decomposed accents (combining marks) next to precomposed ones,
+// and byte arrays that start with a zero byte.
+func TestGenerateCombiningMarksAndLeadingZero(t *testing.T) {
+	for _, seed := range []uint64{1, 7, 20261025} {
+		rows := mustGen(t, mustTypes(t, "string", "bytes"), seed, CrossCheckInputs)
+		var combining, precomposed, leadingZero bool
+		for _, r := range rows {
+			var s string
+			var b []byte
+			if err := json.Unmarshal(r[0], &s); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(r[1], &b); err != nil {
+				t.Fatal(err)
+			}
+			combining = combining || strings.ContainsAny(s, "́̈")
+			precomposed = precomposed || strings.ContainsRune(s, 'é')
+			leadingZero = leadingZero || len(b) >= 2 && b[0] == 0
+		}
+		if !combining || !precomposed || !leadingZero {
+			t.Errorf("seed %d: combining=%v precomposed=%v leadingZero=%v", seed, combining, precomposed, leadingZero)
+		}
+	}
+}
+
+// Every generated row is something a requester could send: each value passes
+// StoredSize and the rows, as vectors, pass PrepareVectors.
+func TestGenerateRowsStorable(t *testing.T) {
+	cases := [][]string{
+		{"string", "string", "bytes", "bytes"},
+		{"float64", "int64", "float64"},
+		{"list<string>", "map<string,bytes>"},
+		{"record{a:string,b:optional<bytes>,c:list<float64>}"},
+	}
+	for _, specs := range cases {
+		types := mustTypes(t, specs...)
+		c := contract.Contract{Verb: "Check", Object: "Generated.Rows", Outputs: []string{"bool"}, Failures: []string{"f"}}
+		for i, s := range specs {
+			c.Inputs = append(c.Inputs, contract.Param{Name: "p" + strconv.Itoa(i), Type: s})
+		}
+		for _, seed := range []uint64{1, 7, 20261025} {
+			rows := mustGen(t, types, seed, CrossCheckInputs)
+			for start := 0; start < len(rows); start += 32 {
+				var vecs []map[string]any
+				for _, r := range rows[start:min(start+32, len(rows))] {
+					for _, v := range r {
+						if _, err := StoredSize(v); err != nil {
+							t.Fatalf("%v seed %d: StoredSize(%s): %v", specs, seed, v, err)
+						}
+					}
+					vecs = append(vecs, map[string]any{"input": r, "expect": map[string]any{"failure": "f"}})
+				}
+				raw, err := json.Marshal(vecs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := PrepareVectors(c, raw); err != nil {
+					t.Fatalf("%v seed %d rows %d+: %v", specs, seed, start, err)
+				}
+			}
+		}
 	}
 }
