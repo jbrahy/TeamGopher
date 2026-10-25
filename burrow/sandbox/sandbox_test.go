@@ -628,7 +628,7 @@ func TestRunSpecRefusesBadNestedNames(t *testing.T) {
 	d := fakePodman(t, "ok")
 	h64 := strings.Repeat("a", 64)
 	for _, n := range []string{"h/" + h64 + "/x/body.go", "h/../main.go", "h/" + h64[:63] + "/body.go", "H/" + h64 + "/body.go",
-		"/abs.go", "h/" + h64 + "/body.txt", "h/" + h64 + "/body.go\x00", "x/" + h64 + "/body.go", "h/" + h64 + "//body.go"} {
+		"/abs.go", "h/" + h64 + "/body.txt", "h/" + h64 + "/body.go\x00", "x/" + h64 + "/body.go", "h/" + h64 + "//body.go", "h/" + h64 + "/main.go", "h"} {
 		lock := filepath.Join(t.TempDir(), "lock")
 		p := proj()
 		p.Files[n] = []byte("x")
@@ -646,6 +646,7 @@ func TestRunSpecRefusesBadNestedNames(t *testing.T) {
 }
 
 func TestRunSpecWritesNestedDirs(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0o077))
 	d := fakePodman(t, "ok")
 	h64 := strings.Repeat("b", 64)
 	p := proj()

@@ -264,7 +264,7 @@ func TestLocalRunCacheKeyIncludesPaths(t *testing.T) {
 func TestLocalRunRefusesBadNestedNames(t *testing.T) {
 	h64 := strings.Repeat("a", 64)
 	for _, n := range []string{"h/" + h64 + "/x/body.go", "h/../main.go", "h/" + h64[:63] + "/body.go", "H/" + h64 + "/body.go",
-		"/abs.go", "h/" + h64 + "/body.txt", "a/b.go", "../x.go"} {
+		"/abs.go", "h/" + h64 + "/body.txt", "a/b.go", "../x.go", "h/" + h64 + "/main.go", "h"} {
 		r := &Runner{}
 		_, err := r.RunSpec(context.Background(), plugin.RunSpec{}, plugin.Project{Files: map[string][]byte{n: []byte("x")}}, nil)
 		if err == nil || !strings.Contains(err.Error(), "is not a valid project path") {

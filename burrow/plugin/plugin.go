@@ -18,19 +18,19 @@ const CompileExit = 97
 type Project struct{ Files map[string][]byte }
 
 // ValidProjectPath reports whether p is a file name a Project may use: a plain
-// name (no "/", backslash, NUL or "..", not absolute) or h/<64 lowercase hex>/<plain
-// name ending .go>, the layout of a helper package. Nothing deeper is accepted.
+// name (no "/", backslash, NUL or "..", not absolute, and not "h", which is the helper
+// directory) or h/<64 lowercase hex>/body.go or h/<64 lowercase hex>/types.go, the layout
+// of a helper package. Nothing else is accepted.
 func ValidProjectPath(p string) bool {
 	plain := func(n string) bool {
 		return n != "" && n != "." && !strings.Contains(n, "..") &&
 			!strings.ContainsAny(n, "/\\\x00") && !filepath.IsAbs(n)
 	}
 	if !strings.Contains(p, "/") {
-		return plain(p)
+		return p != "h" && plain(p)
 	}
 	parts := strings.Split(p, "/")
-	if len(parts) != 3 || parts[0] != "h" || len(parts[1]) != 64 || !plain(parts[2]) ||
-		!strings.HasSuffix(parts[2], ".go") || parts[2] == ".go" {
+	if len(parts) != 3 || parts[0] != "h" || len(parts[1]) != 64 || (parts[2] != "body.go" && parts[2] != "types.go") {
 		return false
 	}
 	for _, r := range parts[1] {

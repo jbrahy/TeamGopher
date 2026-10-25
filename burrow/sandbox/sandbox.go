@@ -191,6 +191,10 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 		if err := os.WriteFile(filepath.Join(dir, fn), data, 0o644); err != nil {
 			return nil, fmt.Errorf("write %s: %w", fn, err)
 		}
+		// WriteFile honors the umask; the container user needs to read the file.
+		if err := os.Chmod(filepath.Join(dir, fn), 0o644); err != nil {
+			return nil, fmt.Errorf("chmod %s: %w", fn, err)
+		}
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, timeout)

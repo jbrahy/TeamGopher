@@ -34,7 +34,8 @@ func TestValidProjectPath(t *testing.T) {
 	for _, p := range []string{"", ".", "h/" + h64 + "/x/body.go", "h/../main.go", "h/" + h64[:63] + "/body.go",
 		"H/" + h64 + "/body.go", "/abs.go", "h/" + h64 + "/body.txt", "h/" + h64 + "/body.go\x00", "a\x00b.go",
 		"a/b.go", "a\\b.go", "..", "x..y.go", "h/" + strings.Repeat("A", 64) + "/body.go", "h/" + h64 + "/.go",
-		"h/" + h64 + "/../body.go", "h/" + h64 + "/", "h/" + h64 + "/a\\b.go"} {
+		"h/" + h64 + "/../body.go", "h/" + h64 + "/", "h/" + h64 + "/a\\b.go",
+		"h", "h/" + h64 + "/main.go", "h/" + h64 + "/x.go", "h/" + h64 + "/body_test.go"} {
 		if ValidProjectPath(p) {
 			t.Errorf("%q accepted", p)
 		}
