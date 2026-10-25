@@ -435,10 +435,14 @@ type fakeLookup struct {
 	err     error
 	calls   []string
 	// unserved lists want hashes that are not served.
-	unserved map[string]bool
+	unserved   map[string]bool
+	servedHook func() error
 }
 
 func (f *fakeLookup) Served(ctx context.Context, hash string) (int, string, bool, error) {
+	if f.servedHook != nil {
+		return 0, "", false, f.servedHook()
+	}
 	return 1, "", !f.unserved[hash], nil
 }
 
@@ -722,10 +726,11 @@ func TestSeedSignals(t *testing.T) {
 	sigs := make(chan os.Signal, 2)
 	cancelled := make(chan struct{})
 	exited := make(chan int, 1)
+	killed := make(chan bool, 1)
 	var errb bytes.Buffer
 	done := make(chan struct{})
 	go func() {
-		seedSignals(sigs, func() { close(cancelled) }, &errb, func(c int) { exited <- c })
+		seedSignals(sigs, func() { close(cancelled) }, &errb, func() { killed <- true }, func(c int) { exited <- c })
 		close(done)
 	}()
 	sigs <- os.Interrupt
@@ -737,11 +742,16 @@ func TestSeedSignals(t *testing.T) {
 	select {
 	case c := <-exited:
 		t.Fatalf("exited %d on the first signal", c)
+	case <-killed:
+		t.Fatal("killed sandbox on the first signal")
 	case <-time.After(100 * time.Millisecond):
 	}
 	sigs <- os.Interrupt
 	select {
 	case c := <-exited:
+		if len(killed) != 1 {
+			t.Fatal("sandbox not killed before exit")
+		}
 		if c != 130 {
 			t.Fatalf("exit %d", c)
 		}
@@ -805,5 +815,18 @@ func TestLookupPartsMatchServe(t *testing.T) {
 	t.Setenv("BURROW_LLM_URL", "not a url")
 	if _, err := newLookupParts(); err == nil {
 		t.Fatal("bad llm url accepted")
+	}
+}
+
+func TestSeedEvalInterruptedDuringServedCheck(t *testing.T) {
+	want := evalContract("Count")
+	pairs := writePairs(t, []map[string]any{{"id": "s01", "expected": true, "want": want, "candidate": evalContract("Aaa")}})
+	ctx, cancel := context.WithCancel(context.Background())
+	fl := &fakeLookup{servedHook: func() error { cancel(); return context.Canceled }}
+	deps := seedDeps{openLookup: func(context.Context, io.Writer) (seedLookup, func(), error) { return fl, func() {}, nil }}
+	var out, errb bytes.Buffer
+	code := seedRun(ctx, mustSeedOpts(t, "--eval", pairs), deps, &out, &errb)
+	if code != 130 || !strings.Contains(out.String(), "interrupted\n") || len(fl.calls) != 0 {
+		t.Fatalf("exit %d out %q", code, out.String())
 	}
 }

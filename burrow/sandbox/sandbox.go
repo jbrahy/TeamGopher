@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,12 +28,14 @@ const (
 	maxStdout      = 1 << 20
 	maxStderr      = 8 << 10
 	cleanupTimeout = 20 * time.Second
-	minTimeout     = time.Second
-	maxTimeout     = 300 * time.Second
-	maxMemoryMiB   = 1024
-	maxTmpfsMiB    = 512
-	lockPoll       = 100 * time.Millisecond
-	lockName       = "burrow-sandbox.lock"
+	// containerSlackSeconds is added to the run timeout for podman's own limit.
+	containerSlackSeconds = 15
+	minTimeout            = time.Second
+	maxTimeout            = 300 * time.Second
+	maxMemoryMiB          = 1024
+	maxTmpfsMiB           = 512
+	lockPoll              = 100 * time.Millisecond
+	lockName              = "burrow-sandbox.lock"
 )
 
 // script builds the project and execs the binary. A failed build exits plugin.CompileExit (97)
@@ -159,6 +162,7 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 	if err != nil {
 		return nil, err
 	}
+	defer registerActive(name, podman)()
 	dir, err := os.MkdirTemp("", "burrow-")
 	if err != nil {
 		return nil, fmt.Errorf("create temp dir: %w", err)
@@ -182,7 +186,9 @@ func (r Runner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Proje
 	defer cancel()
 	stdout := &limitWriter{max: maxStdout, cancel: cancel}
 	stderr := &limitWriter{max: maxStderr, discard: true}
-	cmd := exec.CommandContext(runCtx, podman, r.args(name, dir, spec)...)
+	runSpec := spec
+	runSpec.Timeout = timeout // the effective limit, which Runner.Timeout may override
+	cmd := exec.CommandContext(runCtx, podman, r.args(name, dir, runSpec)...)
 	cmd.Env = podmanEnv(os.Environ())
 	cmd.Stdin = bytes.NewReader(stdin)
 	cmd.Stdout = stdout
@@ -289,12 +295,19 @@ func defaultLockPath() (string, error) {
 	return filepath.Join(dir, lockName), nil
 }
 
+// containerTimeout is the lifetime podman itself enforces (conmon kills the
+// container), in whole seconds: the run timeout rounded up plus slack, so the
+// container ends even if burrow is gone.
+func containerTimeout(d time.Duration) int {
+	return int((d+time.Second-1)/time.Second) + containerSlackSeconds
+}
+
 func (r Runner) args(name, dir string, spec plugin.RunSpec) []string {
 	a := []string{
 		"run", "--rm", "-i", "--name", name,
 		"--network=none", "--read-only", "--cap-drop=all",
 		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=" + spec.Memory, "--cpus=1",
-		"--cpu-shares=128",
+		"--cpu-shares=128", fmt.Sprintf("--timeout=%d", containerTimeout(spec.Timeout)),
 		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=" + spec.TmpfsSize,
 		"-v", dir + ":/work:ro,Z", "-w", "/work",
 	}
@@ -361,4 +374,38 @@ func (w *limitWriter) Write(p []byte) (int, error) {
 		w.cancel()
 	}
 	return room, errors.New("output limit exceeded")
+}
+
+var active = struct {
+	mu sync.Mutex
+	m  map[string]string // container name -> podman executable
+}{m: map[string]string{}}
+
+// registerActive records a running container and returns the function that
+// forgets it.
+func registerActive(name, podman string) func() {
+	active.mu.Lock()
+	active.m[name] = podman
+	active.mu.Unlock()
+	return func() {
+		active.mu.Lock()
+		delete(active.m, name)
+		active.mu.Unlock()
+	}
+}
+
+// KillActive force-removes every container a Run is using now and returns how
+// many it tried. A process that is about to exit calls it, because a podman
+// child in its own process group would otherwise outlive it.
+func KillActive() int {
+	active.mu.Lock()
+	snap := make(map[string]string, len(active.m))
+	for n, p := range active.m {
+		snap[n] = p
+	}
+	active.mu.Unlock()
+	for n, p := range snap {
+		cleanup(p, n)
+	}
+	return len(snap)
 }

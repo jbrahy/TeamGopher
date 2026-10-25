@@ -75,7 +75,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			sigs := make(chan os.Signal, 2)
 			signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 			defer signal.Stop(sigs)
-			go seedSignals(sigs, cancel, stderr, os.Exit)
+			go seedSignals(sigs, cancel, stderr, func() { sandbox.KillActive() }, os.Exit)
 			return seedRun(ctx, o, realSeedDeps(), stdout, stderr)
 		}
 	}

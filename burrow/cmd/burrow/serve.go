@@ -174,7 +174,11 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	}()
 	h := server.NewHandler(svc, token, logger)
 	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())
-	if err := server.Serve(ctx, ln, h, logger); err != nil {
+	err = server.Serve(ctx, ln, h, logger)
+	// After the shutdown grace period a run may still hold a container; podman
+	// runs in its own process group, so it would outlive this process.
+	sandbox.KillActive()
+	if err != nil {
 		return fail(err)
 	}
 	return 0

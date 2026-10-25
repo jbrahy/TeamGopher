@@ -22,7 +22,7 @@ func TestArgs(t *testing.T) {
 	r := Runner{}
 	got := strings.Join(r.args("burrow-0123456789abcdef", "/tmp/burrow-x", r.goSpec()), " ")
 	want := "run --rm -i --name burrow-0123456789abcdef --network=none --read-only --cap-drop=all " +
-		"--security-opt=no-new-privileges --pids-limit=256 --memory=512m --cpus=1 --cpu-shares=128 --user=65534:65534 " +
+		"--security-opt=no-new-privileges --pids-limit=256 --memory=512m --cpus=1 --cpu-shares=128 --timeout=105 --user=65534:65534 " +
 		"--tmpfs /tmp:rw,exec,size=256m -v /tmp/burrow-x:/work:ro,Z -w /work " +
 		"-e GOCACHE=/tmp/gocache -e GOFLAGS=-mod=mod -e GOPROXY=off -e CGO_ENABLED=0 " +
 		"localhost/burrow-go:1 sh -c " + script
@@ -288,9 +288,12 @@ func TestWaitDoesNotEatRunTimeout(t *testing.T) {
 	fakePodman(t, "ok")
 	lock := filepath.Join(t.TempDir(), "lock")
 	release := holdLock(t, lock)
-	time.AfterFunc(600*time.Millisecond, release)
-	// The run itself is instant; a 400 ms budget would be gone if the 600 ms wait counted.
-	out, err := Runner{LockPath: lock, Timeout: 400 * time.Millisecond}.Run(context.Background(), proj(), nil)
+	// The run is a short shell script, slow under -race; the budget is generous
+	// and the wait is longer than the whole budget, so it would be gone if the
+	// wait counted.
+	const budget = 3 * time.Second
+	time.AfterFunc(budget+time.Second, release)
+	out, err := Runner{LockPath: lock, Timeout: budget}.Run(context.Background(), proj(), nil)
 	if err != nil || string(out) != "out" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -428,7 +431,7 @@ func TestArgsGoSpecUnchanged(t *testing.T) {
 		"run", "--rm", "-i", "--name", "n",
 		"--network=none", "--read-only", "--cap-drop=all",
 		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=512m", "--cpus=1",
-		"--cpu-shares=128",
+		"--cpu-shares=128", "--timeout=105",
 		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=256m",
 		"-v", "/d:/work:ro,Z", "-w", "/work",
 		"-e", "GOCACHE=/tmp/gocache", "-e", "GOFLAGS=-mod=mod", "-e", "GOPROXY=off", "-e", "CGO_ENABLED=0",
@@ -455,7 +458,7 @@ func TestArgsCustomSpec(t *testing.T) {
 		"run", "--rm", "-i", "--name", "n",
 		"--network=none", "--read-only", "--cap-drop=all",
 		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=1g", "--cpus=1",
-		"--cpu-shares=128",
+		"--cpu-shares=128", "--timeout=75",
 		"--user=65534:65534", "--tmpfs", "/tmp:rw,exec,size=64m",
 		"-v", "/d:/work:ro,Z", "-w", "/work",
 		"-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "HOME=/tmp",
@@ -566,4 +569,57 @@ func TestRunCancelKillsGroup(t *testing.T) {
 	}
 	syscall.Kill(child, syscall.SIGKILL)
 	t.Fatalf("child %d survived the cancel", child)
+}
+
+// TestRunPassesContainerTimeout: the run's own timeout is also given to podman,
+// with slack, so conmon kills the container if burrow dies (a second interrupt).
+func TestRunPassesContainerTimeout(t *testing.T) {
+	d := fakePodman(t, "ok")
+	if _, err := (Runner{Timeout: 20 * time.Second}).Run(context.Background(), proj(), nil); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := os.ReadFile(filepath.Join(d, "calls"))
+	if !bytes.Contains(calls, []byte(" --timeout=35 ")) {
+		t.Fatalf("run argv lacks --timeout=35: %s", calls)
+	}
+	frac := plugin.RunSpec{Image: "i", Script: "s", Timeout: 1500 * time.Millisecond, Memory: "1g", TmpfsSize: "1m"}
+	if got := (Runner{}).args("n", "/d", frac); !contains(got, "--timeout=17") {
+		t.Fatalf("fractional timeout: %v", got)
+	}
+}
+
+func TestKillActive(t *testing.T) {
+	d := fakePodman(t, "hang")
+	if n := KillActive(); n != 0 {
+		t.Fatalf("killed %d with nothing active", n)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Runner{}.Run(ctx, proj(), nil)
+		done <- err
+	}()
+	var n int
+	for i := 0; i < 100 && n == 0; i++ {
+		time.Sleep(50 * time.Millisecond)
+		n = KillActive()
+	}
+	if n != 1 {
+		t.Fatalf("KillActive = %d, want 1", n)
+	}
+	calls, _ := os.ReadFile(filepath.Join(d, "calls"))
+	if !regexp.MustCompile(`(?m)^rm -f --time=0 burrow-[0-9a-f]{16}$`).Match(calls) {
+		t.Fatalf("no rm -f: %s", calls)
+	}
+	// Once the run has ended its name is gone from the registry.
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("run did not end after cancel")
+	}
+	if n := KillActive(); n != 0 {
+		t.Fatalf("name still registered after the run: %d", n)
+	}
 }

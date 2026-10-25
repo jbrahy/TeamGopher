@@ -835,6 +835,11 @@ func seedEval(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 		_, _, ok, err := lk.Served(sctx, wk.Hash)
 		cancel()
 		if err != nil {
+			if ctx.Err() != nil {
+				fmt.Fprintln(stdout, "interrupted")
+				fmt.Fprintf(stderr, "burrow: eval stopped (exit %d) before any lookup\n", exitInterrupted)
+				return exitInterrupted
+			}
 			fmt.Fprintf(stdout, "error served-check: %s\n", seedErrClass(err))
 			return 1
 		}
@@ -929,8 +934,9 @@ func seedEval(ctx context.Context, o seedOpts, deps seedDeps, stdout, stderr io.
 }
 
 // seedSignals cancels the run on the first signal, so the current entry
-// finishes, and forces exit 130 on the second.
-func seedSignals(sigs <-chan os.Signal, cancel func(), stderr io.Writer, exit func(int)) {
+// finishes, and on the second removes the running sandbox container (kill) and
+// forces exit 130.
+func seedSignals(sigs <-chan os.Signal, cancel func(), stderr io.Writer, kill func(), exit func(int)) {
 	if _, ok := <-sigs; !ok {
 		return
 	}
@@ -939,5 +945,6 @@ func seedSignals(sigs <-chan os.Signal, cancel func(), stderr io.Writer, exit fu
 		return
 	}
 	fmt.Fprintln(stderr, "interrupted twice, exiting")
+	kill()
 	exit(exitInterrupted)
 }
