@@ -227,7 +227,7 @@ func TestBundleVersionOfNoHelpersEqualsV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, direct := range [][]string{nil, {}} {
+	for _, direct := range [][]BundleDep{nil, {}} {
 		got, err := BundleVersionOf(h, direct)
 		if err != nil || got != want {
 			t.Fatalf("BundleVersionOf(h, %v) = %q, %v; want %q", direct, got, err, want)
@@ -240,29 +240,60 @@ func TestBundleVersionOfNoHelpersEqualsV1(t *testing.T) {
 
 func TestBundleVersionOfGolden(t *testing.T) {
 	h := strings.Repeat("ab", 32)
-	v1, v2 := "bv1-"+strings.Repeat("11", 32), "bv1-"+strings.Repeat("22", 32)
-	const want = "bv1-0bfa1584865b6fd7c9ba02338defbee5c0786351e1125147c1912bca9e1118b3"
-	for _, direct := range [][]string{{v1, v2}, {v2, v1}} {
+	d1 := BundleDep{Hash: strings.Repeat("1", 64), Version: "bv1-" + strings.Repeat("11", 32)}
+	d2 := BundleDep{Hash: strings.Repeat("2", 64), Version: "bv1-" + strings.Repeat("22", 32)}
+	// computed with python3 hashlib over "burrow-bundle/v1\nroot go <h>\nhelper <hash> <version>\n" lines sorted by hash
+	const want = "bv1-9f9ca3afc03ce1aaff78feef51d141bf674882a5c8a3cacbed733a8d3c959c25"
+	for _, direct := range [][]BundleDep{{d1, d2}, {d2, d1}} {
 		got, err := BundleVersionOf(h, direct)
 		if err != nil || got != want {
 			t.Fatalf("BundleVersionOf(h, %v) = %q, %v; want %q", direct, got, err, want)
 		}
 	}
-	in := []string{v2, v1}
-	if _, err := BundleVersionOf(h, in); err != nil || in[0] != v2 {
+	in := []BundleDep{d2, d1}
+	if _, err := BundleVersionOf(h, in); err != nil || in[0] != d2 {
 		t.Fatal("the input slice was reordered")
+	}
+}
+
+// TestBundleVersionOfBindsIdentity: swapping which function carries which version changes the root's version.
+func TestBundleVersionOfBindsIdentity(t *testing.T) {
+	h := strings.Repeat("ab", 32)
+	h1, h2 := strings.Repeat("1", 64), strings.Repeat("2", 64)
+	v1, v2 := "bv1-"+strings.Repeat("11", 32), "bv1-"+strings.Repeat("22", 32)
+	a, err := BundleVersionOf(h, []BundleDep{{h1, v1}, {h2, v2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := BundleVersionOf(h, []BundleDep{{h1, v2}, {h2, v1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantB = "bv1-ac7065f4498bc7bb10d789a4ac0e5013d2cb874822da2acb5c1739224dec380b"
+	if a == b || b != wantB {
+		t.Fatalf("swapped identities: %s and %s", a, b)
+	}
+	// two different functions may carry the same version
+	if _, err := BundleVersionOf(h, []BundleDep{{h1, v1}, {h2, v1}}); err != nil {
+		t.Errorf("equal versions under different hashes refused: %v", err)
 	}
 }
 
 func TestBundleVersionOfDuplicate(t *testing.T) {
 	h := strings.Repeat("ab", 32)
+	h1, h2 := strings.Repeat("1", 64), strings.Repeat("2", 64)
 	v := "bv1-" + strings.Repeat("11", 32)
-	if _, err := BundleVersionOf(h, []string{v, v}); err == nil {
-		t.Error("repeated version accepted")
+	if _, err := BundleVersionOf(h, []BundleDep{{h1, v}, {h1, "bv1-" + strings.Repeat("22", 32)}}); err == nil {
+		t.Error("repeated hash accepted")
 	}
 	for _, bad := range []string{"", "bv1-" + strings.Repeat("1", 63), "bv1-" + strings.Repeat("A", 64), strings.Repeat("11", 32), v + "\n"} {
-		if _, err := BundleVersionOf(h, []string{bad}); err == nil {
+		if _, err := BundleVersionOf(h, []BundleDep{{h2, bad}}); err == nil {
 			t.Errorf("malformed version %q accepted", bad)
+		}
+	}
+	for _, bad := range []string{"", h1[:63], strings.Repeat("A", 64), h1 + "\n"} {
+		if _, err := BundleVersionOf(h, []BundleDep{{bad, v}}); err == nil {
+			t.Errorf("malformed hash %q accepted", bad)
 		}
 	}
 	if _, err := BundleVersionOf("short", nil); err == nil {

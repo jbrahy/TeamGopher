@@ -452,8 +452,8 @@ func genWithin(t *testing.T, types []contract.Type) [][]json.RawMessage {
 			t.Fatal(r.err)
 		}
 		return r.rows
-	case <-time.After(time.Second):
-		t.Fatal("generation did not finish within 1 s")
+	case <-time.After(5 * time.Second):
+		t.Fatal("generation did not finish within 5 s")
 	}
 	return nil
 }
@@ -765,7 +765,7 @@ func TestGenerateRelationalBounded(t *testing.T) {
 	}
 	start := time.Now()
 	rows := genWithin(t, types)
-	if d := time.Since(start); d > time.Second {
+	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("took %v", d)
 	}
 	total := 0

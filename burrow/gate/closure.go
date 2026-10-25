@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/TeamGopher/burrow/contract"
 )
@@ -47,10 +48,10 @@ func contentHashOf(body string) string {
 }
 
 // CheckClosure verifies a root and its closure and returns the root's bundle version: every body hashes to its
-// ContentHash; every helper's BundleVersionOf over its Requires equals its Pin; the root's hash is not in the
-// closure; no function appears twice; every Requires resolves; every helper is reachable from the root; no path is
+// ContentHash; every helper's BundleVersionOf over its Requires (hash and version pairs) equals its Pin; the root's hash is not in the
+// closure; no function or requirement appears twice; every Requires resolves; every helper is reachable from the root; no path is
 // longer than MaxDepth; the caps hold. direct holds the intent hashes the root pins, and they are exactly the helpers
-// marked Direct. Errors name the first problem by 12 hex.
+// marked Direct. Errors name the first problem by 12 hex; helpers, direct and each Requires are checked in hash order.
 func CheckClosure(rootHash, rootBody, rootContentHash string, direct []string, helpers []Helper) (string, error) {
 	if !contentHashRE.MatchString(rootHash) {
 		return "", errors.New("root intent hash must be 64 lowercase hex characters")
@@ -64,6 +65,11 @@ func CheckClosure(rootHash, rootBody, rootContentHash string, direct []string, h
 	if len(helpers) > MaxClosure {
 		return "", fmt.Errorf("bundle has more than %d helper functions", MaxClosure)
 	}
+	// Sorted copies, so the first error reported does not depend on the caller's order.
+	helpers = append([]Helper(nil), helpers...)
+	sort.Slice(helpers, func(i, j int) bool { return helpers[i].Key.Hash < helpers[j].Key.Hash })
+	direct = append([]string(nil), direct...)
+	sort.Strings(direct)
 	byHash := make(map[string]*Helper, len(helpers))
 	total := len(rootBody)
 	for i := range helpers {
@@ -111,9 +117,14 @@ func CheckClosure(rootHash, rootBody, rootContentHash string, direct []string, h
 	var visit func(h *Helper) error
 	visit = func(h *Helper) error {
 		state[h.Key.Hash] = visiting
-		var vs []string
+		var vs []BundleDep
 		tall := 0
-		for _, r := range h.Requires {
+		reqs := append([]string(nil), h.Requires...)
+		sort.Strings(reqs)
+		for i, r := range reqs {
+			if i > 0 && r == reqs[i-1] {
+				return fmt.Errorf("helper %s: requirement %s is repeated", short(h.Key.Hash), short(r))
+			}
 			if r == rootHash {
 				return errors.New("helper cycle: the root function is reachable from its helpers")
 			}
@@ -129,7 +140,7 @@ func CheckClosure(rootHash, rootBody, rootContentHash string, direct []string, h
 					return err
 				}
 			}
-			vs = append(vs, versions[r])
+			vs = append(vs, BundleDep{Hash: r, Version: versions[r]})
 			tall = max(tall, height[r])
 		}
 		v, err := BundleVersionOf(h.ContentHash, vs)
@@ -142,7 +153,7 @@ func CheckClosure(rootHash, rootBody, rootContentHash string, direct []string, h
 		versions[h.Key.Hash], height[h.Key.Hash], state[h.Key.Hash] = v, tall+1, done
 		return nil
 	}
-	var rootVersions []string
+	var rootDeps []BundleDep
 	for _, d := range direct {
 		if state[d] == 0 {
 			if err := visit(byHash[d]); err != nil {
@@ -152,12 +163,12 @@ func CheckClosure(rootHash, rootBody, rootContentHash string, direct []string, h
 		if height[d] > MaxDepth {
 			return "", fmt.Errorf("bundle too deep (max %d)", MaxDepth)
 		}
-		rootVersions = append(rootVersions, versions[d])
+		rootDeps = append(rootDeps, BundleDep{Hash: d, Version: versions[d]})
 	}
 	for i := range helpers {
 		if state[helpers[i].Key.Hash] != done {
 			return "", fmt.Errorf("helper %s is not reachable from the root", short(helpers[i].Key.Hash))
 		}
 	}
-	return BundleVersionOf(rootContentHash, rootVersions)
+	return BundleVersionOf(rootContentHash, rootDeps)
 }

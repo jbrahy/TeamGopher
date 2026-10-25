@@ -48,9 +48,9 @@ func build(t *testing.T, direct []string, nodes ...node) graph {
 		}
 		visiting[id] = true
 		n := byID[id]
-		var vs []string
+		var vs []BundleDep
 		for _, r := range n.req {
-			vs = append(vs, pin(r))
+			vs = append(vs, BundleDep{Hash: sha(r), Version: pin(r)})
 		}
 		v, err := BundleVersionOf(sha("package main\n// "+id+"\n"), vs)
 		if err != nil {
@@ -100,10 +100,10 @@ func TestCheckClosureDiamond(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var vs []string
+	var vs []BundleDep
 	for _, h := range g.helpers {
 		if h.Direct {
-			vs = append(vs, h.Pin)
+			vs = append(vs, BundleDep{Hash: h.Key.Hash, Version: h.Pin})
 		}
 	}
 	if want, _ := BundleVersionOf(g.rootCH, vs); got != want {
@@ -246,4 +246,32 @@ func TestCheckClosureStructure(t *testing.T) {
 	g = build(t, []string{"A", "A"}, node{"A", nil})
 	_, err = g.check()
 	wantErr(t, "repeated direct", err, "repeated")
+}
+
+func TestCheckClosureIdenticalBodies(t *testing.T) {
+	g := build(t, []string{"A", "B"}, node{"A", nil}, node{"B", nil})
+	g.helpers[1].Body, g.helpers[1].ContentHash, g.helpers[1].Pin = g.helpers[0].Body, g.helpers[0].ContentHash, g.helpers[0].Pin
+	if _, err := g.check(); err != nil {
+		t.Fatalf("two functions with equal bodies refused: %v", err)
+	}
+}
+
+func TestCheckClosureRepeatedRequirement(t *testing.T) {
+	g := build(t, []string{"A"}, node{"A", []string{"B"}}, node{"B", nil})
+	g.helpers[0].Requires = []string{sha("B"), sha("B")}
+	_, err := g.check()
+	wantErr(t, "repeated requirement", err, "requirement", "repeated", sha("A")[:12], sha("B")[:12])
+}
+
+func TestCheckClosureErrorOrderIndependent(t *testing.T) {
+	g := build(t, []string{"A", "B"}, node{"A", nil}, node{"B", nil})
+	g.helpers[0].Pin = "bv1-" + strings.Repeat("8", 64)
+	g.helpers[1].Pin = "bv1-" + strings.Repeat("9", 64)
+	_, e1 := g.check()
+	g.helpers[0], g.helpers[1] = g.helpers[1], g.helpers[0]
+	g.direct[0], g.direct[1] = g.direct[1], g.direct[0]
+	_, e2 := g.check()
+	if e1 == nil || e2 == nil || e1.Error() != e2.Error() {
+		t.Fatalf("errors depend on input order: %v / %v", e1, e2)
+	}
 }

@@ -25,28 +25,36 @@ var contentHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 var versionRE = regexp.MustCompile(`^bv1-[0-9a-f]{64}$`)
 
+// BundleDep is one direct helper of a function as its bundle version binds it: the helper's intent hash and its own
+// bundle version.
+type BundleDep struct{ Hash, Version string }
+
 // BundleVersion returns "bv1-" plus the sha256 hex of "burrow-bundle/v1\nroot go <contentHash>\n". With helpers the text
-// gains one "helper <version>" line each; see BundleVersionOf.
+// gains one "helper <hash> <version>" line each; see BundleVersionOf.
 func BundleVersion(contentHash string) (string, error) { return BundleVersionOf(contentHash, nil) }
 
 // BundleVersionOf returns "bv1-" + sha256 hex of "burrow-bundle/v1\nroot go <contentHash>\n" followed by
-// "helper <v>\n" for each direct helper version in byte order. A malformed or repeated version is an error.
+// "helper <64 hex intent hash> <version>\n" for each direct helper, sorted by hash. Binding the hash keeps a swap of
+// two helpers' bodies from keeping the version. A malformed dep or a repeated hash is an error.
 // BundleVersion(h) equals BundleVersionOf(h, nil).
-func BundleVersionOf(contentHash string, direct []string) (string, error) {
+func BundleVersionOf(contentHash string, direct []BundleDep) (string, error) {
 	if !contentHashRE.MatchString(contentHash) {
 		return "", errors.New("content hash must be 64 lowercase hex characters")
 	}
-	vs := append([]string(nil), direct...)
-	sort.Strings(vs)
+	deps := append([]BundleDep(nil), direct...)
+	sort.Slice(deps, func(i, j int) bool { return deps[i].Hash < deps[j].Hash })
 	text := "burrow-bundle/v1\nroot go " + contentHash + "\n"
-	for i, v := range vs {
-		if !versionRE.MatchString(v) {
+	for i, d := range deps {
+		if !contentHashRE.MatchString(d.Hash) {
+			return "", errors.New("helper intent hash must be 64 lowercase hex characters")
+		}
+		if !versionRE.MatchString(d.Version) {
 			return "", errors.New("helper version must be bv1- and 64 lowercase hex characters")
 		}
-		if i > 0 && v == vs[i-1] {
-			return "", errors.New("helper version is repeated")
+		if i > 0 && d.Hash == deps[i-1].Hash {
+			return "", errors.New("helper intent hash is repeated")
 		}
-		text += "helper " + v + "\n"
+		text += "helper " + d.Hash + " " + d.Version + "\n"
 	}
 	sum := sha256.Sum256([]byte(text))
 	return "bv1-" + hex.EncodeToString(sum[:]), nil
