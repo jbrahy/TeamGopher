@@ -51,4 +51,4 @@ as in `library/`, and `body.go.txt` is a `package main` body declaring `func Run
 - dedupe-first-vs-last: `["a","b","a"]` gives ["a","b"] keeping first occurrences and ["b","a"] keeping last.
 - quo-vs-floordiv: `-7, 2` is -3.5, truncated to -3 and floored to -4.
 - rem-vs-euclidmod: `-7, 2` gives -1 (sign of the dividend) and 1 (since -7 = -4*2 + 1).
-- runecount-vs-bytelen: `"é"` (e acute) is one rune and two UTF-8 bytes: 1 and 2.
+- runecount-vs-bytelen: U+00E9 (e acute) is one rune and two UTF-8 bytes: 1 and 2.
