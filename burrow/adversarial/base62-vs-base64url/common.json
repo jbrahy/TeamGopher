@@ -1,4 +1,4 @@
 [
   {"name": "33 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}},
-  {"name": "40 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}}
+  {"name": "42 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}}
 ]

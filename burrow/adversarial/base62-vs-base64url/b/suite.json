@@ -7,5 +7,6 @@
   {"name": "0x0100", "category": "happy", "input": ["AQA="], "expect": {"output": ["AQA"]}},
   {"name": "0xfb uses the url safe dash", "category": "happy", "input": ["+w=="], "expect": {"output": ["-w"]}},
   {"name": "0xffff", "category": "happy", "input": ["//8="], "expect": {"output": ["__8"]}},
-  {"name": "33 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}}
+  {"name": "33 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}},
+  {"name": "exactly 32 bytes is accepted", "category": "edge", "input": ["AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="], "expect": {"output": ["AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"]}}
 ]

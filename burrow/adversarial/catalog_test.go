@@ -184,6 +184,7 @@ func TestCatalogData(t *testing.T) {
 			if f := failures(t, r, b, p.B, p.B.Request); len(f) > 0 {
 				t.Errorf("B fails b/request.json: %+v", f)
 			}
+			// request.json needs only one telling vector: failure and neutral vectors may pass both twins.
 			if f := failures(t, r, a, p.B, p.A.Request); len(f) == 0 {
 				t.Errorf("B passes every vector of a/request.json")
 			}

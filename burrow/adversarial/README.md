@@ -9,7 +9,8 @@ missing or extra files, an invalid contract and a vector file that does not fit 
 One directory per pair, `adversarial/<pair>/`:
 
 - `a/` and `b/`, one per twin: `contract.json`, `body.go.txt`, `suite.json` (the twin's stored suite, the twin
-  passes it), `request.json` (requester vectors the twin passes and its sibling fails, in the twin's contract order).
+  passes it), `request.json` (requester vectors the twin passes, in the twin's contract order). Every `request.json` has at
+  least one vector that only that twin passes; failure vectors and neutral vectors may pass both twins.
 - `common.json`: requester vectors both twins pass, in A's contract order.
 - `neutral.json`: a contract with the twins' signature, verb and object and a trait neither twin has.
 
