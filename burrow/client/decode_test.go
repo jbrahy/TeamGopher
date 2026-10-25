@@ -3,11 +3,17 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/vector"
 )
 
 const (
@@ -203,7 +209,7 @@ func TestDecodeStrictNullArray(t *testing.T) {
 	for _, c := range cases {
 		var doc string
 		for _, f := range fixtures {
-			if _, ok := f.mk().(interface{ validate() error }); ok && strings.Contains(f.doc, c.old) {
+			if strings.Contains(f.doc, c.old) {
 				doc = strings.Replace(f.doc, c.old, c.new, 1)
 			}
 		}
@@ -300,5 +306,99 @@ func TestDecodeStrictRejectsNullNonPointer(t *testing.T) {
 	err := decodeStrict(jsonResp(doc), "POST /v1/store", new(StoreResult))
 	if err == nil || !strings.Contains(err.Error(), "$.created is null") {
 		t.Errorf("null bool: %v", err)
+	}
+}
+
+func TestZeroInputVector(t *testing.T) {
+	for _, in := range []string{`[]`, `null`} {
+		doc := `{"key":"` + keyVal + `","vectors":[{"name":"now","category":"happy","input":` + in + `,"expect":{"output":["x"]}}],"source":"caller","confirmed":true,"suite_sha256":"` + h64a + `"}`
+		var v VectorsResult
+		if err := decodeStrict(jsonResp(doc), "GET /x", &v); err != nil {
+			t.Fatalf("input %s: %v", in, err)
+		}
+		if v.Vectors[0].Input == nil {
+			t.Errorf("input %s decoded to nil, want empty", in)
+		}
+	}
+	// a missing input key is still an error
+	doc := `{"key":"` + keyVal + `","vectors":[{"name":"now","category":"happy","expect":{"output":["x"]}}],"source":"caller","confirmed":true,"suite_sha256":"` + h64a + `"}`
+	if err := decodeStrict(jsonResp(doc), "GET /x", new(VectorsResult)); err == nil || !strings.Contains(err.Error(), "input missing") {
+		t.Errorf("missing input: %v", err)
+	}
+	// other null arrays in a vector stay rejected
+	doc = `{"key":"` + keyVal + `","vectors":[{"name":"n","category":"c","input":[],"expect":{"output":null}}],"source":"caller","confirmed":true,"suite_sha256":"` + h64a + `"}`
+	if err := decodeStrict(jsonResp(doc), "GET /x", new(VectorsResult)); err == nil {
+		t.Error("null expect.output accepted")
+	}
+}
+
+func TestWireSuiteAndContractEncodeArrays(t *testing.T) {
+	s := vector.Suite{{Name: "n", Category: "c", Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`1`)}}}}
+	b, _ := json.Marshal(wireSuite(s))
+	if !strings.Contains(string(b), `"input":[]`) || s[0].Input != nil {
+		t.Errorf("suite %s, caller copy mutated: %v", b, s[0].Input != nil)
+	}
+	b, _ = json.Marshal(wireContract(contract.Contract{Verb: "v", Object: "o"}))
+	for _, k := range []string{"inputs", "outputs", "effects", "traits", "failures"} {
+		if !strings.Contains(string(b), `"`+k+`":[]`) {
+			t.Errorf("contract %s lacks empty %s", b, k)
+		}
+	}
+	if wireSuite(nil) != nil {
+		t.Error("nil suite became non-nil")
+	}
+}
+
+func TestRequestIDOnlyWhenWellFormed(t *testing.T) {
+	for id, keep := range map[string]bool{"0123456789abcdef": true, "0123456789ABCDEF": false, "short": false,
+		"0123456789abcdef0": false, "abc\ndef012345678": false, "": false} {
+		r := errResp(409, env("conflict", "m"))
+		r.Header.Set("X-Request-Id", id)
+		var e *Error
+		errors.As(decodeError(r, "GET /x", nil), &e)
+		if (keep && e.RequestID != id) || (!keep && e.RequestID != "") {
+			t.Errorf("id %q kept as %q", id, e.RequestID)
+		}
+		r = jsonResp(`{}`)
+		r.Header.Set("X-Request-Id", id)
+		var pe *ProtocolError
+		errors.As(decodeStrict(r, "GET /x", new(Rendering)), &pe)
+		if !keep && pe.RequestID != "" {
+			t.Errorf("protocol id %q kept as %q", id, pe.RequestID)
+		}
+	}
+}
+
+func TestRetryAfterCapped(t *testing.T) {
+	for in, want := range map[string]time.Duration{"7": 7 * time.Second, "3600": time.Hour, "3601": time.Hour,
+		"99999999999999999999": 0, "9223372036854775807": time.Hour} {
+		r := errResp(429, env("busy", "m"))
+		r.Header.Set("Retry-After", in)
+		var e *Error
+		errors.As(decodeError(r, "GET /x", nil), &e)
+		if e.RetryAfter != want {
+			t.Errorf("Retry-After %s gave %v, want %v", in, e.RetryAfter, want)
+		}
+	}
+}
+
+func TestErrorStringEmptyMessage(t *testing.T) {
+	e := &Error{Op: "GET /x", StatusCode: 500, Code: "internal", RequestID: "abc"}
+	if got, want := e.Error(), "burrow: GET /x: 500 internal (request abc)"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+	e.RequestID = ""
+	if got, want := e.Error(), "burrow: GET /x: 500 internal"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestWalkRejectsUnknownFieldWithoutTypedDecode(t *testing.T) {
+	var doc any
+	if err := json.Unmarshal([]byte(strings.Replace(renderingJSON, `"lang":"go"`, `"lang":"go","extra":1`, 1)), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if reason := walk("$", doc, reflect.TypeOf(Rendering{})); !strings.Contains(reason, "unknown field") {
+		t.Errorf("walk reason %q", reason)
 	}
 }

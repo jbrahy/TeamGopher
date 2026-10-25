@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,14 @@ var ErrWaitCapped = errors.New("burrow: wait cap reached before a terminal statu
 
 // maxMessageBytes caps Error.Message.
 const maxMessageBytes = 2048
+
+// maxRetryAfter caps a parsed Retry-After.
+const (
+	maxRetryAfterSeconds = 3600
+	maxRetryAfter        = time.Hour
+)
+
+var reqIDRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // codeSentinels maps each documented code to its sentinel and the statuses api.md allows for it.
 var codeSentinels = map[string]struct {
@@ -58,7 +67,10 @@ type Error struct {
 
 // Error formats as "burrow: POST /v1/store: 409 conflict: <message> (request <id>)".
 func (e *Error) Error() string {
-	s := fmt.Sprintf("burrow: %s: %d %s: %s", e.Op, e.StatusCode, e.Code, e.Message)
+	s := fmt.Sprintf("burrow: %s: %d %s", e.Op, e.StatusCode, e.Code)
+	if e.Message != "" {
+		s += ": " + e.Message
+	}
 	if e.RequestID != "" {
 		s += " (request " + e.RequestID + ")"
 	}
@@ -128,11 +140,11 @@ func decodeError(resp *http.Response, op string, redact func(string) string) err
 	}
 	e := &Error{
 		Op: op, StatusCode: resp.StatusCode, Code: env.Error.Code,
-		Message: cleanMessage(msg), RequestID: resp.Header.Get("X-Request-Id"),
+		Message: cleanMessage(msg), RequestID: requestID(resp),
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
-		if n, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && n > 0 {
-			e.RetryAfter = time.Duration(n) * time.Second
+		if n, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("Retry-After")), 10, 64); err == nil && n > 0 {
+			e.RetryAfter = min(time.Duration(min(n, maxRetryAfterSeconds))*time.Second, maxRetryAfter)
 		}
 	}
 	return e

@@ -37,7 +37,7 @@ func TestEnvelopeStrict(t *testing.T) {
 		{"wrong content type", func() *http.Response { r := resp("text/html", env("internal", "m")); r.StatusCode = 500; return r }()},
 		{"empty body", errResp(502, "")},
 		{"trailing", errResp(400, env("invalid_request", "m")+"{}")},
-		{"redirect", errResp(307, "")},
+		{"redirect with envelope", errResp(307, env("invalid_request", "m"))},
 	}
 	for _, c := range cases {
 		err := decodeError(c.resp, "POST /v1/store", nil)
@@ -100,9 +100,9 @@ func TestErrorString(t *testing.T) {
 		t.Errorf("got %q want %q", got, want)
 	}
 	r := errResp(400, `{"error":{"code":"invalid_request","message":"a\u0000b\u001b[31mc\nd\te\u007f"}}`)
-	r.Header.Set("X-Request-Id", "rid")
+	r.Header.Set("X-Request-Id", "00112233aabbccdd")
 	err := decodeError(r, "POST /v1/lookup", nil)
-	if got, want := err.Error(), "burrow: POST /v1/lookup: 400 invalid_request: ab[31mc\nd\te (request rid)"; got != want {
+	if got, want := err.Error(), "burrow: POST /v1/lookup: 400 invalid_request: ab[31mc\nd\te (request 00112233aabbccdd)"; got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
 	long := strings.Repeat("x", 3000)

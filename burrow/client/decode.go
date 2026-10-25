@@ -11,13 +11,16 @@ import (
 	"reflect"
 	"strings"
 	"time"
+
+	"github.com/TeamGopher/burrow/vector"
 )
 
 const maxResponseBytes = 8 << 20
 
 var (
-	timeType = reflect.TypeOf(time.Time{})
-	rawType  = reflect.TypeOf(json.RawMessage{})
+	timeType   = reflect.TypeOf(time.Time{})
+	vectorType = reflect.TypeOf(vector.Vector{})
+	rawType    = reflect.TypeOf(json.RawMessage{})
 )
 
 // readBody reads at most maxResponseBytes from a response after checking that the media type is application/json.
@@ -39,13 +42,27 @@ func readBody(resp *http.Response) ([]byte, string) {
 }
 
 func protocol(resp *http.Response, op, reason string) *ProtocolError {
-	return &ProtocolError{Op: op, StatusCode: resp.StatusCode, RequestID: resp.Header.Get("X-Request-Id"), Reason: reason}
+	return &ProtocolError{Op: op, StatusCode: resp.StatusCode, RequestID: requestID(resp), Reason: reason}
+}
+
+// requestID returns the X-Request-Id of resp when it has the server's format (16 lowercase hex characters) and ""
+// otherwise, so a hostile header cannot reach an error message.
+func requestID(resp *http.Response) string {
+	if id := resp.Header.Get("X-Request-Id"); reqIDRe.MatchString(id) {
+		return id
+	}
+	return ""
 }
 
 // decodeStrict reads at most maxResponseBytes+1 bytes, rejects more, checks the media type is application/json,
 // checks presence of every non-omitempty field recursively against v's type (via a first decode into any with
 // UseNumber), then decodes into v with DisallowUnknownFields, requires io.EOF after the value, then calls validate.
 // Every failure is a *ProtocolError whose reason names a JSON path and never repeats response bytes.
+//
+// Known limits: a duplicated object key is accepted and the last one wins (encoding/json behavior), and invalid
+// UTF-8 inside a string is accepted and replaced by U+FFFD. Neither lets a field escape the checks above.
+// One tolerance: "input":null in a vector decodes as an empty input list, because a zero-input vector was once
+// stored and served that way; the server now serves [].
 func decodeStrict(resp *http.Response, op string, v validator) error {
 	b, reason := readBody(resp)
 	if reason != "" {
@@ -53,6 +70,9 @@ func decodeStrict(resp *http.Response, op string, v validator) error {
 	}
 	if reason := decodeBytes(b, v); reason != "" {
 		return protocol(resp, op, reason)
+	}
+	if n, ok := v.(interface{ normalize() }); ok {
+		n.normalize()
 	}
 	if err := v.validate(); err != nil {
 		return protocol(resp, op, "validation: "+err.Error())
@@ -151,6 +171,9 @@ func walk(path string, val any, t reflect.Type) string {
 			}
 			known[name] = true
 			child, present := obj[name]
+			if t == vectorType && name == "input" && present && child == nil {
+				continue // a zero-input vector may carry null; normalize makes it empty
+			}
 			if !present {
 				if !strings.Contains(opts, "omitempty") {
 					return path + "." + name + " missing"

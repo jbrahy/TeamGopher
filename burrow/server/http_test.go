@@ -1847,3 +1847,19 @@ func TestConfirmPathAllowHeader(t *testing.T) {
 		t.Fatalf("Allow = %q", got)
 	}
 }
+
+func TestGetVectorsNilInputServedAsArray(t *testing.T) {
+	api := okAPI()
+	suite := vector.Suite{{Name: "z", Category: "happy", Expect: vector.Expect{Output: []json.RawMessage{json.RawMessage(`1`)}}}}
+	api.vecs = func(context.Context, string) (string, vector.Suite, error) {
+		return "http/request/retry@2199fcd9ca20", suite, nil
+	}
+	h, _ := testHandler(api)
+	rec := do(h, "GET", "/v1/functions/http%2Frequest%2Fretry%402199fcd9ca20/vectors", "", nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"input":[]`) || strings.Contains(rec.Body.String(), `"input":null`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if suite[0].Input != nil {
+		t.Error("handler mutated the stored suite")
+	}
+}

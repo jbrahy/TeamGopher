@@ -266,6 +266,22 @@ func renderingOf(r *RenderingInfo) *renderingJSON {
 	}
 }
 
+// suiteOf copies s with a nil Input turned into an empty one, so a zero-input
+// vector serves "input":[] and never null.
+func suiteOf(s vector.Suite) vector.Suite {
+	if s == nil {
+		return nil
+	}
+	out := make(vector.Suite, len(s))
+	copy(out, s)
+	for i := range out {
+		if out[i].Input == nil {
+			out[i].Input = []json.RawMessage{}
+		}
+	}
+	return out
+}
+
 // contractOf copies c with nil lists turned into empty ones, so the JSON has
 // arrays, never null.
 func contractOf(c *contract.Contract) *contract.Contract {
@@ -590,7 +606,7 @@ func (h *handler) vectors(w http.ResponseWriter, r *http.Request, rest string) {
 		Source      string       `json:"source"`
 		Confirmed   bool         `json:"confirmed"`
 		SuiteSHA256 string       `json:"suite_sha256"`
-	}{k, suite, info.Source, info.Confirmed, info.Digest})
+	}{k, suiteOf(suite), info.Source, info.Confirmed, info.Digest})
 }
 
 type generateResponse struct {

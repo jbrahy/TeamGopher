@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -92,6 +93,15 @@ func (r *FunctionResult) validate() error {
 		return bad("rendering is null")
 	}
 	return r.Rendering.validate()
+}
+
+// normalize turns a nil vector Input, which the decoder accepts from "input":null, into an empty list.
+func (r *VectorsResult) normalize() {
+	for i := range r.Vectors {
+		if r.Vectors[i].Input == nil {
+			r.Vectors[i].Input = []json.RawMessage{}
+		}
+	}
 }
 
 func (r *VectorsResult) validate() error {
