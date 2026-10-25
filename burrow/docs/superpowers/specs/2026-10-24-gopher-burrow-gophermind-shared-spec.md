@@ -168,10 +168,18 @@ Burrow's cross-check generator (`gen/v1`, owner: Burrow) puts these edge rows fi
 
 | Type | Input j |
 |---|---|
-| `string`, `bytes` | identical copy; ASCII case-swapped copy; proper prefix (drop the last rune or byte); proper suffix (drop the first); middle (drop both); one byte appended (`x` for strings, a zero byte for bytes) |
+| `string`, `bytes` | identical copy; ASCII case-swapped copy; Unicode case-swapped copy (each rune replaced by the next rune of its simple case folding orbit, Go's `unicode.SimpleFold`; bytes that are not valid UTF-8 kept); proper prefix (drop the last rune or byte); proper suffix (drop the first); middle (drop both); one byte appended (`x` for strings, a zero byte for bytes) |
 | `int64`, `float64` | equal to i; `-i`; `i+1` |
 
-The source for i is its base value, replaced by `aB1` when a string or bytes value is shorter than 3 or has no ASCII letter, and by 1 (or 2^53-1 for `int64` at 2^53) when a number is 0 or at the limit. Relational rows use no randomness, count against the row and total size caps (a row over the cap is reported as a skipped edge), and stop at the requested row count like the other edge rows.
+The source for i is its base value, replaced by `aB1` when a string or bytes value is shorter than 3 or has no ASCII letter, and by 1 (or 2^53-1 for `int64` at 2^53) when a number is 0 or at the limit. Each `string` or `bytes` pair also gets one fold row: i is `"k\u00c9\u03c3s\u00df"` and j its Unicode case swap `"\u212a\u00e9\u03a3\u017f\u1e9e"` (Kelvin sign, e acute, capital sigma, long s, capital sharp s), equal under Unicode simple case folding and unequal under ASCII-only folding. Relational rows use no randomness, count against the row and total size caps (a row over the cap is reported as a skipped edge), and stop at the requested row count like the other edge rows.
+
+The seeded random rows (amended 2026-10-25, approved by John) draw from these pools besides ASCII letters, digits, punctuation and the earlier non-ASCII runes:
+
+- strings: the cased letters U+00C9, U+1E9E, U+03C3, U+03C2, U+03A3, U+0130, U+0131, U+212A (Kelvin sign) and U+017F (long s), and the combining marks U+0301 and U+0308; padding (25 percent of strings, 1 to 3 runes at either or both ends) from space, tab, `\n`, `\r`, `\v`, `\f`, U+00A0, U+0085, U+2000, U+2003, U+200A and U+3000; one draw in ten exactly 32, 33, 64 or 65 runes.
+- bytes: one draw in ten exactly 32, 33, 64 or 65 bytes; 15 percent of non-empty draws start with a zero byte.
+- float64: one draw in ten takes the next value, cycled, of `2147483647, 2147483647.5, 2147483648, -2147483648, -2147483648.5, -2147483649, 4294967295, 4294967296, -4294967296, 9007199254740991, 9007199254740992, -9007199254740991, -9007199254740992`.
+
+Every generated value stays inside the vector encoding rules: canonical base64, integers within plus or minus 2^53, no `-0`, valid UTF-8 strings with no NUL.
 
 ### 5.3 Proof
 
