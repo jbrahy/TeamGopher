@@ -192,3 +192,19 @@ func TestMapSuiteRespellsFailures(t *testing.T) {
 		t.Fatalf("unknown stored failure gave %s", v)
 	}
 }
+
+func TestTypeGateRejectsNonPermutation(t *testing.T) {
+	// stored inputs a and A both match the requester's a by name, which would map both to requester 0
+	want := con([]contract.Param{p("a", "string"), p("b", "string")}, []string{"bool"})
+	cand := con([]contract.Param{p("a", "string"), p("A", "string")}, []string{"bool"})
+	wantGate(t, want, cand, "params", Mapping{})
+}
+
+func TestMapSuiteEmptyFailureKept(t *testing.T) {
+	// a stored failure that normalizes to "" must not respell a vector that expects an output
+	m := Mapping{Input: []int{0}, Output: []int{0}, Failure: map[string]string{"": " "}}
+	suite := vector.Suite{{Name: "ok", Category: "happy", Input: raws(`1`), Expect: vector.Expect{Output: raws(`1`)}}}
+	if got := MapSuite(suite, m); got[0].Expect.Failure != "" {
+		t.Fatalf("output vector got failure %q", got[0].Expect.Failure)
+	}
+}

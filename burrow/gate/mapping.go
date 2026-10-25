@@ -40,7 +40,7 @@ func TypeGate(want, cand contract.Contract) (string, Mapping) {
 		return "params", Mapping{}
 	}
 	out, ok := mapOutputs(wOut, cOut)
-	if !ok {
+	if !ok || !isPermutation(in) || !isPermutation(out) {
 		return "params", Mapping{}
 	}
 	fail := map[string]string{}
@@ -51,6 +51,18 @@ func TypeGate(want, cand contract.Contract) (string, Mapping) {
 		}
 	}
 	return "pass", Mapping{Input: in, Output: out, Failure: fail}
+}
+
+// isPermutation reports whether m maps onto every index 0..len(m)-1 exactly once.
+func isPermutation(m []int) bool {
+	seen := make([]bool, len(m))
+	for _, j := range m {
+		if j < 0 || j >= len(m) || seen[j] {
+			return false
+		}
+		seen[j] = true
+	}
+	return true
 }
 
 func inputTypes(c contract.Contract) ([]string, bool) {
@@ -199,8 +211,10 @@ func MapSuite(s vector.Suite, m Mapping) vector.Suite {
 	out := make(vector.Suite, len(s))
 	for k, v := range s {
 		nv := vector.Vector{Name: v.Name, Category: v.Category, Expect: vector.Expect{Failure: v.Expect.Failure}}
-		if stored, ok := m.Failure[normFailure(v.Expect.Failure)]; ok {
-			nv.Expect.Failure = stored
+		if v.Expect.Failure != "" {
+			if stored, ok := m.Failure[normFailure(v.Expect.Failure)]; ok {
+				nv.Expect.Failure = stored
+			}
 		}
 		nv.Input = make([]json.RawMessage, len(m.Input))
 		for i, j := range m.Input {

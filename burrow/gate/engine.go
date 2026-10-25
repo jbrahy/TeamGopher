@@ -2,6 +2,8 @@ package gate
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +20,9 @@ import (
 
 // ErrNoEmbedder is returned by Source.Nearest when no embedder is configured.
 var ErrNoEmbedder = errors.New("no embedder configured")
+
+// ErrCorruptRendering is wrapped in the error Lookup returns when a served body's sha256 is not its content hash.
+var ErrCorruptRendering = errors.New("served rendering body does not match its content hash")
 
 // Candidate is a function the Source nominates.
 type Candidate struct {
@@ -181,6 +186,12 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 			}
 			en.served = s
 		}
+		if en.served != nil {
+			sum := sha256.Sum256([]byte(en.served.Body))
+			if hex.EncodeToString(sum[:]) != en.served.ContentHash {
+				return Outcome{}, fmt.Errorf("gate served %s: %w", en.cand.Key, ErrCorruptRendering)
+			}
+		}
 		if en.served == nil {
 			if en.cand.FoundBy == "exact" {
 				aw, err := e.Source.AwaitingConfirmation(ctx, en.cand.Key.Hash)
@@ -238,7 +249,7 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 			n := len(en.served.Body)
 			tr.Candidates[i].BundleVersion, tr.Candidates[i].BodyBytes = &v, &n
 			pass = append(pass, passed{cand: en.cand, served: en.served, mapping: en.mapping, proj: res.proj, version: v})
-		case g.Status == "fail" || deref(g.Error) == "compile":
+		case g.Status == "fail" || res.generateFailed:
 			failed++
 		default:
 			undecided++
@@ -314,7 +325,8 @@ func (e *Engine) finish(out Outcome, now func() time.Time, start time.Time, reas
 }
 
 // decide applies the decision rules to the vector gate counts and the cross-check status ("" when none ran).
-// Compile errors count as failed; timeout, budget, sandbox and harness errors as undecided.
+// A lint or generate failure of a stored body counts as failed; timeout, budget, sandbox, harness errors and a compile
+// failure reported by the sandbox as undecided.
 func decide(passed, failed, undecided int, cross string) (result, reason string) {
 	switch {
 	case passed+failed+undecided == 0:
@@ -352,8 +364,9 @@ func choose(pass []passed) (int, string) {
 }
 
 type gateResult struct {
-	gate VectorGate
-	proj plugin.Project
+	gate           VectorGate
+	proj           plugin.Project
+	generateFailed bool // lint or generate failed before any run: deterministic, counted as a fail
 }
 
 // vectorGate runs one candidate against the requester's vectors mapped into its stored order.
@@ -368,6 +381,7 @@ func (e *Engine) vectorGate(ctx context.Context, b *budget, en *entry, suite vec
 	}
 	proj, err := gocode.Lang{}.Generate(en.cand.Contract, []byte(en.served.Body))
 	if err != nil {
+		res.generateFailed = true
 		return fail("compile")
 	}
 	mapped := MapSuite(suite, en.mapping)

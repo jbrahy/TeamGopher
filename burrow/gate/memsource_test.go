@@ -22,6 +22,7 @@ type memSource struct {
 	nearest    []string // hashes
 	nearestErr error
 	exactErr   error
+	ignoreK    bool // Nearest returns every nominated key, more than k
 
 	exactCalls, nearestCalls, servedCalls, awaitCalls int
 	nearestK                                          int
@@ -91,7 +92,7 @@ func (m *memSource) Nearest(_ context.Context, _ contract.Contract, k int) ([]Ca
 	}
 	var out []Candidate
 	for _, h := range m.nearest {
-		if len(out) == k {
+		if len(out) == k && !m.ignoreK {
 			break
 		}
 		c := m.cands[h]

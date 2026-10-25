@@ -30,24 +30,27 @@ type runCall struct {
 }
 
 // scriptRunner implements verify.Runner without building anything: it looks the project's body.go up in bodies and
-// answers the harness protocol with the behavior's results. errs makes a body's run fail instead.
+// answers the harness protocol with the behavior's results. errs makes a body's run fail instead, raw makes it answer
+// fixed stdout, and delta adds (positive) or drops (negative) results at the end.
 type scriptRunner struct {
 	mu     sync.Mutex
 	bodies map[string]behavior
 	errs   map[string]error
+	raw    map[string][]byte
+	delta  map[string]int
 	onRun  func(ctx context.Context) error
 	calls  []runCall
 }
 
 func newScript() *scriptRunner {
-	return &scriptRunner{bodies: map[string]behavior{}, errs: map[string]error{}}
+	return &scriptRunner{bodies: map[string]behavior{}, errs: map[string]error{}, raw: map[string][]byte{}, delta: map[string]int{}}
 }
 
 func (r *scriptRunner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Project, stdin []byte) ([]byte, error) {
 	body := string(p.Files["body.go"])
 	r.mu.Lock()
 	r.calls = append(r.calls, runCall{body: body, stdin: append([]byte(nil), stdin...), timeout: spec.Timeout})
-	onRun, b, runErr := r.onRun, r.bodies[body], r.errs[body]
+	onRun, b, runErr, raw, delta := r.onRun, r.bodies[body], r.errs[body], r.raw[body], r.delta[body]
 	r.mu.Unlock()
 	if onRun != nil {
 		if err := onRun(ctx); err != nil {
@@ -56,6 +59,9 @@ func (r *scriptRunner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugi
 	}
 	if runErr != nil {
 		return nil, runErr
+	}
+	if raw != nil {
+		return raw, nil
 	}
 	if b == nil {
 		return nil, errors.New("script runner: unknown body")
@@ -72,6 +78,14 @@ func (r *scriptRunner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugi
 	results := make([]plugin.Result, len(req.Vectors))
 	for i, v := range req.Vectors {
 		results[i] = b(i, v.Input)
+	}
+	switch {
+	case delta > 0:
+		for d := 0; d < delta; d++ {
+			results = append(results, out(0))
+		}
+	case delta < 0:
+		results = results[:len(results)+delta]
 	}
 	return json.Marshal(map[string]any{"nonce": req.Nonce, "results": results})
 }
@@ -556,22 +570,48 @@ func TestCrossCheckRunErrorIsError(t *testing.T) {
 	}
 }
 
+// TestUndecidedWithPassIsAmbiguous: one pass plus one candidate of each undecided class is ambiguous, with no
+// cross-check. A compile failure reported by the sandbox is undecided.
 func TestUndecidedWithPassIsAmbiguous(t *testing.T) {
-	src := newMemSource()
-	ba, bb := goBody("one"), goBody("two")
-	src.add(t, words("Text.Words"), ba)
-	k := src.add(t, words("Text.Tokens"), bb)
-	src.nominate(k)
-	r := newScript()
-	r.bodies[ba] = fieldsCount
-	r.errs[bb] = fmt.Errorf("run: %w", sandbox.ErrTimeout)
-	o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
-	wantResult(t, o, "miss", "ambiguous")
-	if g := vg(t, o, 1); g.Status != "error" || deref(g.Error) != "timeout" {
-		t.Fatalf("vector gate %+v", g)
+	cases := []struct {
+		class string
+		runs  int
+		setup func(r *scriptRunner, e *Engine, bb string)
+	}{
+		{"timeout", 2, func(r *scriptRunner, _ *Engine, bb string) { r.errs[bb] = fmt.Errorf("run: %w", sandbox.ErrTimeout) }},
+		{"sandbox", 2, func(r *scriptRunner, _ *Engine, bb string) { r.errs[bb] = errors.New("podman error: no space") }},
+		{"compile", 2, func(r *scriptRunner, _ *Engine, bb string) {
+			r.errs[bb] = fmt.Errorf("%w: undefined: x", sandbox.ErrCompile)
+		}},
+		{"harness", 2, func(r *scriptRunner, _ *Engine, bb string) { r.raw[bb] = []byte(`{"nonce":"wrong","results":[]}`) }},
+		{"budget", 1, func(r *scriptRunner, e *Engine, _ string) {
+			clk := &fakeClock{t: time.Unix(1700000000, 0)}
+			r.onRun = func(context.Context) error { clk.advance(250 * time.Second); return nil }
+			e.Now = clk.now
+		}},
 	}
-	if o.Trail.CrossCheck != nil || len(r.runs()) != 2 {
-		t.Fatalf("cross-check %+v runs %d", o.Trail.CrossCheck, len(r.runs()))
+	for _, c := range cases {
+		t.Run(c.class, func(t *testing.T) {
+			src := newMemSource()
+			ba, bb := goBody("one"), goBody("two")
+			src.add(t, words("Text.Words"), ba)
+			src.nominate(src.add(t, words("Text.Tokens"), bb))
+			r := newScript()
+			r.bodies[ba], r.bodies[bb] = fieldsCount, fieldsCount
+			e := engine(src, r)
+			c.setup(r, e, bb)
+			o := lookup(t, e, request(t, words("Text.Words"), wordVectors))
+			wantResult(t, o, "miss", "ambiguous")
+			if g := vg(t, o, 0); g.Status != "pass" {
+				t.Fatalf("first vector gate %+v", g)
+			}
+			if g := vg(t, o, 1); g.Status != "error" || deref(g.Error) != c.class {
+				t.Fatalf("vector gate %+v", g)
+			}
+			if o.Trail.CrossCheck != nil || len(r.runs()) != c.runs {
+				t.Fatalf("cross-check %+v runs %d", o.Trail.CrossCheck, len(r.runs()))
+			}
+		})
 	}
 }
 
@@ -687,14 +727,16 @@ func TestCallerCancelIsError(t *testing.T) {
 	}
 }
 
+// TestCompileIsFail: a lint or generate failure of a stored body (deterministic, found before any run) counts as a
+// fail, so one pass plus such candidates is a hit.
 func TestCompileIsFail(t *testing.T) {
 	src := newMemSource()
 	lintBad := "package main\n\nfunc init() {}\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"
-	compileBad, good := goBody("does not compile"), goBody("good")
+	parseBad := "package main\n\nfunc Run(in In) (Out, error) {\n"
+	good := goBody("good")
 	src.add(t, words("Text.Words"), lintBad)
-	src.nominate(src.add(t, words("Text.Tokens"), compileBad), src.add(t, words("Text.Pieces"), good))
+	src.nominate(src.add(t, words("Text.Tokens"), parseBad), src.add(t, words("Text.Pieces"), good))
 	r := newScript()
-	r.errs[compileBad] = fmt.Errorf("%w: undefined: x", sandbox.ErrCompile)
 	r.bodies[good] = fieldsCount
 	o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
 	wantResult(t, o, "hit", "")
@@ -703,8 +745,159 @@ func TestCompileIsFail(t *testing.T) {
 			t.Fatalf("candidate %d vector gate %+v", i, g)
 		}
 	}
-	if len(r.runsOf(lintBad)) != 0 || deref(o.Trail.Verdict.Rule) != "only_pass" {
-		t.Fatalf("lint-failing body ran or verdict %+v", o.Trail.Verdict)
+	if len(r.runsOf(lintBad)) != 0 || len(r.runsOf(parseBad)) != 0 || deref(o.Trail.Verdict.Rule) != "only_pass" {
+		t.Fatalf("a body that failed Generate ran or verdict %+v", o.Trail.Verdict)
+	}
+}
+
+// TestSandboxCompileIsUndecided: a compile failure reported by the sandbox is undecided, so one pass plus one such
+// candidate is ambiguous, and alone it is all_failed.
+func TestSandboxCompileIsUndecided(t *testing.T) {
+	src := newMemSource()
+	good, compileBad := goBody("good"), goBody("does not compile")
+	src.add(t, words("Text.Words"), good)
+	src.nominate(src.add(t, words("Text.Tokens"), compileBad))
+	r := newScript()
+	r.bodies[good] = fieldsCount
+	r.errs[compileBad] = fmt.Errorf("%w: undefined: x", sandbox.ErrCompile)
+	o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
+	wantResult(t, o, "miss", "ambiguous")
+	if g := vg(t, o, 1); g.Status != "error" || deref(g.Error) != "compile" {
+		t.Fatalf("vector gate %+v", g)
+	}
+	if o.Trail.CrossCheck != nil || len(r.runsOf(compileBad)) != 1 {
+		t.Fatalf("cross-check %+v runs %d", o.Trail.CrossCheck, len(r.runsOf(compileBad)))
+	}
+	r.errs[good] = r.errs[compileBad]
+	wantResult(t, lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors)), "miss", "all_failed")
+}
+
+// TestNearestExtrasCapped: a Source that returns more than k candidates still gives at most 3 embedding candidates.
+func TestNearestExtrasCapped(t *testing.T) {
+	src := newMemSource()
+	src.ignoreK = true
+	r := newScript()
+	var want []string
+	for i, obj := range []string{"Text.A", "Text.B", "Text.C", "Text.D", "Text.E", "Text.F"} {
+		k := src.add(t, words(obj), goBody(obj))
+		src.nominate(k)
+		r.bodies[goBody(obj)] = spaceCount
+		if i < 3 {
+			want = append(want, fmt.Sprintf("%s/embedding/%d", k, i+1))
+		}
+	}
+	o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
+	var got []string
+	for _, c := range o.Trail.Candidates {
+		got = append(got, fmt.Sprintf("%s/%s/%d", c.Key, c.FoundBy, c.Rank))
+	}
+	if !reflect.DeepEqual(got, want) || len(r.runs()) != 3 {
+		t.Fatalf("candidates %v runs %d, want %v", got, len(r.runs()), want)
+	}
+}
+
+// TestThirdPassDisagreesAmbiguous: the cross-check compares every passing candidate, not only the first two.
+func TestThirdPassDisagreesAmbiguous(t *testing.T) {
+	src := newMemSource()
+	ba, bb, bc := goBody("one"), goBody("two"), goBody("three")
+	src.add(t, words("Text.Words"), ba)
+	src.nominate(src.add(t, words("Text.Tokens"), bb), src.add(t, words("Text.Pieces"), bc))
+	r := newScript()
+	r.bodies[ba], r.bodies[bb], r.bodies[bc] = fieldsCount, fieldsCount, spaceSplit
+	o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
+	wantResult(t, o, "miss", "ambiguous")
+	want := firstDiff(t, words("Text.Words"), fieldsCount, spaceSplit)
+	cc := o.Trail.CrossCheck
+	if cc == nil || cc.Status != "disagree" || deref(cc.FirstDisagreement) != want || len(cc.Candidates) != 3 {
+		t.Fatalf("cross-check %+v, want first disagreement %d", cc, want)
+	}
+}
+
+// TestResultCountMismatchIsHarness: a runner that answers more or fewer results than inputs is a harness error,
+// never a pass and never a panic.
+func TestResultCountMismatchIsHarness(t *testing.T) {
+	for _, d := range []int{1, -1, -3} {
+		t.Run(fmt.Sprint(d), func(t *testing.T) {
+			src := newMemSource()
+			body := goBody("one")
+			src.add(t, words("Text.Words"), body)
+			r := newScript()
+			r.bodies[body] = fieldsCount
+			r.delta[body] = d
+			o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
+			wantResult(t, o, "miss", "all_failed")
+			if g := vg(t, o, 0); g.Status != "error" || deref(g.Error) != "harness" || g.Passed != 0 {
+				t.Fatalf("vector gate %+v", g)
+			}
+		})
+	}
+	t.Run("cross-check", func(t *testing.T) {
+		src := newMemSource()
+		ba, bb := goBody("one"), goBody("two")
+		src.add(t, words("Text.Words"), ba)
+		src.nominate(src.add(t, words("Text.Tokens"), bb))
+		r := newScript()
+		r.bodies[ba], r.bodies[bb] = fieldsCount, fieldsCount
+		r.onRun = func(context.Context) error {
+			if len(r.runs()) == 2 { // after both vector gates: ba's cross-check run answers one extra result
+				r.mu.Lock()
+				r.delta[ba] = 1
+				r.mu.Unlock()
+			}
+			return nil
+		}
+		o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
+		wantResult(t, o, "miss", "ambiguous")
+		if cc := o.Trail.CrossCheck; cc == nil || cc.Status != "error" || deref(cc.Error) != "harness" {
+			t.Fatalf("cross-check %+v", cc)
+		}
+	})
+}
+
+// TestCrossCheckFailureSpellings: two candidates that spell the same failure differently agree on it.
+func TestCrossCheckFailureSpellings(t *testing.T) {
+	src := newMemSource()
+	ba, bb := goBody("one"), goBody("two")
+	src.add(t, words("Text.Words", "too_long"), ba)
+	src.nominate(src.add(t, words("Text.Tokens", "Too_Long"), bb))
+	failAs := func(name string) behavior {
+		return func(i int, in []json.RawMessage) plugin.Result {
+			s, _ := str(in, 0)
+			if s == "x" || i == 5 { // only the 200-row cross-check has an input 5
+				return plugin.Result{Failure: name}
+			}
+			return fieldsCount(i, in)
+		}
+	}
+	r := newScript()
+	r.bodies[ba], r.bodies[bb] = failAs("too_long"), failAs("Too_Long")
+	o := lookup(t, engine(src, r), request(t, words("Text.Words", "too_long"),
+		`[{"input":["two words"],"expect":{"output":[2]}},{"input":["x"],"expect":{"failure":"too_long"}}]`))
+	wantResult(t, o, "hit", "")
+	if cc := o.Trail.CrossCheck; cc == nil || cc.Status != "agree" {
+		t.Fatalf("cross-check %+v", cc)
+	}
+}
+
+// TestCorruptRenderingIsError: a served body whose sha256 is not its content hash is a Source error, never a hit.
+func TestCorruptRenderingIsError(t *testing.T) {
+	for _, pinned := range []bool{false, true} {
+		t.Run(fmt.Sprint("pinned ", pinned), func(t *testing.T) {
+			src := newMemSource()
+			body := goBody("one")
+			k := src.add(t, words("Text.Words"), body)
+			r := newScript()
+			r.bodies[body], r.bodies[goBody("tampered")] = fieldsCount, fieldsCount
+			req := request(t, words("Text.Words"), wordVectors)
+			if pinned {
+				req.Pin = pinFor(t, src, k)
+			}
+			src.served[k.Hash].Body = goBody("tampered")
+			o, err := engine(src, r).Lookup(context.Background(), req)
+			if !errors.Is(err, ErrCorruptRendering) || o.Result == "hit" || len(r.runs()) != 0 {
+				t.Fatalf("err %v result %q runs %d", err, o.Result, len(r.runs()))
+			}
+		})
 	}
 }
 
@@ -954,6 +1147,55 @@ func TestMappingAppliedToRunAndCrossCheck(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestMappingThreeCycle: requester (string, int64, bool) -> (string, int64, bool) against a rival stored as
+// (bool, string, int64) -> (bool, string, int64). The mapping is a 3-cycle, so it differs from its inverse, unlike a
+// swap: the cross-check only agrees when inputs are mapped forward and outputs mapped back.
+func TestMappingThreeCycle(t *testing.T) {
+	want := pair("Join", []contract.Param{{Name: "s", Type: "string"}, {Name: "n", Type: "int64"}, {Name: "b", Type: "bool"}},
+		[]string{"string", "int64", "bool"})
+	stored := pair("Merge", []contract.Param{{Name: "flag", Type: "bool"}, {Name: "text", Type: "string"}, {Name: "count", Type: "int64"}},
+		[]string{"bool", "string", "int64"})
+	boolAt := func(in []json.RawMessage, i int) (bool, bool) {
+		var b bool
+		return b, json.Unmarshal(in[i], &b) == nil
+	}
+	inOrder := func(_ int, in []json.RawMessage) plugin.Result {
+		s, ok1 := str(in, 0)
+		n, ok2 := num(in, 1)
+		b, ok3 := boolAt(in, 2)
+		if !ok1 || !ok2 || !ok3 {
+			return decodeErr()
+		}
+		return out(s+"!", n+1, !b)
+	}
+	cycled := func(_ int, in []json.RawMessage) plugin.Result {
+		b, ok1 := boolAt(in, 0)
+		s, ok2 := str(in, 1)
+		n, ok3 := num(in, 2)
+		if !ok1 || !ok2 || !ok3 {
+			return decodeErr()
+		}
+		return out(!b, s+"!", n+1)
+	}
+	src := newMemSource()
+	exactBody, cycBody := goBody("in order"), goBody("cycled")
+	exact := src.add(t, want, exactBody)
+	src.nominate(src.add(t, stored, cycBody))
+	r := newScript()
+	r.bodies[exactBody], r.bodies[cycBody] = inOrder, cycled
+	o := lookup(t, engine(src, r), request(t, want, `[{"input":["x",3,true],"expect":{"output":["x!",4,false]}}]`))
+	wantResult(t, o, "hit", "")
+	if o.Winner.Key != exact || vg(t, o, 1).Status != "pass" {
+		t.Fatalf("winner %v trail %s", o.Winner.Key, trailJSON(o.Trail))
+	}
+	if cc := o.Trail.CrossCheck; cc == nil || cc.Status != "agree" {
+		t.Fatalf("cross-check %+v", cc)
+	}
+	if runs := r.runsOf(cycBody); len(runs) != 2 || !bytes.Contains(runs[0].stdin, []byte(`"input":[true,"x",3]`)) {
+		t.Fatalf("runs %d, want the vector gate in stored order", len(runs))
+	}
 }
 
 func TestSeedRecorded(t *testing.T) {
