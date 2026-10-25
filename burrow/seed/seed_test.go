@@ -556,3 +556,44 @@ func TestVectorErrorsDoNotEchoValues(t *testing.T) {
 		}
 	}
 }
+
+func TestRealCatalog(t *testing.T) {
+	cat, err := LoadCatalog(filepath.Join("..", "library", "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range CheckCatalog(cat) {
+		t.Error(e)
+	}
+	if len(cat.Functions) != 58 {
+		t.Fatalf("%d rows, want 58", len(cat.Functions))
+	}
+	sizes := map[int]int{}
+	var cal []string
+	live := map[string]bool{"hmac/signature/validate": true, "string/whitespace/trim": true, "number/range/clamp": true, "string/slug/slugify": true}
+	for _, f := range cat.Functions {
+		sizes[f.Batch]++
+		if f.Calibration {
+			cal = append(cal, f.Path)
+		}
+		if live[f.Path] {
+			t.Errorf("%s is a live example key path", f.Path)
+		}
+		if f.Dropped != "" {
+			t.Errorf("%s is dropped", f.Path)
+		}
+		if f.Verb == "Validate" && len(f.Failures) != 0 {
+			t.Errorf("%s: predicate with failures", f.Path)
+		}
+	}
+	want := []int{7, 8, 7, 8, 7, 7, 7, 7}
+	for i, n := range want {
+		if sizes[i+1] != n {
+			t.Errorf("batch %d has %d rows, want %d", i+1, sizes[i+1], n)
+		}
+	}
+	wantCal := "money/minorunits/format date/months/shift list/strings/chunk"
+	if len(cal) != 3 || !strings.Contains(wantCal, cal[0]) || !strings.Contains(wantCal, cal[1]) || !strings.Contains(wantCal, cal[2]) {
+		t.Errorf("calibration rows %v, want %s", cal, wantCal)
+	}
+}

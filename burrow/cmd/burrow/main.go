@@ -35,6 +35,9 @@ const usage = `usage: burrow <command>
   build <key> <lang> | --sweep   (--sweep fails cli rows of both build and generate)
   embed <key | --all>
   serve
+  seed --check [--complete] [--vectors-dir DIR] <root>
+  seed --conventions <root>/<path>
+  seed --brief author|implementer|adjudicator <root> <key path>...
   verdicts [--clear] [--verifier NAME]
   prune [<key>] [--keep N]
   sweep-test-schemas
@@ -158,6 +161,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 			return sweepOutput(ctx, pool, stderr, sweepFn)
 		})
+	case "seed":
+		opts, _ := parseSeedArgs(args[1:])
+		out, err = seedCommand(opts)
 	case "verdicts":
 		opts, _ := parseVerdictsArgs(args[1:])
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
@@ -215,6 +221,9 @@ func validArgs(args []string) bool {
 		return ok
 	case "prune":
 		_, ok := parsePruneArgs(args[1:])
+		return ok
+	case "seed":
+		_, ok := parseSeedArgs(args[1:])
 		return ok
 	}
 	return false
