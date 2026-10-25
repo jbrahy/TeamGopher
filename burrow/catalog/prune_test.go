@@ -130,6 +130,80 @@ func TestPruneAllCandidates(t *testing.T) {
 	}
 }
 
+// TestPruneCandidatesWithProvenance: a pruned candidate takes its provenance
+// rows with it (the foreign key cascades), and the kept renderings' provenance
+// stays. Deleting a function's renderings outright cascades the same way.
+func TestPruneCandidatesWithProvenance(t *testing.T) {
+	s, hash := storeWithFunction(t)
+	ctx := context.Background()
+	put := func(body, status string) int {
+		r := validRendering()
+		r.IntentHash, r.Body, r.Status = hash, body, status
+		if status != "verified" {
+			r.VerifiedAt = nil
+		}
+		v, err := putR(t, s, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, leaf := range []string{"l1", "l2"} {
+			if err := s.AddProvenance(ctx, hash, "go", v, Provenance{Project: "proj", RunID: "run", LeafID: leaf}, "store"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return v
+	}
+	provCount := func(version int) int {
+		t.Helper()
+		var n int
+		if err := s.pool.QueryRow(ctx,
+			`select count(*) from rendering_provenance where intent_hash = $1 and lang = 'go' and version = $2`,
+			hash, version).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	verified := put("served", "verified")
+	var cands []int
+	for _, b := range []string{"c1", "c2", "c3", "c4"} {
+		cands = append(cands, put(b, "candidate"))
+	}
+
+	if n, err := s.PruneAllCandidates(ctx, hash, 3); err != nil || n != 1 {
+		t.Fatalf("prune one function = %d, %v, want 1", n, err)
+	}
+	if n, err := s.PruneAllCandidates(ctx, "", 1); err != nil || n != 2 {
+		t.Fatalf("prune every function = %d, %v, want 2", n, err)
+	}
+	if got := versionsOf(t, s.pool, hash, "go", "candidate"); !equalInts(got, cands[3:]) {
+		t.Errorf("candidates = %v, want %v", got, cands[3:])
+	}
+	for _, v := range cands[:3] {
+		if n := provCount(v); n != 0 {
+			t.Errorf("pruned v%d keeps %d provenance rows", v, n)
+		}
+	}
+	for _, v := range []int{verified, cands[3]} {
+		if n := provCount(v); n != 2 {
+			t.Errorf("kept v%d has %d provenance rows, want 2", v, n)
+		}
+	}
+
+	for _, q := range []string{
+		`delete from renderings where intent_hash = $1`,
+		`delete from test_vectors where intent_hash = $1`,
+		`delete from functions where intent_hash = $1`,
+	} {
+		if _, err := s.pool.Exec(ctx, q, hash); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	var left int
+	if err := s.pool.QueryRow(ctx, `select count(*) from rendering_provenance`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("provenance rows left = %d, %v, want 0", left, err)
+	}
+}
+
 func TestPruneValidatedBeforeDB(t *testing.T) {
 	s := NewStore(nil)
 	ctx := context.Background()

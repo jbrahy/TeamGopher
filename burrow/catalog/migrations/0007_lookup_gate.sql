@@ -48,7 +48,7 @@ CREATE TABLE rendering_provenance (
     source      text        NOT NULL CHECK (source IN ('store','generate')),
     recorded_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (intent_hash, lang, version, project, run_id, leaf_id),
-    FOREIGN KEY (intent_hash, lang, version) REFERENCES renderings (intent_hash, lang, version)
+    FOREIGN KEY (intent_hash, lang, version) REFERENCES renderings (intent_hash, lang, version) ON DELETE CASCADE
 );
 CREATE INDEX rendering_provenance_recent_idx ON rendering_provenance (intent_hash, lang, version, recorded_at DESC);
 

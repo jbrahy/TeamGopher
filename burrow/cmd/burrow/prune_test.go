@@ -68,6 +68,14 @@ func TestRunPruneDB(t *testing.T) {
 		if err != nil {
 			t.Fatal("seed renderings failed")
 		}
+		// Every candidate has provenance, which a prune must delete with it.
+		_, err = admin.Exec(ctx,
+			`insert into `+schema+`.rendering_provenance (intent_hash, lang, version, project, run_id, leaf_id, source)
+			 select intent_hash, lang, version, 'proj', 'run', 'leaf', 'store'
+			 from `+schema+`.renderings where intent_hash like $1 || '%'`, key[strings.LastIndex(key, "@")+1:])
+		if err != nil {
+			t.Fatal("seed provenance failed")
+		}
 	}
 	retry, hmac := keys["../../contract/testdata/retry_a.json"], keys["../../examples/hmac/contract.json"]
 	seed(retry, 8)
@@ -87,6 +95,12 @@ func TestRunPruneDB(t *testing.T) {
 		if code != 0 || out != st.wantOut {
 			t.Errorf("%v: code %d out %q err %q, want %q", st.args, code, out, e, st.wantOut)
 		}
+	}
+	var orphans int
+	if err := admin.QueryRow(ctx, `select count(*) from `+schema+`.rendering_provenance p
+		where not exists (select 1 from `+schema+`.renderings r
+		                  where r.intent_hash = p.intent_hash and r.lang = p.lang and r.version = p.version)`).Scan(&orphans); err != nil || orphans != 0 {
+		t.Errorf("provenance rows without a rendering = %d, %v", orphans, err)
 	}
 }
 
