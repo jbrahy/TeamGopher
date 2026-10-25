@@ -253,6 +253,13 @@ func buildStdin(nonce string, suite vector.Suite) ([]byte, error) {
 	return b, nil
 }
 
+// Evaluate compares results to the suite in order and returns the behavior
+// hash and the failing vectors. It is the exported form of the comparison Verify
+// uses, for checking a body locally before it is stored.
+func Evaluate(suite vector.Suite, results []gocode.Result) (string, []VectorFailure, error) {
+	return evaluate(suite, results)
+}
+
 // evaluate compares results to the suite in order. It returns the behavior
 // hash and the failing vectors. A result count different from the vector
 // count is an error.

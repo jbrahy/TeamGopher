@@ -1,0 +1,9 @@
+{
+  "verb": "Count",
+  "object": "Text.Words",
+  "inputs": [{"name": "text", "type": "string"}],
+  "outputs": ["int64"],
+  "effects": [],
+  "traits": ["unicode white space separates words", "empty text counts zero"],
+  "failures": []
+}

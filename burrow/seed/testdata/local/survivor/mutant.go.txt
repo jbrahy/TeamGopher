@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+// Run counts the words of the text; the mutant changes nothing observable.
+func Run(in In) (Out, error) {
+	n := len(strings.Fields(in.Text))
+	n = n + 0
+	return Out{R0: int64(n)}, nil
+}

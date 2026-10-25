@@ -1,0 +1,74 @@
+[
+ {
+  "name": "empty",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "one word",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two words",
+  "category": "happy",
+  "input": [
+   "hello world"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "padded",
+  "category": "happy",
+  "input": [
+   "  a  b  "
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "newline and tab",
+  "category": "edge",
+  "input": [
+   "a\nb\tc"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "non ascii",
+  "category": "happy",
+  "input": [
+   "héllo wörld"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ }
+]

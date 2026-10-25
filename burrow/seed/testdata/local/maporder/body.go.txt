@@ -1,0 +1,14 @@
+package main
+
+// Run lists the distinct letters of the text in map order (nondeterministic on purpose).
+func Run(in In) (Out, error) {
+	seen := map[string]bool{}
+	for _, r := range in.Text {
+		seen[string(r)] = true
+	}
+	var out []string
+	for k := range seen {
+		out = append(out, k)
+	}
+	return Out{R0: out}, nil
+}
