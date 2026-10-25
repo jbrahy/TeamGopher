@@ -27,11 +27,15 @@ is 415 with code `invalid_request`.
 - A stored Go body must be shorter than 1 MiB (1048576 bytes).
 - A type string in a contract is at most 1024 bytes and nests at most 32 levels (`list`, `optional`, `map`, `record`); a longer or deeper one is 400.
 - Request JSON is strict: unknown fields, trailing data after the JSON object and a missing required field are 400.
-- Vectors: at most 1000 entries.
-- Duplicate keys in a JSON object are accepted and the last one wins, on every route (Go's decoder).
+- Vectors: at most 1000 entries on store and generate. A gate lookup takes at most 64 (see `POST /v1/lookup`
+  "Request caps").
+- Duplicate keys in a JSON object are accepted and the last one wins, on every route (Go's decoder). One exception:
+  inside a gate lookup's `vectors`, a duplicate key is 400.
 - `POST /v1/generate` adds: a contract of at most 16384 bytes (as re-encoded), input names and the verb matching
   `^[A-Za-z][A-Za-z0-9_]{0,63}$`, and `correlation` of 1 to 128 printable ASCII characters (see that section).
 - At most 4 stores run at once. A fifth gets 429.
+- At most 2 gate lookups (lookups with `vectors`) run at once. A third gets 429 `busy`, `too many gate lookups in
+  flight, retry later`, with `Retry-After: 30`.
 - At most 4 builds are held at once: one runs and three wait (one worker; at most one build uses the model and the
   database pool at a time). A build for a fifth distinct function and language gets 429 `busy`, `too many builds
   queued, retry later`, with `Retry-After: 30`. A repeat request for a build already waiting or running is not a new
@@ -50,15 +54,15 @@ Every non-2xx response has this shape:
 
 | Status | code | When | What to do |
 |---|---|---|---|
-| 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile; generate: a contract with effects, an input name or other contract word that is not a plain identifier, a missing or non-`go` `lang`, an empty `vectors` array, a bad `correlation`; confirm: a missing or malformed `suite_sha256` | fix the request, do not retry as is |
+| 400 | `invalid_request` | bad JSON, unknown or missing field, invalid contract, vectors or body, malformed or ambiguous key, a body that fails to compile; generate: a contract with effects, an input name or other contract word that is not a plain identifier, a missing or non-`go` `lang`, an empty `vectors` array, a bad `correlation`; confirm: a missing or malformed `suite_sha256`; lookup: vectors over a cap or invalid, `burrow`/`pin` problems, a non-`go` `lang` with vectors (see `POST /v1/lookup` "Errors"); store and generate: a malformed `provenance` (`provenance.<field> is invalid`) | fix the request, do not retry as is |
 | 401 | `unauthorized` | missing or wrong token | check the token file |
 | 404 | `not_found` | unknown route, unknown key, unknown build id, or a known key with no verified Go rendering (key endpoint) or no stored suite (vectors endpoint) | treat as a miss |
 | 405 | `invalid_request` | wrong method for a known path | fix the call |
 | 409 | `conflict` | generate: `a generate job for this function is running; retry when it ends` (vectors that differ from the running job's, or a job that just ended), or `vectors differ from the stored suite`; confirm: `stored vectors differ from suite_sha256; fetch them again`; build: `function has no verified go rendering to translate from` (store the Go body first); store: the function already has a different vector suite, or the stored suite was replaced while the body was being verified (`stored vectors changed during verification; retry`; nothing was stored as verified, resend the same request) | vectors are write-once: fetch the stored suite with `GET /v1/functions/{key}/vectors` and resubmit your body against it; if the function has no verified rendering, ask the operator to replace the suite (`burrow vectors --replace`) |
 | 413 | `invalid_request` | body over 4 MiB | send less |
 | 415 | `invalid_request` | wrong content type | send `application/json` |
-| 429 | `busy` | too many stores in flight (`too many stores in flight, retry later`) or too many builds or generate jobs queued (`too many builds queued, retry later`; builds and generates share one queue); carries `Retry-After: 30` | retry after 30 seconds |
-| 500 | `internal` | a bug (panic, or a matched function that vanished); message is generic | report with the `X-Request-Id` |
+| 429 | `busy` | too many stores in flight (`too many stores in flight, retry later`) or too many builds or generate jobs queued (`too many builds queued, retry later`; builds and generates share one queue) or two gate lookups already running (`too many gate lookups in flight, retry later`); carries `Retry-After: 30` | retry after 30 seconds |
+| 500 | `internal` | a bug (panic, or a matched function that vanished); message is generic; a gate lookup whose trail could not be stored (`the lookup trail could not be stored`) | report with the `X-Request-Id` |
 | 502 | `upstream` | embedder, LLM, sandbox (podman error, timeout, output too large) or database failure; message is always `upstream failure`, details only in the server log | retry with backoff (for example 5 s, 15 s, 45 s, then give up); a lookup that keeps failing is a miss |
 
 Requests with unusual paths such as `//` or `..` may get a 307 redirect with an empty body from the Go router.
@@ -85,77 +89,426 @@ GET /healthz
 
 ## POST /v1/lookup
 
-Request: `{"contract": <burrow-contract/v1 JSON>}`. The contract is parsed strictly (unknown fields rejected).
+One endpoint, two modes, chosen by the request:
 
+- **Gate mode** (`vectors` present): the requester sends its own test vectors. Every candidate function (the exact
+  intent key, up to 3 nominated by embedding, or one pinned bundle) is run in the sandbox against those vectors, and
+  the answer is `hit` (with a bundle) or `miss` (with a reason). Every answer carries a lookup trail, which Burrow
+  stores before it answers. This is the mode GopherMind uses for the 100 percent path.
+- **Legacy mode** (`vectors` absent or `null`): the exact intent key only, as before Phase 4g. No embedder, no
+  verifier, no sandbox run, never `similar`. A legacy hit was verified against the STORED suite, not against the
+  caller's vectors, so it is not the 100 percent path.
+
+### Request
+
+<!-- wire: lookup_request.json -->
 ```json
-{"contract":{
-  "verb":"Verify","object":"HMAC.Signature",
-  "inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"},{"name":"signature","type":"bytes"}],
-  "outputs":["bool"],"effects":[],"traits":["constant time","sha256"],"failures":["invalid_input"]}}
+{
+  "contract": {"verb":"Count","object":"Text.Words","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":[],"failures":[]},
+  "lang": "go",
+  "vectors": [{"name":"empty","category":"edge","input":[""],"expect":{"output":[0]}},{"input":["two words"],"expect":{"output":[2]}},{"input":[" "],"expect":{"output":[0]}}],
+  "burrow": "text/words/count@d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+  "pin": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7"
+}
 ```
 
-Response 200, a hit with a verified Go rendering:
+| field | required | meaning |
+|---|---|---|
+| `contract` | yes | a `burrow-contract/v1` object, parsed strictly (unknown fields are 400) |
+| `lang` | no | default `"go"`. With `vectors` it must be `"go"` (anything else, `""` included, is 400 `vectors require lang "go"`). Without `vectors` any registered language, as before |
+| `vectors` | no | absent or `null`: legacy mode. `[]` is 400. Otherwise 1 to 64 vectors (see below) |
+| `burrow` | no | a bundle id, as returned in an earlier hit. Only together with `pin`, and only with `vectors` |
+| `pin` | no | a bundle version, as returned in an earlier hit. Only together with `burrow`, and only with `vectors` |
 
+There is no `key` field: Burrow derives the intent key from the contract, and any unknown field, `key` included, is
+400.
+
+Vectors use the stored suite shape, with inputs and expected outputs in the REQUESTER contract's order:
+
+- `input`: an array with one JSON value per contract input.
+- `expect`: exactly one of `output` (an array with one value per contract output) or `failure` (a name listed in the
+  contract's `failures`).
+- `name`: optional. When absent it defaults to `v<index>` (0-based). Given names must be unique, and a default never
+  takes a name given explicitly: if vector 1 is named `v0`, the unnamed vector 0 becomes `v1` (the next free `v<n>`)
+  and later defaults continue after it. Names never appear in the trail; a failing vector is reported by its index.
+- `category`: optional. Default `failure` when `expect.failure` is set, else `happy`. When given it must be `happy`,
+  `edge` or `failure`.
+- Field names are exact and lowercase (`Input` is 400), and a duplicate key anywhere inside one vector is 400 (unlike
+  the rest of the API, where the last duplicate wins).
+- Values use the vector encoding of `POST /v1/store`: bytes as canonical padded standard base64, integers within plus
+  or minus 2^53, no `-0` for `int64`, no `float64` that overflows.
+- A contract with `failures` needs at least one failure vector (the suite rule of store).
+
+`burrow` and `pin` come from an import (copied from an archived hit, never written by a model). `burrow` must match
+`<intent path>@<64 lowercase hex>` and `pin` must match `bv1-<64 lowercase hex>`; anything else is 400.
+
+### Request caps
+
+Everything below is checked before any candidate is looked up or run; a violation is 400 `invalid_request` naming the
+first problem, and no trail is stored.
+
+- At most 64 vectors; at most 16384 bytes per vector (its JSON as sent); at most 262144 bytes (256 KiB) for the whole
+  `vectors` value. The request body as a whole is still capped at 4 MiB (413 above that).
+- Stored-size caps (a miss stores the contract and vectors as jsonb, so what the database would refuse is a 400 here,
+  never a 500 after the run):
+  - no string or object key anywhere in `vectors` may contain a NUL (`\u0000`), an unpaired UTF-16 surrogate escape
+    (`"\ud800"`) or invalid UTF-8;
+  - no number in `vectors` may be longer than 1024 characters when written in plain notation (`1e308` prints as 309
+    digits and is accepted; `1e-16384` is refused; every `float64` and `int64` value fits);
+  - the prepared vectors (defaults applied) must be at most 524288 bytes (512 KiB) as jsonb text;
+  - the contract must be at most 16384 bytes as jsonb text, and its intent path (object and verb) at most 512 bytes;
+  - the path of `burrow` must be at most 512 bytes.
+
+### Response 200, gate mode, hit
+
+<!-- wire: lookup_hit.json -->
 ```json
-{"outcome":"exact","key":"hmac/signature/validate@bc103e9a75b9",
- "contract":{"verb":"Verify","object":"HMAC.Signature","inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"},{"name":"signature","type":"bytes"}],"outputs":["bool"],"effects":[],"traits":["constant time","sha256"],"failures":["invalid_input"]},
- "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"},
- "considered":[],"eligible":true,"awaiting_confirmation":false}
+{
+  "gate": "vectors",
+  "result": "hit",
+  "reason": null,
+  "bundle": {
+    "id": "text/words/count@d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+    "version": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7",
+    "root": {"key":"text/words/count@d10b1d2a09aa","contract":{"verb":"Count","object":"Text.Words","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":[],"failures":[]},"lang":"go","rendering_version":1,"behavior_hash":"501553ae9e592e33ea72536ab25b2afe5e489be5e0d63b9090126ebabf30f62b","content_hash":"1e9cc2ba839ca1317c5cbc71ffda24f72049310293ff047dc81f1fa841a5e578"},
+    "files": [{"path":"body.go","role":"root","content":"package main\n\nimport \"unicode\"\n\nfunc Run(in In) (Out, error) {\n\tvar n int64\n\tinWord := false\n\tfor _, r := range in.Text {\n\t\tif unicode.IsSpace(r) {\n\t\t\tinWord = false\n\t\t} else if !inWord {\n\t\t\tinWord = true\n\t\t\tn++\n\t\t}\n\t}\n\treturn Out{R0: n}, nil\n}\n"},{"path":"types.go","role":"glue","content":"package main\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 int64\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return &failure{kind: kind} }\n"}],
+    "helpers": [],
+    "param_order": ["text"],
+    "input_map": [0],
+    "output_map": [0]
+  },
+  "trail": {
+    "id": 4711,
+    "request_id": "0123456789abcdef",
+    "key": "text/words/count@d10b1d2a09aa",
+    "key_hash": "d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+    "pinned": null,
+    "embedding": "used",
+    "candidates": [{"key":"text/words/count@d10b1d2a09aa","found_by":"exact","rank":0,"served":true,"type_gate":"pass","prefilter":"skipped","vector_gate":{"status":"pass","passed":3,"total":3,"first_failed":null,"error":null,"ms":412},"bundle_version":"bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7","body_bytes":245}],
+    "cross_check": null,
+    "verdict": {"result":"hit","reason":null,"chosen":"text/words/count@d10b1d2a09aa","rule":"only_pass"},
+    "ms": 1830
+  },
+  "outcome": "exact",
+  "key": "text/words/count@d10b1d2a09aa",
+  "contract": {"verb":"Count","object":"Text.Words","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":[],"failures":[]},
+  "rendering": {"lang":"go","version":1,"body":"package main\n\nimport \"unicode\"\n\nfunc Run(in In) (Out, error) {\n\tvar n int64\n\tinWord := false\n\tfor _, r := range in.Text {\n\t\tif unicode.IsSpace(r) {\n\t\t\tinWord = false\n\t\t} else if !inWord {\n\t\t\tinWord = true\n\t\t\tn++\n\t\t}\n\t}\n\treturn Out{R0: n}, nil\n}\n","behavior_hash":"501553ae9e592e33ea72536ab25b2afe5e489be5e0d63b9090126ebabf30f62b","content_hash":"1e9cc2ba839ca1317c5cbc71ffda24f72049310293ff047dc81f1fa841a5e578","verified_at":"2026-10-25T18:30:00Z"},
+  "considered": ["text/words/count@d10b1d2a09aa"],
+  "eligible": true,
+  "awaiting_confirmation": false
+}
 ```
 
-- `outcome` is `exact` (same intent key), `similar` (a near match the verifier approved) or `none`.
-- For `none`, `key`, `contract` and `rendering` are `null` and `considered` lists the candidate keys that were checked.
-- The request may carry an optional `"lang"` (default `"go"`; an empty string or an unregistered language is 400,
-  `unknown language "<lang>"`). `rendering` is the served rendering in that language.
-- `rendering` is `null` when the function is known but has no verified rendering in the requested language. Treat it as a miss.
-- `considered` is always an array, never `null`.
+The bundle:
+
+- `bundle.id` is `<intent path>@<full 64 hex intent hash>` of the root function.
+- `bundle.version` is `"bv1-"` followed by the lowercase hex sha256 of the UTF-8 text
+  `"burrow-bundle/v1\nroot go <content_hash>\n"`, where `<content_hash>` is `bundle.root.content_hash` (the sha256 hex
+  of the stored body). Phase 4h appends one line `"helper <helper bundle version>\n"` per helper, in byte order. With
+  no helpers the text is exactly the one above, so every Phase 4g version stays valid in 4h. No column stores it; it
+  is computed from the served rendering's content hash.
+- `bundle.root` describes the stored function: its key, its STORED contract, `lang` (always `go`), the rendering
+  version, the behavior hash and the content hash.
+- `bundle.files` holds exactly two files in Phase 4g: `{"path":"body.go","role":"root"}`, the stored body verbatim
+  (`package main`, declaring `Run(in In) (Out, error)`), and `{"path":"types.go","role":"glue"}`, the declarations the
+  body needs (`In`, `Out`, `Fail`, the `Fail*` failure constants) generated from the STORED contract by the same
+  generator the sandbox uses. The harness `main.go` and `go.mod` are not returned. The glue is derived from the root
+  contract, so it does not change the bundle version.
+- `bundle.helpers` is always `[]` in Phase 4g.
+- `bundle.param_order`, `bundle.input_map` and `bundle.output_map`: see "Calling a hit" below.
+
+The legacy fields describe the winner: `key`, `contract` (the stored contract, the same as `bundle.root.contract`) and
+`rendering` (the served Go rendering, whose `body` equals `files[0].content`). `outcome` is `exact` when the winner is
+the exact-key candidate, or a pinned candidate with the requester's own key, else `similar`. `considered` lists every
+candidate key in trail order. `eligible` is `true` for every answer except a `not_eligible` miss.
+`awaiting_confirmation` keeps its meaning (the exact-key function's only body waits for a model suite to be
+confirmed); it can be `true` on a gate hit (another function passed) and on a gate miss.
+
+### Calling a hit: the parameter mapping
+
+The intent key ignores input names, input order and output order, so the stored function can take its parameters in
+another order, with types in another order, than the requester asked for. Call it like this:
+
+- Call the root with the stored parameter order, `bundle.param_order` (the stored contract's input names in stored
+  order).
+- `bundle.input_map[i]` is the index in the REQUESTER's `contract.inputs` of the value to pass as stored input `i`.
+- `bundle.output_map[i]` is the index in the REQUESTER's `contract.outputs` that stored output `i` corresponds to.
+
+Both maps are permutations. They are the exact mapping the vector gate used to run the requester's vectors against the
+stored function, so a hit is proven under that mapping and no other. Do not map by name: names can differ, and the
+mapping may have been found by position or by type.
+
+How Burrow finds the mapping (a candidate with no unambiguous mapping fails the type gate with `params`): inputs by
+name (case-insensitive) when the requester's and the stored name sets are equal; else by position when the types
+match position by position; else by type when every input type is distinct. Outputs by position, else by distinct
+type.
+
+Failure names are compared lowercased and trimmed: the requester's failure-name set must equal the stored contract's
+under that normalization, else the candidate fails the type gate with `failures`. A requester vector that expects
+`{"failure":"Invalid_Input"}` is checked against the stored failure that normalizes to the same name.
+
+### Response 200, gate mode, miss
+
+<!-- wire: lookup_miss.json -->
+```json
+{
+  "gate": "vectors",
+  "result": "miss",
+  "reason": "all_failed",
+  "bundle": null,
+  "trail": {
+    "id": 4712,
+    "request_id": "fedcba9876543210",
+    "key": "text/words/count@d10b1d2a09aa",
+    "key_hash": "d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+    "pinned": null,
+    "embedding": "used",
+    "candidates": [{"key":"text/words/count@d10b1d2a09aa","found_by":"exact","rank":0,"served":true,"type_gate":"pass","prefilter":"skipped","vector_gate":{"status":"fail","passed":2,"total":3,"first_failed":1,"error":null,"ms":398},"bundle_version":null,"body_bytes":null},{"key":"string/whitespace/trim@58ab01cd9e22","found_by":"embedding","rank":1,"served":true,"type_gate":"signature","prefilter":"skipped","vector_gate":{"status":"skipped","passed":0,"total":0,"first_failed":null,"error":null,"ms":0},"bundle_version":null,"body_bytes":null}],
+    "cross_check": null,
+    "verdict": {"result":"miss","reason":"all_failed","chosen":null,"rule":null},
+    "ms": 905
+  },
+  "outcome": "none",
+  "key": null,
+  "contract": null,
+  "rendering": null,
+  "considered": ["text/words/count@d10b1d2a09aa","string/whitespace/trim@58ab01cd9e22"],
+  "eligible": true,
+  "awaiting_confirmation": false
+}
+```
+
+`reason` is exactly one of:
+
+| reason | when |
+|---|---|
+| `not_eligible` | the requester's contract has a non-empty `effects` list; nothing is looked up or run (`eligible` false, a trail with no candidates) |
+| `no_candidate` | no candidate reached the vector gate: none found, none served, every one failed the type gate (or was removed by the pre-filter), or the pinned bundle does not resolve to the currently served rendering |
+| `all_failed` | at least one candidate reached the vector gate and none passed every vector (a run that timed out or could not run counts as not passed) |
+| `ambiguous` | two or more candidates passed and the cross-check found a disagreement or could not complete, or one candidate passed while another could not be decided (its vector gate run timed out, hit the budget or failed in the sandbox) |
+
+### How a gate lookup decides
+
+1. **Candidates.** With `burrow`/`pin`: only the pinned candidate, and only when `pin` equals the bundle version of the
+   function's currently served Go rendering (a superseded, retired or unconfirmed version is `no_candidate`, with
+   `pinned.resolved` false). Otherwise the exact intent key (if stored), then the embedding's nearest functions with a
+   served Go rendering, the exact key removed, at most 3 kept: at most 4 candidates.
+2. **Served gate.** A candidate with no served Go rendering (an unconfirmed model suite, only candidate or retired
+   renderings) is listed with `served` false and goes no further. Requester vectors never unlock an unserved function.
+3. **Type gate.** Stored effects must be empty, the sorted input and output types must equal the requester's, the
+   failure-name sets must be equal, and a parameter mapping must exist (see above).
+4. **Pre-filter** (embedding candidates only, OFF on the service): a model check that can only remove a candidate,
+   never accept one. It is enabled only by `burrow lookup --prefilter` on the box.
+5. **Vector gate.** The requester's vectors are mapped into the candidate's stored order and run in the sandbox in one
+   harness run per candidate (expectations never reach the sandbox). Every vector must pass.
+6. **Cross-check.** When two or more candidates pass, each runs once on the same 200 inputs generated from the
+   requester's input types (generator `gen/v1`, seed derived from the requester's key hash, recorded in the trail),
+   and their outputs are compared per input in the requester's output order. Any disagreement, or any error result,
+   is `ambiguous`.
+7. **Decision.** One pass and nothing undecided: hit (`only_pass`). Several passes that agree: the exact-key candidate
+   if it is among them (`exact_preferred`), else the smallest bundle (`smallest_bundle`: fewest body bytes, then key,
+   then rendering version). The exact-key preference differs from shared spec 6.2 step 5, which says smallest bundle:
+   if the cross-check missed a real difference, the exact key is the function the requester's contract named, so the
+   preference can only remove false accepts.
+8. **Trail.** The answer is stored as a trail row before it is returned; if that write fails the answer is 500 and is
+   never returned without its record.
+
+**The guarantee and its limit.** No path returns a body that did not pass the requester's vectors, and two passing
+candidates that disagree on the cross-check are never resolved by picking one. The guarantee holds over the
+candidates the gate is shown: the exact key plus at most 3 embedding nominees. If unrelated functions with the
+requester's signature crowd the true near-twin out of those 3 slots, a function the requester's vectors do not rule
+out can be returned without the cross-check ever seeing the twin. This catalog-crowding finding is open with John
+(with a worst-case nominee order the adversarial catalog shows false accepts locally; with the real embedder it is
+measured on the box). Strong requester vectors are the defense: a vector that tells the twins apart turns a
+wrong hit into a miss.
+
+### The trail
+
+Returned in `trail` in gate mode (it is `null` in legacy mode) and stored in `lookup_trails.trail`; at most 64 KiB.
+The hit and miss examples above show trails. A miss with a cross-check:
+
+<!-- wire: trail_cross_check.json -->
+```json
+{
+  "id": 4713,
+  "request_id": "0123456789abcdef",
+  "key": "text/words/count@d10b1d2a09aa",
+  "key_hash": "d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+  "pinned": null,
+  "embedding": "used",
+  "candidates": [
+    {"key":"text/words/count@d10b1d2a09aa","found_by":"exact","rank":0,"served":true,"type_gate":"pass","prefilter":"skipped","vector_gate":{"status":"pass","passed":3,"total":3,"first_failed":null,"error":null,"ms":412},"bundle_version":"bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7","body_bytes":245},
+    {"key":"string/whitespace/trim@58ab01cd9e22","found_by":"embedding","rank":1,"served":true,"type_gate":"pass","prefilter":"skipped","vector_gate":{"status":"pass","passed":3,"total":3,"first_failed":null,"error":null,"ms":412},"bundle_version":"bv1-000000000000000000000000000000000000000000000000000000000000beef","body_bytes":301}
+  ],
+  "cross_check": {"generator":"gen/v1","seed":"0123456789abcdef","inputs":200,"candidates":["text/words/count@d10b1d2a09aa","string/whitespace/trim@58ab01cd9e22"],"status":"disagree","first_disagreement":17,"error":null},
+  "verdict": {"result":"miss","reason":"ambiguous","chosen":null,"rule":null},
+  "ms": 2210
+}
+```
+
+A pinned lookup whose pin does not resolve:
+
+<!-- wire: trail_pinned.json -->
+```json
+{
+  "id": 4714,
+  "request_id": "0123456789abcdef",
+  "key": "text/words/count@d10b1d2a09aa",
+  "key_hash": "d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+  "pinned": {"id":"text/words/count@d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f","version":"bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce8","resolved":false},
+  "embedding": "skipped",
+  "candidates": [],
+  "cross_check": null,
+  "verdict": {"result":"miss","reason":"no_candidate","chosen":null,"rule":null},
+  "ms": 3
+}
+```
+
+- `id` is the stored row id; `request_id` equals the response's `X-Request-Id`. `key` and `key_hash` are the
+  REQUESTER's intent key.
+- `pinned`: `null`, or `{"id","version","resolved"}` with `resolved` true when the pin named the served rendering.
+- `embedding`: `used`, `skipped` (pinned and `not_eligible` lookups) or `unavailable` (no embedder configured, CLI or
+  test only; production always has one, and an embedder failure is a 502, never a partial candidate set).
+- Per candidate: `found_by` is `exact`, `embedding` or `pinned`; `rank` is 0 for exact and pinned, 1 to 3 for
+  embedding. `served` is false when the function has no served Go rendering; every later field is then `skipped`.
+  `type_gate` is `pass`, `effects` (stored effects not empty), `signature` (sorted input or output types differ),
+  `failures` (failure-name sets differ), `params` (no unambiguous parameter mapping) or `skipped`. `prefilter` is
+  `skipped`, `pass`, `reject` (removed before the vector gate) or `error` (the model failed; the candidate proceeds).
+- `vector_gate.status` is `pass`, `fail`, `error` or `skipped`. `passed` and `total` count the requester's vectors.
+  `first_failed` is the 0-based index of the first failing REQUESTER vector (the only per-vector detail returned).
+  `error` is `null` or one of `timeout`, `sandbox`, `compile`, `harness`, `budget`. A lint or generate failure of
+  the stored body (`compile`, found before any run) counts as failed for the reason; a compile failure reported by the
+  sandbox (also `compile`) and the other errors leave the candidate undecided. `ms` is the candidate's wall time.
+- `bundle_version` and `body_bytes` are set only for candidates that passed the vector gate.
+- `cross_check` is `null` unless two or more candidates passed (and none was undecided); else `generator` (`gen/v1`),
+  `seed` (16 hex), `inputs` (200), `candidates` (the passing keys), `status` (`agree`, `disagree` or `error`),
+  `first_disagreement` (input index or `null`) and `error` (`null`, `timeout`, `sandbox`, `harness` or `budget`).
+- `verdict`: `result`, `reason` (`null` for a hit), `chosen` (the winner's key or `null`) and `rule` (`only_pass`,
+  `exact_preferred` or `smallest_bundle` for a hit, `null` for a miss).
+- `ms` is the lookup's total time.
+- The trail never contains an input, output or expected value, or a body. Apart from the requester's key it holds
+  keys, statuses, counts, indexes, hashes, the seed and timings.
+
+What is stored: every gate answer becomes one `lookup_trails` row. A miss also keeps the requester's contract and
+prepared vectors (the miss log, view `miss_log`); a hit keeps neither. Two cases store nothing: a request refused with
+400 (it is not a lookup) and a request cancelled while the engine runs (the client went away; no answer, no trail).
+Retention is manual: `burrow prune --trails --older-than <days>` (30 days minimum, see `docs/deploy.md`).
+
+### Response 200, legacy mode (no `vectors`)
+
+<!-- wire: lookup_legacy.json -->
+```json
+{
+  "gate": "legacy",
+  "result": null,
+  "reason": null,
+  "bundle": null,
+  "trail": null,
+  "outcome": "exact",
+  "key": "text/words/count@d10b1d2a09aa",
+  "contract": {"verb":"Count","object":"Text.Words","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":[],"failures":[]},
+  "rendering": {"lang":"go","version":1,"body":"package main\n\nimport \"unicode\"\n\nfunc Run(in In) (Out, error) {\n\tvar n int64\n\tinWord := false\n\tfor _, r := range in.Text {\n\t\tif unicode.IsSpace(r) {\n\t\t\tinWord = false\n\t\t} else if !inWord {\n\t\t\tinWord = true\n\t\t\tn++\n\t\t}\n\t}\n\treturn Out{R0: n}, nil\n}\n","behavior_hash":"501553ae9e592e33ea72536ab25b2afe5e489be5e0d63b9090126ebabf30f62b","content_hash":"1e9cc2ba839ca1317c5cbc71ffda24f72049310293ff047dc81f1fa841a5e578","verified_at":"2026-10-25T18:30:00Z"},
+  "considered": [],
+  "eligible": true,
+  "awaiting_confirmation": false
+}
+```
+
+The fields before Phase 4g, unchanged, plus `"gate":"legacy"` and `result`, `reason`, `bundle` and `trail` set to
+`null`. A miss:
+
+```json
+{"gate":"legacy","result":null,"reason":null,"bundle":null,"trail":null,"outcome":"none","key":null,"contract":null,"rendering":null,"considered":[],"eligible":true,"awaiting_confirmation":false}
+```
+
+- `outcome` is `exact` (the same intent key is stored) or `none`. The legacy mode never runs the embedder or the
+  verifier, so it never answers `similar`, and `considered` is always `[]`.
+- `rendering` is the served rendering in `lang` (default `"go"`; an empty string or an unregistered language is 400,
+  `unknown language "<lang>"`). It is `null` when the function is known but has no verified rendering in that
+  language. Treat that as a miss.
 - `awaiting_confirmation` is always present. It is `true` only for a hit in `go` with `rendering: null` when a body
   that Burrow generated exists but its model-written test vectors are not confirmed yet (see "Trust model for
   generated code"). Such a body is never returned. `false` in every other case.
 - `verified_at` is RFC 3339 in UTC with `Z`.
 - `eligible` is `false` when the queried or the stored contract has a non-empty `effects` list. It is informational:
-  lookups are never blocked.
+  legacy lookups are never blocked.
 - A non-Go rendering is never needed for a pure Go leaf: eligibility (`eligible`, `origin`) depends on the contract's
-  effects only, as before, and a Go rendering alone is enough to reuse. Ask for another language only when the caller
-  needs it, and start `POST /v1/build` when `rendering` is `null` for it.
-- Candidates (renderings whose vectors failed) are never returned by lookup. A function is embedded, and so found by
-  similarity, only once it has a verified rendering in some language: a function with only candidates is neither
-  embedded nor offered as a similar match (an exact key hit still finds it, with `rendering: null`).
+  effects only, and a Go rendering alone is enough to reuse. Ask for another language only when the caller needs it,
+  and start `POST /v1/build` when `rendering` is `null` for it.
+- Candidates (renderings whose vectors failed) are never returned.
 - `rendering` is the served rendering: the FIRST verified body for the function and language. A later passing body
   that differs is stored as verified but not served until a promotion step exists (Phase 6).
-
-```json
-{"outcome":"none","key":null,"contract":null,"rendering":null,"considered":["hmac/signature/validate@bc103e9a75b9"],"eligible":true,"awaiting_confirmation":false}
-```
 
 ### Use the stored contract's parameter order
 
 The intent key ignores both the order of `inputs` and the order of `outputs` (`Canonical()` sorts them). After a
-hit, the stored rendering takes its inputs and returns its outputs in the order of the STORED contract in the
-response, which can differ from the order you asked with. Call the rendering with the stored `contract.inputs`
-order and read results in the stored `contract.outputs` order.
+legacy hit, call the rendering with the stored `contract.inputs` order and read results in the stored
+`contract.outputs` order, which can differ from the order you asked with. After a gate hit, use `bundle.param_order`,
+`bundle.input_map` and `bundle.output_map` (see "Calling a hit").
+
+### Errors
+
+Envelope and status codes as in the error table. For lookups:
+
+- 400 `invalid_request`: vectors that fail validation (the message names the first problem, for example
+  `vectors has 65 vectors, the limit is 64`), any request cap above, `vectors: []`, `burrow` without `pin` or the
+  reverse (`burrow and pin must be given together`), `burrow`/`pin` without `vectors` (`burrow and pin require
+  vectors`), a malformed bundle id or version, `lang` other than `go` with vectors, an invalid contract.
+- 413: a request body over 4 MiB.
+- 429 `busy`, `too many gate lookups in flight, retry later`, with `Retry-After: 30`: two gate lookups are already
+  running. Keep at most 2 gate lookups in flight and back off by `Retry-After`. Legacy lookups are not limited this
+  way.
+- 500 `internal`, `the lookup trail could not be stored`: the answer is never returned without its record. A 500
+  `internal error` can also follow a hit whose bundle files could not be built after the trail was stored; that trail
+  then says `hit` for an answer the caller never got (near-unreachable: the same body was linted and generated from
+  the same contract moments before).
+- 502 `upstream`: the embedder failed (no partial candidate set is ever judged), a database failure, a served body
+  whose sha256 is not its content hash, the handler's 6 minute limit, or the engine built a trail over 64 KiB (after
+  the request caps only catalog keys longer than a request may carry can cause that, so it is catalog state, not a bad
+  request).
+
+### Timing and concurrency (gate mode)
+
+- At most 2 gate lookups run at once; a third is 429 at once. Gate lookups do not go through the build queue.
+- Each sandbox run has a 30 s limit. All sandbox work of one lookup, including waits for the host-wide sandbox lock
+  (shared with stores and builds), shares a 200 s budget; a candidate that runs out of budget is undecided
+  (`budget`). At most 8 sandbox runs per lookup (4 vector gate runs plus 4 cross-check runs).
+- The embedder call (one call, cut off after 30 s by the embedder client) comes before the budget. The pre-filter is off on the service; on the CLI
+  (`--prefilter`) its model calls also run outside the budget.
+- Worst case stays inside the 6 minute handler limit. A typical warm lookup takes a few seconds (a warm Go compile and
+  run in the sandbox is about 0.3 s; a cold one about 18 s). Give gate lookups a client timeout of at least 6 minutes.
 
 ### The `origin` mapping for GopherMind
 
-| Situation | origin |
+| Answer | origin |
 |---|---|
-| `exact` or `similar`, and `rendering` is not null | `reused` |
-| `none`, or a hit with `rendering: null` (including a hit with `awaiting_confirmation: true`) | `lookup_missed` |
-| the contract has a non-empty `effects` list (`eligible: false`) | `not_eligible` |
+| gate `hit` (even with `awaiting_confirmation: true`: the exact-key function waits for a model suite while another function passed the requester's vectors) | `reused` |
+| gate `miss` with reason `not_eligible` | `not_eligible` |
+| any other gate `miss` (`no_candidate`, `all_failed`, `ambiguous`) | `lookup_missed` |
+| legacy: the contract has a non-empty `effects` list (`eligible: false`) | `not_eligible` |
+| legacy: `exact` with a rendering and `awaiting_confirmation: false` | `reused` |
+| legacy: `none`, or a hit with `rendering: null` (including `awaiting_confirmation: true`) | `lookup_missed` |
+
+Legacy answers are not the 100 percent path: a legacy hit was verified against the stored suite, not against the
+caller's vectors. For an eligible leaf with vectors, use the gate mode.
 
 ## POST /v1/store
 
 Request: the contract, a positional vector suite and the body as one JSON string. An optional `"lang"` names the body's language (default `"go"`; empty or unregistered is 400).
+An optional `"provenance"` names who stored it (see "Provenance" below).
 
 ```json
-{"contract":{...},"vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":["CwsLCwsLCwsLCwsLCwsLCwsLCws=","SGkgVGhlcmU=","sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="],"expect":{"output":[true]}}],
- "body":"package main\n\nfunc Run(in In) (Out, error) {\n\t...\n}\n"}
+{"contract":{"verb":"Verify","object":"HMAC.Signature","inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"},{"name":"signature","type":"bytes"}],"outputs":["bool"],"effects":[],"traits":["constant time","sha256"],"failures":["invalid_input"]},
+ "vectors":[{"name":"rfc4231 case 1 valid","category":"happy","input":["CwsLCwsLCwsLCwsLCwsLCwsLCws=","SGkgVGhlcmU=","sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="],"expect":{"output":[true]}}],
+ "body":"package main\n\nfunc Run(in In) (Out, error) {\n\t...\n}\n",
+ "provenance":{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}}
 ```
 
 Response 200 (verified):
 
 ```json
-{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"reused":false,"served":true,"failures":[]}
+{"key":"hmac/signature/validate@bc103e9a75b9","created":true,"status":"verified","version":1,"behavior":"0123456789ab","embedded":true,"reused":false,"served":true,"failures":[],
+ "provenance":{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}}
 ```
 
 A body that fails some vectors is a normal 200 with `status` `candidate` and up to 10 failures (texts capped at 200
@@ -164,7 +517,7 @@ verified rendering:
 
 ```json
 {"key":"hmac/signature/validate@bc103e9a75b9","created":false,"status":"candidate","version":2,"behavior":"","embedded":false,"reused":false,"served":false,
- "failures":[{"vector":"rfc4231 case 1 valid","expected":"true","actual":"false"}]}
+ "failures":[{"vector":"rfc4231 case 1 valid","expected":"true","actual":"false"}],"provenance":null}
 ```
 
 `embedded: false` on a verified store means the embedder failed; the function is stored and verified but will not
@@ -188,7 +541,7 @@ body that passes every vector but behaves differently is a normal 200 candidate 
 `{"vector":"(behavior)","expected":"<12 hex>","actual":"<12 hex>"}`. A function with no verified Go rendering is 409
 `conflict`, `function has no verified go rendering; store the go body first`, and nothing is stored.
 
-Errors: 400 for an invalid contract, vectors or body (including a compile failure), 409 when vectors differ from the
+Errors: 400 for an invalid contract, vectors, body (including a compile failure) or provenance, 409 when vectors differ from the
 stored suite (see the 409 row above for how to recover) or a non-Go store has no Go reference, 429 when busy, 502 for upstream failures.
 
 A store that is rejected with 400 for its body (compile failure, forbidden import, wrong `Run` signature) or for its
@@ -203,6 +556,28 @@ stays the served v1, and this store's own body is stored as the next version wit
 sends a different suite supersedes it: the suite becomes the caller's, every rendering of the function in every
 language is retired (status `retired`, not deleted) and the stored body is verified against the new suite. A
 suite that is confirmed, or came from a caller, is fixed: a different one is 409 as above.
+
+### Provenance
+
+`POST /v1/store` and `POST /v1/generate` accept an optional `"provenance"` object naming who stored the function:
+
+<!-- wire: provenance.json -->
+```json
+{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}
+```
+
+- All three fields are required when the object is present; absent or `null` means none. Unknown fields inside it are
+  400.
+- `project` and `leaf_id` match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; `run_id` matches `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`
+  (no `@`, so `<project>@<runid>` stays parseable). A violation is 400 `provenance.<field> is invalid`, checked before
+  anything is written.
+- Provenance never changes acceptance: a store is accepted or refused exactly as without it.
+- The store response echoes the object (`null` when none was sent). It is recorded for the resulting rendering
+  version, whether verified, reused or candidate (a reused body adds a record to the existing version; the same
+  three values for the same version are recorded once).
+- `GET /v1/functions/{key}/{lang}` returns the newest 20 records of the served rendering in `provenance`;
+  `POST /v1/generate` and `GET /v1/builds/{id}` echo the job's provenance (see those sections).
+- Provenance values are never logged.
 
 ### Pure-leaf eligibility (what the Go plug-in accepts)
 
@@ -261,10 +636,10 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
   server marks every build of origin `http` that is still `queued` or `running` as failed with class `interrupted`
   (a crash or restart lost it), so a second live instance would have its builds failed. A graceful shutdown (SIGINT
   or SIGTERM) cancels the running build and fails the waiting ones with class `canceled`.
-- The model slot is shared: while a build translates, lookup verification waits for the model, and the other way
-  round. A lookup whose similar path needs a verification therefore waits for the slot and can wait up to about 300
-  seconds while a translation holds it. With builds enabled, give lookups a client timeout of at least 6 minutes (the
-  server's own request limit), or look up with exact keys, which never use the model.
+- The model slot is shared between builds and generate jobs. Since Phase 4g no HTTP lookup uses the model: the
+  legacy mode is exact key only and the gate's pre-filter is off on the service. A gate lookup can still wait for the
+  host-wide sandbox lock while a build or store runs its sandbox (counted against the lookup's 200 s budget), so give
+  gate lookups a client timeout of at least 6 minutes (the server's own request limit).
 - A duplicate `POST /v1/build` that lands just after the build ended but before its slot was released reports the
   row's real state: a verified build answers 200 with the rendering, a failed one 202 with `"status":"failed"` and the
   same id.
@@ -284,6 +659,7 @@ required field are 400; a duplicate key is accepted and the last one wins:
 | `lang` | yes | must be `"go"`; anything else is 400 `only go can be generated` |
 | `vectors` | no | a vector suite, the same format as `POST /v1/store`. Omitted or `null`: Burrow proposes a suite. `[]` is 400 |
 | `correlation` | no | your own label for the job, 1 to 128 printable ASCII characters (`!` to `~`, no spaces). Echoed in responses and kept on the job, never logged. The value of the first POST stays with the job |
+| `provenance` | no | who asked, as on `POST /v1/store` (see "Provenance" there). Echoed in every generate response (`null` when none was sent), stored on a new job and shown by `GET /v1/builds/{id}`, and recorded for the rendering the job stores (source `generate`); a 200 `verified` answer also records it on the served version. Full-queue and `unconfirmed` answers record none |
 
 ```json
 {"contract":{"verb":"Clamp","object":"Number.Range","inputs":[{"name":"value","type":"int64"},{"name":"low","type":"int64"},{"name":"high","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["inclusive bounds","low above high is invalid input"],"failures":["invalid_input"]},
@@ -292,7 +668,8 @@ required field are 400; a duplicate key is accepted and the last one wins:
   {"name":"inside","category":"happy","input":[5,0,10],"expect":{"output":[5]}},
   {"name":"below","category":"edge","input":[-3,0,10],"expect":{"output":[0]}},
   {"name":"low above high","category":"failure","input":[1,10,0],"expect":{"failure":"invalid_input"}}],
- "correlation":"gm-42/leaf-7"}
+ "correlation":"gm-42/leaf-7",
+ "provenance":{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}}
 ```
 
 ### Validation
@@ -322,11 +699,11 @@ is stored already (`caller`, or `model` for an earlier model-written suite) and 
 one; the job row gets it when the suite is settled, so read it from `GET /v1/builds/{id}`:
 
 ```json
-{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"queued","vectors_source":"caller","rendering":null,"correlation":"gm-42/leaf-7"}
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"queued","vectors_source":"caller","rendering":null,"correlation":"gm-42/leaf-7","provenance":{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}}
 ```
 
 ```json
-{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"running","vectors_source":null,"rendering":null,"correlation":null}
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"running","vectors_source":null,"rendering":null,"correlation":null,"provenance":null}
 ```
 
 200 with `status` `verified`: the function already has a served Go rendering (or the repeated POST found the job just
@@ -335,7 +712,7 @@ verified). `id` is `null`, nothing was queued, and `rendering` is the served bod
 ```json
 {"id":null,"key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"verified","vectors_source":"caller",
  "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-25T18:30:00Z"},
- "correlation":null}
+ "correlation":null,"provenance":null}
 ```
 
 200 with `status` `unconfirmed`: a body exists that passed only a model-written suite that nobody has confirmed. There is
@@ -343,7 +720,7 @@ never a body in this answer. `id` is the latest unconfirmed job (or `null` if no
 send a different one (see "Trust model for generated code"); sending the same request again changes nothing:
 
 ```json
-{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"unconfirmed","vectors_source":"model","rendering":null,"correlation":"gm-42/leaf-7"}
+{"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","kind":"generate","status":"unconfirmed","vectors_source":"model","rendering":null,"correlation":"gm-42/leaf-7","provenance":null}
 ```
 
 Errors (envelope as above):
@@ -389,7 +766,7 @@ map-order effects. Bodies stored with `POST /v1/store` keep the older, wider imp
   seconds on the shared model. The worst case is about 41 minutes of the 45 minute budget; waiting for the model slot or the
   build lock counts against the 45 minutes, and a job that passes the budget ends `failed` with class `canceled`.
 - Generate jobs and translate builds share one queue of 4 held jobs and one worker. A burst of generates delays builds and
-  the other way round. The model slot is shared with lookup verification too (see the note under `POST /v1/build`).
+  the other way round. HTTP lookups do not use the model (see the note under `POST /v1/build`).
 - Poll as described under `GET /v1/builds/{id}`: every 10 seconds, until `verified`, `unconfirmed` or `failed`, with a
   client-side cap of about 185 minutes.
 
@@ -402,13 +779,13 @@ It reports translate builds and generate jobs alike.
 {"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"running",
  "attempts":1,"error":null,"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":null,
  "kind":"translate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,
- "history":[{"attempt":1,"status":"candidate","duration_ms":81234}]}
+ "history":[{"attempt":1,"status":"candidate","duration_ms":81234}],"provenance":null}
 ```
 
 ```json
 {"id":"0123456789abcdef0123456789abcdef","key":"hmac/signature/validate@bc103e9a75b9","lang":"python","status":"failed",
  "attempts":4,"error":{"class":"attempts_exhausted"},"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":"2026-10-25T18:41:12Z",
- "kind":"translate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,"history":[]}
+ "kind":"translate","vectors_source":null,"vectors_proposed":null,"vectors_accepted":null,"correlation":null,"history":[],"provenance":null}
 ```
 
 A generate job that ended `unconfirmed` (no body is shown):
@@ -417,7 +794,8 @@ A generate job that ended `unconfirmed` (no body is shown):
 {"id":"0123456789abcdef0123456789abcdef","key":"number/range/clamp@4dc240937753","lang":"go","status":"unconfirmed",
  "attempts":2,"error":null,"rendering":null,"created_at":"2026-10-25T18:30:00Z","finished_at":"2026-10-25T18:36:40Z",
  "kind":"generate","vectors_source":"model","vectors_proposed":7,"vectors_accepted":6,"correlation":"gm-42/leaf-7",
- "history":[{"attempt":1,"status":"candidate","duration_ms":81234},{"attempt":2,"status":"verified","duration_ms":5000}]}
+ "history":[{"attempt":1,"status":"candidate","duration_ms":81234},{"attempt":2,"status":"verified","duration_ms":5000}],
+ "provenance":{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12"}}
 ```
 
 - `status` is `queued`, `running`, `verified`, `unconfirmed` or `failed`. `unconfirmed` only occurs for generate jobs.
@@ -434,6 +812,8 @@ A generate job that ended `unconfirmed` (no body is shown):
   `vectors_proposed` and `vectors_accepted` are set only when the proposer ran: how many vectors the model proposed and
   how many Burrow kept after its own checks (at most 12 proposed; the job ends `no_vectors` unless at least 3 are accepted, at least one expecting an output, and at least one failure vector when the contract lists failures).
 - `correlation` is the string sent with `POST /v1/generate`, or `null`.
+- `provenance` is the provenance stored with a generate job (`{"project","run_id","leaf_id"}`), or `null` for translate
+  builds and for jobs started without one.
 - `history` is always an array (never `null`), one entry per recorded attempt in order: `attempt`, `status` and
   `duration_ms`. Attempt statuses: `verified`, `candidate`, `behavior_mismatch`, `compile_error`, `lint_error`, `timeout`,
   `sandbox_error`, `translator_error` (translate), `generator_error` (generate). No code, prompt or error text.
@@ -480,8 +860,13 @@ ambiguous prefix is 400. An unknown key, or one without a verified rendering in 
 
 ```json
 {"key":"hmac/signature/validate@bc103e9a75b9",
- "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"}}
+ "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"},
+ "provenance":[{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12","recorded_at":"2026-10-25T18:30:00Z"}]}
 ```
+
+`provenance` is always an array (never `null`): the newest 20 provenance records of the served rendering in `{lang}`,
+newest first, each with `project`, `run_id`, `leaf_id` and `recorded_at` (RFC 3339 UTC). Empty when nobody sent
+provenance for that rendering.
 
 ## GET /v1/functions/{key}/vectors
 
@@ -561,8 +946,11 @@ In plain words. Burrow never serves code that was checked only by tests nobody t
 - A confirmed model suite is as fixed as a caller suite. After a confirmation the build job's status stays `unconfirmed`
   and its `rendering` becomes the served body.
 - The operator can do the same from the box: `burrow vectors --show <key>` and `burrow vectors --confirm <key> <digest>`.
-- For GopherMind: a lookup hit with `awaiting_confirmation: true` still counts as `lookup_missed` (origin `lookup_missed`);
-  there is nothing to reuse yet. Do not wait on it silently: confirm, or supersede, or write the function yourself.
+- For GopherMind: a LEGACY lookup hit with `awaiting_confirmation: true` still counts as `lookup_missed` (origin
+  `lookup_missed`); there is nothing to reuse yet. Do not wait on it silently: confirm, or supersede, or write the
+  function yourself. A gate lookup never returns the unconfirmed body either (the function is not served, so it is no
+  candidate); a gate HIT with `awaiting_confirmation: true` means another function passed your vectors, and it is
+  `reused`.
 
 ## Operating notes
 
@@ -612,6 +1000,11 @@ In plain words. Burrow never serves code that was checked only by tests nobody t
   `burrow: stored vectors differ from the given digest; run burrow vectors --show again`. Exit codes of the CLI: 0 success,
   1 failure, 3 generate ended `unconfirmed`, 130 canceled.
 - A panic is logged with its request id, route and stack trace, never request data.
+- Each gate lookup also logs one line: `gate id=<request id> result=<hit|miss> reason=<reason> candidates=<n> runs=<n>
+  ms=<n>` (or `gate id=<request id> trail_failed`). No contract, vector, provenance, key or body text. Gate failures
+  use the request log classes `busy` (429), `gate_trail_failed` (500) and `upstream:<class>` (502).
+- `burrow lookup`, `burrow lookup --stats`, `burrow adversarial` and `burrow prune --trails` are the operator commands
+  for the gate; see `docs/deploy.md` "Operator commands".
 - Manual maintenance on the box (nothing schedules these; run them by hand or add a timer):
   `burrow prune [<key>] [--keep N]` deletes old candidate renderings, `burrow sweep-test-schemas` drops leftover
   `burrow_test_*` schemas, `burrow verdicts [--clear] [--verifier NAME]` lists or clears the cached verifier
@@ -628,13 +1021,16 @@ checkout. Burrow has no tag yet, so pin a commit. The module requires Go 1.27 or
 
 ```go
 cl, err := client.NewFromTokenFile("http://127.0.0.1:8085", "/etc/burrow-token/token")
-res, err := cl.Lookup(ctx, c, "go")
+res, err := cl.LookupWithVectors(ctx, client.LookupRequest{Contract: c, Vectors: leafVectors})
 switch res.Origin() {
-case client.OriginReused: // res.Rendering is a verified body; call it in res.Contract's input order
+case client.OriginReused: // res.Bundle.Files hold the code; call the root with ParamOrder, InputMap and OutputMap
 case client.OriginNotEligible:
-case client.OriginLookupMissed: // start Generate for a pure contract
+case client.OriginLookupMissed: // res.Reason says why; start Generate for a pure contract
 }
 ```
+
+The legacy call `cl.Lookup(ctx, c, "go")` still exists (exact key only, not the 100 percent path); its result has the
+same `Origin()` method with the legacy mapping.
 
 `NewFromTokenFile(baseURL, path, opts...)` reads the token with `ReadTokenFile`, which refuses a symlink, a file that
 is not regular, a file readable or writable by others, and a token outside 32 to 4096 printable ASCII bytes.
@@ -644,7 +1040,8 @@ retries off), `WithPolling(interval, limit)` for `Wait`.
 | Method | Endpoint | Retried |
 |---|---|---|
 | `Health` | `GET /healthz` | yes |
-| `Lookup(ctx, contract, lang)` | `POST /v1/lookup` | yes |
+| `Lookup(ctx, contract, lang)` | `POST /v1/lookup` (legacy mode) | yes |
+| `LookupWithVectors(ctx, LookupRequest)` | `POST /v1/lookup` (gate mode) | yes |
 | `Store(ctx, StoreRequest)` | `POST /v1/store` | never |
 | `GetFunction(ctx, key, lang)` | `GET /v1/functions/{key}/{lang}` | yes |
 | `Vectors(ctx, key)` | `GET /v1/functions/{key}/vectors` | yes |
@@ -658,9 +1055,9 @@ Retries apply only where a repeat is safe (a repeat build or generate POST retur
 502 and transport errors, after 5 s, 15 s and 45 s, honoring `Retry-After` up to 60 s. `Store` is tried once because
 a store can run a sandbox verification and its 502 can follow a partial write.
 
-Timeouts are per attempt and are not retried: 7 minutes for `Lookup` and `Store`, 60 seconds for the other calls, 10
-seconds for `Health`, each also bounded by the caller's context. With no context deadline the worst case for `Lookup`
-is about 29 minutes (4 attempts of 7 minutes plus 65 s of waits). Pass a context with a deadline to bound a call
+Timeouts are per attempt and are not retried: 7 minutes for `Lookup`, `LookupWithVectors` and `Store`, 60 seconds for
+the other calls, 10 seconds for `Health`, each also bounded by the caller's context. With no context deadline the worst
+case for `Lookup` or `LookupWithVectors` is about 29 minutes (4 attempts of 7 minutes plus 65 s of waits). Pass a context with a deadline to bound a call
 tighter.
 
 `Wait` polls every 10 seconds for at most 185 minutes (180 plus a few minutes of slack, above the longest a generate job can queue and run). A job that ends
@@ -695,8 +1092,43 @@ for GopherMind": `not_eligible` wins, then an exact or similar hit with a render
 wrote itself; `Origin()` never returns it. Whether a body Burrow generated counts as `built` or `reused` is the
 caller's call.
 
-Stored order, repeated. After a hit, call the rendering with the stored `res.Contract.Inputs` order and read its
-results in the stored `res.Contract.Outputs` order, not the order you asked with.
+Stored order, repeated. After a legacy hit, call the rendering with the stored `res.Contract.Inputs` order and read
+its results in the stored `res.Contract.Outputs` order, not the order you asked with. After a gate hit, use
+`res.Bundle.ParamOrder`, `InputMap` and `OutputMap` (see "Calling a hit").
+
+### Gate lookups and provenance in the client (Phase 4g)
+
+- `LookupWithVectors(ctx, LookupRequest)` sends a gate lookup. `LookupRequest` has `Contract`, `Vectors`
+  (`vector.Suite`, inputs in `Contract`'s order; `Name` and `Category` may be empty and are then omitted, so the
+  server applies its defaults), `Lang` (`""` or `"go"`) and `Burrow`, `Pin` (both or neither, as returned in an
+  earlier hit). It checks the request before sending (1 to 64 vectors, one input per contract input, `Lang`, the
+  bundle id and version formats) and refuses a bad one as an `*ArgumentError` with nothing sent. It is retried like
+  `Lookup` (429, 502 and transport errors; the server allows two gate lookups at a time and answers a third with
+  `Retry-After`); a repeat only adds a trail row.
+- `GateResult` embeds `LookupResult` (the legacy fields, filled for the winner) and adds `Result`, `Reason`, `Bundle`
+  (`ID`, `Version`, `Root`, `Files`, `Helpers`, `ParamOrder`, `InputMap`, `OutputMap`) and `Trail` (with
+  `TrailCandidate`, `VectorGate`, `CrossCheck`, `Verdict`, `TrailPin`). `LookupResult` gained `Gate` (`legacy` or
+  `vectors`).
+- `GateResult.Origin()` follows the gate rows of the origin table: `not_eligible` when `Eligible` is false, `reused`
+  for a hit (also with `AwaitingConfirmation`), `lookup_missed` for every other miss (and a nil result).
+- The decoder treats a gate answer as untrusted, because callers write the bundle's files to disk and call the code.
+  A violation is `ErrProtocol`: `result` not `hit` or `miss`; a reason outside the four for a miss or not `null` for a
+  hit; a bundle present on a miss or missing on a hit; `input_map` or `output_map` that is not a permutation pairing
+  equal types between the stored and the requester's contract; a hit that disagrees with itself (`contract` not equal
+  to `bundle.root.contract`, `files[0]` not the root or its content not `rendering.body`, `bundle.version` not the bv1
+  formula of `root.content_hash`, `bundle.id` not the root key's path with a hash starting with its suffix) or with its
+  trail (the winner must be a passing candidate that is `verdict.chosen` with `bundle_version` equal to
+  `bundle.version`); miss candidates that do not fit the reason; a file path that is not a plain `.go` base name of at
+  most 64 bytes (no separator, no `..`, no control character, unique, root first).
+- The client refuses a non-empty `helpers` and any file role other than `root` and `glue`. Phase 4h adds helpers, so
+  the client must be bumped in the same change as Phase 4h; a 4g client refuses every hit with helpers as
+  `ErrProtocol`.
+- Provenance: `Provenance{Project, RunID, LeafID}` on `StoreRequest` and `GenerateRequest` (nil is omitted; a
+  malformed one is an `*ArgumentError` with nothing sent). `StoreResult`, `GenerateStart` and `BuildStatus` echo it;
+  `FunctionResult.Provenance` is a `[]ProvenanceRecord` (with `RecordedAt`).
+- Deploy order: server first, then clients. A 4g client refuses a lookup reply without `gate`, or a store, get,
+  generate or build status reply without `provenance`, as a server that "predates the lookup gate" or "predates
+  provenance", so a client must never reach a server older than itself.
 
 ### Conformance suite and `scripts/run-conformance.sh`
 
@@ -713,9 +1145,21 @@ target). Variables, read once and never printed:
 | `BURROW_CONFORMANCE_STATE` | path of the qwen failure marker |
 | `BURROW_CONFORMANCE_QWEN_RETRY` | `1`: run the generate check although the marker exists |
 
-- Default ("read-only"): no catalog content is written. The miss lookup makes one embedder call and no qwen call. The
-  `ConfirmVectors` check on `hmac` is a no-op for the suite (a caller suite is already confirmed), but the server may
-  write an embedding for it if `hmac` has none for the current model.
+- Default ("read-only" on functions): no function, suite or rendering is written and no qwen call is made. Lookups
+  without vectors are the legacy mode (exact key only, no embedder). The `ConfirmVectors` check on `hmac` is a no-op
+  for the suite (a caller suite is already confirmed), but the server may write an embedding for it if `hmac` has none
+  for the current model. The gate checks add one `lookup_trails` row per gate lookup (7 per run; the refused requests
+  of `checkGateInvalid` add none); 4 of them call the embedder and 4 run the hmac body in the sandbox.
+- Gate checks (Phase 4g), each also run against the in-process test server: `checkGateHMACHit` (the first 4 vectors
+  of the hmac suite, renamed `c0` to `c3`: `hit`, bundle id and version formats, `files[0].content` equals the body
+  of `GET /v1/functions/<hmac>/go`, `trail.id` above 0, `X-Request-Id` equals `trail.request_id`),
+  `checkGateHMACWrongVector` (one expected output flipped: `miss` `all_failed`, `first_failed` that index),
+  `checkGatePinned` (the hit's id and version as `burrow`/`pin`: hit; a version with one hex digit changed: `miss`
+  `no_candidate`, `pinned.resolved` false), `checkGateNoCandidate` (the miss contract with one vector:
+  `no_candidate`, no candidate reaches the vector gate), `checkGateNotEligible` (the hmac contract with effects
+  `["network"]`: `not_eligible`, `eligible` false), `checkGateInvalid` (`vectors: []`, `lang: "python"` with vectors,
+  a pin without vectors: refused by the client, and 400 from the server) and `checkLegacyMarked` (the exact hmac
+  lookup without vectors reports `gate:"legacy"`).
 - `MUTATE`: also stores one throwaway function, `BurrowConformance.StoreProbe`, with the same contract, vectors and body
   every run, so a repeat run reuses it and adds nothing. 0 qwen calls.
 - `QWEN` (needs `MUTATE`): also starts at most one generate job for `BurrowConformance.GenerateProbe`, worst case 4
