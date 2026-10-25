@@ -1,0 +1,156 @@
+package gate
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/vector"
+)
+
+func con(inputs []contract.Param, outputs []string, failures ...string) contract.Contract {
+	return contract.Contract{Verb: "Do", Object: "Thing.Value", Inputs: inputs, Outputs: outputs, Failures: failures}
+}
+
+func p(name, typ string) contract.Param { return contract.Param{Name: name, Type: typ} }
+
+func wantGate(t *testing.T, want, cand contract.Contract, verdict string, m Mapping) {
+	t.Helper()
+	got, gm := TypeGate(want, cand)
+	if got != verdict {
+		t.Fatalf("verdict %q, want %q", got, verdict)
+	}
+	if verdict == "pass" && !reflect.DeepEqual(gm, m) {
+		t.Fatalf("mapping %+v, want %+v", gm, m)
+	}
+}
+
+func TestTypeGateExactSame(t *testing.T) {
+	c := con([]contract.Param{p("a", "string"), p("b", "int64"), p("c", "int64")}, []string{"bool", "string"}, "bad")
+	wantGate(t, c, c, "pass", Mapping{Input: []int{0, 1, 2}, Output: []int{0, 1}})
+	empty := con(nil, []string{"bool"})
+	wantGate(t, empty, empty, "pass", Mapping{Input: []int{}, Output: []int{0}})
+}
+
+func TestTypeGateByName(t *testing.T) {
+	want := con([]contract.Param{p("a", "string"), p("b", "int64"), p("c", "int64")}, []string{"bool"})
+	cand := con([]contract.Param{p("c", "int64"), p("A", "string"), p("b", "int64")}, []string{"bool"})
+	// stored 0 is c (requester 2), stored 1 is A (requester 0), stored 2 is b (requester 1)
+	wantGate(t, want, cand, "pass", Mapping{Input: []int{2, 0, 1}, Output: []int{0}})
+}
+
+func TestTypeGateNameTypeMismatchIsParams(t *testing.T) {
+	// same names and same type multiset, but the type of b differs from the requester's b
+	want := con([]contract.Param{p("a", "string"), p("b", "int64")}, []string{"bool"})
+	cand := con([]contract.Param{p("a", "int64"), p("b", "string")}, []string{"bool"})
+	wantGate(t, want, cand, "params", Mapping{})
+}
+
+func TestTypeGateByPosition(t *testing.T) {
+	want := con([]contract.Param{p("x", "int64"), p("y", "int64"), p("z", "string")}, []string{"bool"})
+	cand := con([]contract.Param{p("a", "int64"), p("b", "int64"), p("c", "string")}, []string{"bool"})
+	wantGate(t, want, cand, "pass", Mapping{Input: []int{0, 1, 2}, Output: []int{0}})
+}
+
+func TestTypeGateByType(t *testing.T) {
+	want := con([]contract.Param{p("x", "int64"), p("y", "string"), p("z", "bool")}, []string{"bool"})
+	cand := con([]contract.Param{p("a", "bool"), p("b", "int64"), p("c", "string")}, []string{"bool"})
+	wantGate(t, want, cand, "pass", Mapping{Input: []int{2, 0, 1}, Output: []int{0}})
+}
+
+func TestTypeGateParams(t *testing.T) {
+	want := con([]contract.Param{p("x", "int64"), p("y", "string"), p("z", "int64")}, []string{"bool"})
+	cand := con([]contract.Param{p("a", "int64"), p("b", "int64"), p("c", "string")}, []string{"bool"})
+	wantGate(t, want, cand, "params", Mapping{})
+}
+
+func TestTypeGateSignatureEffectsFailures(t *testing.T) {
+	base := con([]contract.Param{p("a", "string")}, []string{"bool"}, "bad")
+	wantGate(t, base, con([]contract.Param{p("a", "int64")}, []string{"bool"}, "bad"), "signature", Mapping{})
+	wantGate(t, base, con([]contract.Param{p("a", "string"), p("b", "string")}, []string{"bool"}, "bad"), "signature", Mapping{})
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"string"}, "bad"), "signature", Mapping{})
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"bool", "bool"}, "bad"), "signature", Mapping{})
+	eff := base
+	eff.Effects = []string{"clock"}
+	wantGate(t, base, eff, "effects", Mapping{})
+	// effects wins over signature
+	eff.Inputs = []contract.Param{p("a", "int64")}
+	wantGate(t, base, eff, "effects", Mapping{})
+	// failure sets must equal exactly after lower and trim; no failure map
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"bool"}, "worse"), "failures", Mapping{})
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"bool"}), "failures", Mapping{})
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"bool"}, "bad", "other"), "failures", Mapping{})
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"bool"}, "BAD"), "pass", Mapping{Input: []int{0}, Output: []int{0}})
+	wantGate(t, base, con([]contract.Param{p("a", "string")}, []string{"bool"}, "bad", "Bad"), "pass", Mapping{Input: []int{0}, Output: []int{0}})
+	// requester with no failures against a candidate with some
+	wantGate(t, con([]contract.Param{p("a", "string")}, []string{"bool"}), base, "failures", Mapping{})
+}
+
+func TestTypeGateOutputsByType(t *testing.T) {
+	in := []contract.Param{p("a", "string")}
+	want := con(in, []string{"int64", "string", "bool"})
+	cand := con(in, []string{"bool", "int64", "string"})
+	wantGate(t, want, cand, "pass", Mapping{Input: []int{0}, Output: []int{2, 0, 1}})
+	// repeated output types in a different order cannot be mapped
+	wantGate(t, con(in, []string{"int64", "string", "int64"}), con(in, []string{"int64", "int64", "string"}), "params", Mapping{})
+	// repeated output types in the same order map by position
+	same := con(in, []string{"int64", "int64", "string"})
+	wantGate(t, same, same, "pass", Mapping{Input: []int{0}, Output: []int{0, 1, 2}})
+}
+
+func raws(vs ...string) []json.RawMessage {
+	out := make([]json.RawMessage, len(vs))
+	for i, v := range vs {
+		out[i] = json.RawMessage(v)
+	}
+	return out
+}
+
+func TestMapSuiteRoundTrip(t *testing.T) {
+	// requester: f(x string, y int64, z bool) (int64, string, bool) = (y+1, x, !z)
+	want := con([]contract.Param{p("x", "string"), p("y", "int64"), p("z", "bool")}, []string{"int64", "string", "bool"}, "bad")
+	// stored: g(b bool, s string, n int64) (bool, int64, string)
+	cand := con([]contract.Param{p("b", "bool"), p("s", "string"), p("n", "int64")}, []string{"bool", "int64", "string"}, "bad")
+	verdict, m := TypeGate(want, cand)
+	if verdict != "pass" {
+		t.Fatalf("verdict %s", verdict)
+	}
+	suite := vector.Suite{
+		{Name: "one", Category: "happy", Input: raws(`"hi"`, `4`, `true`), Expect: vector.Expect{Output: raws(`5`, `"hi"`, `false`)}},
+		{Name: "two", Category: "failure", Input: raws(`""`, `0`, `false`), Expect: vector.Expect{Failure: "bad"}},
+	}
+	orig := suite[0].Input[0]
+	mapped := MapSuite(suite, m)
+	if len(mapped) != 2 || mapped[0].Name != "one" || mapped[1].Name != "two" || mapped[0].Category != "happy" {
+		t.Fatalf("names or categories lost: %+v", mapped)
+	}
+	if mapped[1].Expect.Failure != "bad" || len(mapped[1].Expect.Output) != 0 {
+		t.Fatalf("failure vector changed: %+v", mapped[1])
+	}
+	// fake candidate in stored order
+	fake := func(in []json.RawMessage) []string {
+		var b bool
+		var s string
+		var n int64
+		_ = json.Unmarshal(in[0], &b)
+		_ = json.Unmarshal(in[1], &s)
+		_ = json.Unmarshal(in[2], &n)
+		bs, _ := json.Marshal(!b)
+		ns, _ := json.Marshal(n + 1)
+		ss, _ := json.Marshal(s)
+		return []string{string(bs), string(ns), string(ss)}
+	}
+	got := fake(mapped[0].Input)
+	for i, w := range mapped[0].Expect.Output {
+		if got[i] != string(w) {
+			t.Fatalf("output %d: fake gave %s, mapped expectation %s", i, got[i], w)
+		}
+	}
+	if string(suite[0].Input[0]) != string(orig) || string(suite[0].Input[1]) != "4" {
+		t.Fatalf("requester suite mutated: %v", suite[0].Input)
+	}
+	if err := mapped.Validate(cand); err != nil {
+		t.Fatalf("mapped suite invalid for the stored contract: %v", err)
+	}
+}
