@@ -1,0 +1,15 @@
+package main
+
+type tally struct{ n int64 }
+
+var calls = &tally{}
+
+func counter() *tally { return calls }
+
+// Run returns how many calls came before this one (order dependent on purpose, through a getter).
+func Run(in In) (Out, error) {
+	t := counter()
+	n := t.n
+	t.n++
+	return Out{R0: n + 1}, nil
+}

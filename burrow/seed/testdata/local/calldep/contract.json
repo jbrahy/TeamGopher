@@ -1,0 +1,9 @@
+{
+  "verb": "Count",
+  "object": "Text.Words",
+  "inputs": [{"name": "text", "type": "string"}],
+  "outputs": ["int64"],
+  "effects": [],
+  "traits": ["result depends on call order on purpose"],
+  "failures": []
+}

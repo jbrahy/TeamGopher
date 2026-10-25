@@ -363,16 +363,42 @@ func TestLocalFixtureNondeterministic(t *testing.T) {
 	if len(p) != 1 || !strings.Contains(p[0], "reversed run") {
 		t.Fatalf("reversed-run failure not reported: %v", p)
 	}
-	// Map-order body: the real helper runs it twice. Eight or more distinct
-	// letters make a disagreement near certain; the result is logged, not asserted.
-	c, suite, body, _ := loadFixture(t, filepath.Join("testdata", "local", "maporder"))
-	h1, _, err := verify.Evaluate(suite, runLocal(t, c, suite, body))
+	// Map-order body: twelve distinct letters make an output matching the
+	// sorted expectation a 1 in 12! chance, so the full check must report problems.
+	c, suite, body, mutant := loadFixture(t, filepath.Join("testdata", "local", "maporder"))
+	if p := checkBody(t, c, suite, body, mutant); len(p) == 0 {
+		t.Fatal("map-order body reported no problems")
+	}
+}
+
+// TestLocalFixtureCallOrder runs a body whose output is the call index. It
+// passes in forward order and only the reversed run exposes it. The lint bans
+// writes to package-level variables by name, but a getter that returns a
+// package-level pointer lets a local alias carry the state, so a body can be
+// order dependent without a banned write: the reversed run is the only guard.
+func TestLocalFixtureCallOrder(t *testing.T) {
+	c, suite, body, mutant := loadFixture(t, filepath.Join("testdata", "local", "calldep"))
+	if err := gocode.LintGenerated(body); err != nil {
+		t.Fatalf("fixture must pass the lint: %v", err)
+	}
+	_, fails, err := verify.Evaluate(suite, runLocal(t, c, suite, body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	h2, _, err := verify.Evaluate(suite, runLocal(t, c, suite, body))
-	if err != nil {
-		t.Fatal(err)
+	if len(fails) != 0 {
+		t.Fatalf("forward order must pass, got %v", describeFailures(fails))
 	}
-	t.Logf("map-order body: two runs agree = %v", h1 == h2)
+	p := checkBody(t, c, suite, body, mutant)
+	if len(p) == 0 {
+		t.Fatal("reversed run did not expose the order dependence")
+	}
+	found := false
+	for _, s := range p {
+		if strings.Contains(s, "reversed run") || strings.Contains(s, "hash differs") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("want a reversed-run or hash problem, got %v", p)
+	}
 }
