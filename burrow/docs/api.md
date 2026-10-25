@@ -315,12 +315,14 @@ under that normalization, else the candidate fails the type gate with `failures`
 
 **The guarantee and its limit.** No path returns a body that did not pass the requester's vectors, and two passing
 candidates that disagree on the cross-check are never resolved by picking one. The guarantee holds over the
-candidates the gate is shown: the exact key plus at most 3 embedding nominees. If unrelated functions with the
-requester's signature crowd the true near-twin out of those 3 slots, a function the requester's vectors do not rule
-out can be returned without the cross-check ever seeing the twin. This catalog-crowding finding is open with John
-(with a worst-case nominee order the adversarial catalog shows false accepts locally; with the real embedder it is
-measured on the box). Strong requester vectors are the defense: a vector that tells the twins apart turns a
-wrong hit into a miss.
+candidates the gate is shown: the exact key plus at most 3 embedding nominees. Nominees with the requester's verb and
+object (compared canonically, as in the key path) are ranked before every other function, then the rest by
+embedding distance, so unrelated functions with the requester's signature cannot crowd the true near-twin out of
+those 3 slots (with an adversarial order behind that rule the adversarial catalog shows no false accepts locally;
+with the real embedder it is measured on the box). Three or more other functions with the requester's own verb and
+object, nearer than the twin, can still crowd it out; then a function the requester's vectors do not rule out can
+be returned without the cross-check ever seeing the twin. Strong requester vectors are the defense: a vector that
+tells the twins apart turns a wrong hit into a miss.
 
 ### The trail
 
