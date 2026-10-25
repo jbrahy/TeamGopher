@@ -164,6 +164,15 @@ For each `in` field, every edge value of its type appears in at least one vector
 
 Every name in `failures=` has at least one vector expecting it. `Check` verifies all of this by parsing `given` and `expect`. The model writes expected values; it cannot skip edges.
 
+Burrow's cross-check generator (`gen/v1`, owner: Burrow) puts these edge rows first, then **relational edge rows**, then seeded random rows. Relational rows cover contracts with two or more top-level inputs of the same `string`, `bytes`, `int64` or `float64` type, because single-input edges cannot tell apart functions that compare inputs (byte equality vs case-folded equality, prefix vs contains). For each ordered pair (i, j) among the first 4 inputs of a type (at most 12 pairs per type), input j is derived from input i with every other input at its base value:
+
+| Type | Input j |
+|---|---|
+| `string`, `bytes` | identical copy; ASCII case-swapped copy; proper prefix (drop the last rune or byte); proper suffix (drop the first); middle (drop both); one byte appended (`x` for strings, a zero byte for bytes) |
+| `int64`, `float64` | equal to i; `-i`; `i+1` |
+
+The source for i is its base value, replaced by `aB1` when a string or bytes value is shorter than 3 or has no ASCII letter, and by 1 (or 2^53-1 for `int64` at 2^53) when a number is 0 or at the limit. Relational rows use no randomness, count against the row and total size caps (a row over the cap is reported as a skipped edge), and stop at the requested row count like the other edge rows.
+
 ### 5.3 Proof
 
 Burrow keeps an **adversarial catalog** of near-twins (base62 vs base64url, ceil vs floor vs round, trim vs trim_left, stable vs unstable sort, and more as found). A test requests each twin and asserts it never receives the other. **False accepts must be exactly 0**; any false accept fails Burrow's build. Hit rate is tracked separately and has no target.

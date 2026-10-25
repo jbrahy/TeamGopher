@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -50,7 +51,8 @@ func Seed(keyHash string) uint64 {
 }
 
 // Generate returns n input rows for the requester's input types, in requester
-// order: the spec 5.2 edge rows first, then seeded random rows. The same types,
+// order: the spec 5.2 edge rows first, then the relational edge rows (see
+// relational), then seeded random rows. The same types,
 // seed and n give the same rows. Every row is checked against the vector shape
 // rules and a failing row is an error.
 func Generate(inputs []contract.Type, seed uint64, n int) ([][]json.RawMessage, error) {
@@ -60,7 +62,8 @@ func Generate(inputs []contract.Type, seed uint64, n int) ([][]json.RawMessage, 
 
 // Stats reports what Generate left out.
 type Stats struct {
-	// SkippedEdges counts edge rows dropped because they exceeded the row cap.
+	// SkippedEdges counts edge rows, relational ones included, dropped because
+	// they exceeded the row cap.
 	SkippedEdges int
 }
 
@@ -127,6 +130,18 @@ func generate(inputs []contract.Type, seed uint64, n int, rowCap int) ([][]json.
 			if !ok {
 				stats.SkippedEdges++
 			}
+		}
+	}
+	for _, vals := range relational(inputs, base) {
+		if len(rows) >= n {
+			break
+		}
+		ok, err := add(vals)
+		if err != nil {
+			return nil, stats, err
+		}
+		if !ok {
+			stats.SkippedEdges++
 		}
 	}
 	for len(rows) < n {
@@ -538,6 +553,137 @@ func (g *gen) edges(t contract.Type, base any, depth int) []any {
 		return out
 	}
 	return nil
+}
+
+// maxRelationalInputs bounds the relational rows: only the first 4 top-level
+// inputs of each relational kind take part, so a kind gives at most 4*3 = 12
+// ordered pairs (72 string or bytes rows, 36 int64 or float64 rows).
+const maxRelationalInputs = 4
+
+var relationalKinds = []contract.Kind{contract.KindString, contract.KindBytes, contract.KindInt64, contract.KindFloat64}
+
+// relational returns the relational edge rows. For each ordered pair (i, j) of
+// top-level inputs of the same string, bytes, int64 or float64 type, input i
+// takes a source value and input j a value derived from it; every other
+// position stays at base. Kinds go in the fixed order above and pairs in
+// position order. Nothing here draws from the generator.
+func relational(types []contract.Type, base []any) [][]any {
+	var out [][]any
+	for _, k := range relationalKinds {
+		var pos []int
+		for i, t := range types {
+			if t.Kind == k && len(pos) < maxRelationalInputs {
+				pos = append(pos, i)
+			}
+		}
+		for _, i := range pos {
+			for _, j := range pos {
+				if i == j {
+					continue
+				}
+				src, derived := related(k, base[i])
+				for _, d := range derived {
+					vals := append([]any(nil), base...)
+					vals[i] = src
+					vals[j] = d
+					out = append(out, vals)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// relationalSource is the source used when a base string or bytes value is
+// shorter than 3 or has no ASCII letter, so every derived value differs.
+const relationalSource = "aB1"
+
+// related returns the source value for a relational pair and the values derived
+// from it. string and bytes: an identical copy, the ASCII case swap, the proper
+// prefix without the last rune (byte), the proper suffix without the first, the
+// middle without both, and the source with one byte appended ('x' for strings,
+// a zero byte for bytes). int64 and float64: the same value, its negation and
+// the value plus 1, from a source that is never 0 and never 2^53.
+func related(k contract.Kind, v any) (any, []any) {
+	switch k {
+	case contract.KindString:
+		s, _ := v.(string)
+		rs := []rune(s)
+		if len(rs) < 3 || !hasASCIILetter([]byte(s)) {
+			s = relationalSource
+			rs = []rune(s)
+		}
+		n := len(rs)
+		return s, []any{s, string(swapASCIICase([]byte(s))), string(rs[:n-1]), string(rs[1:]), string(rs[1 : n-1]), s + "x"}
+	case contract.KindBytes:
+		s, _ := v.(string)
+		b, err := base64.StdEncoding.DecodeString(s)
+		if err != nil || len(b) < 3 || !hasASCIILetter(b) {
+			b = []byte(relationalSource)
+		}
+		enc := base64.StdEncoding.EncodeToString
+		n := len(b)
+		return enc(b), []any{enc(b), enc(swapASCIICase(b)), enc(b[:n-1]), enc(b[1:]), enc(b[1 : n-1]), enc(append(b[:n:n], 0))}
+	case contract.KindInt64:
+		num, _ := v.(json.Number)
+		x, _ := strconv.ParseInt(string(num), 10, 64)
+		if x == 0 {
+			x = 1
+		}
+		if x == maxInt {
+			x = maxInt - 1
+		}
+		f := func(x int64) any { return json.Number(strconv.FormatInt(x, 10)) }
+		return f(x), []any{f(x), f(-x), f(x + 1)}
+	case contract.KindFloat64:
+		num, _ := v.(json.Number)
+		u := decimalUnits(string(num))
+		if u == 0 {
+			u = 1e6
+		}
+		f := func(u int64) any { return json.Number(decimal(u, 6)) }
+		return f(u), []any{f(u), f(-u), f(u + 1e6)}
+	}
+	return nil, nil
+}
+
+// decimalUnits parses a literal written by decimal (at most 6 fraction digits)
+// into millionths.
+func decimalUnits(s string) int64 {
+	neg := len(s) > 0 && s[0] == '-'
+	if neg {
+		s = s[1:]
+	}
+	whole, frac, _ := strings.Cut(s, ".")
+	frac = (frac + "000000")[:6]
+	w, _ := strconv.ParseInt(whole, 10, 64)
+	f, _ := strconv.ParseInt(frac, 10, 64)
+	u := w*1e6 + f
+	if neg {
+		u = -u
+	}
+	return u
+}
+
+func hasASCIILetter(b []byte) bool {
+	for _, c := range b {
+		if c|0x20 >= 'a' && c|0x20 <= 'z' {
+			return true
+		}
+	}
+	return false
+}
+
+// swapASCIICase returns a copy of b with the case of every ASCII letter swapped.
+func swapASCIICase(b []byte) []byte {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		if c|0x20 >= 'a' && c|0x20 <= 'z' {
+			c ^= 0x20
+		}
+		out[i] = c
+	}
+	return out
 }
 
 // minimalRow is the smallest valid row, used when a drawn row is over the size

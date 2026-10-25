@@ -509,6 +509,13 @@ func TestGenerateTotalCapReservesMinimalRows(t *testing.T) {
 // rejectedEdgeRows replays the edge phase of generate and counts the edge rows
 // over rowCap.
 func rejectedEdgeRows(types []contract.Type, seed uint64, n, rowCap int) int {
+	edge, rel := rejectedEdgeAndRelationalRows(types, seed, n, rowCap)
+	return edge + rel
+}
+
+// rejectedEdgeAndRelationalRows is rejectedEdgeRows split into the per-position
+// edge rows and the relational rows.
+func rejectedEdgeAndRelationalRows(types []contract.Type, seed uint64, n, rowCap int) (int, int) {
 	g := &gen{src: rand.NewPCG(seed, seed^0x9e3779b97f4a7c15), total: totalNodes}
 	g.perPos = max(rowNodes/len(types), minPosNodes)
 	base := g.row(types)
@@ -530,7 +537,18 @@ func rejectedEdgeRows(types []contract.Type, seed uint64, n, rowCap int) int {
 			}
 		}
 	}
-	return rejected
+	rel := 0
+	for _, vals := range relational(types, base) {
+		if kept >= n {
+			break
+		}
+		if rowSize(vals) > rowCap {
+			rel++
+		} else {
+			kept++
+		}
+	}
+	return rejected, rel
 }
 
 func TestGenerateSkipsOversizedEdges(t *testing.T) {
@@ -618,5 +636,198 @@ func TestMarshalMatchesEncodingJSON(t *testing.T) {
 	}
 	if want := strings.TrimRight(buf.String(), "\n"); string(got) != want {
 		t.Fatalf("marshal = %s, want %s", got, want)
+	}
+}
+
+// swapCase swaps the case of every ASCII letter in s.
+func swapCase(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		switch {
+		case c >= 'a' && c <= 'z':
+			b[i] = c - 'a' + 'A'
+		case c >= 'A' && c <= 'Z':
+			b[i] = c - 'A' + 'a'
+		}
+	}
+	return string(b)
+}
+
+func hasLetter(s string) bool {
+	return swapCase(s) != s
+}
+
+// pairRows decodes positions i and j of every row as strings.
+func pairRows(t *testing.T, rows [][]json.RawMessage, i, j int) [][2]string {
+	t.Helper()
+	out := make([][2]string, len(rows))
+	for r, row := range rows {
+		if err := json.Unmarshal(row[i], &out[r][0]); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(row[j], &out[r][1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+// Two string inputs that differ only by case are what tells byte equality from
+// case-folded equality (adversarial pair equal-vs-equalfold), so a (string,
+// string) contract gets relational rows in both directions.
+func TestGenerateRelationalStringPair(t *testing.T) {
+	types := mustTypes(t, "string", "string")
+	for _, seed := range []uint64{1, 7, 20261025, Seed("abc123")} {
+		rows := mustGen(t, types, seed, CrossCheckInputs)
+		for _, dir := range [][2]int{{0, 1}, {1, 0}} {
+			var identical, swapped, prefix, suffix, middle, appended bool
+			for _, p := range pairRows(t, rows, dir[0], dir[1]) {
+				src, d := p[0], p[1]
+				rs := []rune(src)
+				if len(rs) < 3 || !hasLetter(src) {
+					continue
+				}
+				switch d {
+				case src:
+					identical = true
+				case swapCase(src):
+					swapped = true
+				case string(rs[:len(rs)-1]):
+					prefix = true
+				case string(rs[1:]):
+					suffix = true
+				case string(rs[1 : len(rs)-1]):
+					middle = true
+				case src + "x":
+					appended = true
+				}
+			}
+			if !identical || !swapped || !prefix || !suffix || !middle || !appended {
+				t.Errorf("seed %d, %d from %d: identical=%v swapped=%v prefix=%v suffix=%v middle=%v appended=%v",
+					seed, dir[1], dir[0], identical, swapped, prefix, suffix, middle, appended)
+			}
+		}
+	}
+}
+
+// Numeric and bytes pairs get their relational rows too: j equal to i, j the
+// negation of i and j equal to i+1; for bytes, the case swap of the raw bytes.
+func TestGenerateRelationalOtherKinds(t *testing.T) {
+	types := mustTypes(t, "int64", "int64", "float64", "float64", "bytes", "bytes")
+	rows := mustGen(t, types, 20261025, CrossCheckInputs)
+	var intNeg, intNext, floatNeg, floatNext, bytesSwap bool
+	for _, r := range rows {
+		var a, b int64
+		if json.Unmarshal(r[0], &a) == nil && json.Unmarshal(r[1], &b) == nil && a != 0 {
+			intNeg = intNeg || b == -a
+			intNext = intNext || b == a+1
+		}
+		var x, y float64
+		if json.Unmarshal(r[2], &x) == nil && json.Unmarshal(r[3], &y) == nil && x != 0 {
+			floatNeg = floatNeg || y == -x
+			floatNext = floatNext || y == x+1
+		}
+		var p, q []byte
+		if json.Unmarshal(r[4], &p) == nil && json.Unmarshal(r[5], &q) == nil && hasLetter(string(p)) {
+			bytesSwap = bytesSwap || string(q) == swapCase(string(p))
+		}
+	}
+	if !intNeg || !intNext || !floatNeg || !floatNext || !bytesSwap {
+		t.Fatalf("intNeg=%v intNext=%v floatNeg=%v floatNext=%v bytesSwap=%v", intNeg, intNext, floatNeg, floatNext, bytesSwap)
+	}
+	if err := checkRows(types, rows); err != nil {
+		t.Fatal(err)
+	}
+	// Sources at the encoding limits still give valid rows.
+	for _, v := range []string{"0", "9007199254740992", "-9007199254740992"} {
+		_, derived := related(contract.KindInt64, json.Number(v))
+		for _, d := range derived {
+			if err := checkRows(mustTypes(t, "int64"), [][]json.RawMessage{{json.RawMessage(d.(json.Number))}}); err != nil {
+				t.Fatalf("source %s: %v", v, err)
+			}
+		}
+	}
+}
+
+// Ten string inputs: only the first 4 take part (12 ordered pairs, 6 rows
+// each), and generation stays within the caps and the time limit.
+func TestGenerateRelationalBounded(t *testing.T) {
+	specs := make([]string, 10)
+	for i := range specs {
+		specs[i] = "string"
+	}
+	types := mustTypes(t, specs...)
+	if got := len(relational(types, minimalRow(types))); got != 4*3*6 {
+		t.Fatalf("%d relational rows, want %d", got, 4*3*6)
+	}
+	start := time.Now()
+	rows := genWithin(t, types)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("took %v", d)
+	}
+	total := 0
+	for i, r := range rows {
+		size := 0
+		for _, c := range r {
+			size += len(c)
+		}
+		if size > maxRowBytes {
+			t.Fatalf("row %d is %d bytes", i, size)
+		}
+		total += size
+	}
+	if total > maxTotalBytes {
+		t.Fatalf("total %d bytes over the cap", total)
+	}
+	if len(rows) != CrossCheckInputs {
+		t.Fatalf("%d rows", len(rows))
+	}
+}
+
+func TestGenerateRelationalDeterministic(t *testing.T) {
+	types := mustTypes(t, "string", "bytes", "string", "int64", "float64", "int64", "bytes", "float64")
+	a := mustGen(t, types, 77, CrossCheckInputs)
+	b := mustGen(t, types, 77, CrossCheckInputs)
+	if rowsHash(a) != rowsHash(b) {
+		t.Fatal("two runs differ")
+	}
+}
+
+// A contract with one input of each kind gets no relational rows, so its rows
+// are what gen/v1 gave before relational rows existed (TestGenerateGolden).
+func TestGenerateRelationalNoneForSingleInputs(t *testing.T) {
+	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>", "bytes", "float64", "list<string>")
+	if got := relational(types, minimalRow(types)); len(got) != 0 {
+		t.Fatalf("%d relational rows for single inputs", len(got))
+	}
+}
+
+// Pins the relational rows the way TestGenerateGolden pins the rest.
+func TestGenerateGoldenRelational(t *testing.T) {
+	const want = "3d18c542334c681334d4a52b8126efd9946e608cdaa6e29336629ca223a36574"
+	types := mustTypes(t, "string", "string", "bytes", "bytes", "int64", "int64", "float64", "float64")
+	rows := mustGen(t, types, 20261025, CrossCheckInputs)
+	if got := rowsHash(rows); got != want {
+		t.Fatalf("relational golden sha256 = %s, want %s (any change needs a gen/v2 name)", got, want)
+	}
+}
+
+// A relational row over the row cap is counted as a skipped edge.
+func TestGenerateSkipsOversizedRelationalRows(t *testing.T) {
+	types := mustTypes(t, "string", "string")
+	skipped := 0
+	for seed := uint64(1); seed <= 20; seed++ {
+		_, stats, err := generate(types, seed, CrossCheckInputs, 40)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := rejectedEdgeRows(types, seed, CrossCheckInputs, 40); stats.SkippedEdges != want {
+			t.Fatalf("seed %d: skipped %d, want %d", seed, stats.SkippedEdges, want)
+		}
+		_, rel := rejectedEdgeAndRelationalRows(types, seed, CrossCheckInputs, 40)
+		skipped += rel
+	}
+	if skipped == 0 {
+		t.Fatal("no relational row skipped under a 40 byte row cap")
 	}
 }
