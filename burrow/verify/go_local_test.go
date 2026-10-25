@@ -83,7 +83,9 @@ func skipIfGoTooOld(t *testing.T, goBin string) {
 	if err != nil {
 		return
 	}
-	out, err := exec.Command(goBin, "env", "GOVERSION").Output()
+	verCmd := exec.Command(goBin, "env", "GOVERSION")
+	verCmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+	out, err := verCmd.Output()
 	if err != nil {
 		return
 	}
@@ -134,7 +136,7 @@ func runLocalGo(t *testing.T, dir string, body []byte) (vector.Suite, []plugin.R
 			t.Fatal(err)
 		}
 	}
-	env := append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "CGO_ENABLED=0")
+	env := append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "CGO_ENABLED=0", "GOTOOLCHAIN=local")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	exe := filepath.Join(t.TempDir(), "h")
