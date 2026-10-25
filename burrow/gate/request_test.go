@@ -218,3 +218,34 @@ func TestPrepareVectorsRejectsAmbiguousKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A NUL (U+0000) anywhere in the vectors or the contract cannot be stored in the trail's jsonb, so it is refused up
+// front as an invalid request rather than failing the trail write.
+func TestPrepareVectorsRejectsNUL(t *testing.T) {
+	for name, raw := range map[string]string{
+		"name":           `[{"name":"a\u0000","input":[1,2],"expect":{"output":[2]}}]`,
+		"category":       `[{"category":"edge\u0000","input":[1,2],"expect":{"output":[2]}}]`,
+		"failure":        `[{"input":[1,2],"expect":{"failure":"invalid_input\u0000"}}]`,
+		"string input":   `[{"input":["a\u0000b"],"expect":{"output":[0]}}]`,
+		"record key":     `[{"input":[{"a\u0000":1}],"expect":{"output":[0]}}]`,
+		"unknown nested": `[{"input":[[{"x":"\u0000"}]],"expect":{"output":[0]}}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := testContract()
+			if name != "name" && name != "category" && name != "failure" {
+				c = contract.Contract{Verb: "Count", Object: "Text.Words",
+					Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"int64"}}
+			}
+			mustInvalid(t, c, raw, "NUL")
+		})
+	}
+	// An escaped backslash before u0000 is the six characters \u0000, not a NUL, and is accepted.
+	words := contract.Contract{Verb: "Count", Object: "Text.Words",
+		Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"int64"}}
+	if _, err := PrepareVectors(words, json.RawMessage(`[{"input":["\\u0000"],"expect":{"output":[1]}}]`)); err != nil {
+		t.Fatalf("escaped backslash refused: %v", err)
+	}
+	c := testContract()
+	c.Inputs[0].Name = "val\x00ue"
+	mustInvalid(t, c, okVectors(), "NUL")
+}

@@ -1383,3 +1383,20 @@ func TestLocalTwinsDistinguished(t *testing.T) {
 	defer r.Close()
 	twinsDistinguished(t, r)
 }
+
+// Lookup refuses a NUL in the contract or in vectors that did not come through PrepareVectors.
+func TestLookupRejectsNUL(t *testing.T) {
+	c := words("Text.Words")
+	req := request(t, c, wordVectors)
+	bad := c
+	bad.Inputs = []contract.Param{{Name: "te\x00xt", Type: "string"}}
+	_, err := engine(failSource{t}, newScript()).Lookup(context.Background(), Request{Contract: bad, Vectors: req.Vectors})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "NUL") {
+		t.Fatalf("contract NUL: err %v, want ErrInvalid naming NUL", err)
+	}
+	req.Vectors[0].Name = "v\x000"
+	_, err = engine(failSource{t}, newScript()).Lookup(context.Background(), req)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "NUL") {
+		t.Fatalf("vector NUL: err %v, want ErrInvalid naming NUL", err)
+	}
+}

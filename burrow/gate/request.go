@@ -10,6 +10,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/vector"
@@ -36,10 +37,17 @@ const (
 var ErrInvalid = errors.New("invalid gate request")
 
 // PrepareVectors applies the name and category defaults, enforces the caps on the raw JSON and validates the suite
-// against c with vector.Suite.Validate. Every error wraps ErrInvalid.
+// against c with vector.Suite.Validate. A NUL (U+0000) in any string or key of the vectors or of c is refused: the
+// trail stores both as jsonb, which cannot hold it. Every error wraps ErrInvalid.
 func PrepareVectors(c contract.Contract, raw json.RawMessage) (vector.Suite, error) {
 	if len(raw) > MaxVectorsBytes {
 		return nil, invalid("vectors are %d bytes, the limit is %d bytes", len(raw), MaxVectorsBytes)
+	}
+	if err := checkContractNUL(c); err != nil {
+		return nil, err
+	}
+	if hasNUL(raw) {
+		return nil, invalid("vectors must not contain a NUL character (\\u0000)")
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	var items []json.RawMessage
@@ -257,6 +265,33 @@ func leafKeys(set map[string]bool) map[string]map[string]bool {
 		m[k] = nil
 	}
 	return m
+}
+
+// hasNUL reports whether a string or object key in the JSON value raw contains U+0000. It returns false for JSON it
+// cannot tokenize; the decoders that follow report that.
+func hasNUL(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if s, ok := tok.(string); ok && strings.IndexByte(s, 0) >= 0 {
+			return true
+		}
+	}
+}
+
+// checkContractNUL refuses a contract with U+0000 in any of its strings (input names are free text).
+func checkContractNUL(c contract.Contract) error {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return invalid("contract: %v", err)
+	}
+	if hasNUL(b) {
+		return invalid("contract must not contain a NUL character (\\u0000)")
+	}
+	return nil
 }
 
 func invalid(format string, args ...any) error {
