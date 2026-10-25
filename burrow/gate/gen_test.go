@@ -1,0 +1,410 @@
+package gate
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/TeamGopher/burrow/contract"
+)
+
+func mustTypes(t *testing.T, specs ...string) []contract.Type {
+	t.Helper()
+	out := make([]contract.Type, len(specs))
+	for i, s := range specs {
+		ty, err := contract.ParseType(s)
+		if err != nil {
+			t.Fatalf("parse %q: %v", s, err)
+		}
+		out[i] = ty
+	}
+	return out
+}
+
+func mustGen(t *testing.T, types []contract.Type, seed uint64, n int) [][]json.RawMessage {
+	t.Helper()
+	rows, err := Generate(types, seed, n)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if len(rows) != n {
+		t.Fatalf("got %d rows, want %d", len(rows), n)
+	}
+	return rows
+}
+
+func TestSeedGolden(t *testing.T) {
+	const want = uint64(0x6aa23c8823d4069d)
+	if got := Seed("abc123"); got != want {
+		t.Fatalf("Seed(abc123) = %#x, want %#x", got, want)
+	}
+	if Seed("abc123") == Seed("abc124") {
+		t.Fatal("different hashes gave the same seed")
+	}
+}
+
+func TestGenerateDeterministic(t *testing.T) {
+	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>")
+	a := mustGen(t, types, 42, CrossCheckInputs)
+	b := mustGen(t, types, 42, CrossCheckInputs)
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	if !bytes.Equal(ja, jb) {
+		t.Fatal("two calls differ")
+	}
+	c := mustGen(t, types, 43, CrossCheckInputs)
+	jc, _ := json.Marshal(c)
+	if bytes.Equal(ja, jc) {
+		t.Fatal("different seeds gave identical rows")
+	}
+}
+
+func TestGenerateGolden(t *testing.T) {
+	const want = "fe01a5e33184fd612fe8d8ae18b561485fb80e22e4290d242d0952b9f8319854"
+	types := mustTypes(t, "string", "int64", "list<record{k:int64,v:string}>")
+	rows := mustGen(t, types, 20261025, CrossCheckInputs)
+	var buf bytes.Buffer
+	for _, r := range rows {
+		buf.WriteByte('[')
+		for i, c := range r {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			buf.Write(c)
+		}
+		buf.WriteString("]\n")
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	if got := hex.EncodeToString(sum[:]); got != want {
+		t.Fatalf("golden sha256 = %s, want %s (any change needs a gen/v2 name)", got, want)
+	}
+}
+
+// column returns the compact JSON text of every row's value at position i.
+func column(rows [][]json.RawMessage, i int) []string {
+	out := make([]string, len(rows))
+	for r, row := range rows {
+		out[r] = string(row[i])
+	}
+	return out
+}
+
+func has(col []string, want string) bool {
+	for _, c := range col {
+		if c == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestGenerateEdgesPresent(t *testing.T) {
+	types := mustTypes(t, "int64", "float64", "string", "bytes", "bool", "list<int64>", "map<string,int64>", "optional<int64>")
+	rows := mustGen(t, types, 7, CrossCheckInputs)
+	want := [][]string{
+		{"0", "1", "-1", "-9007199254740992", "9007199254740992"},
+		{"0", "-0.5", "0.5"},
+		{`""`, `"a"`, `" "`, "\"\u00e9\u65e5\""},
+		{`""`, `"AA=="`},
+		{"true", "false"},
+		nil, nil, {"null"},
+	}
+	for i, w := range want {
+		col := column(rows, i)
+		for _, e := range w {
+			if !has(col, e) {
+				t.Errorf("position %d: edge %s missing", i, e)
+			}
+		}
+	}
+	listLens := map[int]bool{}
+	for _, c := range column(rows, 5) {
+		var l []json.RawMessage
+		if err := json.Unmarshal([]byte(c), &l); err != nil {
+			t.Fatal(err)
+		}
+		listLens[len(l)] = true
+	}
+	for _, n := range []int{0, 1, 3} {
+		if !listLens[n] {
+			t.Errorf("list length %d missing", n)
+		}
+	}
+	mapLens := map[int]bool{}
+	for _, c := range column(rows, 6) {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(c), &m); err != nil {
+			t.Fatal(err)
+		}
+		mapLens[len(m)] = true
+	}
+	if !mapLens[0] || !mapLens[1] {
+		t.Errorf("map edges missing: %v", mapLens)
+	}
+	present := false
+	for _, c := range column(rows, 7) {
+		if c != "null" {
+			present = true
+		}
+	}
+	if !present {
+		t.Error("optional present missing")
+	}
+	// Edge rows come first: row 0 starts the int64 edges at position 0.
+	if string(rows[0][0]) != "0" || string(rows[1][0]) != "1" || string(rows[2][0]) != "-1" {
+		t.Errorf("edge rows not first: %s %s %s", rows[0][0], rows[1][0], rows[2][0])
+	}
+}
+
+func TestGenerateEdgesRecordAndBase(t *testing.T) {
+	types := mustTypes(t, "record{a:int64,b:bool}", "int64")
+	rows := mustGen(t, types, 9, CrossCheckInputs)
+	seenA := map[string]bool{}
+	seenB := map[string]bool{}
+	for _, r := range rows {
+		var rec struct {
+			A json.Number `json:"a"`
+			B bool        `json:"b"`
+		}
+		if err := json.Unmarshal(r[0], &rec); err != nil {
+			t.Fatal(err)
+		}
+		seenA[rec.A.String()] = true
+		seenB[string(map[bool]string{true: "t", false: "f"}[rec.B])] = true
+	}
+	for _, e := range []string{"0", "1", "-1", "-9007199254740992", "9007199254740992"} {
+		if !seenA[e] {
+			t.Errorf("record field a edge %s missing", e)
+		}
+	}
+	if !seenB["t"] || !seenB["f"] {
+		t.Error("record field b edges missing")
+	}
+	// The other position stays at its base value across the record edge rows.
+	if !bytes.Equal(rows[0][1], rows[1][1]) || !bytes.Equal(rows[1][1], rows[2][1]) {
+		t.Error("other position moved during record edge rows")
+	}
+}
+
+func TestGenerateEdgesTruncatedToN(t *testing.T) {
+	types := mustTypes(t, "int64")
+	rows := mustGen(t, types, 1, 3)
+	if string(rows[0][0]) != "0" || string(rows[2][0]) != "-1" {
+		t.Fatalf("first n edge rows not kept: %s %s %s", rows[0][0], rows[1][0], rows[2][0])
+	}
+}
+
+func TestGenerateShapesValid(t *testing.T) {
+	cases := []string{
+		"int64", "float64", "string", "bytes", "bool", "list<string>", "map<string,int64>",
+		"optional<list<int64>>", "map<string,record{a:bool}>",
+		"record{a:int64,b:record{c:list<float64>,d:optional<string>},e:bytes}",
+		"list<list<map<string,optional<bytes>>>>",
+	}
+	for _, c := range cases {
+		types := mustTypes(t, c)
+		rows := mustGen(t, types, 11, CrossCheckInputs)
+		if err := checkRows(types, rows); err != nil {
+			t.Errorf("%s: %v", c, err)
+		}
+	}
+	// Every random float literal parses and is never -0.
+	rows := mustGen(t, mustTypes(t, "bytes"), 5, CrossCheckInputs)
+	for _, r := range rows {
+		var s string
+		if err := json.Unmarshal(r[0], &s); err != nil {
+			t.Fatal(err)
+		}
+		dec, err := base64.StdEncoding.DecodeString(s)
+		if err != nil || base64.StdEncoding.EncodeToString(dec) != s {
+			t.Fatalf("bytes %q not canonical base64", s)
+		}
+		if len(dec) > 24 {
+			t.Fatalf("bytes length %d over 24", len(dec))
+		}
+	}
+}
+
+func TestGenerateCaps(t *testing.T) {
+	types := mustTypes(t, "list<list<list<list<list<string>>>>>", "list<record{a:list<list<string>>}>")
+	rows := mustGen(t, types, 3, CrossCheckInputs)
+	total := 0
+	for i, r := range rows {
+		size := 0
+		for _, c := range r {
+			size += len(c)
+		}
+		if size > 4096 {
+			t.Fatalf("row %d is %d bytes, over 4 KiB", i, size)
+		}
+		total += size
+		var outer []json.RawMessage
+		if err := json.Unmarshal(r[0], &outer); err != nil {
+			t.Fatal(err)
+		}
+		if len(outer) > 32 {
+			t.Fatalf("row %d depth-0 list length %d", i, len(outer))
+		}
+		for _, o := range outer {
+			var l1 []json.RawMessage
+			if err := json.Unmarshal(o, &l1); err != nil {
+				t.Fatal(err)
+			}
+			if len(l1) > 8 {
+				t.Fatalf("row %d depth-1 list length %d", i, len(l1))
+			}
+			for _, o2 := range l1 {
+				var l2 []json.RawMessage
+				if err := json.Unmarshal(o2, &l2); err != nil {
+					t.Fatal(err)
+				}
+				if len(l2) > 3 {
+					t.Fatalf("row %d depth-2 list length %d", i, len(l2))
+				}
+			}
+		}
+	}
+	if total >= 512*1024 {
+		t.Fatalf("total %d bytes, not under 512 KiB", total)
+	}
+	if err := checkRows(types, rows); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGenerateLongListsWithDuplicates(t *testing.T) {
+	rows := mustGen(t, mustTypes(t, "list<int64>"), 99, CrossCheckInputs)
+	n := 0
+	for _, r := range rows {
+		var l []int64
+		if err := json.Unmarshal(r[0], &l); err != nil {
+			t.Fatal(err)
+		}
+		if len(l) < 13 {
+			continue
+		}
+		seen := map[int64]bool{}
+		dup := false
+		for _, v := range l {
+			if seen[v] {
+				dup = true
+			}
+			seen[v] = true
+		}
+		if dup {
+			n++
+		}
+	}
+	if n < 20 {
+		t.Fatalf("%d long rows with duplicates, want at least 20", n)
+	}
+}
+
+func TestGenerateNoNegativeZero(t *testing.T) {
+	types := mustTypes(t, "float64", "list<float64>", "int64")
+	for seed := uint64(1); seed <= 5; seed++ {
+		rows := mustGen(t, types, seed, CrossCheckInputs)
+		for _, r := range rows {
+			for _, c := range r {
+				s := string(c)
+				for _, bad := range []string{"-0,", "-0]", "-0.0", "NaN", "Inf"} {
+					if strings.Contains(s, bad) {
+						t.Fatalf("seed %d: row contains %s: %s", seed, bad, s)
+					}
+				}
+				if s == "-0" {
+					t.Fatalf("seed %d: negative zero", seed)
+				}
+			}
+		}
+	}
+}
+
+func TestGenerateZeroInputs(t *testing.T) {
+	rows := mustGen(t, nil, 1, CrossCheckInputs)
+	for i, r := range rows {
+		if len(r) != 0 {
+			t.Fatalf("row %d has %d values", i, len(r))
+		}
+		if r == nil {
+			t.Fatalf("row %d is nil, want empty", i)
+		}
+	}
+}
+
+func TestGenerateRandomStringsVary(t *testing.T) {
+	rows := mustGen(t, mustTypes(t, "string"), 17, CrossCheckInputs)
+	padded, nonASCII := 0, 0
+	for _, r := range rows {
+		var s string
+		if err := json.Unmarshal(r[0], &s); err != nil {
+			t.Fatal(err)
+		}
+		if len([]rune(s)) > 30 {
+			t.Fatalf("string too long: %q", s)
+		}
+		if s != strings.Trim(s, " \t") {
+			padded++
+		}
+		if len(s) != len([]rune(s)) {
+			nonASCII++
+		}
+	}
+	if padded < 10 || nonASCII < 5 {
+		t.Fatalf("padded=%d nonASCII=%d, too few", padded, nonASCII)
+	}
+}
+
+func TestGenerateListCapsByDepth(t *testing.T) {
+	rows := mustGen(t, mustTypes(t, "list<list<list<bool>>>"), 21, CrossCheckInputs)
+	var max0, max1, max2 int
+	for _, r := range rows {
+		var l0 []json.RawMessage
+		if err := json.Unmarshal(r[0], &l0); err != nil {
+			t.Fatal(err)
+		}
+		max0 = max(max0, len(l0))
+		for _, a := range l0 {
+			var l1 []json.RawMessage
+			if err := json.Unmarshal(a, &l1); err != nil {
+				t.Fatal(err)
+			}
+			max1 = max(max1, len(l1))
+			for _, b := range l1 {
+				var l2 []json.RawMessage
+				if err := json.Unmarshal(b, &l2); err != nil {
+					t.Fatal(err)
+				}
+				max2 = max(max2, len(l2))
+			}
+		}
+	}
+	if max0 != 32 || max1 != 8 || max2 != 3 {
+		t.Fatalf("max list lengths by depth = %d %d %d, want 32 8 3", max0, max1, max2)
+	}
+}
+
+func TestCheckRowsRejectsBadShape(t *testing.T) {
+	types := mustTypes(t, "int64", "bool")
+	bad := [][]json.RawMessage{{json.RawMessage("1"), json.RawMessage(`"x"`)}}
+	if err := checkRows(types, bad); err == nil {
+		t.Fatal("bad row accepted")
+	}
+	over := [][]json.RawMessage{{json.RawMessage("9007199254740993"), json.RawMessage("true")}}
+	if err := checkRows(types, over); err == nil {
+		t.Fatal("integer over 2^53 accepted")
+	}
+}
+
+func TestGenerateReturnsShapeError(t *testing.T) {
+	str := contract.Type{Kind: contract.KindString}
+	i64 := contract.Type{Kind: contract.KindInt64}
+	badMap := contract.Type{Kind: contract.KindMap, Key: &i64, Elem: &str}
+	if _, err := Generate([]contract.Type{badMap}, 1, 10); err == nil {
+		t.Fatal("generator output that fails the shape check was returned")
+	}
+}
