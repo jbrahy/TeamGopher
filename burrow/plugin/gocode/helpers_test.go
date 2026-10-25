@@ -38,23 +38,27 @@ func TestHelperImportsRefusesBadPath(t *testing.T) {
 	for _, p := range []string{"burrowfn", "burrowfn/x", "burrowfn/h/", "burrowfn/h/" + hashA[:63],
 		"burrowfn/h/" + hashA + "a", "burrowfn/h/" + strings.Repeat("A", 64), "burrowfn/h/" + hashA + "/sub"} {
 		_, err := HelperImports(helperBody(`h "` + p + `"`))
-		if !errors.Is(err, plugin.ErrInput) {
-			t.Errorf("%s: err = %v, want ErrInput", p, err)
+		if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), "is not allowed") {
+			t.Errorf("%s: err = %v, want ErrInput is not allowed", p, err)
 		}
 	}
 }
 
 func TestHelperImportsAliasRules(t *testing.T) {
 	path := `"burrowfn/h/` + hashA + `"`
-	for _, a := range []string{"", "_", ".", "In", "Out", "FailX", "failure", "harnessA", "len", "string", "main", "helper"} {
+	cases := map[string]string{"": "must have an alias", "_": "is not allowed", ".": "is not allowed"}
+	for _, a := range []string{"In", "Out", "FailX", "failure", "harnessA", "len", "string", "main", "helper", "Run"} {
+		cases[a] = "is reserved"
+	}
+	for a, frag := range cases {
 		_, err := HelperImports(helperBody(strings.TrimSpace(a + " " + path)))
-		if !errors.Is(err, plugin.ErrInput) {
-			t.Errorf("alias %q: err = %v, want ErrInput", a, err)
+		if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), frag) {
+			t.Errorf("alias %q: err = %v, want ErrInput %q", a, err, frag)
 		}
 	}
 	_, err := HelperImports(helperBody(`x "burrowfn/h/`+hashA+`"`, `x "burrowfn/h/`+hashB+`"`))
-	if !errors.Is(err, plugin.ErrInput) {
-		t.Errorf("repeated alias: err = %v, want ErrInput", err)
+	if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), "is repeated") {
+		t.Errorf("repeated alias: err = %v, want ErrInput is repeated", err)
 	}
 	if _, err := HelperImports(helperBody(`snake_case "burrowfn/h/` + hashA + `"`)); err != nil {
 		t.Errorf("good alias: %v", err)
@@ -81,6 +85,10 @@ func TestCheckHelperImportsExactSet(t *testing.T) {
 	if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), hashB[:12]) {
 		t.Errorf("declared not imported: %v", err)
 	}
+	_, err = CheckHelperImports(helperBody(`a "burrowfn/h/`+hashA+`"`), []string{hashA, hashA})
+	if !errors.Is(err, plugin.ErrInput) || !strings.Contains(err.Error(), "helpers[1] is repeated") {
+		t.Errorf("declared twice: %v", err)
+	}
 	if _, err = CheckHelperImports(helperBody(`"strings"`), nil); err != nil {
 		t.Errorf("none: %v", err)
 	}
@@ -95,5 +103,13 @@ func TestCheckBodyRefusesHelperImport(t *testing.T) {
 	}
 	if err := checkBodyWith(helperBody(`h "burrowfn/h/`+hashA+`"`), true); err != nil {
 		t.Errorf("bundle mode: %v", err)
+	}
+}
+
+func TestCheckBodyWithValidatesHelperPaths(t *testing.T) {
+	for _, imp := range []string{`h "burrowfn/x"`, `h "burrowfn/h/` + hashA[:63] + `"`, `_ "burrowfn/h/` + hashA + `"`} {
+		if err := checkBodyWith(helperBody(imp), true); err == nil {
+			t.Errorf("%s: bundle mode accepted it", imp)
+		}
 	}
 }

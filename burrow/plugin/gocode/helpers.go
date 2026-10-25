@@ -38,7 +38,10 @@ func CheckHelperImports(body []byte, declared []string) ([]HelperImport, error) 
 		return nil, err
 	}
 	want := map[string]bool{}
-	for _, h := range declared {
+	for i, h := range declared {
+		if want[h] {
+			return nil, plugin.InputError(fmt.Errorf("helpers[%d] is repeated", i), false)
+		}
 		want[h] = true
 	}
 	have := map[string]bool{}
@@ -121,5 +124,5 @@ func isHash(s string) bool {
 
 func reservedAlias(name string) bool {
 	return reservedNames[name] || universeNames[name] || strings.HasPrefix(name, "Fail") ||
-		strings.HasPrefix(name, "harness") || name == "main" || name == "helper"
+		strings.HasPrefix(name, "harness") || name == "main" || name == "helper" || name == "Run"
 }

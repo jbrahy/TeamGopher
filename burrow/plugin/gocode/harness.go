@@ -129,8 +129,8 @@ var disallowedImports = map[string]bool{
 // checkBody is a defense-in-depth lint; the sandbox container is the real boundary.
 func checkBody(body []byte) error { return checkBodyWith(body, false) }
 
-// checkBodyWith is checkBody; allowHelpers admits imports under burrowfn, which only bundle generation sets and
-// HelperImports checks.
+// checkBodyWith is checkBody; allowHelpers admits imports under burrowfn, still validated by the helper import parser;
+// only bundle generation sets it.
 func checkBodyWith(body []byte, allowHelpers bool) error {
 	file, err := parser.ParseFile(token.NewFileSet(), "body.go", body, 0)
 	if err != nil {
@@ -147,8 +147,13 @@ func checkBodyWith(body []byte, allowHelpers bool) error {
 		if disallowedImports[path] {
 			return fmt.Errorf("import not allowed: %s", path)
 		}
-		if !allowHelpers && isBurrowfn(path) {
-			return errors.New("body imports a helper; declare it in helpers")
+		if isBurrowfn(path) {
+			if !allowHelpers {
+				return errors.New("body imports a helper; declare it in helpers")
+			}
+			if _, err := helperImports(body); err != nil {
+				return err
+			}
 		}
 	}
 	var run *ast.FuncDecl
