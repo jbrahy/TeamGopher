@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -20,5 +21,22 @@ func TestInputErrorMatches(t *testing.T) {
 	}
 	if ErrInput.Error() != "invalid generator input" || ErrContract.Error() != "invalid contract for generator" {
 		t.Fatal("sentinel text changed")
+	}
+}
+
+func TestValidProjectPath(t *testing.T) {
+	h64 := strings.Repeat("a", 64)
+	for _, p := range []string{"main.go", "go.mod", "h/" + h64 + "/body.go", "h/" + h64 + "/types.go"} {
+		if !ValidProjectPath(p) {
+			t.Errorf("%q refused", p)
+		}
+	}
+	for _, p := range []string{"", ".", "h/" + h64 + "/x/body.go", "h/../main.go", "h/" + h64[:63] + "/body.go",
+		"H/" + h64 + "/body.go", "/abs.go", "h/" + h64 + "/body.txt", "h/" + h64 + "/body.go\x00", "a\x00b.go",
+		"a/b.go", "a\\b.go", "..", "x..y.go", "h/" + strings.Repeat("A", 64) + "/body.go", "h/" + h64 + "/.go",
+		"h/" + h64 + "/../body.go", "h/" + h64 + "/", "h/" + h64 + "/a\\b.go"} {
+		if ValidProjectPath(p) {
+			t.Errorf("%q accepted", p)
+		}
 	}
 }

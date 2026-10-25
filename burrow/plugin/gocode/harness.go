@@ -33,6 +33,7 @@ type inputField struct {
 type failConst struct{ Const, Value string }
 
 type templateData struct {
+	Package  string
 	Inputs   []inputField
 	Outputs  []string
 	Failures []failConst
@@ -51,6 +52,11 @@ var ErrContract = plugin.ErrContract
 // Output lists are never null: nil slices encode as [], nil maps as {} and nil
 // bytes as an empty string at any depth; optional outputs stay null.
 func Generate(c contract.Contract, body []byte) (Project, error) {
+	return generate(c, body, false)
+}
+
+// generate is Generate; allowHelpers admits helper imports in body, which only GenerateBundle sets.
+func generate(c contract.Contract, body []byte, allowHelpers bool) (Project, error) {
 	if len(c.Effects) > 0 {
 		return Project{}, plugin.InputError(errors.New("effects not supported"), true)
 	}
@@ -58,7 +64,8 @@ func Generate(c contract.Contract, body []byte) (Project, error) {
 	if err != nil {
 		return Project{}, plugin.InputError(err, true)
 	}
-	if err := checkBody(body); err != nil {
+	data.Package = "main"
+	if err := checkBodyWith(body, allowHelpers); err != nil {
 		return Project{}, plugin.InputError(err, false)
 	}
 	files := map[string][]byte{"body.go": append([]byte(nil), body...)}

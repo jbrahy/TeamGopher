@@ -4,6 +4,8 @@ package plugin
 
 import (
 	"errors"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -14,6 +16,30 @@ const CompileExit = 97
 
 // Project is a buildable project keyed by file name.
 type Project struct{ Files map[string][]byte }
+
+// ValidProjectPath reports whether p is a file name a Project may use: a plain
+// name (no "/", backslash, NUL or "..", not absolute) or h/<64 lowercase hex>/<plain
+// name ending .go>, the layout of a helper package. Nothing deeper is accepted.
+func ValidProjectPath(p string) bool {
+	plain := func(n string) bool {
+		return n != "" && n != "." && !strings.Contains(n, "..") &&
+			!strings.ContainsAny(n, "/\\\x00") && !filepath.IsAbs(n)
+	}
+	if !strings.Contains(p, "/") {
+		return plain(p)
+	}
+	parts := strings.Split(p, "/")
+	if len(parts) != 3 || parts[0] != "h" || len(parts[1]) != 64 || !plain(parts[2]) ||
+		!strings.HasSuffix(parts[2], ".go") || parts[2] == ".go" {
+		return false
+	}
+	for _, r := range parts[1] {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
+}
 
 // RunSpec describes the container run for a language.
 type RunSpec struct {
