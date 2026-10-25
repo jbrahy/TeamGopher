@@ -1,0 +1,22 @@
+{
+  "verb": "Test",
+  "object": "Text.Match",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    },
+    {
+      "name": "part",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "bool"
+  ],
+  "effects": [],
+  "traits": [
+    "part must end the text"
+  ],
+  "failures": []
+}

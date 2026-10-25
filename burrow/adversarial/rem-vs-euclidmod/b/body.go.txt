@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Divisor == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	r := in.Dividend % in.Divisor
+	if r < 0 {
+		if in.Divisor > 0 {
+			r += in.Divisor
+		} else {
+			r -= in.Divisor
+		}
+	}
+	return Out{R0: r}, nil
+}

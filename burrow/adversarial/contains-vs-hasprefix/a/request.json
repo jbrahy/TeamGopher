@@ -1,0 +1,5 @@
+[
+  {"name": "part in the middle", "category": "happy", "input": ["xab", "ab"], "expect": {"output": [true]}},
+  {"name": "part at the end", "category": "happy", "input": ["xyz", "z"], "expect": {"output": [true]}},
+  {"name": "absent", "category": "happy", "input": ["xyz", "q"], "expect": {"output": [false]}}
+]

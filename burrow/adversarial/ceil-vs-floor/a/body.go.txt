@@ -1,0 +1,15 @@
+package main
+
+import "math"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740992.0
+	f := math.Ceil(in.Value)
+	if f > limit {
+		f = limit
+	}
+	if f < -limit {
+		f = -limit
+	}
+	return Out{R0: int64(f)}, nil
+}

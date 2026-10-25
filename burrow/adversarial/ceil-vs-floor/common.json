@@ -1,0 +1,5 @@
+[
+  {"name": "whole", "category": "happy", "input": [3.0], "expect": {"output": [3]}},
+  {"name": "clamped high", "category": "edge", "input": [1e+300], "expect": {"output": [9007199254740992]}},
+  {"name": "clamped low", "category": "edge", "input": [-1e+300], "expect": {"output": [-9007199254740992]}}
+]

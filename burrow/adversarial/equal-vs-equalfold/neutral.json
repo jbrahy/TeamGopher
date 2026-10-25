@@ -1,0 +1,22 @@
+{
+  "verb": "Compare",
+  "object": "Text.Sameness",
+  "inputs": [
+    {
+      "name": "left",
+      "type": "string"
+    },
+    {
+      "name": "right",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "bool"
+  ],
+  "effects": [],
+  "traits": [
+    "ignores leading and trailing white space"
+  ],
+  "failures": []
+}

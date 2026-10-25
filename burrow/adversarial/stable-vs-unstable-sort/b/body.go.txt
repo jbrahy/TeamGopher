@@ -1,0 +1,30 @@
+package main
+
+func Run(in In) (Out, error) {
+	a := append(in.Items[:0:0], in.Items...)
+	n := len(a)
+	sift := func(root, end int) {
+		for {
+			child := 2*root + 1
+			if child >= end {
+				return
+			}
+			if child+1 < end && a[child].K < a[child+1].K {
+				child++
+			}
+			if a[root].K >= a[child].K {
+				return
+			}
+			a[root], a[child] = a[child], a[root]
+			root = child
+		}
+	}
+	for i := n/2 - 1; i >= 0; i-- {
+		sift(i, n)
+	}
+	for end := n - 1; end > 0; end-- {
+		a[0], a[end] = a[end], a[0]
+		sift(0, end)
+	}
+	return Out{R0: a}, nil
+}

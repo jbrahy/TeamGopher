@@ -1,0 +1,18 @@
+{
+  "verb": "Round",
+  "object": "Float.Integer",
+  "inputs": [
+    {
+      "name": "value",
+      "type": "float64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "round half to even"
+  ],
+  "failures": []
+}

@@ -1,0 +1,24 @@
+{
+  "verb": "Compute",
+  "object": "Integer.Remainder",
+  "inputs": [
+    {
+      "name": "dividend",
+      "type": "int64"
+    },
+    {
+      "name": "divisor",
+      "type": "int64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "remainder takes the sign of the divisor"
+  ],
+  "failures": [
+    "invalid_input"
+  ]
+}

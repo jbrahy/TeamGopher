@@ -1,0 +1,18 @@
+{
+  "verb": "Dedupe",
+  "object": "Items.Unique",
+  "inputs": [
+    {
+      "name": "items",
+      "type": "list<string>"
+    }
+  ],
+  "outputs": [
+    "list<string>"
+  ],
+  "effects": [],
+  "traits": [
+    "items are sorted"
+  ],
+  "failures": []
+}

@@ -1,0 +1,24 @@
+{
+  "verb": "Divide",
+  "object": "Integer.Quotient",
+  "inputs": [
+    {
+      "name": "dividend",
+      "type": "int64"
+    },
+    {
+      "name": "divisor",
+      "type": "int64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "quotient is rounded away from zero"
+  ],
+  "failures": [
+    "invalid_input"
+  ]
+}

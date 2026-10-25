@@ -1,0 +1,5 @@
+[
+  {"name": "empty", "category": "edge", "input": [[]], "expect": {"output": [[]]}},
+  {"name": "distinct keys", "category": "happy", "input": [[{"k": 3, "v": "c"}, {"k": 1, "v": "a"}, {"k": 2, "v": "b"}]], "expect": {"output": [[{"k": 1, "v": "a"}, {"k": 2, "v": "b"}, {"k": 3, "v": "c"}]]}},
+  {"name": "single record", "category": "edge", "input": [[{"k": 5, "v": "z"}]], "expect": {"output": [[{"k": 5, "v": "z"}]]}}
+]

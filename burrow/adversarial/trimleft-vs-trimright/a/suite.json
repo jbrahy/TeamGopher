@@ -1,0 +1,6 @@
+[
+  {"name": "leading space", "category": "happy", "input": [" a"], "expect": {"output": ["a"]}},
+  {"name": "both sides", "category": "happy", "input": [" a "], "expect": {"output": ["a "]}},
+  {"name": "tabs then words", "category": "happy", "input": ["\t\ta b"], "expect": {"output": ["a b"]}},
+  {"name": "trailing space kept", "category": "happy", "input": ["a "], "expect": {"output": ["a "]}}
+]

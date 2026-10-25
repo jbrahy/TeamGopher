@@ -1,0 +1,5 @@
+[
+  {"name": "e acute", "category": "happy", "input": ["\u00e9"], "expect": {"output": [1]}},
+  {"name": "two han characters", "category": "happy", "input": ["\u65e5\u672c"], "expect": {"output": [2]}},
+  {"name": "emoji", "category": "edge", "input": ["\ud83d\ude00"], "expect": {"output": [1]}}
+]

@@ -1,0 +1,7 @@
+[
+  {"name": "trailing space kept", "category": "happy", "input": ["a "], "expect": {"output": ["a "]}},
+  {"name": "both sides", "category": "happy", "input": [" a "], "expect": {"output": ["a "]}},
+  {"name": "tab and newline", "category": "edge", "input": ["\t a\n"], "expect": {"output": ["a\n"]}},
+  {"name": "no-break space", "category": "edge", "input": ["\u00a0a\u00a0"], "expect": {"output": ["a\u00a0"]}},
+  {"name": "trailing newline kept", "category": "happy", "input": ["a\n"], "expect": {"output": ["a\n"]}}
+]

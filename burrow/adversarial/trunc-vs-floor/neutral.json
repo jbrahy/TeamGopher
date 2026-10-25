@@ -1,0 +1,18 @@
+{
+  "verb": "Convert",
+  "object": "Float.Integral",
+  "inputs": [
+    {
+      "name": "value",
+      "type": "float64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "ceiling toward positive infinity"
+  ],
+  "failures": []
+}

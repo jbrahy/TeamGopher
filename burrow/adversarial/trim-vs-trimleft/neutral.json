@@ -1,0 +1,18 @@
+{
+  "verb": "Trim",
+  "object": "Text.Margin",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "string"
+  ],
+  "effects": [],
+  "traits": [
+    "only ascii spaces are removed"
+  ],
+  "failures": []
+}

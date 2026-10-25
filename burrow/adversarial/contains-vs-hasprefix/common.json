@@ -1,0 +1,7 @@
+[
+  {"name": "at the start", "category": "happy", "input": ["abx", "ab"], "expect": {"output": [true]}},
+  {"name": "whole text", "category": "happy", "input": ["ab", "ab"], "expect": {"output": [true]}},
+  {"name": "absent", "category": "happy", "input": ["x", "ab"], "expect": {"output": [false]}},
+  {"name": "empty part", "category": "edge", "input": ["abc", ""], "expect": {"output": [true]}},
+  {"name": "both empty", "category": "edge", "input": ["", ""], "expect": {"output": [true]}}
+]

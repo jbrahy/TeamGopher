@@ -1,0 +1,19 @@
+{
+  "verb": "Round",
+  "object": "Float.Integer",
+  "inputs": [
+    {
+      "name": "value",
+      "type": "float64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "results are clamped to plus or minus 2^53",
+    "floor toward negative infinity"
+  ],
+  "failures": []
+}

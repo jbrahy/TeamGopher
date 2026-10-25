@@ -1,0 +1,18 @@
+{
+  "verb": "Round",
+  "object": "Float.Nearest",
+  "inputs": [
+    {
+      "name": "value",
+      "type": "float64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "halves round toward positive infinity"
+  ],
+  "failures": []
+}
