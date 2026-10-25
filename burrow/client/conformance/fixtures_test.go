@@ -139,8 +139,3 @@ func Run(in In) (Out, error) {
 	return Out{R0: s}, nil
 }
 `
-
-// stringForListBool has a string where the contract wants list<bool>.
-func stringForListBool() vector.Suite {
-	return vector.Suite{vec("bad input", "happy", `"not a list"`, `0`)}
-}

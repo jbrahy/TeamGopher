@@ -50,7 +50,9 @@ type localAPI struct {
 	jobs    map[string]*localJob
 	writes  []string
 	genFail string // class of a failed generate job
+	slowFor int    // polls before a generate job ends (default 3)
 	genErr  error  // returned by StartGenerate
+	regress bool   // drop the vector and correlation rules, as a regressed Service would
 }
 
 func signature(c contract.Contract) string {
@@ -75,6 +77,10 @@ func newLocalAPI() *localAPI {
 		Name: "rfc4231 case 1 valid", Category: "happy",
 		Input:  raws(`"CwsLCwsLCwsLCwsLCwsLCwsLCws="`, `"SGkgVGhlcmU="`, `"sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="`),
 		Expect: vector.Expect{Output: raws(`true`)},
+	}, {
+		Name: "empty key", Category: "failure",
+		Input:  raws(`""`, `"SGk="`, `"AAAA"`),
+		Expect: vector.Expect{Failure: "invalid_input"},
 	}}
 	a.fns[signature(hm)] = &localFn{key: hmacKey, c: hm, suite: suite, digest: digestOf(suite), body: "package main\n", version: 1}
 	return a
@@ -103,8 +109,11 @@ func (a *localAPI) byKey(ref string) *localFn {
 }
 
 func keyFor(c contract.Contract) string {
-	h := sha256.Sum256([]byte(signature(c)))
-	return strings.ToLower(strings.ReplaceAll(c.Object, ".", "/")) + "/" + strings.ToLower(c.Verb) + "@" + hex.EncodeToString(h[:6])
+	k, err := c.Key()
+	if err != nil {
+		panic(err)
+	}
+	return k.String()
 }
 
 func (a *localAPI) LangNames() []string { return []string{"go", "python"} }
@@ -180,16 +189,14 @@ func (a *localAPI) VectorsInfo(_ context.Context, ref string) (string, vector.Su
 func (a *localAPI) StartGenerate(_ context.Context, in server.GenerateInput) (server.GenerateStartInfo, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if len(in.Contract.Effects) > 0 {
-		return server.GenerateStartInfo{}, fmt.Errorf("%w: a contract with effects cannot be generated", server.ErrInvalid)
+	chk := in
+	if a.regress {
+		// A Service that lost its vector and correlation rules but still refuses effects. The effects case cannot be
+		// made harmless (a changed contract is a new function), which is why it also carries an invalid input name.
+		chk.Vectors, chk.Correlation = nil, ""
 	}
-	if in.Correlation != "" && !catalog.CorrelationRE.MatchString(in.Correlation) {
-		return server.GenerateStartInfo{}, fmt.Errorf("%w: correlation must be 1 to 128 printable ascii characters without spaces", server.ErrInvalid)
-	}
-	if in.Vectors != nil {
-		if err := in.Vectors.Validate(in.Contract); err != nil {
-			return server.GenerateStartInfo{}, fmt.Errorf("%w: %v", server.ErrInvalid, err)
-		}
+	if err := server.ValidateGenerate(chk); err != nil {
+		return server.GenerateStartInfo{}, err
 	}
 	if a.genErr != nil {
 		return server.GenerateStartInfo{}, a.genErr
@@ -237,6 +244,13 @@ func (a *localAPI) StartBuild(_ context.Context, ref, lang string) (server.Build
 	return server.BuildStart{Key: f.key, Lang: "go", Status: "verified", Rendering: f.rendering()}, nil
 }
 
+func (a *localAPI) verifyAfter() int {
+	if a.slowFor > 3 {
+		return a.slowFor
+	}
+	return 3
+}
+
 // BuildStatus moves a generate job queued, running, then verified (or failed with genFail).
 func (a *localAPI) BuildStatus(_ context.Context, id string) (server.BuildInfo, error) {
 	a.mu.Lock()
@@ -251,7 +265,7 @@ func (a *localAPI) BuildStatus(_ context.Context, id string) (server.BuildInfo, 
 		switch {
 		case j.polls < 2:
 			info.Status = "queued"
-		case j.polls < 3:
+		case j.polls < a.verifyAfter():
 			info.Status, info.Attempts = "running", 1
 		case a.genFail != "":
 			info.Status, info.Attempts, info.ErrorClass, info.FinishedAt = "failed", 4, a.genFail, &now
@@ -282,7 +296,7 @@ func localRig(t *testing.T, mutate, qwen bool) (config, *localAPI) {
 		t.Fatal(err)
 	}
 	return config{
-		url: srv.URL, tokenFile: path, mutate: mutate, qwen: qwen,
+		url: srv.URL, tokenFile: path, mutate: mutate, qwen: qwen, stateFile: filepath.Join(t.TempDir(), "qwen.state"),
 		opts: []client.Option{client.WithBackoff()}, pollWait: time.Millisecond, pollCap: 30 * time.Second,
 	}, api
 }
@@ -311,7 +325,16 @@ func runChecks(t *testing.T, cfg config) {
 	}
 }
 
+// skipLocalWithLiveEnv keeps the fake-backed tests out of a live run.
+func skipLocalWithLiveEnv(t *testing.T) {
+	t.Helper()
+	if os.Getenv("BURROW_URL") != "" {
+		t.Skip("BURROW_URL is set: this is a live run")
+	}
+}
+
 func TestLocalAgainstRealHandler(t *testing.T) {
+	skipLocalWithLiveEnv(t)
 	for _, m := range []struct {
 		name         string
 		mutate, qwen bool
@@ -337,6 +360,7 @@ func TestLocalAgainstRealHandler(t *testing.T) {
 }
 
 func TestLocalGenerateProbeFailed(t *testing.T) {
+	skipLocalWithLiveEnv(t)
 	cfg, api := localRig(t, true, true)
 	api.genFail = "compile_error"
 	err := generateProbe(t, cfg)
@@ -349,11 +373,133 @@ func TestLocalGenerateProbeFailed(t *testing.T) {
 }
 
 func TestLocalGenerateProbeConflictStartsNothing(t *testing.T) {
+	skipLocalWithLiveEnv(t)
 	cfg, api := localRig(t, true, true)
 	api.genErr = catalog.ErrActiveBuild
 	err := generateProbe(t, cfg)
 	if err == nil || !strings.Contains(err.Error(), "conflict") {
 		t.Fatalf("err = %v", err)
+	}
+	if got := api.writeLog(); len(got) != 0 {
+		t.Fatalf("writes = %q", got)
+	}
+}
+
+func TestLocalHMACKeyFixture(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	if got := keyFor(hmacContract()); got != hmacKey {
+		t.Fatalf("hmac contract key %q, fixture %q", got, hmacKey)
+	}
+}
+
+// A failed job leaves the marker; the next run refuses before it POSTs anything; QWEN_RETRY=1 allows one more job,
+// and a verified job clears the marker.
+func TestLocalFailureMarkerBlocksRetry(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	cfg, api := localRig(t, true, true)
+	api.genFail = "compile_error"
+	if err := generateProbe(t, cfg); err == nil {
+		t.Fatal("expected a failure")
+	}
+	b, err := os.ReadFile(cfg.stateFile)
+	if err != nil || !strings.Contains(string(b), "class=compile_error") {
+		t.Fatalf("marker = %q, %v", b, err)
+	}
+	if fi, _ := os.Stat(cfg.stateFile); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("marker mode %v", fi.Mode())
+	}
+	before := api.writeLog()
+	err = generateProbe(t, cfg)
+	if err == nil || !strings.Contains(err.Error(), "QWEN_RETRY") {
+		t.Fatalf("second run: %v", err)
+	}
+	if got := api.writeLog(); !slices.Equal(got, before) {
+		t.Fatalf("the refused run wrote %q", got)
+	}
+	// The retry starts a new job (the fake's job table is keyed by contract, so clear it like a real failed job).
+	api.jobs = map[string]*localJob{}
+	api.genFail = ""
+	cfg.qwenRetry = true
+	if err := generateProbe(t, cfg); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if got := api.writeLog(); len(got) != 2 {
+		t.Fatalf("writes after retry = %q", got)
+	}
+	if _, err := os.Lstat(cfg.stateFile); err == nil {
+		t.Fatal("marker survived a verified retry")
+	}
+}
+
+// A marker that is a symlink is never written through.
+func TestLocalMarkerSymlinkNotFollowed(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	cfg, _ := localRig(t, true, true)
+	target := filepath.Join(t.TempDir(), "victim")
+	if err := os.Symlink(target, cfg.stateFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeMarker(cfg, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Fatal("wrote through the symlink")
+	}
+}
+
+// A served probe ends a qwen run with no POST at all, marker or not.
+func TestLocalServedProbeSkipsGenerate(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	cfg, api := localRig(t, true, true)
+	if err := generateProbe(t, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.stateFile, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := generateProbe(t, cfg); err != nil {
+		t.Fatalf("served probe with a marker: %v", err)
+	}
+	if got := api.writeLog(); len(got) != 1 {
+		t.Fatalf("writes = %q", got)
+	}
+}
+
+// Wait must not be bound by the 5 minute call context. The call timeout is scaled to 50 ms while the job takes
+// longer than that to finish.
+func TestLocalWaitOutlivesCallContext(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	cfg, api := localRig(t, true, true)
+	api.slowFor = 12
+	cfg.pollWait = 20 * time.Millisecond
+	old := callTimeout
+	callTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { callTimeout = old })
+	start := time.Now()
+	if err := generateProbe(t, cfg); err != nil {
+		t.Fatalf("slow job: %v", err)
+	}
+	if time.Since(start) < 100*time.Millisecond {
+		t.Fatal("the job was not slower than the call context")
+	}
+}
+
+// If the server's validation regressed, every hostile Generate would land on the served hmac contract and be
+// answered 200 served; the check must then fail and nothing may be written.
+func TestLocalHostileCatchesRegressedValidation(t *testing.T) {
+	skipLocalWithLiveEnv(t)
+	cfg, api := localRig(t, false, false)
+	api.regress = true
+	cl := cfg.client(t)
+	hv, err := cl.Vectors(context.Background(), hmacKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems := strings.Join(hostileGenerate(t, cl, hv.Vectors), "\n")
+	for _, want := range []string{"wrong input count", "correlation with a space"} {
+		if !strings.Contains(problems, want) {
+			t.Errorf("regressed validation not reported for %q; problems:\n%s", want, problems)
+		}
 	}
 	if got := api.writeLog(); len(got) != 0 {
 		t.Fatalf("writes = %q", got)

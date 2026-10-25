@@ -28,16 +28,13 @@ func ensureStoreProbe(t *testing.T, cl *client.Client) *client.StoreResult {
 
 func checkMutateStoreProbe(t *testing.T, cfg config) {
 	cl := cfg.client(t)
-	before := lookupExactHMAC(t, cl, storeProbeContract())
-	existed := before.Outcome == "exact" && before.Rendering != nil
-
 	first := ensureStoreProbe(t, cl)
 	if first.Status != "verified" || !first.Served || len(first.Failures) != 0 || first.Failures == nil {
 		t.Fatalf("first store: status %q served %v failures %v", first.Status, first.Served, first.Failures)
 	}
-	if first.Reused != existed {
-		t.Fatalf("first store: reused %v, but the probe existed before: %v", first.Reused, existed)
-	}
+	// first.Reused is false only on the very first run ever. It is not asserted: finding out beforehand would need a
+	// lookup of the probe contract, and a lookup of a probe-shaped contract can reach the verifier and the model.
+	t.Logf("first store: created %v reused %v version %d", first.Created, first.Reused, first.Version)
 	second := ensureStoreProbe(t, cl)
 	if !second.Reused || second.Version != first.Version || second.Key != first.Key {
 		t.Fatalf("second store: reused %v version %d key %q, first version %d key %q", second.Reused, second.Version, second.Key, first.Version, first.Key)

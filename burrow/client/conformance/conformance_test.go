@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,12 @@ type config struct {
 	qwen      bool
 	qwenNote  string // set when QWEN=1 was ignored
 
+	// stateFile is the marker a qwen run leaves when its generate job ended failed; qwenRetry (QWEN_RETRY=1) lets a
+	// run start another job while it exists. A failed job costs up to 4 model calls and every repeat POST starts a
+	// new one, so the marker is the only thing between a retry loop and the shared model.
+	stateFile string
+	qwenRetry bool
+
 	// Test hooks; the live run leaves them zero.
 	opts     []client.Option
 	pollWait time.Duration // Wait interval, default 10 s
@@ -40,7 +48,12 @@ type config struct {
 func loadConfig(getenv func(string) string) config {
 	c := config{
 		url: getenv("BURROW_URL"), tokenFile: getenv("BURROW_TOKEN_FILE"),
-		mutate: getenv("BURROW_CONFORMANCE_MUTATE") == "1",
+		mutate:    getenv("BURROW_CONFORMANCE_MUTATE") == "1",
+		qwenRetry: getenv("BURROW_CONFORMANCE_QWEN_RETRY") == "1",
+		stateFile: getenv("BURROW_CONFORMANCE_STATE"),
+	}
+	if c.stateFile == "" {
+		c.stateFile = filepath.Join(os.TempDir(), "burrow-conformance-qwen.state")
 	}
 	if getenv("BURROW_CONFORMANCE_QWEN") == "1" {
 		if c.mutate {
@@ -182,9 +195,25 @@ func (c config) token(t *testing.T) string {
 	return tok
 }
 
+// callTimeout bounds one ordinary call (the client has its own per-attempt timeouts below it). Tests shrink it.
+var callTimeout = 5 * time.Minute
+
+// waitMargin is added to the Wait cap for the context of Wait, so the cap (ErrWaitCapped) ends the wait, not the
+// context.
+const waitMargin = 5 * time.Minute
+
 func ctx(t *testing.T) context.Context {
 	t.Helper()
-	cx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	cx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	t.Cleanup(cancel)
+	return cx
+}
+
+// waitCtx is the context of a Wait: its own deadline, the cap plus a margin. It must not be ctx(t): that one ends
+// after callTimeout, far before a 60 minute cap.
+func waitCtx(t *testing.T, limit time.Duration) context.Context {
+	t.Helper()
+	cx, cancel := context.WithTimeout(context.Background(), limit+waitMargin)
 	t.Cleanup(cancel)
 	return cx
 }
@@ -412,51 +441,78 @@ func checkBuildStatusErrors(t *testing.T, cfg config) {
 	}
 }
 
-// probeState is what a read-only lookup shows of a probe contract.
-type probeState struct {
-	outcome string
-	key     string
-	content string
+// probeState is what a read-only GET shows of a probe: the content hash of its served go rendering, "" when it has
+// none. It uses the probe's own key, never a lookup: a lookup of a probe-shaped contract can reach the verifier and
+// so the model when the catalog holds a similar function, a GET cannot.
+func probeState(t *testing.T, cl *client.Client, ct contract.Contract) string {
+	t.Helper()
+	k, err := ct.Key()
+	if err != nil {
+		t.Fatalf("probe key: %v", err)
+	}
+	res, err := cl.GetFunction(ctx(t), k.String(), "go")
+	switch {
+	case errors.Is(err, client.ErrNotFound):
+		return ""
+	case err != nil:
+		t.Fatalf("get probe: %v", err)
+	}
+	if res.Rendering == nil {
+		return ""
+	}
+	return res.Rendering.ContentHash
 }
 
-func probeOf(t *testing.T, cl *client.Client, ct contract.Contract) probeState {
+// hostileGenerate sends the Generate requests the server must reject and returns what was wrong with the answers.
+func hostileGenerate(t *testing.T, cl *client.Client, vectors vector.Suite) []string {
 	t.Helper()
-	res := lookupExactHMAC(t, cl, ct)
-	s := probeState{outcome: res.Outcome}
-	if res.Key != nil {
-		s.key = *res.Key
+	var problems []string
+	// Every Generate here targets the SERVED hmac contract with its stored caller vectors, so that if the
+	// server's validation regressed the answer would be 200 served with a null id and nothing would start.
+	// The effects case cannot be served that way (effects change the key), so it also carries an input name
+	// that is not an identifier: a regression of one rule alone still answers 400.
+	withEffects := hmacContract()
+	withEffects.Effects = []string{"network"}
+	withEffects.Inputs = params("bad name", "bytes", "message", "bytes", "signature", "bytes")
+	wrongArity := slices.Clone(vectors)
+	wrongArity[0].Input = wrongArity[0].Input[:1]
+	cases := []struct {
+		name string
+		req  client.GenerateRequest
+	}{
+		{"effects", client.GenerateRequest{Contract: withEffects, Vectors: vectors}},
+		{"python", client.GenerateRequest{Contract: hmacContract(), Lang: "python", Vectors: vectors}},
+		{"empty suite", client.GenerateRequest{Contract: hmacContract(), Vectors: vector.Suite{}}},
+		{"correlation with a space", client.GenerateRequest{Contract: hmacContract(), Vectors: vectors, Correlation: "has space"}},
+		{"wrong input count", client.GenerateRequest{Contract: hmacContract(), Vectors: wrongArity}},
 	}
-	if res.Rendering != nil {
-		s.content = res.Rendering.ContentHash
+	for _, c := range cases {
+		res, err := cl.Generate(ctx(t), c.req)
+		if res != nil {
+			problems = append(problems, fmt.Sprintf("generate %s was accepted: status %q", c.name, res.Status))
+		}
+		if !errors.Is(err, client.ErrInvalidRequest) {
+			problems = append(problems, fmt.Sprintf("generate %s: %v", c.name, err))
+		}
 	}
-	return s
+	return problems
 }
 
 func checkHostileInputs(t *testing.T, cfg config) {
 	cl := cfg.client(t)
-	beforeStore := probeOf(t, cl, storeProbeContract())
-	beforeGen := probeOf(t, cl, generateProbeContract())
+	beforeStore := probeState(t, cl, storeProbeContract())
+	beforeGen := probeState(t, cl, generateProbeContract())
 	token := cfg.token(t)
+	hv, err := cl.Vectors(ctx(t), hmacKey)
+	if err != nil {
+		t.Fatalf("hmac vectors: %v", err)
+	}
 
 	t.Run("client requests the server rejects", func(t *testing.T) {
-		withEffects := storeProbeContract()
-		withEffects.Effects = []string{"network"}
-		cases := []struct {
-			name string
-			req  client.GenerateRequest
-		}{
-			{"effects", client.GenerateRequest{Contract: withEffects, Vectors: storeProbeVectors()}},
-			{"python", client.GenerateRequest{Contract: storeProbeContract(), Lang: "python", Vectors: storeProbeVectors()}},
-			{"empty suite", client.GenerateRequest{Contract: storeProbeContract(), Vectors: vector.Suite{}}},
-			{"correlation with a space", client.GenerateRequest{Contract: storeProbeContract(), Vectors: storeProbeVectors(), Correlation: "has space"}},
-			{"string for list<bool>", client.GenerateRequest{Contract: storeProbeContract(), Vectors: stringForListBool()}},
+		for _, p := range hostileGenerate(t, cl, hv.Vectors) {
+			t.Error(p)
 		}
-		for _, c := range cases {
-			if _, err := cl.Generate(ctx(t), c.req); !errors.Is(err, client.ErrInvalidRequest) {
-				t.Errorf("generate %s: %v", c.name, err)
-			}
-		}
-		empty := storeProbeContract()
+		empty := hmacContract()
 		empty.Verb = ""
 		if _, err := cl.Lookup(ctx(t), empty, ""); !errors.Is(err, client.ErrInvalidRequest) {
 			t.Errorf("lookup with an empty verb: %v", err)
@@ -501,11 +557,11 @@ func checkHostileInputs(t *testing.T, cfg config) {
 	})
 
 	t.Run("probes are not created by this test", func(t *testing.T) {
-		if got := probeOf(t, cl, storeProbeContract()); got != beforeStore {
-			t.Errorf("store probe changed: %+v -> %+v", beforeStore, got)
+		if got := probeState(t, cl, storeProbeContract()); got != beforeStore {
+			t.Errorf("store probe changed: %q -> %q", beforeStore, got)
 		}
-		if got := probeOf(t, cl, generateProbeContract()); got != beforeGen {
-			t.Errorf("generate probe changed: %+v -> %+v", beforeGen, got)
+		if got := probeState(t, cl, generateProbeContract()); got != beforeGen {
+			t.Errorf("generate probe changed: %q -> %q", beforeGen, got)
 		}
 	})
 }
