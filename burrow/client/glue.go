@@ -15,10 +15,11 @@ import (
 
 // The glue files of a bundle (the root types.go and each h/<hash>/types.go) are generated, not stored, so the bundle
 // version does not cover them. The client therefore rebuilds each one from the contract it already validates and
-// requires byte equality with the served file; a mismatch is a protocol error.
+// requires the served file, normalized by go/format, to equal it; a mismatch is a protocol error. Normalizing the
+// served file keeps a gofmt change between Go versions from rejecting a valid hit; only formatting is tolerated.
 //
 // This duplicates plugin/gocode (templates/types.go.tmpl, GoType, Pascal, FailConst) because the client must not
-// import server-side packages. TestGlueParityWithGocode (client/glue_parity_test.go) compares the two for every
+// import server-side packages. TestGlueParityWithGocode (client/glue_test.go) compares the two for every
 // library and example contract, so they cannot drift; change them together.
 
 const glueTemplate = `package {{.Package}}
@@ -203,8 +204,19 @@ func gluePascal(name string) string {
 	return s
 }
 
-// checkGlue requires every glue file of the bundle to equal the glue rebuilt from its contract.
+// sameGlue reports whether the served file equals the rebuilt glue after go/format, so only formatting may differ.
+func sameGlue(served, rebuilt string) bool {
+	norm, err := format.Source([]byte(served))
+	return err == nil && string(norm) == rebuilt
+}
+
+// checkGlue requires every glue file of the bundle to equal the glue rebuilt from its contract, and the root
+// contract to be the one the bundle id and key name, so the glue is bound to the contract as far as the key is.
 func (b *Bundle) checkGlue() error {
+	if k, err := b.Root.Contract.Key(); err != nil || k.Hash != hashOfID(b.ID) || k.Path != idPathOf(b.ID) ||
+		!strings.HasPrefix(k.Hash, b.Root.Key[strings.LastIndexByte(b.Root.Key, '@')+1:]) {
+		return bad("bundle.root.contract is not the contract of its id and key")
+	}
 	rootGlue, err := renderGlue(*b.Root.Contract, "main")
 	if err != nil {
 		return bad("bundle.root.contract does not render a glue file: %v", err)
@@ -216,7 +228,7 @@ func (b *Bundle) checkGlue() error {
 	for _, f := range b.Files {
 		switch {
 		case f.Path == "types.go" && f.Role == "glue":
-			if f.Content != rootGlue {
+			if !sameGlue(f.Content, rootGlue) {
 				return bad("bundle.files types.go is not the glue generated from bundle.root.contract")
 			}
 		case f.Role == "helper_glue":
@@ -226,7 +238,7 @@ func (b *Bundle) checkGlue() error {
 			if err != nil {
 				return bad("bundle.helpers contract does not render a glue file: %v", err)
 			}
-			if f.Content != want {
+			if !sameGlue(f.Content, want) {
 				return bad("bundle.files helper_glue is not the glue generated from the helper's contract")
 			}
 		}

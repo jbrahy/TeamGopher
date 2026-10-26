@@ -327,11 +327,22 @@ The bundle version binds the stored bodies, not the generated glue (`types.go` a
 derived from the stored contracts by `types.go.tmpl`. A client therefore rebuilds every glue file itself: the root
 `types.go` from `bundle.root.contract` in `package main`, and each `h/<hash>/types.go` from that entry's `contract` in
 `package helper`, with the same template and type mapping the server uses (stdlib `text/template` and `go/format`
-only), and requires byte equality with the served file. A difference is a protocol error, for hits with and without
-helpers alike. The Go client's copy lives in `client/glue.go`; `TestGlueParityWithGocode` compares it with
-`plugin/gocode` for every library and example contract. A template or type-mapping change in `plugin/gocode` therefore
-has to be made in the client in the same change, and changes the glue (and so what the client accepts) without
-changing any bundle version. Other clients must do the same, or accept that a server can change the glue that runs.
+only). The served file is passed through `go/format` and must equal the rebuilt file, so formatting alone may differ
+(a gofmt change between Go versions cannot reject a valid hit) while any other change is a protocol error. This holds
+for hits with and without helpers. The contracts are bound to their ids: the root contract's intent key must have the
+path and hash of `bundle.id` (and a hash starting with the suffix of `bundle.root.key`), as each helper contract's
+key must have the path and hash of its id; the top-level `contract` of the answer must equal the root contract.
+
+What this does not bind, honestly: the intent key ignores input names, input order, output order and the case and
+whitespace of failure names, so two contracts that differ only there have one key. The glue is bound to the contract
+only as strongly as the key binds it; those fields stay unbound, and a server could serve a glue for a contract that
+differs from the stored one only in them. Closing that needs a `bv2` that covers the glue (residual, open with John).
+
+Template-sync hazard: the Go client's copy of the template and type mapping lives in `client/glue.go`, and
+`TestGlueParityWithGocode` and `TestGlueParityEdgeContracts` compare it with `plugin/gocode`. Any change to
+`plugin/gocode/templates/types.go.tmpl`, `GoType`, `Pascal` or `FailConst` changes the glue the server emits, so every
+deployed client would refuse hits until it is updated. Such a change needs a version signal (a new rendering or
+bundle version) and a client release before the server deploys it. Other clients must do the same rebuild.
 
 ### Calling a hit: the parameter mapping
 

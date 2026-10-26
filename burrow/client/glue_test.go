@@ -157,3 +157,93 @@ func TestGlueParityWithGocode(t *testing.T) {
 		t.Fatalf("only %d contracts compared: the walk found too few", n)
 	}
 }
+
+// Contracts at the edges of the type mapping: both generators agree byte for byte, or both refuse.
+func TestGlueParityEdgeContracts(t *testing.T) {
+	stubBody := []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n")
+	long := strings.Repeat("a", 200)
+	mk := func(in []contract.Param, out []string, fails []string, effects []string) contract.Contract {
+		return contract.Contract{Verb: "Edge", Object: "Parity.Case", Inputs: in, Outputs: out, Effects: effects, Traits: []string{}, Failures: fails}
+	}
+	p := func(name, typ string) contract.Param { return contract.Param{Name: name, Type: typ} }
+	cases := map[string]contract.Contract{
+		"float64":                 mk([]contract.Param{p("x", "float64")}, []string{"float64"}, []string{}, []string{}),
+		"optional":                mk([]contract.Param{p("x", "optional<string>")}, []string{"optional<int64>"}, []string{}, []string{}),
+		"map":                     mk([]contract.Param{p("m", "map<string,list<int64>>")}, []string{"map<string,string>"}, []string{}, []string{}),
+		"nested record":           mk([]contract.Param{p("r", "{b:{z:bool,a:list<bytes>},a:optional<map<string,float64>>}")}, []string{"list<{k:string,v:int64}>"}, []string{}, []string{}),
+		"several fails":           mk([]contract.Param{p("s", "string")}, []string{"string"}, []string{"not_found", "bad-input", "TooLong", "x y"}, []string{}),
+		"odd names":               mk([]contract.Param{p("snake_case-name", "string"), p("9lives", "int64"), p("a.b c", "bool")}, []string{"bytes"}, []string{}, []string{}),
+		"unicode names":           mk([]contract.Param{p("caf\u00e9", "string"), p("\u65e5\u672c", "int64")}, []string{"string"}, []string{"\u00e9chec"}, []string{}),
+		"200 char name":           mk([]contract.Param{p(long, "string")}, []string{"string"}, []string{long}, []string{}),
+		"effects":                 mk([]contract.Param{p("x", "string")}, []string{"string"}, []string{}, []string{"network"}),
+		"duplicate pascal inputs": mk([]contract.Param{p("a_b", "string"), p("a-b", "string")}, []string{"string"}, []string{}, []string{}),
+		"duplicate fail consts":   mk([]contract.Param{p("x", "string")}, []string{"string"}, []string{"a_b", "a-b"}, []string{}),
+		"bad type":                mk([]contract.Param{p("x", "list<")}, []string{"string"}, []string{}, []string{}),
+		"map with int key":        mk([]contract.Param{p("x", "map<int64,string>")}, []string{"string"}, []string{}, []string{}),
+		"no inputs no outputs":    mk([]contract.Param{}, []string{}, []string{}, []string{}),
+	}
+	refused := 0
+	for name, c := range cases {
+		gp, gerr := gocode.Generate(c, stubBody)
+		mine, merr := renderGlue(c, "main")
+		if (gerr != nil) != (merr != nil) {
+			t.Errorf("%s: gocode error %v, client error %v", name, gerr, merr)
+			continue
+		}
+		if gerr != nil {
+			refused++
+			continue
+		}
+		if string(gp.Files["types.go"]) != mine {
+			t.Errorf("%s: client glue differs from gocode glue:\n%s\nvs\n%s", name, mine, gp.Files["types.go"])
+		}
+	}
+	if refused < 3 {
+		t.Errorf("only %d contracts were refused by both: the refusal cases are not exercised", refused)
+	}
+}
+
+// The root contract of a bundle must be the one the id and key name: a contract swapped consistently with its
+// re-rendered glue, but of another key, is refused.
+func TestDecodeBundleRootContractSwapped(t *testing.T) {
+	doc := bundleDoc(t, func(m map[string]any) {
+		swap := func(c map[string]any) { c["failures"] = []any{"boom"} }
+		swap(obj(m, "contract"))
+		swap(obj(m, "bundle", "root", "contract"))
+		var c contract.Contract
+		raw, _ := json.Marshal(obj(m, "bundle", "root", "contract"))
+		if err := json.Unmarshal(raw, &c); err != nil {
+			t.Fatal(err)
+		}
+		glue, err := renderGlue(c, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fileNamed(m, "types.go")["content"] = glue
+	})
+	w := bundleWant
+	w.Failures = []string{"boom"}
+	_, err := decodeGate(doc, w)
+	var pe *ProtocolError
+	if !errors.As(err, &pe) || !strings.Contains(pe.Reason, "contract of its id") {
+		t.Fatalf("%v, want a protocol error naming the contract of its id", err)
+	}
+}
+
+// Only formatting may differ: extra blank lines and spaces are accepted, a change of content is not.
+func TestGlueFormattingTolerated(t *testing.T) {
+	doc := bundleDoc(t, func(m map[string]any) {
+		for _, f := range filesOf(m) {
+			fm := f.(map[string]any)
+			if fm["role"] == "glue" || fm["role"] == "helper_glue" {
+				c := fm["content"].(string)
+				c = strings.Replace(c, "// In holds", "\n\n\n// In holds", 1)
+				c = strings.Replace(c, "type failure struct{ kind string }", "type  failure  struct{   kind   string }", 1)
+				fm["content"] = c
+			}
+		}
+	})
+	if _, err := decodeGate(doc, bundleWant); err != nil {
+		t.Fatalf("a differently formatted glue was refused: %v", err)
+	}
+}

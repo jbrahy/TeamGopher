@@ -44,11 +44,13 @@ func twoParam(t *testing.T, inputMap, outputMap []any) (string, contract.Contrac
 	stored := map[string]any{"verb": "Count", "object": "Text.Words",
 		"inputs":  []any{map[string]any{"name": "n", "type": "int64"}, map[string]any{"name": "text", "type": "string"}},
 		"outputs": []any{"int64", "string"}, "effects": []any{}, "traits": []any{}, "failures": []any{}}
+	var oldID string
+	var sc contract.Contract
 	doc := mutateDoc(t, wireExample("lookup_hit.json"), func(m map[string]any) {
+		oldID = obj(m, "bundle")["id"].(string)
 		m["contract"] = stored
 		b := obj(m, "bundle")
 		obj(b, "root")["contract"] = stored
-		var sc contract.Contract
 		raw, _ := json.Marshal(stored)
 		if err := json.Unmarshal(raw, &sc); err != nil {
 			t.Fatal(err)
@@ -64,6 +66,14 @@ func twoParam(t *testing.T, inputMap, outputMap []any) (string, contract.Contrac
 		}
 		b["param_order"], b["input_map"], b["output_map"] = []any{"n", "text"}, inputMap, outputMap
 	})
+	// the stored contract has its own intent key, which the id and the key of the answer must name
+	k, err := sc.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldKey := oldID[:strings.LastIndexByte(oldID, '@')] + "@" + oldID[strings.LastIndexByte(oldID, '@')+1:][:12]
+	doc = strings.ReplaceAll(doc, oldID, k.Path+"@"+k.Hash)
+	doc = strings.ReplaceAll(doc, oldKey, k.Path+"@"+k.Hash[:12])
 	req := wordsContract
 	req.Inputs = []contract.Param{{Name: "text", Type: "string"}, {Name: "n", Type: "int64"}}
 	req.Outputs = []string{"string", "int64"}
