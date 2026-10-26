@@ -11,6 +11,7 @@ import (
 	"go/printer"
 	"go/token"
 	"strconv"
+	"strings"
 	"text/template"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -21,6 +22,21 @@ import (
 var templateFS embed.FS
 
 var templates = template.Must(template.ParseFS(templateFS, "templates/*.tmpl"))
+
+// ModuleGo returns the go directive of the generated project's go.mod (for
+// example "1.27"): the oldest toolchain that can build what Generate returns.
+func ModuleGo() string {
+	b, err := templateFS.ReadFile("templates/go.mod.tmpl")
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == "go" {
+			return f[1]
+		}
+	}
+	return ""
+}
 
 // Project is a buildable Go module keyed by file name.
 type Project = plugin.Project

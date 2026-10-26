@@ -77,16 +77,15 @@ func goOlderThan(have, want string) (older, ok bool) {
 }
 
 // LocalGo returns the local go binary, or a reason it cannot be used: no go on
-// PATH, or a go older than go.mod's directive (checked with GOTOOLCHAIN=local so
-// it never downloads). go.mod is looked up from the working directory upward.
+// PATH, or a go older than go.mod's directive or older than the go directive of
+// the projects Generate emits (checked with GOTOOLCHAIN=local so it never
+// downloads). go.mod is looked up from the working directory upward; the
+// generated project's directive does not depend on the working directory, so
+// the skip also fires where no go.mod is near (the box's test harness).
 func LocalGo() (bin, skip string) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
 		return "", "go not found"
-	}
-	mod := findGoMod()
-	if mod == nil {
-		return goBin, ""
 	}
 	cmd := exec.Command(goBin, "env", "GOVERSION")
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
@@ -94,9 +93,15 @@ func LocalGo() (bin, skip string) {
 	if err != nil {
 		return goBin, ""
 	}
-	have, want := strings.TrimSpace(string(out)), goModDirective(mod)
-	if older, ok := goOlderThan(have, want); ok && older {
-		return "", fmt.Sprintf("local go %s is older than go.mod's go %s", have, want)
+	have := strings.TrimSpace(string(out))
+	wants := []string{gocode.ModuleGo()}
+	if mod := findGoMod(); mod != nil {
+		wants = append(wants, goModDirective(mod))
+	}
+	for _, want := range wants {
+		if older, ok := goOlderThan(have, want); ok && older {
+			return "", fmt.Sprintf("local go %s is older than the go %s the generated project needs", have, want)
+		}
 	}
 	return goBin, ""
 }

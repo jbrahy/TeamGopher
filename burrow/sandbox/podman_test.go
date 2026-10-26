@@ -34,6 +34,22 @@ func needPodman(t *testing.T) {
 	}
 }
 
+// repoFile returns a path under the repo root. On the box the test binary runs from another directory, and
+// BURROW_EXAMPLES_DIR (the examples dir) locates the root as its parent. Under BURROW_SANDBOX_TESTS=1 a missing
+// fixture is fatal: the sandbox test must really run there.
+func repoFile(t *testing.T, parts ...string) string {
+	t.Helper()
+	root := ".."
+	if d := os.Getenv("BURROW_EXAMPLES_DIR"); d != "" {
+		root = filepath.Dir(filepath.Clean(d))
+	}
+	p := filepath.Join(append([]string{root}, parts...)...)
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("fixture %s: %v (set BURROW_EXAMPLES_DIR to the examples directory of a checkout)", p, err)
+	}
+	return p
+}
+
 func runProbe(t *testing.T, timeout time.Duration, src string, stdin string) (string, error) {
 	t.Helper()
 	needPodman(t)
@@ -481,7 +497,7 @@ func TestPodmanRustCompileTime(t *testing.T) {
 func TestSandboxBundleRun(t *testing.T) {
 	needPodman(t)
 	read := func(parts ...string) []byte {
-		b, err := os.ReadFile(filepath.Join(append([]string{"..", "examples", "bundle", "screaming"}, parts...)...))
+		b, err := os.ReadFile(repoFile(t, append([]string{"examples", "bundle", "screaming"}, parts...)...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -499,7 +515,7 @@ func TestSandboxBundleRun(t *testing.T) {
 		}
 		return c
 	}
-	hdir := filepath.Join("..", "library", "string", "snakecase", "convert")
+	hdir := repoFile(t, "library", "string", "snakecase", "convert")
 	hc := load(filepath.Join(hdir, "contract.json"))
 	k, err := hc.Key()
 	if err != nil {
@@ -509,7 +525,7 @@ func TestSandboxBundleRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := gocode.GenerateBundle(load(filepath.Join("..", "examples", "bundle", "screaming", "contract.json")),
+	p, err := gocode.GenerateBundle(load(repoFile(t, "examples", "bundle", "screaming", "contract.json")),
 		read("body.go.txt"), []gocode.HelperSource{{Hash: k.Hash, Contract: hc, Body: hbody}})
 	if err != nil {
 		t.Fatal(err)

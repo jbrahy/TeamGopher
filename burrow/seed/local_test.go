@@ -204,3 +204,9 @@ func TestLocalFixtureCallOrder(t *testing.T) {
 		t.Fatalf("want a reversed-run or hash problem, got %v", p)
 	}
 }
+
+func TestModuleGoIsGenerated(t *testing.T) {
+	if v := gocode.ModuleGo(); v == "" {
+		t.Fatal("ModuleGo empty")
+	}
+}

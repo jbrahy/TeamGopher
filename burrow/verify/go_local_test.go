@@ -75,23 +75,27 @@ func goOlderThan(have, want string) (older, ok bool) {
 	return false, true
 }
 
-// skipIfGoTooOld skips when the local go is older than go.mod's go directive:
-// the generated project cannot build with it.
+// skipIfGoTooOld skips when the local go is older than go.mod's go directive or
+// than the go directive of the projects Generate emits: the generated project
+// cannot build with it. The generated directive does not depend on the working
+// directory, so the skip fires on the box, where the tests run from elsewhere.
 func skipIfGoTooOld(t *testing.T, goBin string) {
 	t.Helper()
-	mod, err := os.ReadFile(filepath.Join("..", "go.mod"))
-	if err != nil {
-		return
-	}
 	verCmd := exec.Command(goBin, "env", "GOVERSION")
 	verCmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
 	out, err := verCmd.Output()
 	if err != nil {
 		return
 	}
-	have, want := strings.TrimSpace(string(out)), goModDirective(mod)
-	if older, ok := goOlderThan(have, want); ok && older {
-		t.Skipf("local go %s is older than go.mod's go %s", have, want)
+	have := strings.TrimSpace(string(out))
+	wants := []string{gocode.ModuleGo()}
+	if mod, err := os.ReadFile(filepath.Join("..", "go.mod")); err == nil {
+		wants = append(wants, goModDirective(mod))
+	}
+	for _, want := range wants {
+		if older, ok := goOlderThan(have, want); ok && older {
+			t.Skipf("local go %s is older than the go %s the generated project needs", have, want)
+		}
 	}
 }
 

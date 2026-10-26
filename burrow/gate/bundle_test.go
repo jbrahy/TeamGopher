@@ -159,7 +159,7 @@ func TestBundleFilesCompileAndRun(t *testing.T) {
 	}
 	for _, name := range []string{"clamp", "hmac", "slugify", "trim"} {
 		t.Run(name, func(t *testing.T) {
-			ex := filepath.Join("..", "examples", name)
+			ex := repoFile(t, "examples", name)
 			rawC, err := os.ReadFile(filepath.Join(ex, "contract.json"))
 			if err != nil {
 				t.Fatal(err)

@@ -2,10 +2,9 @@ package gate
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -256,6 +255,9 @@ func TestSmallestBundleCountsHelpers(t *testing.T) {
 	}
 }
 
+//go:embed testdata/trail_zero_helper.json
+var trailZeroHelper []byte
+
 // The no-helper trail is byte-identical to the one the 4g engine produced (testdata/trail_zero_helper.json, written
 // by the engine before Phase 4h).
 func TestZeroHelperTrailUnchanged(t *testing.T) {
@@ -267,10 +269,7 @@ func TestZeroHelperTrailUnchanged(t *testing.T) {
 	e := engine(src, r)
 	e.Now = func() time.Time { return time.Unix(1700000000, 0) }
 	o := lookup(t, e, request(t, words("Text.Words"), wordVectors))
-	want, err := os.ReadFile(filepath.Join("testdata", "trail_zero_helper.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	want := trailZeroHelper
 	got, err := json.Marshal(o.Trail)
 	if err != nil {
 		t.Fatal(err)
