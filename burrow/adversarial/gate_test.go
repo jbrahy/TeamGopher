@@ -7,17 +7,22 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/internal/localrun"
 	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
+	"github.com/TeamGopher/burrow/server"
 	"github.com/TeamGopher/burrow/verify"
 )
 
@@ -46,9 +51,13 @@ func newMemSource(t *testing.T, pairs []Pair) *memSource {
 				t.Fatal(err)
 			}
 			sum := sha256.Sum256(tw.Body)
+			helpers, err := Closure(pairs, tw)
+			if err != nil {
+				t.Fatal(err)
+			}
 			m.cands[k.Hash] = gate.Candidate{Key: k, Contract: tw.Contract}
 			m.served[k.Hash] = &gate.Served{Version: 1, Body: string(tw.Body), ContentHash: hex.EncodeToString(sum[:]),
-				BehaviorHash: hex.EncodeToString(sum[:]), VerifiedAt: time.Unix(1700000000, 0).UTC()}
+				BehaviorHash: hex.EncodeToString(sum[:]), VerifiedAt: time.Unix(1700000000, 0).UTC(), Helpers: helpers}
 		}
 	}
 	return m
@@ -170,8 +179,19 @@ func TestAdversarialZeroFalseAccepts(t *testing.T) {
 			t.Errorf("%s", l)
 		}
 	}
-	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.Hits < 46 || rep.ExpectedHits != 48 {
-		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and hits at least 46/48: %s", rep.Totals())
+	// Three requests per pair expect a hit. The guarantee is no false accept, no blind spot and nothing unproven. The
+	// hit rate has no threshold; it is measured. The sixteen pairs of Phase 4g hit 46 of 48 by the stand-in embedder
+	// (a hit lost is a miss:ambiguous, never a wrong answer). The bundle pair hits all three of its own and, being the
+	// only other string to int64 function, takes the third embedding slot of runecount-vs-bytelen's requests: two of
+	// those turn from a hit into miss:ambiguous (the cross-check sees the trimming), so the catalog measures
+	// 47 of 51.
+	if want := 3 * len(pairs); rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.ExpectedHits != want || rep.Hits < want-4 {
+		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and hits at least %d/%d: %s", want-4, want, rep.Totals())
+	}
+	for _, l := range rep.Lines {
+		if l.Pair == bundlePair && l.Status != StatusOK {
+			t.Errorf("bundle pair: %s", l)
+		}
 	}
 	t.Logf("%s", rep.Totals())
 }
@@ -205,7 +225,7 @@ func TestAdversarialCrowdedCatalogKnownGap(t *testing.T) {
 	}
 	t.Log(first.Totals())
 	got := [6]int{first.FalseAccepts, first.Blind, first.Hits, first.ExpectedHits, first.Aliased, first.Unproven}
-	if want := [6]int{8, 1, 41, 48, 2, 0}; got != want {
+	if want := [6]int{8, 1, 42, 51, 2, 0}; got != want {
 		t.Fatalf("totals %v (false_accepts blind hits expected aliased unproven), measured %v; update R-crowd too", got, want)
 	}
 }
@@ -571,4 +591,201 @@ func TestAdversarialRunErrorReturnsPartial(t *testing.T) {
 	if tot := rep.Totals(); !strings.HasPrefix(tot, "TOTALS incomplete false_accepts=0 blind=0 hits=3/3 lookups=7 ") {
 		t.Fatalf("totals %q", tot)
 	}
+}
+
+// swappedHelperSource serves the bundle pair's roots with the other twin's helper code under the helper's own key:
+// the stored function is the same, the closure is self-consistent, and only the helper's behavior and content hash
+// differ. This is a substituted look-alike helper.
+func swappedHelperSource(t *testing.T, pairs []Pair) *memSource {
+	t.Helper()
+	m := newMemSource(t, pairs)
+	hp := pairNamed(t, helperPair)
+	for _, tw := range []struct {
+		root   Twin
+		helper Twin // whose code replaces the helper's
+	}{{pairNamed(t, bundlePair).A, hp.B}, {pairNamed(t, bundlePair).B, hp.A}} {
+		k, err := tw.root.Contract.Key()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := m.served[k.Hash]
+		h := s.Helpers[0]
+		h.Body, h.ContentHash, h.BehaviorHash = string(tw.helper.Body), contentHash(tw.helper.Body), contentHash(tw.helper.Body)
+		pin, err := gate.BundleVersion(h.ContentHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Pin = pin
+		s.Helpers = []gate.Helper{h}
+	}
+	return m
+}
+
+// TestAdversarialBundleHelperSwap: the helper behind a root's import is replaced by the other twin's code. The
+// requester's vectors judge the bundle that actually runs: the root whose helper was swapped fails the vectors written
+// for it, so it is never the answer (the other root, which now behaves like it, is the only one that can be), and the
+// bundle version, which covers the helper's content, differs from the honest one, so a pinned lookup of the honest
+// bundle misses.
+func TestAdversarialBundleHelperSwap(t *testing.T) {
+	pairs := loadCatalog(t)
+	p := pairNamed(t, bundlePair)
+	eng := engine(swappedHelperSource(t, pairs), localRunner(t))
+	for name, tw := range map[string]Twin{"a": p.A, "b": p.B} {
+		k, _ := tw.Contract.Key()
+		vecs, err := prepare(tw.Contract, tw.Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := eng.Lookup(context.Background(), gate.Request{Contract: tw.Contract, Vectors: vecs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Result == "hit" && out.Winner.Key == k {
+			t.Errorf("%s: the root with the swapped helper was accepted for its own vectors", name)
+		}
+		failed := false
+		for _, c := range out.Trail.Candidates {
+			if c.Key == k.String() && c.VectorGate.Status == "fail" {
+				failed = true
+			}
+		}
+		if !failed {
+			t.Errorf("%s: the swapped root did not fail its vectors: %s", name, trailText(out.Trail))
+		}
+	}
+	// the honest bundle version names the honest closure; the swapped source does not match it
+	for name, tw := range map[string]Twin{"a": p.A, "b": p.B} {
+		honest, err := Version(pairs, tw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, _ := tw.Contract.Key()
+		vecs, err := prepare(tw.Contract, tw.Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := eng.Lookup(context.Background(), gate.Request{Contract: tw.Contract, Vectors: vecs, Pin: &gate.Pin{ID: gate.BundleID(k), Version: honest}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Result != "miss" || out.Reason != "no_candidate" {
+			t.Errorf("%s: pinned honest version: %s %s", name, out.Result, out.Reason)
+		}
+	}
+	// the honest source, same pin: a hit with exactly that version
+	honestEng := engine(newMemSource(t, pairs), localRunner(t))
+	honest, err := Version(pairs, p.A)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ka, _ := p.A.Contract.Key()
+	vecs, err := prepare(p.A.Contract, p.A.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := honestEng.Lookup(context.Background(), gate.Request{Contract: p.A.Contract, Vectors: vecs, Pin: &gate.Pin{ID: gate.BundleID(ka), Version: honest}})
+	if err != nil || out.Result != "hit" || out.BundleVersion != honest {
+		t.Fatalf("honest pinned lookup: %+v %v", out, err)
+	}
+}
+
+func trailText(tr gate.Trail) string {
+	b, _ := json.Marshal(tr)
+	return string(b)
+}
+
+// TestAdversarialBundleThroughCatalog stores the helper pair and the bundle pair in a throwaway schema the way
+// burrow adversarial does (helpers first, pinned at the helpers' bundle versions) and runs the bundle pair through
+// the gate with server.GateSource, which loads the closures from the catalog.
+func TestAdversarialBundleThroughCatalog(t *testing.T) {
+	dsn := os.Getenv("BURROW_TEST_DSN")
+	if dsn == "" {
+		t.Skip("BURROW_TEST_DSN not set")
+	}
+	ctx := context.Background()
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal("connect admin pool failed")
+	}
+	t.Cleanup(admin.Close)
+	schema, err := catalog.CreateThrowaway(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := catalog.DropThrowaway(context.Background(), admin, schema); err != nil {
+			t.Errorf("drop test schema failed")
+		}
+	})
+	pool, err := catalog.OpenIsolated(ctx, dsn, schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := catalog.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	st := catalog.NewStore(pool)
+	pairs := []Pair{pairNamed(t, helperPair), pairNamed(t, bundlePair)}
+	order, err := StoreOrder(pairs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != 4 || order[0].Name != helperPair+"/a" || order[1].Name != helperPair+"/b" {
+		t.Fatalf("store order %v", order)
+	}
+	for _, nt := range order {
+		tw := nt.Twin
+		key, _, err := st.Put(ctx, tw.Contract)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.PutVectors(ctx, key.Hash, tw.Suite); err != nil {
+			t.Fatal(err)
+		}
+		var pins []catalog.HelperPin
+		for _, ref := range tw.Helpers {
+			h := index(pairs)[twinName(ref.Pair, ref.Twin)]
+			hk, _ := h.Contract.Key()
+			bv, err := Version(pairs, h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pins = append(pins, catalog.HelperPin{Hash: hk.Hash, Version: 1, ContentHash: contentHash(h.Body), BundleVersion: bv})
+		}
+		stored, err := st.Vectors(ctx, key.Hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sj, err := json.Marshal(stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UTC()
+		if _, err := st.PutRendering(ctx, catalog.Rendering{IntentHash: key.Hash, Lang: "go", Body: string(tw.Body),
+			BehaviorHash: contentHash(tw.Body), Status: "verified", VerifiedAt: &now, SuiteJSON: sj, Helpers: pins}); err != nil {
+			t.Fatalf("%s: %v", nt.Name, err)
+		}
+	}
+	// Exact and Served come from the catalog; nomination is the stand-in embedder's, as no embedder runs here.
+	eng := engine(catalogSource{GateSource: server.GateSource{Store: st}, near: newMemSource(t, pairs)}, localRunner(t))
+	rep := runReport(t, eng, []Pair{pairNamed(t, bundlePair)})
+	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.Hits != 3 || rep.ExpectedHits != 3 {
+		t.Fatalf("%s", rep.Totals())
+	}
+	for _, l := range rep.Lines {
+		if l.Status != StatusOK {
+			t.Errorf("%s", l)
+		}
+	}
+}
+
+// catalogSource is a GateSource whose Nearest is another source's.
+type catalogSource struct {
+	server.GateSource
+	near *memSource
+}
+
+func (c catalogSource) Nearest(ctx context.Context, want contract.Contract, k int) ([]gate.Candidate, error) {
+	return c.near.Nearest(ctx, want, k)
 }

@@ -6,12 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/internal/localrun"
+	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/seed"
 	"github.com/TeamGopher/burrow/vector"
@@ -55,10 +57,33 @@ func hashOf(t *testing.T, c contract.Contract) string {
 // runInputs runs the twin's body, linted, on the inputs (in the twin's order).
 func runInputs(t *testing.T, r *localrun.Runner, tw Twin, inputs [][]json.RawMessage) []gocode.Result {
 	t.Helper()
-	if err := gocode.LintGenerated(tw.Body); err != nil {
-		t.Fatalf("lint: %v", err)
+	var proj plugin.Project
+	var err error
+	if len(tw.Helpers) == 0 {
+		if err := gocode.LintGenerated(tw.Body); err != nil {
+			t.Fatalf("lint: %v", err)
+		}
+		proj, err = gocode.Lang{}.Generate(tw.Contract, tw.Body)
+	} else {
+		// A bundle root imports its helpers, which the single-file lint refuses: its imports must be exactly the
+		// declared helpers, and the bundle is built the way the gate builds it.
+		hs, cerr := Closure(loadCatalog(t), tw)
+		if cerr != nil {
+			t.Fatalf("closure: %v", cerr)
+		}
+		var declared []string
+		srcs := make([]gocode.HelperSource, len(hs))
+		for i, h := range hs {
+			srcs[i] = gocode.HelperSource{Hash: h.Key.Hash, Contract: h.Contract, Body: []byte(h.Body)}
+			if h.Direct {
+				declared = append(declared, h.Key.Hash)
+			}
+		}
+		if _, cerr := gocode.CheckHelperImports(tw.Body, declared); cerr != nil {
+			t.Fatalf("imports: %v", cerr)
+		}
+		proj, err = gocode.GenerateBundle(tw.Contract, tw.Body, srcs)
 	}
-	proj, err := gocode.Lang{}.Generate(tw.Contract, tw.Body)
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
@@ -311,5 +336,105 @@ func TestLoadRejectsVectorNotMatchingContract(t *testing.T) {
 	})
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "b/request.json") {
 		t.Fatalf("err = %v, want the unknown failure rejected", err)
+	}
+}
+
+// copyPairs copies catalog pairs into one new catalog directory.
+func copyPairs(t *testing.T, names ...string) string {
+	t.Helper()
+	dst := t.TempDir()
+	for _, name := range names {
+		err := filepath.WalkDir(name, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return os.MkdirAll(filepath.Join(dst, path), 0o755)
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(dst, path), b, 0o644)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dst
+}
+
+const (
+	bundlePair = "bundle-trim-vs-trimleft"
+	helperPair = "trim-vs-trimleft"
+)
+
+// TestCatalogDataBundles: the bundle pair's roots are byte-identical but for the helper import, each imports exactly
+// the helper it declares, and the two bundles have different versions. The 4g data checks (TestCatalogData) run on
+// the pair with the closures built.
+func TestCatalogDataBundles(t *testing.T) {
+	pairs := loadCatalog(t)
+	p := pairNamed(t, bundlePair)
+	ha, hb := hashOf(t, pairNamed(t, helperPair).A.Contract), hashOf(t, pairNamed(t, helperPair).B.Contract)
+	if !reflect.DeepEqual(p.A.Helpers, []HelperRef{{Pair: helperPair, Twin: "a"}}) ||
+		!reflect.DeepEqual(p.B.Helpers, []HelperRef{{Pair: helperPair, Twin: "b"}}) {
+		t.Fatalf("helpers a %+v b %+v", p.A.Helpers, p.B.Helpers)
+	}
+	a, b := string(p.A.Body), string(p.B.Body)
+	if !strings.Contains(a, "burrowfn/h/"+ha) || !strings.Contains(b, "burrowfn/h/"+hb) || ha == hb {
+		t.Fatalf("bodies do not import their helpers")
+	}
+	if strings.ReplaceAll(a, ha, "HASH") != strings.ReplaceAll(b, hb, "HASH") {
+		t.Fatalf("the two root bodies differ in more than the import hash:\n%s\n%s", a, b)
+	}
+	for _, tw := range []Twin{p.A, p.B} {
+		hs, err := Closure(pairs, tw)
+		if err != nil || len(hs) != 1 || !hs[0].Direct {
+			t.Fatalf("closure %+v %v", hs, err)
+		}
+	}
+	va, err := Version(pairs, p.A)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vb, err := Version(pairs, p.B)
+	if err != nil || va == vb {
+		t.Fatalf("versions %s %s %v", va, vb, err)
+	}
+	if plain, _ := gate.BundleVersion(contentHash(p.A.Body)); va == plain {
+		t.Fatal("the bundle version ignores the helper")
+	}
+}
+
+func TestCatalogHelpersRefs(t *testing.T) {
+	write := func(dir, pair, twin, refs string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, pair, twin, "helpers.json"), []byte(refs), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct{ pair, twin, refs, want string }{
+		"missing twin":   {bundlePair, "a", `[{"pair":"` + helperPair + `","twin":"c"}]`, "twin"},
+		"missing pair":   {bundlePair, "a", `[{"pair":"no-such-pair","twin":"a"}]`, "no-such-pair"},
+		"self reference": {bundlePair, "a", `[{"pair":"` + bundlePair + `","twin":"a"}]`, "cycle"},
+		"cycle":          {helperPair, "a", `[{"pair":"` + bundlePair + `","twin":"a"}]`, "cycle"},
+		"unknown field":  {bundlePair, "a", `[{"pair":"` + helperPair + `","twin":"a","extra":1}]`, "helpers.json"},
+		"repeated":       {bundlePair, "a", `[{"pair":"` + helperPair + `","twin":"a"},{"pair":"` + helperPair + `","twin":"a"}]`, "repeated"},
+		"empty":          {bundlePair, "a", `[]`, "helpers.json"},
+		"not an array":   {bundlePair, "a", `{}`, "helpers.json"},
+	} {
+		dir := copyPairs(t, bundlePair, helperPair)
+		if _, err := Load(dir); err != nil {
+			t.Fatalf("%s: the copy does not load: %v", name, err)
+		}
+		write(dir, c.pair, c.twin, c.refs)
+		if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want one mentioning %q", name, err, c.want)
+		}
+	}
+	// a reference to a pair that is not in this catalog directory
+	dir := copyPairs(t, bundlePair)
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), helperPair) {
+		t.Errorf("bundle pair alone: err = %v", err)
 	}
 }

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"unicode/utf8"
+
+	trim "burrowfn/h/9165a8d79dab506309d414313898c2d15175db6bd91f8fa314eb0c7edf5b71a8"
+)
+
+func Run(in In) (Out, error) {
+	o, err := trim.Run(trim.In{Text: in.Text})
+	if err != nil {
+		return Out{}, err
+	}
+	return Out{R0: int64(utf8.RuneCountInString(o.R0))}, nil
+}

@@ -1,0 +1,4 @@
+[
+  {"name": "trailing space kept", "category": "happy", "input": ["a "], "expect": {"output": [2]}},
+  {"name": "both sides, only the start goes", "category": "happy", "input": [" a "], "expect": {"output": [2]}}
+]

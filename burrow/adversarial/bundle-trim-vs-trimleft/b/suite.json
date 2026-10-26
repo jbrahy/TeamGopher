@@ -1,0 +1,6 @@
+[
+  {"name": "trailing space kept", "category": "happy", "input": ["a "], "expect": {"output": [2]}},
+  {"name": "leading space removed", "category": "happy", "input": [" a"], "expect": {"output": [1]}},
+  {"name": "nothing to trim", "category": "happy", "input": ["ab"], "expect": {"output": [2]}},
+  {"name": "empty", "category": "edge", "input": [""], "expect": {"output": [0]}}
+]

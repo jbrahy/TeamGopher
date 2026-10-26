@@ -11,6 +11,11 @@ One directory per pair, `adversarial/<pair>/`:
 - `a/` and `b/`, one per twin: `contract.json`, `body.go.txt`, `suite.json` (the twin's stored suite, the twin
   passes it), `request.json` (requester vectors the twin passes, in the twin's contract order). Every `request.json` has at
   least one vector that only that twin passes; failure vectors and neutral vectors may pass both twins.
+- `helpers.json` (optional, in a twin directory): `[{"pair": "<pair>", "twin": "a"|"b"}]`, the twins of this catalog
+  the twin's body imports as `burrowfn/h/<intent hash>`. The loader refuses a reference to a missing twin, a repeated
+  one, an unknown field and a cycle (a twin importing itself is one). `adversarial.Closure` builds the helper closure
+  the gate serves, `adversarial.Version` the bundle version, and `burrow adversarial` stores the helpers first and
+  declares each at its bundle version.
 - `common.json`: requester vectors both twins pass, in A's contract order.
 - `neutral.json`: a contract with the twins' signature, verb and object and a trait neither twin has.
 
@@ -22,7 +27,8 @@ as in `library/`, and `body.go.txt` is a `package main` body declaring `func Run
 - All effects empty. Both twins have the same inputs (names and types), outputs and failure set; they differ by
   traits, so their keys differ. The neutral contract's key differs from both.
 - Every body is a few lines of stdlib Go, passes `gocode.LintGenerated` (no comments, allowed imports only) and is
-  deterministic. Float results are clamped to plus or minus 2^53, the vector limit for int64.
+  deterministic. A body that imports helpers cannot pass the single-file lint; its imports must be exactly the
+  helpers it declares in `helpers.json` (`TestCatalogData` checks that) and it is built as a bundle. Float results are clamped to plus or minus 2^53, the vector limit for int64.
 - Expected values are derived by hand first and confirmed by running second, never copied from a run. Each pair
   records the derivation below.
 - A contract with failures needs a failure vector in every suite and request file.
@@ -39,6 +45,12 @@ as in `library/`, and `body.go.txt` is a `package main` body declaring `func Run
 - floor-vs-round: `2.5` gives 2 by floor and 3 by rounding half away from zero.
 - round-half-away-vs-even: `2.5` gives 3 away from zero and 2 to the even neighbor.
 - trunc-vs-floor: `-1.5` gives -1 truncated and -2 floored.
+- bundle-trim-vs-trimleft: both roots count the runes of what their helper returns and are byte-identical but for the
+  helper's intent hash (`trim-vs-trimleft/a`, trim both ends, and `/b`, trim the start only). `"a "` gives 1 through
+  A's helper and 2 through B's. The pair shows that a helper changes the root's behavior, that the gate sees it, and
+  (requests 3, 4 and 6, whose vectors both roots pass) that the cross-check catches it when the requester's vectors do
+  not. `TestAdversarialBundleHelperSwap` replaces each root's helper code with the other's under the same key: the
+  swapped root fails the vectors written for it and the honest bundle version no longer matches.
 - trim-vs-trimleft: `"a "` gives "a" trimmed on both ends and "a " trimmed at the start only.
 - trimleft-vs-trimright: `" a"` gives "a" trimmed at the start and " a" trimmed at the end.
 - stable-vs-unstable-sort: records a, b, c all with k=1 stay [a, b, c] stably; the heapsort leaves the heap

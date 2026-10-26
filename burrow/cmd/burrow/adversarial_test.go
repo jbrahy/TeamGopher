@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,6 +16,7 @@ import (
 
 	"github.com/TeamGopher/burrow/adversarial"
 	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin"
 	"github.com/TeamGopher/burrow/server"
 )
@@ -270,6 +274,74 @@ func TestAdversarialCLIRefusesVectorOutsidePublic(t *testing.T) {
 		}
 		if len(*created) != 0 {
 			t.Fatalf("created %q", *created)
+		}
+	}
+}
+
+// TestAdversarialCLIStoresHelpersFirst: a twin that imports another is stored after it, with the helper declared at
+// the bundle version the stored helper has.
+func TestAdversarialCLIStoresHelpersFirst(t *testing.T) {
+	adminPool(t)
+	pairs, err := adversarial.Load(adversarialDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type call struct {
+		object  string
+		traits  string
+		helpers []server.HelperRef
+	}
+	var calls []call
+	deps := fakeAdversarialDeps(t, nil)
+	deps.store = func(ctx context.Context, st *catalog.Store, _ catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
+		calls = append(calls, call{in.Contract.Object, strings.Join(in.Contract.Traits, "|"), in.Helpers})
+		k, _, err := st.Put(ctx, in.Contract)
+		if err != nil {
+			return server.StoreResult{}, err
+		}
+		return server.StoreResult{Key: k.String(), Status: "verified", Served: true}, nil
+	}
+	var out, errb bytes.Buffer
+	runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
+	if len(calls) != 2*len(pairs) {
+		t.Fatalf("%d stores, want %d (stderr %q)", len(calls), 2*len(pairs), errb.String())
+	}
+	index := func(object, trait string) int {
+		for i, c := range calls {
+			if c.object == object && strings.Contains(c.traits, trait) {
+				return i
+			}
+		}
+		t.Fatalf("no store of %s %q", object, trait)
+		return -1
+	}
+	byName := map[string]adversarial.Pair{}
+	for _, p := range pairs {
+		byName[p.Name] = p
+	}
+	hp, bp := byName["trim-vs-trimleft"], byName["bundle-trim-vs-trimleft"]
+	for _, c := range []struct {
+		root, helper adversarial.Twin
+	}{{bp.A, hp.A}, {bp.B, hp.B}} {
+		ri := index(c.root.Contract.Object, c.root.Contract.Traits[0])
+		hi := index(c.helper.Contract.Object, c.helper.Contract.Traits[0])
+		if hi >= ri {
+			t.Errorf("helper stored at %d, after its root at %d", hi, ri)
+		}
+		hk, _ := c.helper.Contract.Key()
+		sum := sha256.Sum256(c.helper.Body)
+		pin, err := gate.BundleVersion(hex.EncodeToString(sum[:]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []server.HelperRef{{Burrow: gate.BundleID(hk), Pin: pin}}
+		if !reflect.DeepEqual(calls[ri].helpers, want) {
+			t.Errorf("root declared %+v, want %+v", calls[ri].helpers, want)
+		}
+	}
+	for i, c := range calls {
+		if len(c.helpers) > 0 && c.object != bp.A.Contract.Object {
+			t.Errorf("store %d (%s) declares helpers", i, c.object)
 		}
 	}
 }

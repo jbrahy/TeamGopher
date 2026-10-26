@@ -12,6 +12,7 @@ import (
 
 	"github.com/TeamGopher/burrow/adversarial"
 	"github.com/TeamGopher/burrow/catalog"
+	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/embed"
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/sandbox"
@@ -165,22 +166,43 @@ func runAdversarial(ctx context.Context, o adversarialOpts, deps adversarialDeps
 		return fail(err)
 	}
 	st := catalog.NewStore(pool)
-	for _, p := range pairs {
-		for _, tw := range []struct {
-			name string
-			t    adversarial.Twin
-		}{{p.Name + "/a", p.A}, {p.Name + "/b", p.B}} {
-			res, err := deps.store(ctx, st, emb, server.StoreInput{Contract: tw.t.Contract, Vectors: tw.t.Suite, Body: tw.t.Body, Lang: "go"})
-			if err != nil {
-				return fail(fmt.Errorf("store %s: %w", tw.name, err))
-			}
-			if res.Status != "verified" || !res.Served {
-				return fail(fmt.Errorf("store %s: status %s served %v", tw.name, res.Status, res.Served))
-			}
-			if emb != nil && !res.Embedded {
-				return fail(fmt.Errorf("store %s: not embedded: %s", tw.name, res.EmbedError))
+	order, err := adversarial.StoreOrder(pairs)
+	if err != nil {
+		return fail(err)
+	}
+	// A twin that imports others is stored after them, declaring each at the bundle version its stored rendering has.
+	keys := map[string]contract.IntentKey{}
+	versions := map[string]string{}
+	for _, tw := range order {
+		in := server.StoreInput{Contract: tw.Twin.Contract, Vectors: tw.Twin.Suite, Body: tw.Twin.Body, Lang: "go"}
+		for _, ref := range tw.Twin.Helpers {
+			name := ref.Pair + "/" + ref.Twin
+			in.Helpers = append(in.Helpers, server.HelperRef{Burrow: gate.BundleID(keys[name]), Pin: versions[name]})
+		}
+		res, err := deps.store(ctx, st, emb, in)
+		if err != nil {
+			return fail(fmt.Errorf("store %s: %w", tw.Name, err))
+		}
+		if res.Status != "verified" || !res.Served {
+			return fail(fmt.Errorf("store %s: status %s served %v", tw.Name, res.Status, res.Served))
+		}
+		if emb != nil && !res.Embedded {
+			return fail(fmt.Errorf("store %s: not embedded: %s", tw.Name, res.EmbedError))
+		}
+		key, err := tw.Twin.Contract.Key()
+		if err != nil {
+			return fail(fmt.Errorf("store %s: %w", tw.Name, err))
+		}
+		version, err := adversarial.Version(pairs, tw.Twin)
+		if err != nil {
+			return fail(fmt.Errorf("store %s: %w", tw.Name, err))
+		}
+		if r, err := st.VerifiedBody(ctx, key.Hash, "go"); err == nil {
+			if stored, err := bundleVersionOfPins(r.ContentHash, r.Helpers); err != nil || stored != version {
+				return fail(fmt.Errorf("store %s: the stored bundle version is not the catalog's", tw.Name))
 			}
 		}
+		keys[tw.Name], versions[tw.Name] = key, version
 	}
 	eng := &gate.Engine{Source: server.GateSource{Store: st, Embed: emb}, Runner: deps.runner,
 		RunLimit: adversarialRunLimit, Budget: adversarialBudget}
