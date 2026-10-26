@@ -288,3 +288,60 @@ func TestGateSourceRejectsCorruptStoredContract(t *testing.T) {
 		t.Fatalf("nearest: %+v %v", c, err)
 	}
 }
+
+func TestGateSourceServedLoadsClosure(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	dHash, dPin, _ := putFn(t, st, "String.GsD", "package main // d\n")
+	bHash, bPin, _ := putFn(t, st, "String.GsB", "package main // b\n", dPin)
+	cHash, cPin, _ := putFn(t, st, "String.GsC", "package main // c\n", dPin)
+	rootBody := "package main // root\n"
+	rHash, rPin, _ := putFn(t, st, "String.GsRoot", rootBody, bPin, cPin)
+	got, err := GateSource{Store: st}.Served(ctx, rHash)
+	if err != nil || got == nil {
+		t.Fatalf("served: %+v %v", got, err)
+	}
+	if len(got.Helpers) != 3 {
+		t.Fatalf("%d helpers, want 3 (each once)", len(got.Helpers))
+	}
+	by := map[string]gate.Helper{}
+	var direct []string
+	for _, h := range got.Helpers {
+		by[h.Key.Hash] = h
+		if h.Direct {
+			direct = append(direct, h.Key.Hash)
+		}
+	}
+	if !by[bHash].Direct || !by[cHash].Direct || by[dHash].Direct {
+		t.Fatalf("direct flags: %+v", by)
+	}
+	if len(by[bHash].Requires) != 1 || by[bHash].Requires[0] != dHash || by[dHash].Pin != dPin.BundleVersion || by[bHash].Pin != bPin.BundleVersion {
+		t.Fatalf("requires or pins: %+v", by)
+	}
+	v, err := gate.CheckClosure(rHash, got.Body, got.ContentHash, direct, got.Helpers)
+	if err != nil || v != rPin.BundleVersion {
+		t.Fatalf("closure check: %q %v, want %q", v, err, rPin.BundleVersion)
+	}
+	// a self-contained function has no helpers
+	if s, err := (GateSource{Store: st}).Served(ctx, dHash); err != nil || s == nil || len(s.Helpers) != 0 {
+		t.Fatalf("leaf served: %+v %v", s, err)
+	}
+}
+
+func TestGateSourceUnservableClosure(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	ctx := context.Background()
+	hHash, hPin, _ := putFn(t, st, "String.GsH", "package main // h\n")
+	rHash, _, _ := putFn(t, st, "String.GsR", "package main // r\n", hPin)
+	if s, err := (GateSource{Store: st}).Served(ctx, rHash); err != nil || s == nil {
+		t.Fatalf("before: %+v %v", s, err)
+	}
+	// the helper's function gets an unconfirmed model suite
+	if _, err := pool.Exec(ctx, `update test_vectors set source = 'model', proposer = 'x', confirmed_at = null, confirmed_by = null
+		where intent_hash = $1`, hHash); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := (GateSource{Store: st}).Served(ctx, rHash); err != nil || s != nil {
+		t.Fatalf("unservable closure served: %+v %v", s, err)
+	}
+}

@@ -37,6 +37,9 @@ type Served struct {
 	Version                         int
 	Body, ContentHash, BehaviorHash string
 	VerifiedAt                      time.Time
+	// Helpers is the whole closure of the root's pinned helpers (empty for a self-contained body), each once. The
+	// source returns a Served only when every function of it is served; the engine checks the closure again.
+	Helpers []Helper
 }
 
 // Source nominates candidates and loads served renderings. Errors are returned, never treated as no candidate.
@@ -84,7 +87,8 @@ type entry struct {
 	cand    Candidate
 	served  *Served
 	mapping Mapping
-	ready   bool // reached the vector gate
+	version string // the bundle version of the served rendering with its closure
+	ready   bool   // reached the vector gate
 }
 
 // passed is a candidate that passed every requester vector.
@@ -199,6 +203,11 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 			if hex.EncodeToString(sum[:]) != en.served.ContentHash {
 				return Outcome{}, fmt.Errorf("gate served %s: %w", en.cand.Key, ErrCorruptRendering)
 			}
+			v, err := bundleVersion(en.cand.Key, en.served)
+			if err != nil {
+				return Outcome{}, err
+			}
+			en.version = v
 		}
 		if en.served == nil {
 			if en.cand.FoundBy == "exact" {
@@ -250,11 +259,7 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 		g.MS = now().Sub(t0).Milliseconds()
 		switch {
 		case g.Status == "pass":
-			v, err := BundleVersion(en.served.ContentHash)
-			if err != nil {
-				return Outcome{}, fmt.Errorf("gate bundle version: %w", err)
-			}
-			n := len(en.served.Body)
+			v, n := en.version, bundleBytes(en.served)
 			tr.Candidates[i].BundleVersion, tr.Candidates[i].BodyBytes = &v, &n
 			pass = append(pass, passed{cand: en.cand, served: en.served, mapping: en.mapping, proj: res.proj, version: v})
 		case g.Status == "fail" || res.generateFailed:
@@ -305,11 +310,19 @@ func (e *Engine) resolvePin(ctx context.Context, pin *Pin) (*entry, error) {
 	if s == nil {
 		return nil, nil
 	}
-	if v, err := BundleVersion(s.ContentHash); err != nil || v != pin.Version {
+	var v string
+	if len(s.Helpers) == 0 {
+		if v, err = BundleVersion(s.ContentHash); err != nil {
+			return nil, nil
+		}
+	} else if v, err = bundleVersion(c.Key, s); err != nil {
+		return nil, err
+	}
+	if v != pin.Version {
 		return nil, nil
 	}
 	c.FoundBy, c.Rank = "pinned", 0
-	return &entry{cand: *c, served: s}, nil
+	return &entry{cand: *c, served: s, version: v}, nil
 }
 
 // finish records the verdict and the total time and checks the trail's size. A non-nil winner makes it a hit.
@@ -351,8 +364,45 @@ func decide(passed, failed, undecided int, cross string) (result, reason string)
 	return "miss", "ambiguous"
 }
 
+// bundleVersion returns the bundle version of a served rendering: BundleVersion of its content hash when it has no
+// helpers, else CheckClosure over its closure. A closure that does not check out is catalog corruption: the error
+// wraps ErrCorruptRendering.
+func bundleVersion(key contract.IntentKey, s *Served) (string, error) {
+	if len(s.Helpers) == 0 {
+		v, err := BundleVersion(s.ContentHash)
+		if err != nil {
+			return "", fmt.Errorf("gate bundle version: %w", err)
+		}
+		return v, nil
+	}
+	var direct []string
+	for _, h := range s.Helpers {
+		if h.Direct {
+			direct = append(direct, h.Key.Hash)
+		}
+	}
+	v, err := CheckClosure(key.Hash, s.Body, s.ContentHash, direct, s.Helpers)
+	if err != nil {
+		return "", fmt.Errorf("gate served %s: %w: %v", key, ErrCorruptRendering, err)
+	}
+	return v, nil
+}
+
+// generateProject builds the project for a served rendering: Generate for a self-contained body, GenerateBundle with
+// its closure otherwise.
+func generateProject(c contract.Contract, s *Served) (plugin.Project, error) {
+	if len(s.Helpers) == 0 {
+		return gocode.Lang{}.Generate(c, []byte(s.Body))
+	}
+	srcs := make([]gocode.HelperSource, len(s.Helpers))
+	for i, h := range s.Helpers {
+		srcs[i] = gocode.HelperSource{Hash: h.Key.Hash, Contract: h.Contract, Body: []byte(h.Body)}
+	}
+	return gocode.GenerateBundle(c, []byte(s.Body), srcs)
+}
+
 // choose picks the winner among agreeing passing candidates: the exact-key candidate when present, else the
-// smallest bundle (fewest body bytes, then key string, then rendering version).
+// smallest bundle (fewest body bytes of the root and its helpers, then key string, then rendering version).
 func choose(pass []passed) (int, string) {
 	for i, p := range pass {
 		if p.cand.FoundBy == "exact" {
@@ -362,7 +412,7 @@ func choose(pass []passed) (int, string) {
 	best := 0
 	for i := 1; i < len(pass); i++ {
 		a, b := pass[i], pass[best]
-		la, lb := len(a.served.Body), len(b.served.Body)
+		la, lb := bundleBytes(a.served), bundleBytes(b.served)
 		ka, kb := a.cand.Key.String(), b.cand.Key.String()
 		if la < lb || la == lb && (ka < kb || ka == kb && a.served.Version < b.served.Version) {
 			best = i
@@ -387,7 +437,7 @@ func (e *Engine) vectorGate(ctx context.Context, b *budget, en *entry, suite vec
 	if b.exhausted() {
 		return fail("budget")
 	}
-	proj, err := gocode.Lang{}.Generate(en.cand.Contract, []byte(en.served.Body))
+	proj, err := generateProject(en.cand.Contract, en.served)
 	if err != nil {
 		res.generateFailed = true
 		return fail("compile")
@@ -598,4 +648,13 @@ func deref[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+// bundleBytes is the total body bytes of a served bundle: the root and every helper.
+func bundleBytes(s *Served) int {
+	n := len(s.Body)
+	for _, h := range s.Helpers {
+		n += len(h.Body)
+	}
+	return n
 }

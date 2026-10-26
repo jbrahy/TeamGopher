@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 type behavior func(i int, in []json.RawMessage) plugin.Result
 
 type runCall struct {
+	files   []string
 	body    string
 	stdin   []byte
 	timeout time.Duration
@@ -49,7 +51,12 @@ func newScript() *scriptRunner {
 func (r *scriptRunner) RunSpec(ctx context.Context, spec plugin.RunSpec, p plugin.Project, stdin []byte) ([]byte, error) {
 	body := string(p.Files["body.go"])
 	r.mu.Lock()
-	r.calls = append(r.calls, runCall{body: body, stdin: append([]byte(nil), stdin...), timeout: spec.Timeout})
+	var files []string
+	for n := range p.Files {
+		files = append(files, n)
+	}
+	sort.Strings(files)
+	r.calls = append(r.calls, runCall{files: files, body: body, stdin: append([]byte(nil), stdin...), timeout: spec.Timeout})
 	onRun, b, runErr, raw, delta := r.onRun, r.bodies[body], r.errs[body], r.raw[body], r.delta[body]
 	r.mu.Unlock()
 	if onRun != nil {

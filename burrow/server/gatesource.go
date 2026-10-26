@@ -80,8 +80,8 @@ func (g GateSource) Nearest(ctx context.Context, want contract.Contract, k int) 
 	return out, nil
 }
 
-// Served returns the served Go rendering (the lowest verified version under a trusted suite), or nil when there is
-// none. Candidate and retired renderings and bodies under an unconfirmed model suite are never returned.
+// Served returns the served Go rendering (the lowest verified version under a trusted suite) with the closure of its
+// helpers, or nil when there is none or any function of the closure is not itself served. Candidate and retired renderings and bodies under an unconfirmed model suite are never returned.
 func (g GateSource) Served(ctx context.Context, hash string) (*gate.Served, error) {
 	r, err := g.Store.VerifiedBody(ctx, hash, "go")
 	if errors.Is(err, catalog.ErrNotFound) {
@@ -93,8 +93,41 @@ func (g GateSource) Served(ctx context.Context, hash string) (*gate.Served, erro
 	if r.VerifiedAt == nil {
 		return nil, fmt.Errorf("served rendering %s v%d has no verified_at", hash, r.Version)
 	}
-	return &gate.Served{Version: r.Version, Body: r.Body, ContentHash: r.ContentHash, BehaviorHash: r.BehaviorHash,
-		VerifiedAt: r.VerifiedAt.UTC()}, nil
+	served := &gate.Served{Version: r.Version, Body: r.Body, ContentHash: r.ContentHash, BehaviorHash: r.BehaviorHash,
+		VerifiedAt: r.VerifiedAt.UTC()}
+	if len(r.Helpers) == 0 {
+		return served, nil
+	}
+	rows, err := g.Store.ClosureOf(ctx, hash, r.Version)
+	if err != nil {
+		return nil, err
+	}
+	// The root is served only when every function of its closure is: a verified rendering that is the lowest verified
+	// version of its function under a trusted suite.
+	direct := make(map[string]bool, len(r.Helpers))
+	edge := make(map[string]string, len(rows))
+	for _, p := range r.Helpers {
+		direct[p.Hash] = true
+		edge[p.Hash] = p.BundleVersion
+	}
+	for _, row := range rows {
+		if row.Status != "verified" || !row.Trusted || !row.Lowest {
+			return nil, nil
+		}
+		for _, p := range row.Pins {
+			edge[p.Hash] = p.BundleVersion
+		}
+	}
+	for _, row := range rows {
+		h := gate.Helper{Key: contract.IntentKey{Path: contract.IntentPath(row.Contract.Verb, row.Contract.Object), Hash: row.Hash},
+			Contract: row.Contract, Version: row.Version, Body: row.Body, ContentHash: row.ContentHash,
+			BehaviorHash: row.BehaviorHash, Pin: edge[row.Hash], Direct: direct[row.Hash]}
+		for _, p := range row.Pins {
+			h.Requires = append(h.Requires, p.Hash)
+		}
+		served.Helpers = append(served.Helpers, h)
+	}
+	return served, nil
 }
 
 // AwaitingConfirmation reports whether a Go body waits for its model suite to be confirmed. The body itself is never
