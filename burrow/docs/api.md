@@ -218,7 +218,7 @@ The bundle:
   (`package main`, declaring `Run(in In) (Out, error)`), and `{"path":"types.go","role":"glue"}`, the declarations the
   body needs (`In`, `Out`, `Fail`, the `Fail*` failure constants) generated from the STORED contract by the same
   generator the sandbox uses. The harness `main.go` and `go.mod` are not returned. The glue is derived from the root
-  contract, so it does not change the bundle version (see "Open question: the glue and the version").
+  contract, so it does not change the bundle version; the client binds it instead (see "The glue rule").
 - `bundle.helpers` is `[]` for a self-contained root, and the closure of its helpers otherwise.
 - `bundle.param_order`, `bundle.input_map` and `bundle.output_map`: see "Calling a hit" below.
 
@@ -321,13 +321,17 @@ plain files is strict: exactly one `body.go` (role `root`) and one `types.go` (r
   the root's outputs, which is what the helpers contribute to. `body_bytes` and `smallest_bundle` count every body of
   the bundle.
 
-#### Open question: the glue and the version
+#### The glue rule
 
 The bundle version binds the stored bodies, not the generated glue (`types.go` and each `h/<hash>/types.go`), which is
-derived from the stored contracts by templates. A client therefore checks that the file set is exactly what the
-server emits, and that every body hashes to what the version covers, but it cannot check that the glue it received is
-the glue the verified bundle ran with. This is open with John. The reviewer's preferred answer is for the client to
-rebuild the glue from the contracts and require byte equality, with a server-side parity test; it is not implemented.
+derived from the stored contracts by `types.go.tmpl`. A client therefore rebuilds every glue file itself: the root
+`types.go` from `bundle.root.contract` in `package main`, and each `h/<hash>/types.go` from that entry's `contract` in
+`package helper`, with the same template and type mapping the server uses (stdlib `text/template` and `go/format`
+only), and requires byte equality with the served file. A difference is a protocol error, for hits with and without
+helpers alike. The Go client's copy lives in `client/glue.go`; `TestGlueParityWithGocode` compares it with
+`plugin/gocode` for every library and example contract. A template or type-mapping change in `plugin/gocode` therefore
+has to be made in the client in the same change, and changes the glue (and so what the client accepts) without
+changing any bundle version. Other clients must do the same, or accept that a server can change the glue that runs.
 
 ### Calling a hit: the parameter mapping
 
@@ -1326,8 +1330,10 @@ its results in the stored `res.Contract.Outputs` order, not the order you asked 
   `bundle.root.content_hash`. The files are exactly `body.go` (root) and `types.go` (glue) at the top and two files
   per helper at `h/<hash>/body.go` (role `helper`) and `h/<hash>/types.go` (role `helper_glue`), no other nested
   path; a helper body must parse as `package helper` and hash, after the package clause is `main` again, to the
-  entry's `content_hash`. The rendering's `helpers` must equal the direct entries and its `bundle_version` must
-  equal `bundle.version`. A hit without helpers validates exactly as in Phase 4g.
+  entry's `content_hash`. Every glue file (root `types.go` and each helper `types.go`) must equal the glue the client
+  rebuilds from the contract it validates (see "The glue rule"). The rendering's `helpers` must equal the direct
+  entries and its `bundle_version` must equal `bundle.version`. A hit without helpers validates as in Phase 4g, plus
+  the glue check.
 - `Bundle.Relocate(importPrefix, rootPackage string) ([]BundleFile, error)` returns the files ready to be written under
   your module: the package clause of the root and glue files renamed to `rootPackage`, and every import path
   starting with `burrowfn/h/` rewritten to `importPrefix + "/h/" + <hash>`. Only the package clause identifier and

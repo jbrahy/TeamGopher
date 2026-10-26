@@ -434,7 +434,7 @@ func (b *Bundle) validate(want contract.Contract) error {
 			return bad("bundle.output_map pairs a stored output with a requester output of another output type")
 		}
 	}
-	return nil
+	return b.checkGlue()
 }
 
 // sameType reports whether two contract types parse to the same canonical type.

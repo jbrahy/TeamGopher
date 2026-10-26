@@ -48,6 +48,20 @@ func twoParam(t *testing.T, inputMap, outputMap []any) (string, contract.Contrac
 		m["contract"] = stored
 		b := obj(m, "bundle")
 		obj(b, "root")["contract"] = stored
+		var sc contract.Contract
+		raw, _ := json.Marshal(stored)
+		if err := json.Unmarshal(raw, &sc); err != nil {
+			t.Fatal(err)
+		}
+		glue, err := renderGlue(sc, "main") // the served glue follows the stored contract
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range b["files"].([]any) {
+			if fm := f.(map[string]any); fm["path"] == "types.go" {
+				fm["content"] = glue
+			}
+		}
 		b["param_order"], b["input_map"], b["output_map"] = []any{"n", "text"}, inputMap, outputMap
 	})
 	req := wordsContract
