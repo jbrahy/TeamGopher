@@ -17,6 +17,10 @@
 //	BURROW_CONFORMANCE_QWEN    1: also run the generate check (worst case 4 qwen calls); ignored unless MUTATE is 1
 //	BURROW_CONFORMANCE_STATE   path of the qwen failure marker (default: burrow-conformance-qwen.state in os.TempDir())
 //	BURROW_CONFORMANCE_QWEN_RETRY  1: run the generate check although the failure marker exists
+//	BURROW_EXAMPLES_DIR        the examples directory of a checkout, where the proof root examples/bundle/screaming is
+//	                           read from when the binary runs from another directory (default: ../../examples)
+//	BURROW_CONFORMANCE_REQUIRE_BUNDLE  1: with a token file set, an unreadable proof root fails the bundle checks
+//	                           instead of skipping them (scripts/run-conformance.sh sets it)
 //
 // Default mode is read-only on functions: nothing is stored and no model call is made. Lookups without vectors are
 // the legacy mode (exact key only, no embedder). The gate checks make gate lookups (with vectors): each stores one
@@ -25,7 +29,9 @@
 // sandbox (more if another stored function has the hmac signature and passes too, which adds a cross-check). When
 // the server holds the Phase 4h proof root (examples/bundle/screaming over the library's snakecase function) the
 // bundle checks add 5 more rows (checkGateBundleHit one, checkGateBundlePinned three, checkGetBundleRootHasPins one)
-// and run its bundle in the sandbox; without it they skip with a note. checkBuildBundleRoot409 is a plain POST (the
+// and run its bundle in the sandbox; they skip with a note when the server lacks it. The checks read the proof root's
+// files from BURROW_EXAMPLES_DIR; when those cannot be read they skip too, or fail when
+// BURROW_CONFORMANCE_REQUIRE_BUNDLE is 1 on a live run. checkBuildBundleRoot409 is a plain POST (the
 // build is refused with 409, nothing is queued), and checkStoreHelpersRejectedNoWrite sends two
 // stores that must be refused with 400 before any write (an undeclared helper import and a malformed pin) and then
 // requires the key to be unknown. The

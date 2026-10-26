@@ -840,16 +840,35 @@ func checkGateInvalid(t *testing.T, cfg config) {
 
 // ---- bundle checks (Phase 4h) ----
 
-// proofRootDir is the proof root of the helper bundles: examples/bundle/screaming, a Convert String.ScreamingSnakeCase
-// over the library's string/snakecase/convert function. The checks that need it skip, with a note, when the server
-// does not hold it.
-var proofRootDir = filepath.Join("..", "..", "examples", "bundle", "screaming")
+// proofRootPath is the proof root of the helper bundles: examples/bundle/screaming, a Convert String.ScreamingSnakeCase
+// over the library's string/snakecase/convert function. BURROW_EXAMPLES_DIR (the examples directory of a checkout,
+// the convention of the sandbox tests) names it where the test binary runs from another directory, as on the box;
+// otherwise it is found relative to this package. The checks that need it skip, with a note, when the server does
+// not hold it.
+func proofRootPath(getenv func(string) string) string {
+	if d := getenv("BURROW_EXAMPLES_DIR"); d != "" {
+		return filepath.Join(d, "bundle", "screaming")
+	}
+	return filepath.Join("..", "..", "examples", "bundle", "screaming")
+}
 
-// proofRoot reads the proof root's contract and vectors, or skips when the checkout lacks them.
+// proofRootRequired reports whether an unreadable proof root must fail the run rather than skip it: the live run
+// (a token file is set) with BURROW_CONFORMANCE_REQUIRE_BUNDLE=1, which scripts/run-conformance.sh sets. The local
+// fake-server tests have no token file, so they skip as before.
+func proofRootRequired(getenv func(string) string) bool {
+	return getenv("BURROW_TOKEN_FILE") != "" && getenv("BURROW_CONFORMANCE_REQUIRE_BUNDLE") == "1"
+}
+
+var proofRootDir = proofRootPath(os.Getenv)
+
+// proofRoot reads the proof root's contract and vectors, or skips (fails on a required live run) when it cannot.
 func proofRoot(t *testing.T) (contract.Contract, vector.Suite) {
 	t.Helper()
 	cb, err := os.ReadFile(filepath.Join(proofRootDir, "contract.json"))
 	if err != nil {
+		if proofRootRequired(os.Getenv) {
+			t.Fatalf("the proof root cannot be read and BURROW_CONFORMANCE_REQUIRE_BUNDLE=1: %v", err)
+		}
 		t.Skip("the proof root is not in this checkout: " + err.Error())
 	}
 	c, err := contract.Load(bytes.NewReader(cb))
@@ -1076,3 +1095,33 @@ func TestGateBundlePinned(t *testing.T)            { checkGateBundlePinned(t, li
 func TestGetBundleRootHasPins(t *testing.T)        { checkGetBundleRootHasPins(t, live(t)) }
 func TestBuildBundleRoot409(t *testing.T)          { checkBuildBundleRoot409(t, live(t)) }
 func TestStoreHelpersRejectedNoWrite(t *testing.T) { checkStoreHelpersRejectedNoWrite(t, live(t)) }
+
+func TestProofRootLocation(t *testing.T) {
+	env := func(kv ...string) func(string) string {
+		m := map[string]string{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return func(k string) string { return m[k] }
+	}
+	if got, want := proofRootPath(env()), filepath.Join("..", "..", "examples", "bundle", "screaming"); got != want {
+		t.Errorf("default %q, want %q", got, want)
+	}
+	if got, want := proofRootPath(env("BURROW_EXAMPLES_DIR", "/srv/burrow/examples")), "/srv/burrow/examples/bundle/screaming"; got != want {
+		t.Errorf("with the env %q, want %q", got, want)
+	}
+	for name, tc := range map[string]struct {
+		e    func(string) string
+		want bool
+	}{
+		"nothing set":           {env(), false},
+		"live, not required":    {env("BURROW_TOKEN_FILE", "/t"), false},
+		"required without live": {env("BURROW_CONFORMANCE_REQUIRE_BUNDLE", "1"), false},
+		"live and required":     {env("BURROW_TOKEN_FILE", "/t", "BURROW_CONFORMANCE_REQUIRE_BUNDLE", "1"), true},
+		"live, require not 1":   {env("BURROW_TOKEN_FILE", "/t", "BURROW_CONFORMANCE_REQUIRE_BUNDLE", "yes"), false},
+	} {
+		if got := proofRootRequired(tc.e); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
