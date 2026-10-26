@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -183,16 +182,22 @@ func (t *tableDef) pkText() string {
 	return strings.Join(parts, ", ")
 }
 
-// rowID joins the primary key parts with "|", each query-escaped.
+// rowID joins the primary key parts with "|". Each part is query-escaped (so "|", "%", "+" and spaces never collide
+// with the separator), "~" is escaped too, and an empty part is written as a bare "~", so every part, a single empty
+// one included, has a non-empty spelling that fits in a URL path segment.
 func rowID(parts []string) string {
 	esc := make([]string, len(parts))
 	for i, p := range parts {
-		esc[i] = url.QueryEscape(p)
+		if p == "" {
+			esc[i] = "~"
+			continue
+		}
+		esc[i] = strings.ReplaceAll(url.QueryEscape(p), "~", "%7E")
 	}
 	return strings.Join(esc, "|")
 }
 
-// splitID is the inverse of rowID (an empty part round-trips); it returns nil when the id does not have n parts or
+// splitID is the inverse of rowID (an empty part, written "~", round-trips); it returns nil when the id does not have n parts or
 // holds text Postgres would refuse.
 func splitID(id string, n int) []string {
 	parts := strings.Split(id, "|")
@@ -200,6 +205,13 @@ func splitID(id string, n int) []string {
 		return nil
 	}
 	for i, p := range parts {
+		if p == "" {
+			return nil // "~" is the only spelling of an empty part
+		}
+		if p == "~" {
+			parts[i] = ""
+			continue
+		}
 		u, err := url.QueryUnescape(p)
 		if err != nil || !validText(u) {
 			return nil
@@ -220,8 +232,8 @@ type TableInfo struct {
 // reused for CountTTL, so a page that lists them does not run a count on every table at every view.
 func (b *Browser) Tables(ctx context.Context) ([]TableInfo, error) {
 	b.mu.Lock()
-	if b.counts != nil && b.CountTTL > 0 && time.Since(b.countsAt) < b.CountTTL {
-		out := append([]TableInfo(nil), b.counts...)
+	if b.counts != nil && b.CountTTL > 0 && b.clock().Sub(b.countsAt) < b.CountTTL {
+		out := copyTables(b.counts)
 		b.mu.Unlock()
 		return out, nil
 	}
@@ -240,10 +252,19 @@ func (b *Browser) Tables(ctx context.Context) ([]TableInfo, error) {
 	})
 	if err == nil {
 		b.mu.Lock()
-		b.counts, b.countsAt = append([]TableInfo(nil), out...), time.Now()
+		b.counts, b.countsAt = copyTables(out), b.clock()
 		b.mu.Unlock()
 	}
 	return out, err
+}
+
+// copyTables copies the slice and each Columns slice, so neither the cache nor a caller can change the other's.
+func copyTables(in []TableInfo) []TableInfo {
+	out := make([]TableInfo, len(in))
+	for i, t := range in {
+		out[i] = TableInfo{Name: t.Name, Columns: append([]string(nil), t.Columns...), Rows: t.Rows}
+	}
+	return out
 }
 
 // RowView is one listed row: its id for Row and its cells in column order.

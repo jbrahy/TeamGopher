@@ -156,6 +156,7 @@ type FunctionDetail struct {
 	Embedding         string // "none" or the dimension and model, never the vector
 	Suite             Suite
 	Renderings        []Rendering
+	MoreRenderings    bool // there are more than MaxRenderings; the first ones (by language, version) are shown
 	// Tree is what `burrow bundle` prints for the served Go rendering; TreeState says whether there is one, whether
 	// its closure is fully served, and whether the closure fails its integrity check (TreeNote has the reason).
 	Tree      []Node
@@ -176,7 +177,8 @@ var keySuffixRE = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 const (
 	maxTreeDepth = 5 // gate.MaxDepth + 1, so an over-deep closure is visible
-	maxTreeNodes = 64
+	// MaxRenderings is how many renderings a function detail lists.
+	MaxRenderings = 50
 )
 
 // FunctionDetail returns the function named by key ("<intent path>@<12 to 64 hex>"), or ErrNotFound.
@@ -302,7 +304,7 @@ func bundleVersion(contentHash string, pins []Pin) string {
 
 func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	rows, err := tx.Query(ctx, `select lang, version, left(body, $2), octet_length(body) > $2, status, content_hash::text, behavior_hash::text, verified_at, created_at
-		from renderings where intent_hash = $1 order by lang, version`, d.Hash, RowCellLimit)
+		from renderings where intent_hash = $1 order by lang, version limit $3`, d.Hash, RowCellLimit, MaxRenderings+1)
 	if err != nil {
 		return fmt.Errorf("select renderings: %w", err)
 	}
@@ -320,6 +322,10 @@ func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if len(d.Renderings) > MaxRenderings {
+		d.MoreRenderings = true
+		d.Renderings = d.Renderings[:MaxRenderings]
 	}
 	for i := range d.Renderings {
 		r := &d.Renderings[i]
@@ -350,7 +356,9 @@ func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	return nil
 }
 
-const maxClosureRows = 64
+// maxClosureRows is how many functions a closure may hold before the tree is flagged; a variable so a test can
+// lower it.
+var maxClosureRows = 64
 
 // closureSQL is catalog.ClosureOf's walk, run inside the browser's own read-only transaction so it shares the
 // snapshot of the other queries: every rendering reachable from ($1, $2) through the pins, each (function, version)
@@ -371,7 +379,7 @@ const closureSQL = `with recursive walk(h, v, depth) as (
 		 join renderings r on r.intent_hash = d.h and r.lang = 'go' and r.version = d.v
 		 join functions f on f.intent_hash = r.intent_hash
 		 order by d.depth, r.intent_hash, r.version
-		 limit ` + "65"
+		 limit $4`
 
 // servedExpr is catalog's servedSQL for alias r: a suite the gate may serve under (caller's, or confirmed).
 const servedExpr = `exists (select 1 from test_vectors t where t.intent_hash = r.intent_hash
@@ -392,15 +400,21 @@ type closureRow struct {
 func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	var version int
 	var body, content string
-	err := tx.QueryRow(ctx, `select version, body, content_hash::text from renderings r
+	var verifiedAt *time.Time
+	err := tx.QueryRow(ctx, `select version, body, content_hash::text, verified_at from renderings r
 		where r.intent_hash = $1 and r.lang = 'go' and r.status = 'verified' and `+servedExpr+`
-		order by version asc limit 1`, d.Hash).Scan(&version, &body, &content)
+		order by version asc limit 1`, d.Hash).Scan(&version, &body, &content, &verifiedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		d.TreeState = TreeNone
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("select served rendering: %w", err)
+	}
+	if verifiedAt == nil {
+		// GateSource.Served refuses this too: a verified rendering always has a verified_at.
+		d.TreeState, d.TreeNote = TreeCorrupt, "the served rendering has no verified_at"
+		return nil
 	}
 	rootPins, err := loadPins(ctx, tx, d.Hash, "go", version)
 	if err != nil {
@@ -411,7 +425,7 @@ func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	if len(rootPins) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, closureSQL, d.Hash, version, maxTreeDepth)
+	rows, err := tx.Query(ctx, closureSQL, d.Hash, version, maxTreeDepth, maxClosureRows+1)
 	if err != nil {
 		return fmt.Errorf("select closure: %w", err)
 	}
@@ -460,7 +474,8 @@ func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 }
 
 // checkClosure is server.GateSource.Served's integrity pass followed by gate.CheckClosure, over rows read in this
-// transaction. TestTreeMatchesGateSource keeps the two in step.
+// transaction. TestTreeStates compares its verdict with GateSource.Served and gate.CheckClosure. The bodies are read
+// because CheckClosure hashes them itself.
 func checkClosure(rootHash, rootBody, rootContent string, rootPins []Pin, cl []closureRow) error {
 	byHash := make(map[string]closureRow, len(cl))
 	for _, r := range cl {

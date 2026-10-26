@@ -34,7 +34,10 @@ const (
 // configuration, injected so tests can see that a refusal touches neither.
 type serveDeps struct {
 	openPool func(ctx context.Context, dsn string) (*catalog.Store, func(), error)
-	listen   func(network, addr string) (net.Listener, error)
+	// openWebPool opens the web interface's own small pool (see openWebPool), so page views never take connections
+	// from the API's pool. It is called only when the web interface is configured.
+	openWebPool func(ctx context.Context, dsn string) (*pgxpool.Pool, func(), error)
+	listen      func(network, addr string) (net.Listener, error)
 	// sweepBuilds fails the builds a crash left queued or running.
 	sweepBuilds func(ctx context.Context, st *catalog.Store, origin string) (int, error)
 	// builderReady, if set, sees the service's builder before it serves.
@@ -44,7 +47,7 @@ type serveDeps struct {
 }
 
 func realServeDeps() serveDeps {
-	return serveDeps{openPool: openStore, listen: net.Listen, sweepBuilds: sweepInterrupted}
+	return serveDeps{openPool: openStore, openWebPool: openWebPool, listen: net.Listen, sweepBuilds: sweepInterrupted}
 }
 
 // openStore opens and pings a pool from dsn. Errors never include the DSN.
@@ -106,6 +109,30 @@ func (p lookupParts) service(store *catalog.Store, cacheLog func(string)) *serve
 	svc.CacheName = p.name
 	svc.CacheLog = cacheLog
 	return svc
+}
+
+// webPoolConns is the most connections the web interface may hold; the browser also admits at most this many calls
+// at once, so a busy page gets a fast 503 and the API keeps its own pool.
+const webPoolConns = 3
+
+// openWebPool opens and pings the web interface's own pool from dsn. Errors never include the DSN.
+func openWebPool(ctx context.Context, dsn string) (*pgxpool.Pool, func(), error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, nil, errors.New("invalid BURROW_DSN")
+	}
+	cfg.MaxConns = webPoolConns
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, nil, errors.New("invalid BURROW_DSN")
+	}
+	pctx, cancel := context.WithTimeout(ctx, poolPingTimeout)
+	defer cancel()
+	if err := pool.Ping(pctx); err != nil {
+		pool.Close()
+		return nil, nil, errors.New("database unreachable")
+	}
+	return pool, pool.Close, nil
 }
 
 // runServe handles "burrow serve" and returns the exit code. Every setting
@@ -197,12 +224,18 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 			ln.Close()
 			return fail(err)
 		}
-		pages, err := ui.New(ui.Config{Browser: browse.New(store.Pool()), Logger: logger, Email: auth.Email})
+		webPool, closeWeb, err := deps.openWebPool(ctx, dsn)
 		if err != nil {
 			ln.Close()
 			return fail(err)
 		}
-		h = ui.Mount(h, authn.Handler(pages))
+		defer closeWeb()
+		pages, err := ui.New(ui.Config{Browser: browse.New(webPool), Logger: logger, Email: auth.Email})
+		if err != nil {
+			ln.Close()
+			return fail(err)
+		}
+		h = ui.Mount(h, authn.Handler(pages), logger)
 		webNote = "burrow serve: web interface on at " + webCfg.PublicURL + "\n"
 	}
 	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())

@@ -1128,3 +1128,311 @@ func TestTreeTwoVersionsOfOneHelper(t *testing.T) {
 		t.Errorf("gate source says %s", got)
 	}
 }
+
+// ---- the web side's own budget ----
+
+func TestBusyWhenSaturated(t *testing.T) {
+	f := newFixture(t)
+	f.b.MaxConcurrent = 2
+	hold, release := make(chan struct{}), make(chan struct{})
+	for i := 0; i < 2; i++ {
+		go f.b.inTx(context.Background(), func(pgx.Tx) error {
+			hold <- struct{}{}
+			<-release
+			return nil
+		})
+	}
+	<-hold
+	<-hold
+	start := time.Now()
+	_, err := f.b.Tables(ctx5(t))
+	if !errors.Is(err, ErrBusy) || time.Since(start) > time.Second {
+		t.Fatalf("third call: %v after %v, want ErrBusy at once", err, time.Since(start))
+	}
+	for name, call := range map[string]func() error{
+		"Rows":      func() error { _, err := f.b.Rows(ctx5(t), "functions", 1, 10); return err },
+		"Functions": func() error { _, err := f.b.Functions(ctx5(t), "", 1); return err },
+		"Trails":    func() error { _, err := f.b.Trails(ctx5(t), 1); return err },
+	} {
+		if err := call(); !errors.Is(err, ErrBusy) {
+			t.Errorf("%s: %v, want ErrBusy", name, err)
+		}
+	}
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := f.b.Tables(ctx5(t)); err == nil {
+			break
+		} else if !errors.Is(err, ErrBusy) || time.Now().After(deadline) {
+			t.Fatalf("after release: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// ---- the count cache ----
+
+func TestTablesCacheClock(t *testing.T) {
+	f := newFixture(t)
+	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	f.b.now = func() time.Time { return now }
+	f.b.CountTTL = 10 * time.Second
+	var begun int
+	f.b.probe = func(pgx.Tx) { begun++ }
+	ctx := ctx5(t)
+	first, err := f.b.Tables(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `insert into verifier_verdicts (want_hash, candidate_hash, verifier, matched, reason) values ($1,$2,'v',true,'r')`, strings.Repeat("8", 64), f.ka.Hash)
+	now = now.Add(9 * time.Second)
+	hit, _ := f.b.Tables(ctx)
+	if begun != 1 || countOf(hit, "verifier_verdicts") != countOf(first, "verifier_verdicts") {
+		t.Fatalf("inside the TTL: %d transactions, %d verdicts", begun, countOf(hit, "verifier_verdicts"))
+	}
+	now = now.Add(2 * time.Second) // 11 s after the first call
+	fresh, _ := f.b.Tables(ctx)
+	if begun != 2 || countOf(fresh, "verifier_verdicts") != countOf(first, "verifier_verdicts")+1 {
+		t.Fatalf("after the TTL: %d transactions, %d verdicts", begun, countOf(fresh, "verifier_verdicts"))
+	}
+	// The cache is refreshed from that call: a second one right after is a hit again.
+	f.b.Tables(ctx)
+	if begun != 2 {
+		t.Errorf("%d transactions: the refresh did not restart the TTL", begun)
+	}
+}
+
+func countOf(ts []TableInfo, name string) int64 {
+	for _, t := range ts {
+		if t.Name == name {
+			return t.Rows
+		}
+	}
+	return -1
+}
+
+// Neither the value a call returns nor the one a cache hit returns shares memory with the cache.
+func TestTablesCacheCopies(t *testing.T) {
+	f := newFixture(t)
+	f.b.CountTTL = time.Hour
+	ctx := ctx5(t)
+	mangle := func(ts []TableInfo) {
+		ts[0].Name, ts[0].Rows = "changed", -1
+		ts[0].Columns[0] = "changed"
+		ts[1].Columns = append(ts[1].Columns[:0], "x")
+	}
+	first, _ := f.b.Tables(ctx) // a miss: the cache stores a copy of this
+	hitOne, _ := f.b.Tables(ctx)
+	want := copyTables(hitOne) // a private snapshot, so a result that aliased the cache would not move it too
+	mangle(first)
+	again, _ := f.b.Tables(ctx)
+	if again[0].Name != want[0].Name || again[0].Rows != want[0].Rows || again[0].Columns[0] != want[0].Columns[0] ||
+		len(again[1].Columns) != len(want[1].Columns) || again[1].Columns[0] != want[1].Columns[0] {
+		t.Fatalf("changing the first result changed the cache: %+v", again[0])
+	}
+	hit, _ := f.b.Tables(ctx) // a hit: a copy of the cache
+	mangle(hit)
+	again2, _ := f.b.Tables(ctx)
+	if again2[0].Name != want[0].Name || again2[0].Columns[0] != want[0].Columns[0] || again2[1].Columns[0] != want[1].Columns[0] {
+		t.Fatalf("changing a cache hit changed the cache: %+v", again2[0])
+	}
+}
+
+// ---- more bundle tree cases ----
+
+func (f *fixture) renderingNamed(t *testing.T, hash string, version int, body string, status string) {
+	t.Helper()
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) values ($1,'go',$2,$3,$4,$5,$6,
+		case when $6 = 'verified' then now() end)`, hash, version, body, sha(body), hashBehavior, status)
+}
+
+// The root is the LOWEST verified version, and its pins are that version's.
+func TestTreeRootIsLowestVerifiedVersion(t *testing.T) {
+	f := newFixture(t)
+	f.renderingNamed(t, f.kb.Hash, 2, "package main\n// second root, no helpers\n", "verified")
+	d := f.treeState(t, f.kb)
+	if d.Tree[0].Version != 1 || len(d.Tree) != 2 || d.TreeState != TreeServed {
+		t.Fatalf("root %+v state %s", d.Tree, d.TreeState)
+	}
+	// Retire v1: the lowest verified is now v2, which has no helpers.
+	f.exec(t, `update renderings set status = 'retired' where intent_hash = $1 and version = 1`, f.kb.Hash)
+	d = f.treeState(t, f.kb)
+	if len(d.Tree) != 1 || d.Tree[0].Version != 2 || d.TreeState != TreeServed {
+		t.Fatalf("after retiring v1: %+v state %s", d.Tree, d.TreeState)
+	}
+}
+
+func TestTreeCorruptionKinds(t *testing.T) {
+	// Two edges to one helper that disagree on its bundle version.
+	t.Run("edges disagree", func(t *testing.T) {
+		f := newFixture(t)
+		cBody := "package main\n// c\n"
+		kc := f.addFunction(t, "String.Third", cBody, pinSpec{f.ka.Hash, hashContentA, "bv1-" + strings.Repeat("e", 64), 1})
+		bvC, _ := gate.BundleVersionOf(sha(cBody), []gate.BundleDep{{Hash: f.ka.Hash, Version: "bv1-" + strings.Repeat("e", 64)}})
+		f.exec(t, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version)
+			values ($1,'go',1,$2,'go',1,$3,$4)`, f.kb.Hash, kc.Hash, sha(cBody), bvC)
+		d := f.treeState(t, f.kb)
+		if d.TreeState != TreeCorrupt || !strings.Contains(d.TreeNote, "disagree") {
+			t.Errorf("state %s note %q", d.TreeState, d.TreeNote)
+		}
+		if got := f.gateOutcome(t, f.kb.Hash); got != TreeCorrupt {
+			t.Errorf("gate source says %s", got)
+		}
+	})
+	// A helper whose stored contract is not the one its hash names.
+	t.Run("contract is not its key", func(t *testing.T) {
+		f := newFixture(t)
+		f.exec(t, `update functions set contract = jsonb_set(contract, '{outputs}', '["int64"]') where intent_hash = $1`, f.ka.Hash)
+		d := f.treeState(t, f.kb)
+		if d.TreeState != TreeCorrupt || !strings.Contains(d.TreeNote, "intent key") {
+			t.Errorf("state %s note %q", d.TreeState, d.TreeNote)
+		}
+		if got := f.gateOutcome(t, f.kb.Hash); got != TreeCorrupt {
+			t.Errorf("gate source says %s", got)
+		}
+	})
+	// A closure with more functions than the cap (lowered for the test).
+	t.Run("row cap", func(t *testing.T) {
+		f := newFixture(t)
+		old := maxClosureRows
+		maxClosureRows = 2
+		defer func() { maxClosureRows = old }()
+		for i := 0; i < 2; i++ {
+			body := fmt.Sprintf("package main\n// extra %d\n", i)
+			k := f.addFunction(t, fmt.Sprintf("String.Extra%d", i), body)
+			bv, _ := gate.BundleVersionOf(sha(body), nil)
+			f.exec(t, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version)
+				values ($1,'go',1,$2,'go',1,$3,$4)`, f.kb.Hash, k.Hash, sha(body), bv)
+		}
+		d := f.treeState(t, f.kb) // A plus two extras: three functions, cap two
+		if d.TreeState != TreeCorrupt || !strings.Contains(d.TreeNote, "more than 2") || len(d.Tree) != 3 {
+			t.Errorf("state %s note %q, %d nodes", d.TreeState, d.TreeNote, len(d.Tree))
+		}
+		maxClosureRows = 3
+		if d = f.treeState(t, f.kb); d.TreeState != TreeServed || len(d.Tree) != 4 {
+			t.Errorf("at the cap: state %s, %d nodes", d.TreeState, len(d.Tree))
+		}
+	})
+	// The schema forbids a verified rendering without verified_at; drop that check to prove the browser refuses it.
+	t.Run("verified without verified_at", func(t *testing.T) {
+		f := newFixture(t)
+		f.exec(t, `alter table renderings drop constraint renderings_check`)
+		f.exec(t, `update renderings set verified_at = null where intent_hash = $1`, f.kb.Hash)
+		d := f.treeState(t, f.kb)
+		if d.TreeState != TreeCorrupt || !strings.Contains(d.TreeNote, "verified_at") || len(d.Tree) != 0 {
+			t.Errorf("state %s note %q tree %+v", d.TreeState, d.TreeNote, d.Tree)
+		}
+		if _, err := (server.GateSource{Store: catalog.NewStore(f.pool)}).Served(context.Background(), f.kb.Hash); err == nil {
+			t.Error("the gate source accepted it")
+		}
+	})
+}
+
+// ---- row ids, renderings cap, trail count ----
+
+func TestRowIDEscaping(t *testing.T) {
+	cases := [][]string{
+		{"a|b", "c"}, {"100%", "%41", "%7C"}, {"a+b", " ", "a b"}, {"éè", "日本"}, {"~", "~~", "a~b"}, {"", "x", ""}, {"", ""},
+		{"line\nbreak", "tab\t"}, {"/", "..", "a/../b"}, {"?q=1&x=2", "#frag"},
+	}
+	for _, parts := range cases {
+		id := rowID(parts)
+		if id == "" || strings.ContainsAny(id, " /?#\n\t") {
+			t.Errorf("rowID(%q) = %q is not path-safe", parts, id)
+		}
+		got := splitID(id, len(parts))
+		if len(got) != len(parts) {
+			t.Errorf("splitID(%q) = %q", id, got)
+			continue
+		}
+		for i := range parts {
+			if got[i] != parts[i] {
+				t.Errorf("part %d of %q came back as %q (id %q)", i, parts, got[i], id)
+			}
+		}
+	}
+	if rowID([]string{""}) != "~" {
+		t.Errorf("a single empty part is %q, want ~", rowID([]string{""}))
+	}
+	if splitID("", 1) != nil || splitID("a||c", 3) != nil {
+		t.Error("an empty spelling of a part is accepted")
+	}
+	// Open a row whose key is empty and one whose key has the separator in it.
+	f := newFixture(t)
+	f.exec(t, `insert into schema_migrations (version) values ('')`)
+	f.exec(t, `insert into verifier_verdicts (want_hash, candidate_hash, verifier, matched, reason) values ($1,$2,'a|b %~ +',true,'odd name')`, strings.Repeat("6", 64), f.ka.Hash)
+	pg, _ := f.b.Rows(ctx5(t), "schema_migrations", 1, 100)
+	opened := false
+	for _, r := range pg.Rows {
+		row, err := f.b.Row(ctx5(t), "schema_migrations", r.ID)
+		if err != nil {
+			t.Errorf("Row(%q): %v", r.ID, err)
+		}
+		if r.ID == "~" && row.Cells[0].Value == "" && !row.Cells[0].Null {
+			opened = true
+		}
+	}
+	if !opened {
+		t.Error("the empty-version row was not listed as ~ and opened")
+	}
+	vp, _ := f.b.Rows(ctx5(t), "verifier_verdicts", 1, 100)
+	for _, r := range vp.Rows {
+		row, err := f.b.Row(ctx5(t), "verifier_verdicts", r.ID)
+		if err != nil {
+			t.Errorf("Row(%q): %v", r.ID, err)
+			continue
+		}
+		if row.Cells[indexOf(row.Columns, "verifier")].Value == "a|b %~ +" && row.ID != r.ID {
+			t.Errorf("id %q != %q", row.ID, r.ID)
+		}
+	}
+}
+
+func TestRenderingsCapped(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status)
+		select $1, 'py', g, 'x', $2, $3, 'candidate' from generate_series(1, 60) g`, f.ka.Hash, sha("x"), hashBehavior)
+	d := f.treeState(t, f.ka)
+	if len(d.Renderings) != MaxRenderings || !d.MoreRenderings {
+		t.Fatalf("%d renderings, more %v", len(d.Renderings), d.MoreRenderings)
+	}
+	if d.Renderings[0].Lang != "go" || d.Renderings[0].Version != 1 {
+		t.Errorf("first rendering %s v%d: the order is by language then version", d.Renderings[0].Lang, d.Renderings[0].Version)
+	}
+	if d.TreeState != TreeServed {
+		t.Errorf("tree state %s with many renderings", d.TreeState)
+	}
+	small := f.treeState(t, f.kb)
+	if small.MoreRenderings {
+		t.Error("more flag set for a function with one rendering")
+	}
+}
+
+func TestTrailCountCappedAndLastTrails(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	f.exec(t, `insert into lookup_trails (request_id, intent_hash, intent_path, result, reason, candidates, sandbox_runs, duration_ms, trail, request_contract)
+		select to_char(g, 'FM0000000000000000'), $1, $2, 'miss', 'no_candidate', 0, 0, 1, '{}'::jsonb, '{}'::jsonb from generate_series(1, $3::int) g`,
+		f.kb.Hash, f.kb.Path, TrailCountCap+5)
+	pg, err := f.b.Trails(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pg.Total != TrailCountCap || !pg.TotalCapped || len(pg.Rows) != DefaultPageSize {
+		t.Errorf("total %d capped %v rows %d", pg.Total, pg.TotalCapped, len(pg.Rows))
+	}
+	last, err := f.b.LastTrails(ctx, 10)
+	if err != nil || len(last) != 10 {
+		t.Fatalf("LastTrails: %v, %d rows", err, len(last))
+	}
+	for i := 1; i < len(last); i++ {
+		if last[i].ID >= last[i-1].ID {
+			t.Errorf("not newest first: %d after %d", last[i].ID, last[i-1].ID)
+		}
+	}
+	for _, n := range []int{0, -1, MaxPageSize + 1} {
+		if _, err := f.b.LastTrails(ctx, n); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("LastTrails(%d): %v", n, err)
+		}
+	}
+}

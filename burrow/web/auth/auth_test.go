@@ -706,3 +706,38 @@ func TestCookiePurposeBinding(t *testing.T) {
 }
 
 func strconvI(n int64) string { return fmt.Sprint(n) }
+
+// Sign-in and sign-out are logged as events with the address only, quoted.
+func TestSignInOutEvents(t *testing.T) {
+	r := newRig(t)
+	sc, state := r.login(t)
+	rec := r.callback(state, sc, "")
+	sess := cookieNamed(rec, sessionCookie)
+	if sess == nil {
+		t.Fatal("no session")
+	}
+	do(r.handler(), "POST", "/auth/logout", nil, sess)
+	out := r.log.String()
+	if !strings.Contains(out, `sign-in: "john@example.org"`) || !strings.Contains(out, `sign-out: "john@example.org"`) {
+		t.Fatalf("events missing from the log:\n%s", out)
+	}
+	for _, secret := range []string{"fake-code-123", fakeSecret, fakeSession, sess.Value, "fake-access"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("the log holds %q", secret)
+		}
+	}
+	// A logout without a session logs nothing.
+	before := len(r.log.String())
+	do(r.handler(), "POST", "/auth/logout", nil)
+	if len(r.log.String()) != before {
+		t.Error("a logout without a session was logged")
+	}
+	// An address with a newline (Google issues none) stays on one quoted log line.
+	h := newRig(t)
+	h.g.claims["email"] = "jo\nhn@example.org"
+	sc2, st2 := h.login(t)
+	h.callback(st2, sc2, "")
+	if strings.Count(h.log.String(), "\n") != 1 || !strings.Contains(h.log.String(), `sign-in: "jo\nhn@example.org"`) {
+		t.Errorf("a newline in the address forged a line: %q", h.log.String())
+	}
+}

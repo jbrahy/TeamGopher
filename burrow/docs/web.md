@@ -87,8 +87,29 @@ UTF-8) is turned away before a query. An error that is not a bad request or a no
 request id; the cause is in the journal under that id and is never shown. The table counts on `/` and `/tables` are reused
 for 5 seconds.
 
-Every web response carries `Content-Security-Policy: default-src 'self'`, `X-Content-Type-Options: nosniff`,
-`Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cache-Control: no-store`.
+Every response on a web path, the sign-in redirects, refusals and 401s under `/auth/` included, carries
+`Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cache-Control: no-store`
+and an `X-Request-Id`. `ui.Mount` sets them; the API's own responses are not touched.
+
+The web side has its own budget so page views cannot starve the API: `burrow serve` opens a separate pool of at most 3
+connections for it (closed on shutdown), and at most 3 page calls run at once; a fourth gets a fast 503 "busy" page
+with `Retry-After`, never a queue.
+
+Each web request writes one line to the service log (the journal): `web: GET "/functions" 200 12ms id=<16 hex>
+user="john@example.org"` (`user=-` when not signed in). The path is quoted (so a newline in it cannot forge a line) and
+never has its query string; no cookie, sign-in code or token is logged. Successful sign-in and sign-out are logged as
+`sign-in: "<email>"` and `sign-out: "<email>"`.
+
+Limits that keep a page small: a function detail lists at most 50 renderings (a note says when there are more); a JSON
+value over 16 KiB is shown once, raw and collapsed, and not also pretty-printed; the lookup-trail count stops at 10000
+(shown as `10000+`) and the home page reads exactly the last 10 trails; table counts are reused for 5 seconds. A row id
+in a URL is the primary key parts joined with `|`, each URL-escaped, with an empty part written `~`.
+
+nginx and odd paths: nginx matches its locations on the normalized path (`//functions` and `/%2Ffunctions` are
+`/functions` there) but passes the request line as sent, so such a path can reach the service. The service treats it as
+what it literally is: `//functions` is not a web path, so it gets the API's answer (401 JSON without a bearer token),
+never a web page; a test covers it. Public nginx 404s every path outside its web list anyway.
 
 ## Public path
 

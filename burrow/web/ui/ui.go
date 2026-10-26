@@ -110,6 +110,11 @@ func New(cfg Config) (http.Handler, error) {
 
 type ctxKey struct{}
 
+// logKey carries the access-log record Mount makes for a request; the page handler fills in the signed-in user.
+type logKey struct{}
+
+type logInfo struct{ email string }
+
 // requestID returns the id the handler gave the request.
 func requestID(ctx context.Context) string {
 	id, _ := ctx.Value(ctxKey{}).(string)
@@ -120,19 +125,35 @@ type discard struct{}
 
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
 
-// ServeHTTP sets the security headers on every answer, then routes.
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	hd := w.Header()
-	hd.Set("Content-Security-Policy", "default-src 'self'")
-	hd.Set("X-Content-Type-Options", "nosniff")
-	hd.Set("Referrer-Policy", "no-referrer")
-	hd.Set("X-Frame-Options", "DENY")
-	hd.Set("Cache-Control", "no-store")
+// SetSecurityHeaders puts the headers every web response carries, whatever produced it.
+func SetSecurityHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Cache-Control", "no-store")
+}
+
+// newRequestID returns 16 hex characters.
+func newRequestID() string {
 	var raw [8]byte
 	_, _ = rand.Read(raw[:])
-	id := hex.EncodeToString(raw[:])
-	hd.Set("X-Request-Id", id)
-	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), ctxKey{}, id), requestTimeout)
+	return hex.EncodeToString(raw[:])
+}
+
+// ServeHTTP sets the security headers, gives the request an id (unless Mount already did) and routes.
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	SetSecurityHeaders(w.Header())
+	ctx := r.Context()
+	if requestID(ctx) == "" {
+		id := newRequestID()
+		w.Header().Set("X-Request-Id", id)
+		ctx = context.WithValue(ctx, ctxKey{}, id)
+	}
+	if li, ok := ctx.Value(logKey{}).(*logInfo); ok {
+		li.email, _ = h.email(ctx)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	h.mux.ServeHTTP(w, r.WithContext(ctx))
 }
@@ -187,6 +208,9 @@ func (h *handler) problem(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, browse.ErrNotFound), errors.Is(err, browse.ErrUnknownTable):
 		h.fail(w, r, http.StatusNotFound, "not found")
+	case errors.Is(err, browse.ErrBusy):
+		w.Header().Set("Retry-After", "2")
+		h.fail(w, r, http.StatusServiceUnavailable, "busy, try again in a moment")
 	case errors.Is(err, browse.ErrBadRequest):
 		h.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), browse.ErrBadRequest.Error()+": "))
 	default:
@@ -198,19 +222,15 @@ func (h *handler) problem(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func badParam(name string) error {
-	return fmt.Errorf("%w: %s must be a whole number from 1 to %d", browse.ErrBadRequest, name, browse.MaxPage)
-}
-
-// intParam reads a positive integer query parameter, def when it is absent.
-func intParam(r *http.Request, name string, def int) (int, error) {
+// intParam reads a whole-number query parameter from 1 to max, def when it is absent.
+func intParam(r *http.Request, name string, def, max int) (int, error) {
 	v := r.URL.Query().Get(name)
 	if v == "" {
 		return def, nil
 	}
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 || n > browse.MaxPage {
-		return 0, badParam(name)
+	if err != nil || n < 1 || n > max {
+		return 0, fmt.Errorf("%w: %s must be a whole number from 1 to %d", browse.ErrBadRequest, name, max)
 	}
 	return n, nil
 }
@@ -219,6 +239,7 @@ type pager struct {
 	Prev, Next string
 	Page       int
 	Total      int64
+	Capped     bool // the count stops at Total
 }
 
 func newPager(base string, q url.Values, page int, hasNext bool, total int64) pager {
@@ -248,22 +269,19 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 		h.problem(w, r, err)
 		return
 	}
-	tr, err := h.b.Trails(r.Context(), 1)
+	tr, err := h.b.LastTrails(r.Context(), 10)
 	if err != nil {
 		h.problem(w, r, err)
 		return
 	}
-	if len(tr.Rows) > 10 {
-		tr.Rows = tr.Rows[:10]
-	}
 	h.render(w, r, 200, "home", "Catalog", struct {
 		Tables []browse.TableInfo
 		Trails []browse.TrailRow
-	}{ts, tr.Rows})
+	}{ts, tr})
 }
 
 func (h *handler) functions(w http.ResponseWriter, r *http.Request) {
-	page, err := intParam(r, "page", 1)
+	page, err := intParam(r, "page", 1, browse.MaxPage)
 	if err != nil {
 		h.problem(w, r, err)
 		return
@@ -285,10 +303,18 @@ func (h *handler) functions(w http.ResponseWriter, r *http.Request) {
 	}{q, pg.Rows, newPager("/functions", keep, pg.Page, pg.HasNext, pg.Total)})
 }
 
+// largeJSON is the size above which a JSON value is shown once, raw and collapsed, and not also pretty-printed.
+const largeJSON = 16 << 10
+
 type jsonView struct {
 	Text      string
 	Truncated bool
 	Limit     int
+	Large     bool
+}
+
+func newJSONView(text string, truncated bool) jsonView {
+	return jsonView{Text: text, Truncated: truncated, Limit: browse.RowCellLimit, Large: len(text) > largeJSON}
 }
 
 func (h *handler) function(w http.ResponseWriter, r *http.Request) {
@@ -302,8 +328,8 @@ func (h *handler) function(w http.ResponseWriter, r *http.Request) {
 		Contract jsonView
 		Vectors  jsonView
 		Limit    int
-	}{d, jsonView{Text: d.Contract, Truncated: d.ContractTruncated, Limit: browse.RowCellLimit},
-		jsonView{Text: d.Suite.Vectors, Truncated: d.Suite.VectorsTruncated, Limit: browse.RowCellLimit}, browse.RowCellLimit})
+	}{d, newJSONView(d.Contract, d.ContractTruncated),
+		newJSONView(d.Suite.Vectors, d.Suite.VectorsTruncated), browse.RowCellLimit})
 }
 
 func (h *handler) tables(w http.ResponseWriter, r *http.Request) {
@@ -322,12 +348,12 @@ type rowV struct {
 }
 
 func (h *handler) table(w http.ResponseWriter, r *http.Request) {
-	page, err := intParam(r, "page", 1)
+	page, err := intParam(r, "page", 1, browse.MaxPage)
 	if err != nil {
 		h.problem(w, r, err)
 		return
 	}
-	size, err := intParam(r, "size", browse.DefaultPageSize)
+	size, err := intParam(r, "size", browse.DefaultPageSize, browse.MaxPageSize)
 	if err != nil {
 		h.problem(w, r, err)
 		return
@@ -374,7 +400,7 @@ func (h *handler) rowPage(w http.ResponseWriter, r *http.Request, rd browse.RowD
 	for i, name := range rd.Columns {
 		c := rd.Cells[i]
 		fields[i] = fieldV{Name: name, Null: c.Null, JSON: rd.JSON[i], Truncated: c.Truncated, Value: c.Value,
-			Block: jsonView{Text: c.Value, Truncated: c.Truncated, Limit: browse.RowCellLimit}}
+			Block: newJSONView(c.Value, c.Truncated)}
 	}
 	h.render(w, r, 200, "row", title, struct {
 		Table  string
@@ -389,7 +415,7 @@ func (h *handler) row(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) trails(w http.ResponseWriter, r *http.Request) {
-	page, err := intParam(r, "page", 1)
+	page, err := intParam(r, "page", 1, browse.MaxPage)
 	if err != nil {
 		h.problem(w, r, err)
 		return
@@ -399,10 +425,12 @@ func (h *handler) trails(w http.ResponseWriter, r *http.Request) {
 		h.problem(w, r, err)
 		return
 	}
+	pgr := newPager("/trails", url.Values{}, pg.Page, pg.HasNext, pg.Total)
+	pgr.Capped = pg.TotalCapped
 	h.render(w, r, 200, "trails", "Lookup trails", struct {
 		Rows  []browse.TrailRow
 		Pager pager
-	}{pg.Rows, newPager("/trails", url.Values{}, pg.Page, pg.HasNext, pg.Total)})
+	}{pg.Rows, pgr})
 }
 
 func (h *handler) trail(w http.ResponseWriter, r *http.Request) {
@@ -450,14 +478,54 @@ func IsWebPath(path string) bool {
 	return strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/auth/")
 }
 
-// Mount returns the handler that serves web paths with web and every other path with api, untouched. It does not
-// look at the method, the headers or the body, so the API behaves exactly as without the web interface.
-func Mount(api, web http.Handler) http.Handler {
+// statusRecorder remembers the status a handler wrote.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+// Mount returns the handler that serves web paths with web and every other path with api, untouched: the API
+// answers exactly as without the web interface. For a web path (the pages and /auth/*, sign-in redirects and
+// refusals included) Mount sets the security headers, gives the request an id (header X-Request-Id) and writes one
+// access-log line: method, path (quoted, decoded, never the query string), status, milliseconds, id and the
+// signed-in address or "-". No cookie, code or token is ever in it. A nil logger writes no line.
+func Mount(api, web http.Handler, logger *log.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if IsWebPath(r.URL.Path) {
-			web.ServeHTTP(w, r)
+		if !IsWebPath(r.URL.Path) {
+			api.ServeHTTP(w, r)
 			return
 		}
-		api.ServeHTTP(w, r)
+		start := time.Now()
+		SetSecurityHeaders(w.Header())
+		id := newRequestID()
+		w.Header().Set("X-Request-Id", id)
+		li := &logInfo{}
+		ctx := context.WithValue(context.WithValue(r.Context(), ctxKey{}, id), logKey{}, li)
+		rec := &statusRecorder{ResponseWriter: w}
+		defer func() {
+			if logger == nil {
+				return
+			}
+			user := "-"
+			if li.email != "" {
+				user = fmt.Sprintf("%q", li.email)
+			}
+			logger.Printf("web: %s %q %d %dms id=%s user=%s", r.Method, r.URL.Path, rec.status, time.Since(start).Milliseconds(), id, user)
+		}()
+		web.ServeHTTP(rec, r.WithContext(ctx))
 	})
 }

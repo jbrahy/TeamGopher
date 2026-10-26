@@ -285,6 +285,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	exp := a.now().Add(sessionTTL)
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: a.sessionValue(email, exp), Path: "/",
 		MaxAge: int(sessionTTL / time.Second), Expires: exp, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	a.logf("sign-in: %q", email)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
@@ -293,6 +294,11 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 	if o := r.Header.Get("Origin"); o != "" && o != a.cfg.PublicURL {
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 		return
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if email, ok := a.readSession(c.Value); ok {
+			a.logf("sign-out: %q", email)
+		}
 	}
 	for _, name := range []string{sessionCookie, stateCookie} {
 		http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})

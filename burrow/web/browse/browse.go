@@ -36,6 +36,9 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrBadRequest is returned for a request value that is refused before any query.
 	ErrBadRequest = errors.New("bad request")
+	// ErrBusy is returned at once when MaxConcurrent calls are already running: the web side has its own small budget
+	// of database work and never queues behind itself.
+	ErrBusy = errors.New("busy")
 )
 
 // Browser reads the catalog through pool.
@@ -46,22 +49,49 @@ type Browser struct {
 	CallTimeout      time.Duration
 	// CountTTL is how long the table counts of Tables are reused (default 5 s; 0 or less: never).
 	CountTTL time.Duration
+	// MaxConcurrent is how many calls may run at once (default 3); another gets ErrBusy without waiting.
+	MaxConcurrent int
+	// now is the clock of the count cache; tests replace it.
+	now func() time.Time
 	// probe, set by tests, runs inside every transaction before the method's queries.
 	probe func(tx pgx.Tx)
 
 	mu       sync.Mutex
 	counts   []TableInfo
 	countsAt time.Time
+	semOnce  sync.Once
+	sem      chan struct{}
 }
 
 // New returns a Browser over pool.
 func New(pool *pgxpool.Pool) *Browser {
-	return &Browser{pool: pool, StatementTimeout: 5 * time.Second, CallTimeout: 20 * time.Second, CountTTL: 5 * time.Second}
+	return &Browser{pool: pool, StatementTimeout: 5 * time.Second, CallTimeout: 20 * time.Second, CountTTL: 5 * time.Second,
+		MaxConcurrent: 3, now: time.Now}
+}
+
+func (b *Browser) clock() time.Time {
+	if b.now != nil {
+		return b.now()
+	}
+	return time.Now()
 }
 
 // inTx runs fn in a READ ONLY, REPEATABLE READ transaction (one snapshot for every query of the call) with the
 // statement timeout set and the whole call under CallTimeout, and always rolls it back.
 func (b *Browser) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	b.semOnce.Do(func() {
+		n := b.MaxConcurrent
+		if n <= 0 {
+			n = 3
+		}
+		b.sem = make(chan struct{}, n)
+	})
+	select {
+	case b.sem <- struct{}{}:
+		defer func() { <-b.sem }()
+	default:
+		return ErrBusy
+	}
 	call := b.CallTimeout
 	if call <= 0 {
 		call = 20 * time.Second

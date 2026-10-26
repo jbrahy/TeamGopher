@@ -17,17 +17,22 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/web/auth"
 	"github.com/TeamGopher/burrow/web/browse"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
+
+const wantCSP = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
 
 const (
 	fixedAt       = "2026-10-26 12:00:00+00"
@@ -313,7 +318,7 @@ func TestSecurityHeaders(t *testing.T) {
 	for _, target := range []string{"/", "/functions", "/functions/" + f.ka.String(), "/tables", "/tables/functions", "/trails", "/trails/1",
 		"/static/style.css", "/tables/nope", "/functions/nope@000000000000", "/trails/999", "/functions?page=abc", "/nope"} {
 		rec := get(f.web, target)
-		for k, want := range map[string]string{"Content-Security-Policy": "default-src 'self'", "X-Content-Type-Options": "nosniff",
+		for k, want := range map[string]string{"Content-Security-Policy": wantCSP, "X-Content-Type-Options": "nosniff",
 			"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cache-Control": "no-store"} {
 			if got := rec.Header().Get(k); got != want {
 				t.Errorf("%s %s = %q, want %q", target, k, got, want)
@@ -446,7 +451,7 @@ func TestNav(t *testing.T) {
 func TestMountRouting(t *testing.T) {
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "api") })
 	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "web") })
-	h := Mount(api, web)
+	h := Mount(api, web, nil)
 	for _, p := range []string{"/", "/functions", "/functions/a/b@0123456789ab", "/tables", "/tables/x", "/tables/x/y", "/trails", "/trails/1",
 		"/static/style.css", "/auth/login", "/auth/callback", "/auth/logout", "/auth/other"} {
 		if got := get(h, p).Body.String(); got != "web" {
@@ -500,5 +505,235 @@ func TestTreeStatesShown(t *testing.T) {
 	p := page()
 	if !strings.Contains(p, "fails its integrity checks") || strings.Contains(p, "tampered") {
 		t.Errorf("a corrupt closure is not reported, or the page quotes stored text")
+	}
+}
+
+// ---- everything the web paths answer carries the headers, and one access-log line each ----
+
+func fakeAuth(t *testing.T) *auth.Auth {
+	t.Helper()
+	a, err := auth.New(auth.Config{ClientID: "fake-client-id.example.test", ClientSecret: "fake-client-secret", SessionSecret: strings.Repeat("s", 40),
+		PublicURL: "https://burrow.example.test", AllowedDomain: "example.org"}, auth.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestHeadersOnEveryWebResponse(t *testing.T) {
+	f := newFixture(t)
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "api") })
+	h := Mount(api, fakeAuth(t).Handler(f.web), nil)
+	type req struct {
+		method, target string
+		hdr            map[string]string
+	}
+	html := map[string]string{"Accept": "text/html"}
+	for name, rq := range map[string]req{
+		"login redirect":          {"GET", "/auth/login", nil},
+		"browser, no session":     {"GET", "/functions", html},
+		"non-browser, no session": {"GET", "/functions", nil},
+		"home, no session":        {"GET", "/", html},
+		"static, no session":      {"GET", "/static/style.css", nil},
+		"callback without cookie": {"GET", "/auth/callback?code=c&state=s", nil},
+		"callback with an error":  {"GET", "/auth/callback?error=access_denied", nil},
+		"logout":                  {"POST", "/auth/logout", nil},
+		"logout from elsewhere":   {"POST", "/auth/logout", map[string]string{"Origin": "https://evil.example.test"}},
+		"logout by GET":           {"GET", "/auth/logout", nil},
+		"login by POST":           {"POST", "/auth/login", nil},
+		"unknown auth path":       {"GET", "/auth/nothing", nil},
+		"auth prefix":             {"GET", "/auth/", nil},
+		"post to a page":          {"POST", "/functions", nil},
+	} {
+		r := httptest.NewRequest(rq.method, rq.target, nil)
+		for k, v := range rq.hdr {
+			r.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Body.String() == "api" {
+			t.Errorf("%s reached the API", name)
+			continue
+		}
+		for k, want := range map[string]string{"Content-Security-Policy": wantCSP, "X-Content-Type-Options": "nosniff",
+			"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cache-Control": "no-store"} {
+			if got := rec.Header().Get(k); got != want {
+				t.Errorf("%s (%d): %s = %q, want %q", name, rec.Code, k, got, want)
+			}
+		}
+		if len(rec.Header().Get("X-Request-Id")) != 16 {
+			t.Errorf("%s: request id %q", name, rec.Header().Get("X-Request-Id"))
+		}
+	}
+	// The API's own answers carry none of it.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/lookup", nil))
+	if rec.Header().Get("Content-Security-Policy") != "" || rec.Header().Get("X-Request-Id") != "" || rec.Body.String() != "api" {
+		t.Errorf("the API response was touched: %v", rec.Header())
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func TestAccessLog(t *testing.T) {
+	f := newFixture(t)
+	var logs lockedBuffer
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "api") })
+	h := Mount(api, f.web, log.New(&logs, "", 0))
+	get(h, "/functions?q=SEARCHSECRET&page=1")
+	get(h, "/auth/callback?code=THEONETIMECODE&state=THESTATE")
+	get(h, "/trails/1")
+	get(h, "/functions/%0Aweb:%20GET%20%22/forged%22%20200%200ms%20id=x%20user=%22evil@x%22")
+	get(h, "/v1/lookup")
+	req := httptest.NewRequest("GET", "/tables", nil)
+	req.Header.Set("Cookie", "__Host-burrow_session=SESSIONCOOKIEVALUE")
+	req.Header.Set("Authorization", "Bearer BEARERVALUE")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	out := logs.String()
+	for _, secret := range []string{"SEARCHSECRET", "THEONETIMECODE", "THESTATE", "SESSIONCOOKIEVALUE", "BEARERVALUE", "code=", "q="} {
+		if strings.Contains(out, secret) {
+			t.Errorf("the access log holds %q:\n%s", secret, out)
+		}
+	}
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != 5 { // five web requests; the API request is not logged by Mount
+		t.Fatalf("%d log lines for 5 web requests:\n%s", len(lines), out)
+	}
+	re := regexp.MustCompile(`^web: (GET|POST) "(?:[^"\\]|\\.)*" \d{3} \d+ms id=[0-9a-f]{16} user=("(?:[^"\\]|\\.)*"|-)$`)
+	for _, l := range lines {
+		if !re.MatchString(l) {
+			t.Errorf("malformed log line %q", l)
+		}
+	}
+	if !strings.Contains(lines[0], `"/functions"`) || !strings.Contains(lines[0], `user="`+signedInAs+`"`) || !strings.Contains(lines[0], " 200 ") {
+		t.Errorf("first line %q", lines[0])
+	}
+	if !strings.Contains(lines[3], `\n`) || strings.Count(out, "forged") != 1 {
+		t.Errorf("the newline in the path was not quoted: %q", lines[3])
+	}
+	// A request id in the log is the one the client got in X-Request-Id.
+	rec := get(h, "/")
+	id := rec.Header().Get("X-Request-Id")
+	if !strings.Contains(logs.String(), "id="+id) {
+		t.Errorf("id %s not in the log", id)
+	}
+}
+
+// ---- busy, params, big values, caps ----
+
+func TestBusyPage(t *testing.T) {
+	f := newFixture(t)
+	b := browse.New(f.pool)
+	b.MaxConcurrent = 1
+	h, err := New(Config{Browser: b, Logger: log.New(io.Discard, "", 0),
+		Email: func(context.Context) (string, bool) { return signedInAs, true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hold the only slot: a request blocks on a table lock.
+	lock, err := f.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lock.Exec(context.Background(), `lock table functions in access exclusive mode`); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); get(h, "/functions") }()
+	// Wait until the first request is queued behind the lock, holding the slot.
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		var waiting int
+		f.pool.QueryRow(context.Background(), `select count(*) from pg_locks where not granted`).Scan(&waiting)
+		if waiting > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	rec := get(h, "/tables/functions")
+	if rec.Code != 503 || rec.Header().Get("Retry-After") == "" || !strings.Contains(rec.Body.String(), "busy") {
+		t.Errorf("a request while the slot is held: %d %q retry-after %q", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+	}
+	lock.Rollback(context.Background())
+	wg.Wait()
+	if rec := get(h, "/functions"); rec.Code != 200 {
+		t.Errorf("after release: %d", rec.Code)
+	}
+}
+
+func TestParamMessages(t *testing.T) {
+	f := newFixture(t)
+	for target, want := range map[string]string{
+		"/tables/functions?size=500": "size must be a whole number from 1 to 100",
+		"/tables/functions?size=abc": "size must be a whole number from 1 to 100",
+		"/tables/functions?page=0":   "page must be a whole number from 1 to 100000",
+		"/functions?page=100001":     "page must be a whole number from 1 to 100000",
+	} {
+		rec := get(f.web, target)
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s -> %d %q, want %q", target, rec.Code, rec.Body.String(), want)
+		}
+		if strings.Contains(rec.Body.String(), "1000000") {
+			t.Errorf("%s: the old limit is in the message", target)
+		}
+	}
+}
+
+func TestLargeJSONShownOnce(t *testing.T) {
+	f := newFixture(t)
+	marker := "BIGMARKER"
+	big := `[{"input":["` + strings.Repeat("x", 20000) + marker + `"]}]`
+	f.exec(t, `update test_vectors set vectors = $2::jsonb where intent_hash = $1`, f.kb.Hash, big)
+	page := get(f.web, "/functions/"+f.kb.String()).Body.String()
+	if n := strings.Count(page, marker); n != 1 {
+		t.Errorf("a large vector set appears %d times, want once", n)
+	}
+	if !strings.Contains(page, "not pretty-printed") {
+		t.Error("the large value is not marked as shown raw")
+	}
+	// A small value is still shown twice (pretty and raw).
+	small := get(f.web, "/functions/"+f.ka.String()).Body.String()
+	if strings.Count(small, "&#34;input&#34;") < 2 {
+		t.Error("a small value lost its pretty or raw copy")
+	}
+}
+
+func TestMoreRenderingsNote(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status)
+		select $1, 'py', g, 'x', $2, $3, 'candidate' from generate_series(1, 60) g`, f.ka.Hash, sha("x"), hashBehavior)
+	page := get(f.web, "/functions/"+f.ka.String()).Body.String()
+	if !strings.Contains(page, "more renderings exist; the first 50 are shown") || strings.Count(page, `<section class="rendering">`) != 50 {
+		t.Errorf("sections: %d", strings.Count(page, `<section class="rendering">`))
+	}
+}
+
+func TestHomeAndTrailCounts(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `insert into lookup_trails (request_id, intent_hash, intent_path, result, reason, candidates, sandbox_runs, duration_ms, trail, request_contract)
+		select to_char(g, 'FM0000000000000000'), $1, $2, 'miss', 'no_candidate', 0, 0, 1, '{}'::jsonb, '{}'::jsonb from generate_series(1, $3::int) g`,
+		f.kb.Hash, f.kb.Path, browse.TrailCountCap+5)
+	home := get(f.web, "/").Body.String()
+	if n := strings.Count(home, `href="/trails/`); n != 10 {
+		t.Errorf("home lists %d trails, want exactly 10", n)
+	}
+	if !strings.Contains(get(f.web, "/trails").Body.String(), "10000+ total") {
+		t.Error("the capped trail count is not marked")
 	}
 }

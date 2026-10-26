@@ -49,6 +49,7 @@
 {{if $r.BodyTruncated}}<p class="note">cut at {{$.Limit}} bytes</p>{{end}}
 </section>
 {{else}}<p class="note">no renderings</p>{{end}}
+{{if .MoreRenderings}}<p class="note">more renderings exist; the first {{len .Renderings}} are shown</p>{{end}}
 <h2>Bundle tree</h2>
 {{if eq .TreeState "none"}}<p class="note">no served go rendering</p>
 {{else}}<ul class="tree">

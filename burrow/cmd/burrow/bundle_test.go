@@ -23,6 +23,7 @@ import (
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/server"
 	"github.com/TeamGopher/burrow/vector"
+	"github.com/TeamGopher/burrow/web/browse"
 )
 
 func TestVerifyHelpersFlag(t *testing.T) {
@@ -429,5 +430,127 @@ func TestGetPrintsPinsOfABundleRoot(t *testing.T) {
 	stderr.Reset()
 	if code := run([]string{"get", plainKey.String(), "go"}, &stdout, &stderr); code != 0 || stdout.String() != "package main // plain\n" || stderr.Len() != 0 {
 		t.Fatalf("plain: exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+// treeText prints a web function detail's bundle tree in the form `burrow bundle` prints.
+func treeText(d browse.FunctionDetail) string {
+	var b strings.Builder
+	for _, n := range d.Tree {
+		fmt.Fprintf(&b, "%s%d %s v%d %s\n", strings.Repeat("  ", n.Depth), n.Depth, n.Key, n.Version, n.BundleVersion)
+	}
+	fmt.Fprintf(&b, "pinned_by %d\n", d.PinnedBy)
+	if d.TreeState == browse.TreeClosureNotServed {
+		b.WriteString("closure_not_served\n")
+	}
+	return b.String()
+}
+
+// The web browser's bundle tree is the same tree `burrow bundle` prints, in every state it can be in.
+func TestWebTreeMatchesBundleCommand(t *testing.T) {
+	ctx := context.Background()
+	detail := func(t *testing.T, pool *pgxpool.Pool, key string) browse.FunctionDetail {
+		t.Helper()
+		d, err := browse.New(pool).FunctionDetail(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	t.Run("served diamond", func(t *testing.T) {
+		st, pool := newCmdStorePool(t)
+		_, _, dPin := cmdPutFn(t, st, "String.WtD", "package main // d\n")
+		_, _, bPin := cmdPutFn(t, st, "String.WtB", "package main // b\n", dPin)
+		_, _, cPin := cmdPutFn(t, st, "String.WtC", "package main // c\n", dPin)
+		_, rKey, _ := cmdPutFn(t, st, "String.WtRoot", "package main // r\n", bPin, cPin)
+		want, err := bundleOutput(ctx, st, rKey.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := detail(t, pool, rKey.String())
+		if d.TreeState != browse.TreeServed || treeText(d) != want {
+			t.Fatalf("web:\n%s\nstate %s\nbundle:\n%s", treeText(d), d.TreeState, want)
+		}
+	})
+	t.Run("pinned_by on a helper", func(t *testing.T) {
+		st, pool := newCmdStorePool(t)
+		_, hKey, hPin := cmdPutFn(t, st, "String.WtH", "package main // h\n")
+		cmdPutFn(t, st, "String.WtP1", "package main // p1\n", hPin)
+		cmdPutFn(t, st, "String.WtP2", "package main // p2\n", hPin)
+		want, err := bundleOutput(ctx, st, hKey.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := treeText(detail(t, pool, hKey.String())); got != want || !strings.Contains(got, "pinned_by 2") {
+			t.Fatalf("web:\n%s\nbundle:\n%s", got, want)
+		}
+	})
+	t.Run("closure not served", func(t *testing.T) {
+		st, pool := newCmdStorePool(t)
+		hHash, _, hPin := cmdPutFn(t, st, "String.WtNsH", "package main // h\n")
+		_, rKey, _ := cmdPutFn(t, st, "String.WtNsR", "package main // r\n", hPin)
+		if _, err := pool.Exec(ctx, `update test_vectors set source = 'model', proposer = 'fake-model' where intent_hash = $1`, hHash); err != nil {
+			t.Fatal(err)
+		}
+		want, err := bundleOutput(ctx, st, rKey.String())
+		if err != nil || !strings.HasSuffix(want, "closure_not_served\n") {
+			t.Fatalf("bundle: %q %v", want, err)
+		}
+		d := detail(t, pool, rKey.String())
+		if d.TreeState != browse.TreeClosureNotServed || treeText(d) != want {
+			t.Fatalf("web:\n%s\nstate %s\nbundle:\n%s", treeText(d), d.TreeState, want)
+		}
+	})
+	t.Run("no served rendering", func(t *testing.T) {
+		st, pool := newCmdStorePool(t)
+		hash, key, _ := cmdPutFn(t, st, "String.WtNone", "package main // x\n")
+		if _, err := pool.Exec(ctx, `update test_vectors set source = 'model', proposer = 'fake-model' where intent_hash = $1`, hash); err != nil {
+			t.Fatal(err)
+		}
+		var nse *notServedError
+		if _, err := bundleOutput(ctx, st, key.String()); !errors.As(err, &nse) {
+			t.Fatalf("bundle: %v", err)
+		}
+		if d := detail(t, pool, key.String()); d.TreeState != browse.TreeNone || len(d.Tree) != 0 {
+			t.Fatalf("web: state %s tree %+v", d.TreeState, d.Tree)
+		}
+	})
+	for name, corrupt := range map[string]func(t *testing.T, pool *pgxpool.Pool, leaf string){
+		"tampered edge": func(t *testing.T, pool *pgxpool.Pool, leaf string) {
+			if _, err := pool.Exec(ctx, `update rendering_helpers set helper_content_hash = repeat('7', 64) where helper_hash = $1`, leaf); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"over deep": func(*testing.T, *pgxpool.Pool, string) {},
+		"tampered body": func(t *testing.T, pool *pgxpool.Pool, leaf string) {
+			if _, err := pool.Exec(ctx, `update renderings set body = body || '// x' where intent_hash = $1`, leaf); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, pool := newCmdStorePool(t)
+			var pin *catalog.HelperPin
+			var leaf string
+			for i := 4; i >= 0; i-- {
+				var pins []catalog.HelperPin
+				if pin != nil {
+					pins = []catalog.HelperPin{*pin}
+				}
+				h, _, p := cmdPutFn(t, st, "String.WtDeep"+strconv.Itoa(i), "package main // f"+strconv.Itoa(i)+"\n", pins...)
+				if i == 4 {
+					leaf = h
+				}
+				pin = &p
+			}
+			_, rKey, _ := cmdPutFn(t, st, "String.WtDeepRoot", "package main // root\n", *pin)
+			corrupt(t, pool, leaf)
+			if _, err := bundleOutput(ctx, st, rKey.String()); err == nil || !errors.Is(err, errBundleCorrupt) {
+				t.Fatalf("bundle: %v, want the integrity error", err)
+			}
+			if d := detail(t, pool, rKey.String()); d.TreeState != browse.TreeCorrupt || d.TreeNote == "" {
+				t.Fatalf("web: state %s note %q", d.TreeState, d.TreeNote)
+			}
+		})
 	}
 }

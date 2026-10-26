@@ -29,6 +29,7 @@ const serveToken = "0123456789abcdef0123456789abcdef0123456789"
 
 type serveProbe struct {
 	pool, listen, sweeps int
+	webPools, webClosed  int
 	sweepOrigin          string
 	listenedAtSweep      int
 	ln                   net.Listener
@@ -39,6 +40,10 @@ func (p *serveProbe) deps() serveDeps {
 		openPool: func(context.Context, string) (*catalog.Store, func(), error) {
 			p.pool++
 			return catalog.NewStore(nil), func() {}, nil
+		},
+		openWebPool: func(context.Context, string) (*pgxpool.Pool, func(), error) {
+			p.webPools++
+			return nil, func() { p.webClosed++ }, nil
 		},
 		sweepBuilds: func(_ context.Context, _ *catalog.Store, origin string) (int, error) {
 			p.sweeps++
@@ -506,9 +511,9 @@ func webEnv(t *testing.T) {
 }
 
 // startServe runs runServe on a probe and returns its address and a stop function that checks the exit code.
-func startServe(t *testing.T) (addr string, stop func(), errb *syncBuffer) {
+func startServe(t *testing.T) (addr string, stop func(), errb *syncBuffer, probe *serveProbe) {
 	t.Helper()
-	var p serveProbe
+	p := &serveProbe{}
 	ctx, cancel := context.WithCancel(context.Background())
 	errb = &syncBuffer{}
 	done := make(chan int, 1)
@@ -535,7 +540,7 @@ func startServe(t *testing.T) (addr string, stop func(), errb *syncBuffer) {
 		case <-time.After(5 * time.Second):
 			t.Error("did not stop")
 		}
-	}, errb
+	}, errb, p
 }
 
 type answer struct {
@@ -605,9 +610,14 @@ func TestServeWebLeavesAPIUntouched(t *testing.T) {
 		{"GET", "/anything-else", nil},
 		{"GET", "/anything-else", map[string]string{"Authorization": "Bearer " + serveToken}},
 		{"GET", "/v1/../functions", map[string]string{"Authorization": "Bearer " + serveToken}},
+		// nginx merges slashes and decodes %2F in the path it matches, but passes the request line as sent, so
+		// this can reach the service: it is not a web path and gets the API's answer.
+		{"GET", "//functions", map[string]string{"Accept": "text/html"}},
+		{"GET", "//", map[string]string{"Accept": "text/html"}},
+		{"GET", "/%2Ffunctions", map[string]string{"Accept": "text/html"}},
 	}
 	collect := func() []answer {
-		addr, stop, _ := startServe(t)
+		addr, stop, _, _ := startServe(t)
 		defer stop()
 		var out []answer
 		for _, pr := range probes {
@@ -631,12 +641,19 @@ func TestServeWebLeavesAPIUntouched(t *testing.T) {
 	if off[0].status != 200 || off[1].status != 401 {
 		t.Fatalf("baseline answers %d %d", off[0].status, off[1].status)
 	}
+	for i, pr := range probes {
+		if strings.HasPrefix(pr.path, "//") || strings.HasPrefix(pr.path, "/%2F") {
+			if on[i].status != 401 || !strings.Contains(on[i].header.Get("Content-Type"), "json") || on[i].header.Get("Content-Security-Policy") != "" {
+				t.Errorf("%s with the web on: %d %q, want the API's 401 JSON and no web headers", pr.path, on[i].status, on[i].header.Get("Content-Type"))
+			}
+		}
+	}
 }
 
 func TestServeWebMountedBehindSignIn(t *testing.T) {
 	serveEnv(t)
 	webEnv(t)
-	addr, stop, errb := startServe(t)
+	addr, stop, errb, probe := startServe(t)
 	defer stop()
 	base := "http://" + addr
 	html := map[string]string{"Accept": "text/html"}
@@ -662,9 +679,35 @@ func TestServeWebMountedBehindSignIn(t *testing.T) {
 	if !strings.Contains(errb.String(), "web interface on at https://burrow.example.test") {
 		t.Errorf("no startup note: %q", errb.String())
 	}
+	if probe.webPools != 1 {
+		t.Errorf("the web interface opened %d pools of its own, want 1", probe.webPools)
+	}
+	if !strings.Contains(errb.String(), `web: GET "/" 302 `) || !strings.Contains(errb.String(), "user=-") {
+		t.Errorf("no access-log line for the redirected home page: %q", errb.String())
+	}
 	for _, bad := range []string{"fake-client-secret-xyz", "0123456789abcdef0123456789abcdef-fake", serveToken, "dsn-secret-xyz"} {
 		if strings.Contains(errb.String(), bad) || strings.Contains(login.header.Get("Location"), bad) {
 			t.Errorf("a secret leaks: %q", bad)
 		}
+	}
+}
+
+// The web interface has its own pool, closed when the service stops, and none when it is off.
+func TestServeWebPoolLifecycle(t *testing.T) {
+	serveEnv(t)
+	_, stop, _, off := startServe(t)
+	stop()
+	if off.webPools != 0 {
+		t.Errorf("web off opened %d web pools", off.webPools)
+	}
+	serveEnv(t)
+	webEnv(t)
+	_, stop, _, on := startServe(t)
+	stop()
+	if on.webPools != 1 || on.webClosed != 1 {
+		t.Errorf("web on: %d pools opened, %d closed", on.webPools, on.webClosed)
+	}
+	if webPoolConns != 3 {
+		t.Errorf("web pool size %d", webPoolConns)
 	}
 }
