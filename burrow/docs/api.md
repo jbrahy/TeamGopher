@@ -334,9 +334,11 @@ path and hash of `bundle.id` (and a hash starting with the suffix of `bundle.roo
 key must have the path and hash of its id; the top-level `contract` of the answer must equal the root contract.
 
 What this does not bind, honestly: the intent key ignores input names, input order, output order and the case and
-whitespace of failure names, so two contracts that differ only there have one key. The glue is bound to the contract
-only as strongly as the key binds it; those fields stay unbound, and a server could serve a glue for a contract that
-differs from the stored one only in them. Closing that needs a `bv2` that covers the glue (residual, open with John).
+whitespace of failure names, the order of failure names and repeated failure names (the key lowercases, trims,
+deduplicates and sorts them: `contract/canonical.go` `joinSet`), so two contracts that differ only there have one key.
+The glue is bound to the contract only as strongly as the key binds it; those fields stay unbound (the order of the
+`Fail*` constants with them, which is harmless in Go), and a server could serve a glue for a contract that differs from
+the stored one only in them. Closing that needs a `bv2` that covers the glue (residual, open with John).
 
 Template-sync hazard: the Go client's copy of the template and type mapping lives in `client/glue.go`, and
 `TestGlueParityWithGocode` and `TestGlueParityEdgeContracts` compare it with `plugin/gocode`. Any change to

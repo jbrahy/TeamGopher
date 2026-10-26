@@ -162,6 +162,9 @@ func TestGlueParityWithGocode(t *testing.T) {
 func TestGlueParityEdgeContracts(t *testing.T) {
 	stubBody := []byte("package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n")
 	long := strings.Repeat("a", 200)
+	rootStub := contract.Contract{Verb: "Stub", Object: "Parity.Root", Inputs: []contract.Param{}, Outputs: []string{"string"},
+		Effects: []string{}, Traits: []string{}, Failures: []string{}}
+	hash := strings.Repeat("ab", 32)
 	mk := func(in []contract.Param, out []string, fails []string, effects []string) contract.Contract {
 		return contract.Contract{Verb: "Edge", Object: "Parity.Case", Inputs: in, Outputs: out, Effects: effects, Traits: []string{}, Failures: fails}
 	}
@@ -186,8 +189,10 @@ func TestGlueParityEdgeContracts(t *testing.T) {
 	for name, c := range cases {
 		gp, gerr := gocode.Generate(c, stubBody)
 		mine, merr := renderGlue(c, "main")
-		if (gerr != nil) != (merr != nil) {
-			t.Errorf("%s: gocode error %v, client error %v", name, gerr, merr)
+		bp, berr := gocode.GenerateBundle(rootStub, stubBody, []gocode.HelperSource{{Hash: hash, Contract: c, Body: stubBody}})
+		hmine, hmerr := renderGlue(c, "helper")
+		if (gerr != nil) != (merr != nil) || (berr != nil) != (hmerr != nil) || (gerr != nil) != (berr != nil) {
+			t.Errorf("%s: gocode root error %v, client root error %v, gocode helper error %v, client helper error %v", name, gerr, merr, berr, hmerr)
 			continue
 		}
 		if gerr != nil {
@@ -196,6 +201,9 @@ func TestGlueParityEdgeContracts(t *testing.T) {
 		}
 		if string(gp.Files["types.go"]) != mine {
 			t.Errorf("%s: client glue differs from gocode glue:\n%s\nvs\n%s", name, mine, gp.Files["types.go"])
+		}
+		if string(bp.Files["h/"+hash+"/types.go"]) != hmine {
+			t.Errorf("%s: client helper glue differs from gocode helper glue", name)
 		}
 	}
 	if refused < 3 {
@@ -237,13 +245,83 @@ func TestGlueFormattingTolerated(t *testing.T) {
 			fm := f.(map[string]any)
 			if fm["role"] == "glue" || fm["role"] == "helper_glue" {
 				c := fm["content"].(string)
+				before := c
 				c = strings.Replace(c, "// In holds", "\n\n\n// In holds", 1)
+				if c == before {
+					t.Fatal("the blank-line edit changed nothing")
+				}
+				before = c
 				c = strings.Replace(c, "type failure struct{ kind string }", "type  failure  struct{   kind   string }", 1)
+				if c == before {
+					t.Fatal("the spacing edit changed nothing")
+				}
 				fm["content"] = c
 			}
 		}
 	})
 	if _, err := decodeGate(doc, bundleWant); err != nil {
 		t.Fatalf("a differently formatted glue was refused: %v", err)
+	}
+}
+
+// Every kind of change other than formatting is refused: a glue that does not parse, a reordered In field, a changed
+// Fail constant value, a comment edit. Tested on the comparison itself with a contract that has two inputs and
+// failures, and on the bundle for the root and a helper.
+func TestGlueNonFormattingChangesRefused(t *testing.T) {
+	c := contract.Contract{Verb: "Edge", Object: "Refuse.Case",
+		Inputs:  []contract.Param{{Name: "first", Type: "string"}, {Name: "second", Type: "int64"}},
+		Outputs: []string{"string"}, Effects: []string{}, Traits: []string{}, Failures: []string{"not_found", "too_long"}}
+	for _, pkg := range []string{"main", "helper"} {
+		want, err := renderGlue(c, pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameGlue(want, want) {
+			t.Fatalf("%s: the rebuilt glue is not accepted as itself", pkg)
+		}
+		for name, edit := range map[string]func(string) string{
+			"does not parse": func(s string) string { return s + "\nfunc {" },
+			"reordered In field": func(s string) string {
+				lines := strings.Split(s, "\n")
+				for i := range lines {
+					if strings.HasPrefix(lines[i], "\tFirst") && strings.HasPrefix(lines[i+1], "\tSecond") {
+						lines[i], lines[i+1] = lines[i+1], lines[i]
+						break
+					}
+				}
+				return strings.Join(lines, "\n")
+			},
+			"changed Fail value": func(s string) string {
+				return strings.Replace(s, `FailNotFound = "not_found"`, `FailNotFound = "other"`, 1)
+			},
+			"comment edit": func(s string) string { return strings.Replace(s, "// In holds", "// In carries", 1) },
+		} {
+			got := edit(want)
+			if got == want {
+				t.Fatalf("%s %s: the edit changed nothing", pkg, name)
+			}
+			if sameGlue(got, want) {
+				t.Errorf("%s %s: accepted", pkg, name)
+			}
+		}
+	}
+	// On the wire example: an unparseable root glue and a root comment edit are refused as well.
+	for name, edit := range map[string]func(string) string{
+		"root does not parse": func(s string) string { return s + "\nfunc {" },
+		"root comment edit":   func(s string) string { return strings.Replace(s, "// In holds", "// In carries", 1) },
+	} {
+		doc := bundleDoc(t, func(m map[string]any) {
+			f := fileNamed(m, "types.go")
+			got := edit(f["content"].(string))
+			if got == f["content"].(string) {
+				t.Fatalf("%s: the edit changed nothing", name)
+			}
+			f["content"] = got
+		})
+		_, err := decodeGate(doc, bundleWant)
+		var pe *ProtocolError
+		if !errors.As(err, &pe) || !strings.Contains(pe.Reason, "glue") {
+			t.Errorf("%s: %v, want a protocol error naming the glue", name, err)
+		}
 	}
 }
