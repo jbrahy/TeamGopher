@@ -2,7 +2,7 @@
 <p class="note">cut at {{.Limit}} bytes</p>{{else if .Large}}<details><summary>raw ({{len .Text}} bytes, not pretty-printed)</summary><pre>{{.Text}}</pre></details>{{else}}<pre>{{pretty .Text}}</pre>
 <details><summary>raw</summary><pre>{{.Text}}</pre></details>{{end}}{{end}}
 {{define "cell"}}{{if .Null}}<i>null</i>{{else}}{{.Value}}{{if .Truncated}} <em>[truncated]</em>{{end}}{{end}}{{end}}
-{{define "pager"}}<p class="pager">{{if .Prev}}<a href="{{.Prev}}">previous</a>{{end}} page {{.Page}}{{if .Next}} <a href="{{.Next}}">next</a>{{end}} ({{.Total}}{{if .Capped}}+{{end}} total)</p>{{end}}
+{{define "pager"}}<p class="pager">{{if .Prev}}<a href="{{.Prev}}">previous</a>{{end}} page {{.Page}}{{if .Next}} <a href="{{.Next}}">next</a>{{end}} ({{.Total}}{{if .Capped}}+{{end}} total{{if .Estimate}}, about {{.Estimate}}{{end}})</p>{{end}}
 {{define "trailtable"}}{{if .}}<table>
 <thead><tr><th>id</th><th>time</th><th>function</th><th>result</th><th>hit</th><th>candidates</th><th>ms</th></tr></thead>
 <tbody>

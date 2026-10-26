@@ -128,6 +128,7 @@ type Rendering struct {
 	Status        string
 	Body          string
 	BodyTruncated bool
+	BodyOmitted   bool // the body was not read: the page's total size limit was reached
 	ContentHash   string
 	BehaviorHash  string
 	VerifiedAt    *time.Time
@@ -162,7 +163,12 @@ type FunctionDetail struct {
 	Tree      []Node
 	TreeState string
 	TreeNote  string
-	PinnedBy  int
+	// TreeTruncated is set when the closure holds more code than the page reads: the tree is listed but its
+	// integrity was not checked.
+	TreeTruncated bool
+	PinnedBy      int
+
+	closureBytesRead int // bytes of code read for the integrity check; tests assert it stays within the budget
 }
 
 // Tree states.
@@ -303,20 +309,24 @@ func bundleVersion(contentHash string, pins []Pin) string {
 }
 
 func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
-	rows, err := tx.Query(ctx, `select lang, version, left(body, $2), octet_length(body) > $2, status, content_hash::text, behavior_hash::text, verified_at, created_at
-		from renderings where intent_hash = $1 order by lang, version limit $3`, d.Hash, RowCellLimit, MaxRenderings+1)
+	rows, err := tx.Query(ctx, `select lang, version,
+		       case when sum(least(octet_length(body), $2)) over (order by lang, version) <= $4 then left(body, $2) else '' end,
+		       octet_length(body) > $2,
+		       sum(least(octet_length(body), $2)) over (order by lang, version) > $4,
+		       status, content_hash::text, behavior_hash::text, verified_at, created_at
+		from renderings where intent_hash = $1 order by lang, version limit $3`, d.Hash, RowCellLimit, MaxRenderings+1, maxRenderingBytes)
 	if err != nil {
 		return fmt.Errorf("select renderings: %w", err)
 	}
 	for rows.Next() {
 		var r Rendering
-		if err := rows.Scan(&r.Lang, &r.Version, &r.Body, &r.BodyTruncated, &r.Status, &r.ContentHash, &r.BehaviorHash, &r.VerifiedAt, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.Lang, &r.Version, &r.Body, &r.BodyTruncated, &r.BodyOmitted, &r.Status, &r.ContentHash, &r.BehaviorHash, &r.VerifiedAt, &r.CreatedAt); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan rendering: %w", err)
 		}
 		var cut bool
 		r.Body, cut = capText(r.Body, RowCellLimit)
-		r.BodyTruncated = r.BodyTruncated || cut
+		r.BodyTruncated = (r.BodyTruncated || cut) && !r.BodyOmitted
 		d.Renderings = append(d.Renderings, r)
 	}
 	rows.Close()
@@ -360,6 +370,16 @@ func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 // lower it.
 var maxClosureRows = 64
 
+// Byte budgets per FunctionDetail call, variables so tests can lower them. maxRenderingBytes bounds the bodies read
+// for the renderings list (each counted at most RowCellLimit); a rendering past it is listed without its body.
+// maxClosureBytes bounds the bodies read for the bundle tree's integrity check; past it the tree is flagged truncated
+// and not checked. Counted bytes are those in the database; a body of many-byte characters can come back larger than
+// counted by at most a factor of four before it is cut, which keeps the worst case within 4 times the budget.
+var (
+	maxRenderingBytes = 8 << 20
+	maxClosureBytes   = 8 << 20
+)
+
 // closureSQL is catalog.ClosureOf's walk, run inside the browser's own read-only transaction so it shares the
 // snapshot of the other queries: every rendering reachable from ($1, $2) through the pins, each (function, version)
 // once at its longest depth, with whether its suite is trusted and whether it is the lowest verified version.
@@ -371,7 +391,9 @@ const closureSQL = `with recursive walk(h, v, depth) as (
 		       from walk w join rendering_helpers p on p.intent_hash = w.h and p.lang = 'go' and p.version = w.v
 		      where w.depth < $3
 		 ), deepest as (select h, v, max(depth) as depth from walk group by h, v)
-		 select r.intent_hash::text, r.version, r.body, r.content_hash::text, r.behavior_hash::text, r.status, f.contract::text, d.depth,
+		 select r.intent_hash::text, r.version,
+		        case when sum(octet_length(r.body)) over (order by d.depth, r.intent_hash, r.version) <= $5 then r.body else '' end,
+		        sum(octet_length(r.body)) over (order by d.depth, r.intent_hash, r.version) > $5, r.content_hash::text, r.behavior_hash::text, r.status, f.contract::text, d.depth,
 		        ` + servedExpr + `,
 		        coalesce(r.version = (select min(m.version) from renderings m
 		                              where m.intent_hash = r.intent_hash and m.lang = r.lang and m.status = 'verified'), false)
@@ -387,6 +409,7 @@ const servedExpr = `exists (select 1 from test_vectors t where t.intent_hash = r
 
 type closureRow struct {
 	hash, body, content, behavior, status string
+	omitted                               bool
 	c                                     contract.Contract
 	version, depth                        int
 	trusted, lowest                       bool
@@ -401,9 +424,11 @@ func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	var version int
 	var body, content string
 	var verifiedAt *time.Time
-	err := tx.QueryRow(ctx, `select version, body, content_hash::text, verified_at from renderings r
+	var rootOmitted bool
+	err := tx.QueryRow(ctx, `select version, case when octet_length(body) <= $2 then body else '' end, octet_length(body) > $2,
+		       content_hash::text, verified_at from renderings r
 		where r.intent_hash = $1 and r.lang = 'go' and r.status = 'verified' and `+servedExpr+`
-		order by version asc limit 1`, d.Hash).Scan(&version, &body, &content, &verifiedAt)
+		order by version asc limit 1`, d.Hash, maxClosureBytes).Scan(&version, &body, &rootOmitted, &content, &verifiedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		d.TreeState = TreeNone
 		return nil
@@ -425,7 +450,7 @@ func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	if len(rootPins) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, closureSQL, d.Hash, version, maxTreeDepth, maxClosureRows+1)
+	rows, err := tx.Query(ctx, closureSQL, d.Hash, version, maxTreeDepth, maxClosureRows+1, maxClosureBytes)
 	if err != nil {
 		return fmt.Errorf("select closure: %w", err)
 	}
@@ -433,7 +458,7 @@ func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	for rows.Next() {
 		var r closureRow
 		var raw string
-		if err := rows.Scan(&r.hash, &r.version, &r.body, &r.content, &r.behavior, &r.status, &raw, &r.depth, &r.trusted, &r.lowest); err != nil {
+		if err := rows.Scan(&r.hash, &r.version, &r.body, &r.omitted, &r.content, &r.behavior, &r.status, &raw, &r.depth, &r.trusted, &r.lowest); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan closure row: %w", err)
 		}
@@ -466,6 +491,18 @@ func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 			d.TreeState = TreeClosureNotServed
 			return nil
 		}
+	}
+	omitted := rootOmitted
+	d.closureBytesRead = len(body)
+	for _, r := range cl {
+		omitted = omitted || r.omitted
+		d.closureBytesRead += len(r.body)
+	}
+	if omitted {
+		// The integrity check hashes every body; past the budget they were not read, so it cannot run.
+		d.TreeTruncated = true
+		d.TreeNote = fmt.Sprintf("the closure holds more than %d bytes of code: its integrity was not checked", maxClosureBytes)
+		return nil
 	}
 	if err := checkClosure(d.Hash, body, content, rootPins, cl); err != nil {
 		d.TreeState, d.TreeNote = TreeCorrupt, err.Error()

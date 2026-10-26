@@ -3,7 +3,7 @@
 <table>
 <thead><tr><th>table</th><th>columns</th><th>rows</th></tr></thead>
 <tbody>
-{{range .}}<tr><td><a href="{{tableURL .Name}}">{{.Name}}</a></td><td>{{range $i, $c := .Columns}}{{if $i}}, {{end}}{{$c}}{{end}}</td><td class="num">{{.Rows}}</td></tr>
+{{range .}}<tr><td><a href="{{tableURL .Name}}">{{.Name}}</a></td><td>{{range $i, $c := .Columns}}{{if $i}}, {{end}}{{$c}}{{end}}</td><td class="num">{{.Rows}}{{if .Capped}}+{{end}}</td></tr>
 {{end}}</tbody>
 </table>
 <p class="note">Rows are shown as stored. Embedding vectors are never shown, only their dimension.</p>

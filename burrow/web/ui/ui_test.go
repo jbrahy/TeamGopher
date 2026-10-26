@@ -737,3 +737,45 @@ func TestHomeAndTrailCounts(t *testing.T) {
 		t.Error("the capped trail count is not marked")
 	}
 }
+
+// A 500's log line quotes the path, so a newline in it cannot forge a second line.
+func TestErrorLogQuotesPath(t *testing.T) {
+	f := newFixture(t)
+	f.pool.Close() // every query now fails
+	rec := get(f.web, "/functions/%0Aweb:%20GET%20%22/forged%22@000000000000")
+	if rec.Code != 500 {
+		t.Fatalf("status %d", rec.Code)
+	}
+	out := f.logs.String()
+	if strings.Count(out, "\n") != 1 || !strings.Contains(out, `\n`) || strings.Contains(out, "\nweb:") {
+		t.Errorf("the log line was forged or not quoted: %q", out)
+	}
+}
+
+func TestCappedCountsShown(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `insert into lookup_trails (request_id, intent_hash, intent_path, result, reason, candidates, sandbox_runs, duration_ms, trail, request_contract)
+		select to_char(g, 'FM0000000000000000'), $1, $2, 'miss', 'no_candidate', 0, 0, 1, '{}'::jsonb, '{}'::jsonb from generate_series(1, $3::int) g`,
+		f.kb.Hash, f.kb.Path, browse.TableCountCap+5)
+	f.exec(t, `analyze lookup_trails`)
+	if !strings.Contains(get(f.web, "/").Body.String(), "10000+") || !strings.Contains(get(f.web, "/tables").Body.String(), "10000+") {
+		t.Error("the capped table count is not marked on the home and tables pages")
+	}
+	page := get(f.web, "/tables/lookup_trails").Body.String()
+	if !strings.Contains(page, "10000+ total, about 100") {
+		t.Errorf("the table page does not show the cap and the estimate: %q", page[strings.Index(page, "page 1"):][:80])
+	}
+}
+
+func TestBodyOmittedNote(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status)
+		select $1, 'py', g, repeat('z', 1000000), $2, $3, 'candidate' from generate_series(1, 12) g`, f.ka.Hash, sha("z"), hashBehavior)
+	page := get(f.web, "/functions/"+f.ka.String()).Body.String()
+	if !strings.Contains(page, "this page already holds the most code it reads") {
+		t.Error("a body past the page budget is not explained")
+	}
+	if len(page) > 12<<20 {
+		t.Errorf("the page is %d bytes", len(page))
+	}
+}

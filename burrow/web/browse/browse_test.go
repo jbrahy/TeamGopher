@@ -1436,3 +1436,117 @@ func TestTrailCountCappedAndLastTrails(t *testing.T) {
 		}
 	}
 }
+
+// ---- counts and byte budgets ----
+
+func TestTableCountsCapped(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	f.exec(t, `insert into lookup_trails (request_id, intent_hash, intent_path, result, reason, candidates, sandbox_runs, duration_ms, trail, request_contract)
+		select to_char(g, 'FM0000000000000000'), $1, $2, 'miss', 'no_candidate', 0, 0, 1, '{}'::jsonb, '{}'::jsonb from generate_series(1, $3::int) g`,
+		f.kb.Hash, f.kb.Path, TableCountCap+5)
+	f.exec(t, `analyze lookup_trails`)
+	f.b.CountTTL = 0
+	pg, err := f.b.Rows(ctx, "lookup_trails", 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pg.Total != TableCountCap || !pg.TotalCapped || pg.Estimate < TableCountCap || len(pg.Rows) != 10 || !pg.HasNext {
+		t.Errorf("total %d capped %v estimate %d rows %d next %v", pg.Total, pg.TotalCapped, pg.Estimate, len(pg.Rows), pg.HasNext)
+	}
+	ts, err := f.b.Tables(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ti := range ts {
+		wantCapped := ti.Name == "lookup_trails"
+		if ti.Capped != wantCapped || (wantCapped && ti.Rows != TableCountCap) {
+			t.Errorf("%s: rows %d capped %v", ti.Name, ti.Rows, ti.Capped)
+		}
+	}
+	small, _ := f.b.Rows(ctx, "functions", 1, 10)
+	if small.Total != 2 || small.TotalCapped || small.Estimate != 0 {
+		t.Errorf("a small table: total %d capped %v estimate %d", small.Total, small.TotalCapped, small.Estimate)
+	}
+	// The last page of a capped table is still reachable by paging.
+	last, err := f.b.Rows(ctx, "lookup_trails", 100, 100)
+	if err != nil || len(last.Rows) != 100 {
+		t.Errorf("page 100: %v, %d rows", err, len(last.Rows))
+	}
+}
+
+func TestRenderingBytesBudget(t *testing.T) {
+	f := newFixture(t)
+	old := maxRenderingBytes
+	maxRenderingBytes = 100
+	defer func() { maxRenderingBytes = old }()
+	d := f.treeState(t, f.ka) // v1 is 13 bytes, v2 about 500
+	if len(d.Renderings) != 2 {
+		t.Fatalf("%d renderings", len(d.Renderings))
+	}
+	if d.Renderings[0].BodyOmitted || d.Renderings[0].Body != bodyA1 {
+		t.Errorf("first rendering: omitted %v body %q", d.Renderings[0].BodyOmitted, d.Renderings[0].Body)
+	}
+	if !d.Renderings[1].BodyOmitted || d.Renderings[1].Body != "" || d.Renderings[1].BodyTruncated {
+		t.Errorf("second rendering: omitted %v truncated %v body %d bytes", d.Renderings[1].BodyOmitted, d.Renderings[1].BodyTruncated, len(d.Renderings[1].Body))
+	}
+	// The rest of the rendering is still there.
+	if d.Renderings[1].ContentHash == "" || d.Renderings[1].Status != "candidate" {
+		t.Errorf("metadata lost: %+v", d.Renderings[1])
+	}
+	// With many renderings the bodies read never exceed the budget.
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status)
+		select $1, 'py', g, repeat('y', 30), $2, $3, 'candidate' from generate_series(1, 40) g`, f.ka.Hash, sha("y"), hashBehavior)
+	d = f.treeState(t, f.ka)
+	total := 0
+	for _, r := range d.Renderings {
+		total += len(r.Body)
+	}
+	if total > 100 {
+		t.Errorf("%d body bytes read with a 100 byte budget", total)
+	}
+	omitted := 0
+	for _, r := range d.Renderings {
+		if r.BodyOmitted {
+			omitted++
+		}
+	}
+	if omitted < 30 {
+		t.Errorf("only %d bodies omitted", omitted)
+	}
+}
+
+func TestClosureBytesBudget(t *testing.T) {
+	f := newFixture(t)
+	old := maxClosureBytes
+	defer func() { maxClosureBytes = old }()
+	// The root body (about 90 bytes) is over the budget: the tree is listed but not checked.
+	maxClosureBytes = 60
+	d := f.treeState(t, f.kb)
+	if !d.TreeTruncated || d.TreeState != TreeServed || len(d.Tree) != 2 || !strings.Contains(d.TreeNote, "not checked") {
+		t.Errorf("root over budget: truncated %v state %s tree %d note %q", d.TreeTruncated, d.TreeState, len(d.Tree), d.TreeNote)
+	}
+	// A small root over a big helper: the helper body is the one over the budget.
+	big := "package main\n// " + strings.Repeat("h", 400) + "\n"
+	bigK := f.addFunction(t, "String.Big", big)
+	bvBig, _ := gate.BundleVersionOf(sha(big), nil)
+	small := "package main\n"
+	rootK := f.addFunction(t, "String.SmallRoot", small, pinSpec{bigK.Hash, sha(big), bvBig, 1})
+	maxClosureBytes = 200
+	d = f.treeState(t, rootK)
+	if !d.TreeTruncated || len(d.Tree) != 2 {
+		t.Errorf("helper over budget: truncated %v tree %d", d.TreeTruncated, len(d.Tree))
+	}
+	if d.closureBytesRead > maxClosureBytes {
+		t.Errorf("read %d bytes of code with a %d byte budget", d.closureBytesRead, maxClosureBytes)
+	}
+	// A corrupt helper is not reported while the check cannot run, and is once the budget allows it.
+	f.exec(t, `update renderings set body = body || '// tampered' where intent_hash = $1`, bigK.Hash)
+	if d = f.treeState(t, rootK); d.TreeState == TreeCorrupt {
+		t.Error("corruption reported without reading the bodies")
+	}
+	maxClosureBytes = 1 << 20
+	if d = f.treeState(t, rootK); d.TreeState != TreeCorrupt || d.TreeTruncated {
+		t.Errorf("within budget: state %s truncated %v", d.TreeState, d.TreeTruncated)
+	}
+}

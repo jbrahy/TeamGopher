@@ -4,7 +4,7 @@
 <table>
 <thead><tr><th>table</th><th>rows</th></tr></thead>
 <tbody>
-{{range .Tables}}<tr><td><a href="{{tableURL .Name}}">{{.Name}}</a></td><td class="num">{{.Rows}}</td></tr>
+{{range .Tables}}<tr><td><a href="{{tableURL .Name}}">{{.Name}}</a></td><td class="num">{{.Rows}}{{if .Capped}}+{{end}}</td></tr>
 {{end}}</tbody>
 </table>
 <h2>Last lookups</h2>

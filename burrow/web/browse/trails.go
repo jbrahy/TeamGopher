@@ -38,7 +38,7 @@ type TrailPage struct {
 }
 
 // TrailCountCap is where the trail count stops.
-const TrailCountCap = 10000
+const TrailCountCap = TableCountCap
 
 // Trails returns page (1 based) of lookup trails, newest first by id, DefaultPageSize rows.
 func (b *Browser) Trails(ctx context.Context, page int) (TrailPage, error) {

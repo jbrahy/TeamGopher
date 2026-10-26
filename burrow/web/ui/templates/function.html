@@ -45,7 +45,7 @@
 {{end}}</tbody>
 </table>{{end}}
 <h4>Body</h4>
-<pre class="code">{{$r.Body}}</pre>
+{{if $r.BodyOmitted}}<p class="note">not shown: this page already holds the most code it reads; open the row for the full body</p>{{else}}<pre class="code">{{$r.Body}}</pre>{{end}}
 {{if $r.BodyTruncated}}<p class="note">cut at {{$.Limit}} bytes</p>{{end}}
 </section>
 {{else}}<p class="note">no renderings</p>{{end}}
@@ -57,6 +57,7 @@
 {{end}}</ul>
 <p class="note">pinned_by {{.PinnedBy}}</p>
 {{if eq .TreeState "closure_not_served"}}<p class="note">closure_not_served</p>{{end}}
+{{if .TreeTruncated}}<p class="note">{{.TreeNote}}</p>{{end}}
 {{if eq .TreeState "corrupt"}}<p class="note">the stored closure fails its integrity checks: {{.TreeNote}}</p>{{end}}{{end}}
 {{end}}
 {{end}}

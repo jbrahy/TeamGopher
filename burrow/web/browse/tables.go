@@ -225,7 +225,29 @@ func splitID(id string, n int) []string {
 type TableInfo struct {
 	Name    string
 	Columns []string
-	Rows    int64
+	Rows    int64 // at most TableCountCap
+	Capped  bool  // there are TableCountCap rows or more
+}
+
+// countCapped counts the rows of whitelisted table t up to TableCountCap and reports whether it stopped there.
+func countCapped(ctx context.Context, tx pgx.Tx, t *tableDef) (n int64, capped bool, err error) {
+	err = tx.QueryRow(ctx, `select count(*) from (select 1 from "`+t.name+`" limit $1) c`, TableCountCap+1).Scan(&n)
+	if err != nil {
+		return 0, false, fmt.Errorf("count %s: %w", t.name, err)
+	}
+	if n > TableCountCap {
+		return TableCountCap, true, nil
+	}
+	return n, false, nil
+}
+
+// estimateRows is the planner's row estimate for whitelisted table t (0 when it has never been analyzed).
+func estimateRows(ctx context.Context, tx pgx.Tx, t *tableDef) int64 {
+	var n int64
+	if err := tx.QueryRow(ctx, `select coalesce((select reltuples::bigint from pg_class where oid = to_regclass($1)), 0)`, t.name).Scan(&n); err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 // Tables returns the whitelisted tables with their columns and exact row counts, sorted by name. The counts are
@@ -242,11 +264,11 @@ func (b *Browser) Tables(ctx context.Context) ([]TableInfo, error) {
 	err := b.inTx(ctx, func(tx pgx.Tx) error {
 		for i := range tables {
 			t := &tables[i]
-			var n int64
-			if err := tx.QueryRow(ctx, `select count(*) from "`+t.name+`"`).Scan(&n); err != nil {
-				return fmt.Errorf("count %s: %w", t.name, err)
+			n, capped, err := countCapped(ctx, tx, t)
+			if err != nil {
+				return err
 			}
-			out = append(out, TableInfo{Name: t.name, Columns: t.columnNames(), Rows: n})
+			out = append(out, TableInfo{Name: t.name, Columns: t.columnNames(), Rows: n, Capped: capped})
 		}
 		return nil
 	})
@@ -262,7 +284,7 @@ func (b *Browser) Tables(ctx context.Context) ([]TableInfo, error) {
 func copyTables(in []TableInfo) []TableInfo {
 	out := make([]TableInfo, len(in))
 	for i, t := range in {
-		out[i] = TableInfo{Name: t.Name, Columns: append([]string(nil), t.Columns...), Rows: t.Rows}
+		out[i] = TableInfo{Name: t.Name, Columns: append([]string(nil), t.Columns...), Rows: t.Rows, Capped: t.Capped}
 	}
 	return out
 }
@@ -280,9 +302,13 @@ type Page struct {
 	JSON     []bool // JSON[i]: column i holds JSON
 	Page     int
 	PageSize int
-	Total    int64
-	HasNext  bool
-	Rows     []RowView
+	Total    int64 // at most TableCountCap
+	// TotalCapped is set when the table has TableCountCap rows or more; Estimate is then the planner's estimate (0
+	// when unknown).
+	TotalCapped bool
+	Estimate    int64
+	HasNext     bool
+	Rows        []RowView
 }
 
 func scanCells(rows pgx.Rows, n, limit int) ([]Cell, error) {
@@ -311,8 +337,12 @@ func (b *Browser) Rows(ctx context.Context, table string, page, size int) (Page,
 	}
 	out := Page{Table: t.name, Columns: t.columnNames(), JSON: t.jsonFlags(), Page: page, PageSize: size}
 	err = b.inTx(ctx, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `select count(*) from "`+t.name+`"`).Scan(&out.Total); err != nil {
-			return fmt.Errorf("count %s: %w", t.name, err)
+		var err error
+		if out.Total, out.TotalCapped, err = countCapped(ctx, tx, t); err != nil {
+			return err
+		}
+		if out.TotalCapped {
+			out.Estimate = estimateRows(ctx, tx, t)
 		}
 		q := `select ` + t.pkText() + `, ` + t.selectList(1) + ` from "` + t.name + `" order by ` + t.pkOrder() +
 			` limit $2 offset $3`

@@ -217,7 +217,7 @@ func (h *handler) problem(w http.ResponseWriter, r *http.Request, err error) {
 		// Never the error text: it can name tables, queries or a connection. It goes to the log with the request id,
 		// and the page gives the id so an operator can find the line.
 		id := requestID(r.Context())
-		h.log.Printf("web: id=%s %s %s: %v", id, r.Method, r.URL.Path, err)
+		h.log.Printf("web: id=%s %s %q: %v", id, r.Method, r.URL.Path, err)
 		h.fail(w, r, http.StatusInternalServerError, "internal error, request id "+id)
 	}
 }
@@ -239,7 +239,8 @@ type pager struct {
 	Prev, Next string
 	Page       int
 	Total      int64
-	Capped     bool // the count stops at Total
+	Capped     bool  // the count stops at Total
+	Estimate   int64 // with Capped: the planner's estimate of the whole count, 0 when unknown
 }
 
 func newPager(base string, q url.Values, page int, hasNext bool, total int64) pager {
@@ -374,12 +375,14 @@ func (h *handler) table(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("size") != "" {
 		keep.Set("size", strconv.Itoa(pg.PageSize))
 	}
+	pgr := newPager("/tables/"+url.PathEscape(pg.Table), keep, pg.Page, pg.HasNext, pg.Total)
+	pgr.Capped, pgr.Estimate = pg.TotalCapped, pg.Estimate
 	h.render(w, r, 200, "table", pg.Table, struct {
 		Table   string
 		Columns []string
 		Rows    []rowV
 		Pager   pager
-	}{pg.Table, pg.Columns, rows, newPager("/tables/"+url.PathEscape(pg.Table), keep, pg.Page, pg.HasNext, pg.Total)})
+	}{pg.Table, pg.Columns, rows, pgr})
 }
 
 type fieldV struct {

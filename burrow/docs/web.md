@@ -25,7 +25,8 @@ The code is three packages inside the Burrow service, mounted on the same loopba
   The API bearer token does not open the web pages. After sign-in the browser always lands on `/`.
 - Sign out is a POST to `/auth/logout` (the button in the nav bar); it clears both cookies and refuses a cross-origin
   `Origin`.
-- Settings (environment of `burrow serve`; all four or none, a partial set refuses to start): `BURROW_GOOGLE_CLIENT_ID`,
+- Settings (environment of `burrow serve`, on the box in `/etc/burrow/web.env`, root:root 600, loaded by a systemd
+  drop-in; the first four are all required or none, a partial set refuses to start): `BURROW_GOOGLE_CLIENT_ID`,
   `BURROW_GOOGLE_CLIENT_SECRET`, `BURROW_SESSION_SECRET` (at least 32 bytes), `BURROW_PUBLIC_URL` (https origin).
   Optional: `BURROW_ALLOWED_DOMAIN`. With none set the web interface is off and its routes do not exist.
 

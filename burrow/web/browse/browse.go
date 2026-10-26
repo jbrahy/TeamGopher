@@ -24,9 +24,12 @@ const (
 	DefaultPageSize = 50
 	MaxPageSize     = 100
 	MaxPage         = 100000
-	ListCellLimit   = 200
-	RowCellLimit    = 1 << 20
-	maxSearchLen    = 100
+	// TableCountCap is where a row count stops: a table (or the trail list) with this many rows or more is shown as
+	// "10000+", with the planner's estimate beside it, and is never counted in full.
+	TableCountCap = 10000
+	ListCellLimit = 200
+	RowCellLimit  = 1 << 20
+	maxSearchLen  = 100
 )
 
 var (
