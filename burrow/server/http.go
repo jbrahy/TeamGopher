@@ -1244,6 +1244,9 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 		setClass(w, "conflict")
 		msg := strings.TrimPrefix(err.Error(), ErrHelperPinStale.Error()+": ")
 		writeError(w, http.StatusConflict, "conflict", clean(msg, maxMessageBytes))
+	case errors.Is(err, catalog.ErrPinnedHelper):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "a rendering of this function is pinned as a helper; its vectors cannot change while a live bundle pins it")
 	case errors.Is(err, catalog.ErrHelperChanged):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "a helper changed during verification; retry")

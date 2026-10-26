@@ -2,11 +2,11 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -374,10 +374,11 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 	}
 	var opt verify.Options
 	var bundle resolvedBundle
-	if len(in.Helpers) == 0 && lang == langs.Default && bytes.Contains(body, []byte("burrowfn")) {
-		// No helpers are declared, so the body may import none; refuse before anything is written. Only a body that
-		// mentions burrowfn is parsed here, so every other body takes the 4g path unchanged.
-		if _, err := gocode.CheckHelperImports(body, nil); err != nil {
+	if len(in.Helpers) == 0 && lang == langs.Default {
+		// No helpers are declared, so the body may import none (however its path is spelled: the check reads the
+		// parsed import, not the text); refuse before anything is written. A body that does not parse takes the 4g path
+		// unchanged: the contract and vectors are stored and the compile refuses it.
+		if _, err := gocode.CheckHelperImports(body, nil); err != nil && !strings.HasPrefix(err.Error(), "parse body") {
 			return StoreResult{}, fmt.Errorf("%w: body: %w", ErrInvalid, err)
 		}
 	}

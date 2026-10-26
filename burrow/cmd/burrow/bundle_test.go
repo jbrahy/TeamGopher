@@ -381,3 +381,53 @@ func TestHelpersFileLimits(t *testing.T) {
 		}
 	}
 }
+
+// bundleOutput reports a corrupt closure as such and anything else as itself.
+func TestBundleOutputErrorClasses(t *testing.T) {
+	st := newCmdStore(t)
+	_, dKey, dPin := cmdPutFn(t, st, "String.ClassD", "package main // d\n")
+	_, rKey, _ := cmdPutFn(t, st, "String.ClassR", "package main // r\n", dPin)
+	_ = dKey
+	ctx := context.Background()
+	db := errors.New("connection reset")
+	for name, c := range map[string]struct {
+		err     error
+		corrupt bool
+	}{
+		"database error":  {db, false},
+		"timeout":         {context.DeadlineExceeded, false},
+		"corrupt closure": {fmt.Errorf("served x: %w: edge", gate.ErrCorruptRendering), true},
+	} {
+		out, err := bundleOutputWith(ctx, st, rKey.String(), func(context.Context, string) (*gate.Served, error) { return nil, c.err })
+		if out != "" || err == nil || errors.Is(err, errBundleCorrupt) != c.corrupt || (!c.corrupt && !errors.Is(err, c.err)) {
+			t.Errorf("%s: out %q err %v", name, out, err)
+		}
+	}
+}
+
+// burrow get prints a bundle root's body with its pins (ruling H14), the body alone on stdout.
+func TestGetPrintsPinsOfABundleRoot(t *testing.T) {
+	st, pool := newCmdStorePool(t)
+	_, hKey, hPin := cmdPutFn(t, st, "String.GetH", "package main // h\n")
+	_, rKey, rPin := cmdPutFn(t, st, "String.GetR", "package main // r\n", hPin)
+	plainHash, plainKey, _ := cmdPutFn(t, st, "String.GetPlain", "package main // plain\n")
+	_ = plainHash
+	cmdRunEnv(t, pool)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"get", rKey.String(), "go"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	if stdout.String() != "package main // r\n" {
+		t.Fatalf("stdout %q: the body must stay alone on stdout", stdout.String())
+	}
+	want := "bundle_version " + rPin.BundleVersion + "\nhelper " + gate.BundleID(hKey) + " " + hPin.BundleVersion + "\n"
+	if stderr.String() != want {
+		t.Fatalf("stderr %q, want %q", stderr.String(), want)
+	}
+	// a self-contained body prints exactly as before
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"get", plainKey.String(), "go"}, &stdout, &stderr); code != 0 || stdout.String() != "package main // plain\n" || stderr.Len() != 0 {
+		t.Fatalf("plain: exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+}

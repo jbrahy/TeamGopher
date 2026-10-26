@@ -28,6 +28,11 @@ var errBundleCorrupt = errors.New("the stored closure fails its integrity checks
 // the function. A closure that is not fully served ends with "closure_not_served"; one that fails an integrity check
 // is an error and prints no tree. It is the operator's view before a retire or a suite change.
 func bundleOutput(ctx context.Context, st *catalog.Store, ref string) (string, error) {
+	return bundleOutputWith(ctx, st, ref, server.GateSource{Store: st}.Served)
+}
+
+// bundleOutputWith is bundleOutput with the loader of the served closure given, which tests replace.
+func bundleOutputWith(ctx context.Context, st *catalog.Store, ref string, load func(ctx context.Context, hash string) (*gate.Served, error)) (string, error) {
 	key, _, err := resolveKey(ctx, st, ref)
 	if err != nil {
 		return "", err
@@ -47,18 +52,23 @@ func bundleOutput(ctx context.Context, st *catalog.Store, ref string) (string, e
 	if len(r.Helpers) > 0 {
 		// The same checks the gate makes before it runs a bundle. A closure that is not fully served is a normal
 		// state the operator wants to see, so it is printed and marked; one that fails an integrity check is not.
-		served, err := server.GateSource{Store: st}.Served(ctx, key.Hash)
-		if err == nil && served != nil {
+		served, err := load(ctx, key.Hash)
+		if err != nil {
+			if errors.Is(err, gate.ErrCorruptRendering) {
+				return "", fmt.Errorf("%s: %w", key, errBundleCorrupt)
+			}
+			return "", err // a database or timeout failure is reported as itself
+		}
+		if served != nil {
 			var direct []string
 			for _, h := range served.Helpers {
 				if h.Direct {
 					direct = append(direct, h.Key.Hash)
 				}
 			}
-			_, err = gate.CheckClosure(key.Hash, served.Body, served.ContentHash, direct, served.Helpers)
-		}
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", key, errBundleCorrupt)
+			if _, err := gate.CheckClosure(key.Hash, served.Body, served.ContentHash, direct, served.Helpers); err != nil {
+				return "", fmt.Errorf("%s: %w", key, errBundleCorrupt)
+			}
 		}
 		unserved = served == nil
 	}

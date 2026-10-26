@@ -623,3 +623,18 @@ func TestRenderingMissingHelperFunction500(t *testing.T) {
 		t.Errorf("legacy lookup message %q", msg)
 	}
 }
+
+// A suite that would retire a pinned rendering is a 409 that names nothing beyond a fixed text.
+func TestStorePinnedHelperIs409(t *testing.T) {
+	api := okAPI()
+	hash := strings.Repeat("a", 64)
+	api.store = func(context.Context, contract.Contract, vector.Suite, []byte, string) (StoreResult, error) {
+		return StoreResult{}, errorsWrap(catalog.ErrPinnedHelper, "retire renderings "+hash+": secret body text")
+	}
+	h, _ := testHandler(api)
+	rec := do(h, "POST", "/v1/store", storeBody("package main"), nil)
+	msg := wantError(t, rec, 409, "conflict")
+	if !strings.Contains(msg, "pinned as a helper") || strings.Contains(msg, hash) || strings.Contains(msg, "secret") {
+		t.Fatalf("message %q", msg)
+	}
+}

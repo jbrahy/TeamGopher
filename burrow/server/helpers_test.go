@@ -678,3 +678,39 @@ func TestStoreHelpersCycleInTransaction400(t *testing.T) {
 		t.Fatalf("err = %v, want a 400 wrapping ErrHelperCycle", err)
 	}
 }
+
+// An import path written with an escape is the same path to the compiler, and to the lint: with no helpers declared
+// the store refuses it before anything is written.
+func TestStoreEscapedHelperImportWritesNothing(t *testing.T) {
+	e := newBundleEnv(t)
+	c := e.rootC
+	c.Object = "String.EscapedImport"
+	for name, imp := range map[string]string{
+		"escaped helper import":  `"\x62urrowfn/h/` + e.helperKey.Hash + `"`,
+		"escaped other burrowfn": `"\x62urrowfn/x"`,
+		"raw string path":        "`burrowfn/h/" + e.helperKey.Hash + "`",
+	} {
+		c := c
+		c.Traits = []string{name} // one function per case, so a row left by one is not seen by the next
+		in := e.input()
+		in.Contract, in.Helpers = c, nil
+		in.Body = []byte("package main\n\nimport h " + imp + "\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n")
+		_, err := e.svc.Store(context.Background(), in)
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+		if n := fnWritten(t, e, c); n != 0 {
+			t.Errorf("%s: %d functions rows written before the lint", name, n)
+		}
+	}
+	// a body that does not parse takes the 4g path: stored, then refused by the compile
+	c.Traits = []string{"unparseable"}
+	in := e.input()
+	in.Contract, in.Helpers, in.Body = c, nil, []byte("not go at all")
+	if _, err := e.svc.Store(context.Background(), in); err == nil {
+		t.Error("an unparseable body was accepted")
+	}
+	if n := fnWritten(t, e, c); n != 1 {
+		t.Errorf("unparseable body: %d functions rows, want 1 (the 4g path writes the contract first)", n)
+	}
+}

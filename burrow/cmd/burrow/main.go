@@ -9,12 +9,14 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
+	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/server"
@@ -183,7 +185,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			break
 		}
 		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-			return getOutput(ctx, pool, args[1], args[2])
+			return getOutput(ctx, pool, args[1], args[2], stderr)
 		})
 	case "build":
 		if args[1] == "--sweep" {
@@ -529,7 +531,10 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang strin
 	return line, nil
 }
 
-func getOutput(ctx context.Context, pool *pgxpool.Pool, ref, lang string) (string, error) {
+// getOutput returns the served body of ref in lang. A body that imports helpers is never shown without its pins
+// (ruling H14), but stdout must stay the body so that it can be written to a file: the pins go to stderr, one
+// "bundle_version <v>" line and one "helper <bundle id> <bundle version>" line per direct helper.
+func getOutput(ctx context.Context, pool *pgxpool.Pool, ref, lang string, stderr io.Writer) (string, error) {
 	st := catalog.NewStore(pool)
 	key, _, err := resolveKey(ctx, st, ref)
 	if err != nil {
@@ -541,6 +546,26 @@ func getOutput(ctx context.Context, pool *pgxpool.Pool, ref, lang string) (strin
 	}
 	if err != nil {
 		return "", err
+	}
+	if len(r.Helpers) > 0 {
+		bv, err := bundleVersionOfPins(r.ContentHash, r.Helpers)
+		if err != nil {
+			return "", err
+		}
+		var lines []string
+		for _, p := range r.Helpers {
+			c, err := st.Get(ctx, p.Hash)
+			if err != nil {
+				return "", err
+			}
+			k, err := c.Key()
+			if err != nil {
+				return "", err
+			}
+			lines = append(lines, fmt.Sprintf("helper %s %s\n", gate.BundleID(k), p.BundleVersion))
+		}
+		sort.Strings(lines)
+		fmt.Fprintf(stderr, "bundle_version %s\n%s", bv, strings.Join(lines, ""))
 	}
 	return r.Body, nil
 }
