@@ -204,17 +204,22 @@ The bundle:
 - `bundle.id` is `<intent path>@<full 64 hex intent hash>` of the root function.
 - `bundle.version` is `"bv1-"` followed by the lowercase hex sha256 of the UTF-8 text
   `"burrow-bundle/v1\nroot go <content_hash>\n"`, where `<content_hash>` is `bundle.root.content_hash` (the sha256 hex
-  of the stored body). Phase 4h appends one line `"helper <helper bundle version>\n"` per helper, in byte order. With
-  no helpers the text is exactly the one above, so every Phase 4g version stays valid in 4h. No column stores it; it
-  is computed from the served rendering's content hash.
+  of the stored body). For a root with helpers (Phase 4h), one line `"helper <64 hex intent hash> <helper bundle
+  version>\n"` follows for each DIRECT helper, sorted by intent hash (bytewise); a repeated hash is an error. A
+  helper's own bundle version is computed the same way from its content hash and its own direct helpers, so the
+  version is a Merkle chain over every body that runs. The line carries the helper's intent hash as well as its
+  version so that two helpers that swap bodies cannot keep the root's version. With no helpers the text is exactly
+  the one above, so every Phase 4g version stays valid in 4h. No column stores it; it is computed from the served
+  rendering's content hash and its pins.
 - `bundle.root` describes the stored function: its key, its STORED contract, `lang` (always `go`), the rendering
   version, the behavior hash and the content hash.
-- `bundle.files` holds exactly two files in Phase 4g: `{"path":"body.go","role":"root"}`, the stored body verbatim
+- `bundle.files` holds two files for the root (and two more for each helper, see "A hit with helpers"):
+  `{"path":"body.go","role":"root"}`, the stored body verbatim
   (`package main`, declaring `Run(in In) (Out, error)`), and `{"path":"types.go","role":"glue"}`, the declarations the
   body needs (`In`, `Out`, `Fail`, the `Fail*` failure constants) generated from the STORED contract by the same
   generator the sandbox uses. The harness `main.go` and `go.mod` are not returned. The glue is derived from the root
-  contract, so it does not change the bundle version.
-- `bundle.helpers` is always `[]` in Phase 4g.
+  contract, so it does not change the bundle version (see "Open question: the glue and the version").
+- `bundle.helpers` is `[]` for a self-contained root, and the closure of its helpers otherwise.
 - `bundle.param_order`, `bundle.input_map` and `bundle.output_map`: see "Calling a hit" below.
 
 The legacy fields describe the winner: `key`, `contract` (the stored contract, the same as `bundle.root.contract`) and
@@ -223,6 +228,106 @@ the exact-key candidate, or a pinned candidate with the requester's own key, els
 candidate key in trail order. `eligible` is `true` for every answer except a `not_eligible` miss.
 `awaiting_confirmation` keeps its meaning (the exact-key function's only body waits for a model suite to be
 confirmed); it can be `true` on a gate hit (another function passed) and on a gate miss.
+
+### A hit with helpers (bundles)
+
+A stored function may import other stored functions (see "Helpers (bundles)" under `POST /v1/store`). A hit on such a
+root, a bundle, returns the root's code together with the code of every function it needs. A hit without helpers is
+byte-identical to the one above.
+
+<!-- wire: hit_bundle.json -->
+```json
+{
+  "gate": "vectors",
+  "result": "hit",
+  "reason": null,
+  "bundle": {
+    "id": "string/bundleroot/convert@318c73656a5b00baa575264b6b9e2278addc6b79cfe6baed8d974c31a8496691",
+    "version": "bv1-1bf12b5fdb95b519b9df942fc2da07827933a302f8f7d44da6b465400ff01df1",
+    "root": {"key":"string/bundleroot/convert@318c73656a5b","contract":{"verb":"Convert","object":"String.BundleRoot","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":[],"failures":[]},"lang":"go","rendering_version":1,"behavior_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","content_hash":"a93553e7855f93ce7aa1f3acd2284b3267224bb0a71334baccd10a61068b0ace"},
+    "files": [
+      {"path":"body.go","role":"root","content":"package main\n\nimport one \"burrowfn/h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3\"\n\nfunc Run(in In) (Out, error) {\n\to, err := one.Run(one.In{Text: in.Text})\n\treturn Out{R0: o.R0}, err\n}\n"},
+      {"path":"types.go","role":"glue","content":"package main\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 string\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return &failure{kind: kind} }\n"},
+      {"path":"h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3/body.go","role":"helper","content":"package helper\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Text}, nil }\n// one\n"},
+      {"path":"h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3/types.go","role":"helper_glue","content":"package helper\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 string\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return &failure{kind: kind} }\n"},
+      {"path":"h/16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862/body.go","role":"helper","content":"package helper\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Text}, nil }\n// two\n"},
+      {"path":"h/16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862/types.go","role":"helper_glue","content":"package helper\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 string\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return &failure{kind: kind} }\n"}
+    ],
+    "helpers": [
+      {"id":"string/bundleone/convert@c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3","version":"bv1-b378a6b3f090326e694be388eb5359e349b34b9e37b69e0d2fe585e5d8c5a4d7","key":"string/bundleone/convert@c5136173151f","contract":{"verb":"Convert","object":"String.BundleOne","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":[],"failures":[]},"lang":"go","rendering_version":1,"behavior_hash":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","content_hash":"233b09da2fc581a5b92a6f9f2bfa2f8dbe18af49bc44749b65e6aaeee6b3f8cb","import_path":"burrowfn/h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3","direct":true,"requires":["string/bundletwo/convert@16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862"]},
+      {"id":"string/bundletwo/convert@16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862","version":"bv1-a88cd214dd6190d073ac161bb957195292561e33a903d53da6ce2d5c791b5450","key":"string/bundletwo/convert@16ed73ae2eaa","contract":{"verb":"Convert","object":"String.BundleTwo","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":[],"failures":[]},"lang":"go","rendering_version":1,"behavior_hash":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","content_hash":"30b2b35e0fdac91c5210b201a31ad785eedac44307dbdd95a1e61ec016fb5f01","import_path":"burrowfn/h/16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862","direct":false,"requires":[]}
+    ],
+    "param_order": ["text"],
+    "input_map": [0],
+    "output_map": [0]
+  },
+  "trail": {"id":4712,"request_id":"0123456789abcdef","key":"string/bundleroot/convert@318c73656a5b","key_hash":"318c73656a5b00baa575264b6b9e2278addc6b79cfe6baed8d974c31a8496691","pinned":null,"embedding":"used","candidates":[{"key":"string/bundleroot/convert@318c73656a5b","found_by":"exact","rank":0,"served":true,"type_gate":"pass","prefilter":"skipped","vector_gate":{"status":"pass","passed":1,"total":1,"first_failed":null,"error":null,"ms":3},"bundle_version":"bv1-1bf12b5fdb95b519b9df942fc2da07827933a302f8f7d44da6b465400ff01df1","body_bytes":372}],"cross_check":null,"verdict":{"result":"hit","reason":null,"chosen":"string/bundleroot/convert@318c73656a5b","rule":"only_pass"},"ms":9},
+  "outcome": "exact",
+  "key": "string/bundleroot/convert@318c73656a5b",
+  "contract": {"verb":"Convert","object":"String.BundleRoot","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":[],"failures":[]},
+  "rendering": {"lang":"go","version":1,"body":"package main\n\nimport one \"burrowfn/h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3\"\n\nfunc Run(in In) (Out, error) {\n\to, err := one.Run(one.In{Text: in.Text})\n\treturn Out{R0: o.R0}, err\n}\n","behavior_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","content_hash":"a93553e7855f93ce7aa1f3acd2284b3267224bb0a71334baccd10a61068b0ace","verified_at":"2026-10-26T01:30:00Z","helpers":[{"burrow":"string/bundleone/convert@c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3","pin":"bv1-b378a6b3f090326e694be388eb5359e349b34b9e37b69e0d2fe585e5d8c5a4d7"}],"bundle_version":"bv1-1bf12b5fdb95b519b9df942fc2da07827933a302f8f7d44da6b465400ff01df1"},
+  "considered": ["string/bundleroot/convert@318c73656a5b"],
+  "eligible": true,
+  "awaiting_confirmation": false
+}
+```
+
+(The example is `server/testdata/gate_wire/hit_bundle.json`, the handler's own answer for a derived bundle; its
+bodies are tiny stand-ins.)
+
+`bundle.helpers` lists every function of the closure exactly once, sorted by `id`. An entry has these 11 fields:
+
+| Field | Meaning |
+|---|---|
+| `id` | the helper's bundle id, `<intent path>@<64 hex intent hash>` |
+| `version` | the helper's own bundle version; this is the pin a parent stores for it |
+| `key` | the `path@12hex` key (the id's path and the first 12 hex of its hash) |
+| `contract` | the helper's stored contract; its intent key is the id |
+| `lang` | always `go` |
+| `rendering_version` | the served rendering's version |
+| `behavior_hash` | the served rendering's behavior hash |
+| `content_hash` | sha256 of the helper's STORED body (`package main`) |
+| `import_path` | `burrowfn/h/` and the id's 64 hex hash |
+| `direct` | true when the root imports it itself |
+| `requires` | the ids of the helpers this helper imports, sorted |
+
+`bundle.files` is the root's two files first, unchanged, then for each helper in `helpers` order two files:
+`h/<64 hex hash>/body.go` (role `helper`) and `h/<64 hex hash>/types.go` (role `helper_glue`). The rule for the
+plain files is strict: exactly one `body.go` (role `root`) and one `types.go` (role `glue`) at the top, nothing else.
+
+- The helper body file is the stored body with ONLY the package clause's name changed from `main` to `helper`. Its
+  sha256 after putting `main` back is the entry's `content_hash`. The helper glue is `types.go` for the helper's
+  stored contract, in `package helper`.
+- The root imports a helper as `burrowfn/h/<hash>` with an explicit alias and calls its generated API:
+  `alias.Run(alias.In{...})` returns `(alias.Out, error)`. A helper's failure is the helper package's own
+  `*failure`, a different type from the root's, so a root translates it (`return Out{}, Fail(FailX)`).
+- `bundle.version` is the Merkle version defined above: the root's version is `BundleVersionOf(root.content_hash,
+  the (intent hash, version) pair of each entry with direct true)`, and every entry's `version` is the same over its
+  `requires`. The `rendering` object of the answer describes the root: its `helpers` are the direct pins and its
+  `bundle_version` equals `bundle.version`.
+- Write the files as they are (the module is `burrowfn`, with the harness main you supply), or relocate them under
+  your own module: the Go client's `Bundle.Relocate(importPrefix, rootPackage)` renames the root's package clause and
+  rewrites every `burrowfn/h/<hash>` import to `importPrefix/h/<hash>`; write each file at its path under the
+  directory whose import path is `importPrefix`.
+- Limits: at most 8 direct helpers, 16 functions in the closure, 4 levels of helpers below the root and 2 MiB of
+  bodies. A closure with any function that is not served (retired, a candidate, or under an unconfirmed model
+  suite, or not the lowest verified version) makes the root unserved (`served: false` in the trail, nothing runs).
+  A closure that fails an integrity check (a body that is not its content hash, a pin that is not the version of
+  what it names, a cycle, a missing function) is catalog corruption: a 500 `internal`, never a hit and never a miss.
+- A pinned lookup (`burrow` and `pin`) of a bundle root needs the pin to equal the root's bundle version, helpers
+  included. The version of the root alone (the Phase 4g formula) does not resolve: `miss` `no_candidate`.
+- The gate runs the whole bundle against the requester's vectors, and the cross-check runs whole bundles too. Helpers
+  are not run on their own against the requester's vectors (they have other contracts); the requester's vectors judge
+  the root's outputs, which is what the helpers contribute to. `body_bytes` and `smallest_bundle` count every body of
+  the bundle.
+
+#### Open question: the glue and the version
+
+The bundle version binds the stored bodies, not the generated glue (`types.go` and each `h/<hash>/types.go`), which is
+derived from the stored contracts by templates. A client therefore checks that the file set is exactly what the
+server emits, and that every body hashes to what the version covers, but it cannot check that the glue it received is
+the glue the verified bundle ran with. This is open with John. The reviewer's preferred answer is for the client to
+rebuild the glue from the contracts and require byte equality, with a server-side parity test; it is not implemented.
 
 ### Calling a hit: the parameter mapping
 
@@ -460,12 +565,16 @@ Envelope and status codes as in the error table. For lookups:
 - 429 `busy`, `too many gate lookups in flight, retry later`, with `Retry-After: 30`: two gate lookups are already
   running. Keep at most 2 gate lookups in flight and back off by `Retry-After`. Legacy lookups are not limited this
   way.
+- 500 `internal`, `internal error`: a served rendering or a stored closure fails an integrity check (a body that is
+  not its content hash, a helper edge that does not match its rendering, a missing helper function). It is never a
+  hit and never a quiet miss. Phase 4g answered a served body whose sha256 was not its content hash with 502
+  `upstream`; Phase 4h answers 500 `internal`, as for every corrupt rendering.
 - 500 `internal`, `the lookup trail could not be stored`: the answer is never returned without its record. A 500
   `internal error` can also follow a hit whose bundle files could not be built after the trail was stored; that trail
   then says `hit` for an answer the caller never got (near-unreachable: the same body was linted and generated from
   the same contract moments before).
-- 502 `upstream`: the embedder failed (no partial candidate set is ever judged), a database failure, a served body
-  whose sha256 is not its content hash, the handler's 6 minute limit, or the engine built a trail over 64 KiB (after
+- 502 `upstream`: the embedder failed (no partial candidate set is ever judged), a database failure, the handler's
+  6 minute limit, or the engine built a trail over 64 KiB (after
   the request caps only catalog keys longer than a request may carry can cause that, so it is catalog state, not a bad
   request).
 
@@ -559,6 +668,59 @@ sends a different suite supersedes it: the suite becomes the caller's, every ren
 language is retired (status `retired`, not deleted) and the stored body is verified against the new suite. A
 suite that is confirmed, or came from a caller, is fixed: a different one is 409 as above.
 
+### Helpers (bundles)
+
+A Go body may import other stored Burrow functions, each pinned by bundle version. The request gains an optional
+`helpers` array (absent, `null` and `[]` mean none, exactly as before Phase 4h):
+
+```json
+{"contract":{"verb":"Convert","object":"String.ScreamingSnakeCase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["upper case of the snake case form of the text"],"failures":[]},
+ "vectors":[{"name":"two words","category":"happy","input":["Hello World"],"expect":{"output":["HELLO_WORLD"]}}],
+ "body":"package main\n\nimport (\n\t\"strings\"\n\n\tsnake \"burrowfn/h/<64 hex>\"\n)\n\nfunc Run(in In) (Out, error) {\n\to, err := snake.Run(snake.In{Text: in.Text})\n\tif err != nil {\n\t\treturn Out{}, err\n\t}\n\treturn Out{R0: strings.ToUpper(o.R0)}, nil\n}\n",
+ "helpers":[{"burrow":"string/snakecase/convert@<64 hex>","pin":"bv1-<64 hex>"}]}
+```
+
+(This request is checked by hand, not by `TestWireExamplesDecode`; the placeholders stand for real hashes.)
+
+- `helpers`: 1 to 8 objects with exactly `burrow` (a bundle id) and `pin` (a bundle version); unknown fields are
+  rejected, names are exact and each appears once. A bundle id may appear once, and no function may appear under two
+  ids. `lang` must be `go` (absent or `"go"`).
+- Import convention: the body imports each helper as `burrowfn/h/<64 lowercase hex>`, the helper's intent hash (the
+  hash in its bundle id), with an explicit alias that is a Go identifier. The alias may not be `_` or `.`, may not be
+  `In`, `Out`, `Run`, `failure`, `main`, `helper`, `Fail...` or `harness...` or a Go predeclared name, and must be
+  unique. A hash may be imported once. The set of imported hashes must EQUAL the set declared in `helpers`. Any other
+  import under `burrowfn` is refused. The root calls `alias.Run(alias.In{...})` and gets `(alias.Out, error)`.
+- A store with no `helpers` parses every Go body: any `burrowfn` import, however its path is spelled (an escape such
+  as `"\x62urrowfn/..."` included), is 400 before anything is written. A body that does not parse takes the
+  Phase 4g path unchanged.
+- Order of the checks, all before the contract and vectors are written (a refused store writes nothing): `lang`; at
+  most 8 entries; each id and pin well formed and each id once; a function is not its own helper; the imports equal
+  the declared set; then, against the catalog: each helper has a served Go rendering, the helper's current served
+  bundle version equals the pin, one rendering version per function across the closures, the root is not reachable
+  from its helpers, the caps hold (16 functions, depth 4, 2 MiB of bodies), and each stored closure passes its
+  integrity checks. Only then are the contract and vectors saved, the reuse check made (a reuse needs the same body
+  AND the same pin set) and the composed bundle compiled and run against the stored vectors, as for any store. A
+  compile failure of the composed bundle keeps the Phase 4g behavior: the contract and vectors are stored and the body
+  is 400. The write of the rendering re-checks the pins and the function-level cycle rule inside its transaction, under
+  a global lock for stores with helpers, so two concurrent stores cannot close a cycle.
+- Pins are frozen. A pin must equal the bundle version of the helper's CURRENTLY SERVED Go rendering. Once stored, a
+  root rendering's pins never change, and a newer helper never moves an existing root; it takes a new root
+  rendering (promotion of a newer helper is Phase 6). A pinned rendering can be neither retired nor pruned.
+- Response: the Phase 4g fields, and, only when helpers were declared, `"helpers":[{"burrow":"...","pin":"..."}]`
+  (the declared pins, sorted by bundle id) and `"bundle_version":"bv1-<64 hex>"` (the stored rendering's bundle
+  version, also for a candidate), added at the end.
+- Errors:
+
+| Status | Message (examples) | When |
+|---|---|---|
+| 400 `invalid_request` | `helpers[1].burrow is malformed`; `helpers[0].pin is malformed`; `helpers has more than 8 entries`; `helpers[1] is repeated`; `helpers require lang "go"` | request-intrinsic |
+| 400 | `body imports helper <12 hex> that is not declared in helpers`; `helpers[0] (<12 hex>) is declared but not imported`; `helper import must have an alias`; `helper alias In is reserved`; `import burrowfn/x is not allowed` | the import lint, before any write |
+| 400 | `a function cannot be its own helper`; `helper cycle: the root function is reachable from its helpers`; `helper version conflict: <12 hex> is pinned at two versions`; `bundle too deep (max 4)`; `bundle has more than 16 helper functions`; `bundle bodies over 2 MiB` | structural, before any write |
+| 409 `conflict` | `helper <12 hex> is not the served version; look it up again` | a pin is not the helper's currently served bundle version, or the helper has no served rendering |
+| 409 | `a helper changed during verification; retry` | the helper stopped being the served rendering between the check and the write; nothing was stored as verified |
+| 409 | `a rendering of this function is pinned as a helper; its vectors cannot change while a live bundle pins it` | a store that would supersede the suite of a function whose rendering a live bundle pins |
+| 500 `internal` | `internal error` | a stored closure fails an integrity check |
+
 ### Provenance
 
 `POST /v1/store` and `POST /v1/generate` accept an optional `"provenance"` object naming who stored the function:
@@ -585,13 +747,15 @@ suite that is confirmed, or came from a caller, is fixed: a different one is 409
 
 - The contract's `effects` must be empty. A contract with effects is rejected by store (400) and reported
   `not_eligible` by lookup.
-- Standard library only.
+- Standard library, or pinned Burrow functions imported through `burrowfn/h/<hash>` (see "Helpers (bundles)"). A body
+  generated by `POST /v1/generate` and a translated body stay standard library only.
 - The body is `package main` with exactly `func Run(in In) (Out, error)`, against the `In` and `Out` types generated
   from the contract (inputs become fields of `In`, outputs `R0`, `R1`, ... of `Out`). It must not declare `init` or
   `main`.
 - Failures are returned with `Fail(FailXxx)` using the constants generated from the contract's `failures` list
   (`invalid_input` becomes `FailInvalidInput`).
-- Forbidden imports: `os`, `net`, `net/http`, `os/exec`, `syscall`, `unsafe`, `plugin`, `runtime/debug`.
+- Forbidden imports: `os`, `net`, `net/http`, `os/exec`, `syscall`, `unsafe`, `plugin`, `runtime/debug`, and every
+  import under `burrowfn` that is not a declared helper.
 - Vectors are JSON with positional `input` and `expect.output` arrays in the contract's order, bytes as base64, and
   integers within 2^53 in magnitude. A vector that expects a failure uses `"expect":{"failure":"invalid_input"}`.
 - Vectors are write-once per function: re-sending the same suite is fine, a different suite is 409.
@@ -633,7 +797,8 @@ Response 200 when a served verified rendering in `lang` already exists; `id` is 
 - `status` is `queued` or `running` (202) or `verified` (200). `key` is the canonical `path@12hex` key.
 - 400: missing or empty `key` or `lang`, unknown field, malformed or ambiguous key, unknown language
   (`unknown language "<lang>"`). 404: unknown key. 409 `conflict`: `function has no verified go rendering to
-  translate from`. 429 `busy`: the queue is full (translate builds and generate jobs share one queue of 4 and one worker). 502 `upstream`: database failure.
+  translate from`; and `function's go rendering has helpers; bundles cannot be translated` for a function whose served
+  Go rendering imports helpers (no job is created). 429 `busy`: the queue is full (translate builds and generate jobs share one queue of 4 and one worker). 502 `upstream`: database failure.
 - A build is held in memory by one `burrow serve` process. Run a single `burrow serve` per database: at startup the
   server marks every build of origin `http` that is still `queued` or `running` as failed with class `interrupted`
   (a crash or restart lost it), so a second live instance would have its builds failed. A graceful shutdown (SIGINT
@@ -826,7 +991,9 @@ A generate job that ended `unconfirmed` (no body is shown):
   vectors were replaced during the build), `canceled` (server shutdown or the 45 minute limit), `interrupted` (the
   server restarted or crashed while the build was queued or running), `upstream` (database, sandbox or model-slot
   failure), `internal`, `lock_timeout` (another build of the same function and language held the lock for 15
-  minutes), `no_reference` (the Go rendering vanished), `invariant` (a verifier reported a success that does not hold).
+  minutes), `no_reference` (the Go rendering vanished), `invariant` (a verifier reported a success that does not hold),
+  `bundle_not_translatable` (the function's Go rendering became a bundle root, with helpers, after the job was queued;
+  no other language can build it).
 - Error classes, generate: `no_vectors` (no vectors were supplied and the model proposed none Burrow could accept),
   `vectors_rejected` (the stored suite is not valid for the contract), `generation_exhausted` (four writing attempts, none
   verified), `nondeterministic` (a body passed every vector once and did not pass a second run in reverse order),
@@ -865,6 +1032,13 @@ ambiguous prefix is 400. An unknown key, or one without a verified rendering in 
  "rendering":{"lang":"go","version":1,"body":"package main\n...","behavior_hash":"<64 hex>","content_hash":"<64 hex>","verified_at":"2026-10-24T18:30:00Z"},
  "provenance":[{"project":"news-site","run_id":"20261025T1830Z-7","leaf_id":"l12","recorded_at":"2026-10-25T18:30:00Z"}]}
 ```
+
+A rendering of a bundle root (a Go rendering with helpers) carries two more fields at the end of the `rendering`
+object: `"helpers":[{"burrow":"<bundle id>","pin":"<bundle version>"}]`, its direct pins sorted by id, and
+`"bundle_version":"bv1-<64 hex>"`. They are absent for every self-contained rendering, so the Phase 4g bytes are
+unchanged. The same two fields appear in the `rendering` object of the legacy lookup, the build and generate
+answers and the gate hit. A rendering is never shown without its pins, and never with its helpers' code: to get the
+code, do a pinned gate lookup.
 
 `provenance` is always an array (never `null`): the newest 20 provenance records of the served rendering in `{lang}`,
 newest first, each with `project`, `run_id`, `leaf_id` and `recorded_at` (RFC 3339 UTC). Empty when nobody sent
@@ -1120,17 +1294,54 @@ its results in the stored `res.Contract.Outputs` order, not the order you asked 
   to `bundle.root.contract`, `files[0]` not the root or its content not `rendering.body`, `bundle.version` not the bv1
   formula of `root.content_hash`, `bundle.id` not the root key's path with a hash starting with its suffix) or with its
   trail (the winner must be a passing candidate that is `verdict.chosen` with `bundle_version` equal to
-  `bundle.version`); miss candidates that do not fit the reason; a file path that is not a plain `.go` base name of at
-  most 64 bytes (no separator, no `..`, no control character, unique, root first).
-- The client refuses a non-empty `helpers` and any file role other than `root` and `glue`. Phase 4h adds helpers, so
-  the client must be bumped in the same change as Phase 4h; a 4g client refuses every hit with helpers as
-  `ErrProtocol`.
+  `bundle.version`); miss candidates that do not fit the reason; the root file whose sha256 is not
+  `bundle.root.content_hash`; plain files other than exactly `body.go` (role `root`, first) and `types.go` (role
+  `glue`).
+- Helpers (Phase 4h, below): the client accepts and validates a bundle with helpers. A 4g client refuses every hit
+  with helpers as `ErrProtocol` (it knows no file role beyond `root` and `glue`), which is safe; every answer
+  without helpers is identical to 4g, so a 4g client keeps working against a 4h server until it meets a bundle, and a
+  4h client reaching a 4g server sees no helpers and works.
 - Provenance: `Provenance{Project, RunID, LeafID}` on `StoreRequest` and `GenerateRequest` (nil is omitted; a
   malformed one is an `*ArgumentError` with nothing sent). `StoreResult`, `GenerateStart` and `BuildStatus` echo it;
   `FunctionResult.Provenance` is a `[]ProvenanceRecord` (with `RecordedAt`).
 - Deploy order: server first, then clients. A 4g client refuses a lookup reply without `gate`, or a store, get,
   generate or build status reply without `provenance`, as a server that "predates the lookup gate" or "predates
   provenance", so a client must never reach a server older than itself.
+
+### Helper bundles in the client (Phase 4h)
+
+- Types: `BundleHelper` (the 11 fields above), `HelperRef{Burrow, Pin}`, `Bundle.Helpers []BundleHelper`,
+  `StoreRequest.Helpers []HelperRef`, and the conditional `Helpers` and `BundleVersion` on `Rendering` and
+  `StoreResult`.
+- A bundle with helpers is validated before it is returned (all `ErrProtocol`): at most 16 helpers; ids sorted and
+  unique; each field well formed; `lang` `go`; `import_path` equals `burrowfn/h/` and the id's hash; each helper's
+  `contract` has the intent key (path and hash) of its id; an intent hash appears once, and never the root's;
+  every `requires` names an entry; no cycle; at most 4 levels; at least one `direct` entry and every entry reached; the
+  root `version` is `BundleVersionOf(root.content_hash, (intent hash, version) of the direct entries)` and each
+  entry's `version` the same over its `requires`, with a repeated hash an error. The root file's sha256 must be
+  `bundle.root.content_hash`. The files are exactly `body.go` (root) and `types.go` (glue) at the top and two files
+  per helper at `h/<hash>/body.go` (role `helper`) and `h/<hash>/types.go` (role `helper_glue`), no other nested
+  path; a helper body must parse as `package helper` and hash, after the package clause is `main` again, to the
+  entry's `content_hash`. The rendering's `helpers` must equal the direct entries and its `bundle_version` must
+  equal `bundle.version`. A hit without helpers validates exactly as in Phase 4g.
+- `Bundle.Relocate(importPrefix, rootPackage string) ([]BundleFile, error)` returns the files ready to be written under
+  your module: the package clause of the root and glue files renamed to `rootPackage`, and every import path
+  starting with `burrowfn/h/` rewritten to `importPrefix + "/h/" + <hash>`. Only the package clause identifier and
+  those import literals change; paths and roles stay. `importPrefix` must be a module-style import path whose
+  elements Go accepts (they start with a letter or digit and hold letters, digits and `. _ -`, never end in `.` or
+  hold `..`) and `rootPackage` a Go identifier; an unsafe path or a non-helper `burrowfn` import is refused.
+- `Store` validates `Helpers` before sending (an `*ArgumentError` with nothing sent): `Lang` `""` or `"go"`, at most 8,
+  each a bundle id and a bundle version, no intent hash twice, and not the function being stored. A stale pin is an
+  `ErrConflict` (409) with the server's text `helper <12 hex> is not the served version; look it up again`: look the
+  helper up again and retry. So is `a helper changed during verification; retry`.
+- Conformance additions (each also run against the in-process server): `checkStoreHelpersRejectedNoWrite` (a store
+  with an undeclared helper import, then one with a malformed pin, are 400 and the key is still 404, because helper
+  checks run before any write), `checkGateBundleHit` (when the proof root `examples/bundle/screaming` is stored: a gate
+  lookup returns a hit with one direct helper and the client's checks pass; skipped with a note otherwise),
+  `checkGateBundlePinned` (that hit's id and version: hit; one hex digit changed: `no_candidate`),
+  `checkGetBundleRootHasPins` (the rendering's pins and `bundle_version` are the hit's) and `checkBuildBundleRoot409`.
+  With the proof root stored a read-only run adds 5 trail rows to the 7 of the Phase 4g checks.
+- Deploy order stays server first, then clients.
 
 ### Conformance suite and `scripts/run-conformance.sh`
 
