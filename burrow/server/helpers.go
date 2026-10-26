@@ -280,6 +280,10 @@ func (s *Service) withPins(ctx context.Context, info *RenderingInfo, r catalog.R
 	deps := make([]gate.BundleDep, 0, len(r.Helpers))
 	for _, p := range r.Helpers {
 		c, err := s.Catalog.Get(ctx, p.Hash)
+		if errors.Is(err, catalog.ErrNotFound) {
+			// a pin whose function is gone: catalog corruption, never a not-found for the root
+			return fmt.Errorf("helper %s of %s: %w: its function is missing", short(p.Hash), short(r.IntentHash), gate.ErrCorruptRendering)
+		}
 		if err != nil {
 			return fmt.Errorf("load helper contract %s: %w", short(p.Hash), err)
 		}

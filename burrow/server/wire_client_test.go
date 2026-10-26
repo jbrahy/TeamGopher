@@ -308,15 +308,22 @@ func TestWireParityGate(t *testing.T) {
 		{"provenanceJSON", provenanceJSON{}, client.Provenance{}},
 		{"provenanceRecordJSON", provenanceRecordJSON{}, client.ProvenanceRecord{}},
 	}
+	gateSeen := map[string]bool{}
 	for _, p := range pairs {
 		t.Run(p.name, func(t *testing.T) {
 			for _, d := range diffStructs(p.name, reflect.TypeOf(p.s), reflect.TypeOf(p.c)) {
 				if pendingGateClient[d] {
+					gateSeen[d] = true
 					continue
 				}
 				t.Error(d)
 			}
 		})
+	}
+	for d := range pendingGateClient {
+		if !gateSeen[d] {
+			t.Errorf("pending client field is no longer a difference, remove it from pendingGateClient: %s", d)
+		}
 	}
 	examples := []struct {
 		file string

@@ -589,3 +589,37 @@ func TestStartBuildRefusesBundleRoot(t *testing.T) {
 		t.Fatalf("err %v builds %d", err, buildCount(t, env.pool))
 	}
 }
+
+// A pinned helper whose function row is gone is catalog corruption: 500, never a 404 for the root.
+func TestRenderingMissingHelperFunction500(t *testing.T) {
+	e := newBundleEnv(t)
+	ctx := context.Background()
+	rHash, _, hPin, _ := serviceBundle(t, e)
+	conn, err := e.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the throwaway schema only: replica mode skips the foreign keys for this one connection
+	_, err = conn.Exec(ctx, `set session_replication_role = replica`)
+	if err == nil {
+		_, err = conn.Exec(ctx, `delete from functions where intent_hash = $1`, hPin.Hash)
+	}
+	conn.Conn().Exec(ctx, `reset session_replication_role`)
+	conn.Release()
+	if err != nil {
+		t.Skipf("cannot disable foreign keys on this database: %v", err)
+	}
+	rc, err := e.st.Get(ctx, rHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := testHandler(e.svc)
+	rec := do(h, "GET", "/v1/functions/"+rHash+"/go", "", nil)
+	if msg := wantError(t, rec, 500, "internal"); msg != "internal error" {
+		t.Errorf("GET message %q", msg)
+	}
+	rec = do(h, "POST", "/v1/lookup", `{"contract":`+string(mustMarshal(t, rc))+`}`, nil)
+	if msg := wantError(t, rec, 500, "internal"); msg != "internal error" {
+		t.Errorf("legacy lookup message %q", msg)
+	}
+}

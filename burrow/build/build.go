@@ -24,6 +24,9 @@
 //	lock_timeout         the build lock stayed held for LockWait
 //	no_reference         the function has no verified Go rendering
 //	invariant            a verifier reported success that does not hold
+//	bundle_not_translatable
+//	                     the function's Go rendering has helpers (a
+//	                     bundle root), which no other language can build
 //
 // Generate jobs (RunGenerate) add these classes:
 //
