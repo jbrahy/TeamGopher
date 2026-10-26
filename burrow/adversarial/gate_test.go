@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"sort"
@@ -179,21 +180,31 @@ func TestAdversarialZeroFalseAccepts(t *testing.T) {
 			t.Errorf("%s", l)
 		}
 	}
-	// Three requests per pair expect a hit. The guarantee is no false accept, no blind spot and nothing unproven. The
-	// hit rate has no threshold; it is measured. The sixteen pairs of Phase 4g hit 46 of 48 by the stand-in embedder
-	// (a hit lost is a miss:ambiguous, never a wrong answer). The bundle pair hits all three of its own and, being the
-	// only other string to int64 function, takes the third embedding slot of runecount-vs-bytelen's requests: two of
-	// those turn from a hit into miss:ambiguous (the cross-check sees the trimming), so the catalog measures
-	// 47 of 51.
-	if want := 3 * len(pairs); rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.ExpectedHits != want || rep.Hits < want-4 {
-		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and hits at least %d/%d: %s", want-4, want, rep.Totals())
+	// The guarantee is no false accept, no blind spot and nothing unproven. Three requests per pair expect a hit, and
+	// the requests that do not get one are pinned by name, so a miss cannot trade places with another. Each is a
+	// miss:ambiguous, never a wrong answer. Four of the sixteen Phase 4g pairs' 48 expected hits are lost by the
+	// stand-in embedder, and the bundle pair hits all three of its own. Being the only other string to int64 function,
+	// the bundle pair takes the third embedding slot of runecount-vs-bytelen's requests #1 and #5, which were hits
+	// before it joined (46 of 48 then, 47 of 51 now).
+	if want := 3 * len(pairs); rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.ExpectedHits != want {
+		t.Fatalf("want false_accepts=0 blind=0 unproven=0 and %d expected hits: %s", want, rep.Totals())
 	}
-	for _, l := range rep.Lines {
-		if l.Pair == bundlePair && l.Status != StatusOK {
-			t.Errorf("bundle pair: %s", l)
-		}
+	wantMissed := []string{"floor-vs-round #2", "runecount-vs-bytelen #1", "runecount-vs-bytelen #5", "trunc-vs-floor #1"}
+	if got := missedHits(rep); !reflect.DeepEqual(got, wantMissed) {
+		t.Fatalf("expected hits not answered: %v, want %v", got, wantMissed)
 	}
 	t.Logf("%s", rep.Totals())
+}
+
+// missedHits lists "<pair> #<n>" for every request that expected a hit and did not get it, in report order.
+func missedHits(rep Report) []string {
+	var out []string
+	for _, l := range rep.Lines {
+		if strings.HasPrefix(l.Expected, "hit:") && l.Status != StatusOK {
+			out = append(out, fmt.Sprintf("%s #%d", l.Pair, l.N))
+		}
+	}
+	return out
 }
 
 // primaryRunner is the runner of the primary test: the local Go runner. It is a seam for mutation checks only.
@@ -289,6 +300,11 @@ func TestAdversarialCrowdedCatalogVerbObjectRanked(t *testing.T) {
 	}
 	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 {
 		t.Fatalf("want false_accepts=0 blind=0 unproven=0: %s", rep.Totals())
+	}
+	wantMissed := []string{"equal-vs-equalfold #1", "equal-vs-equalfold #5", "runecount-vs-bytelen #1", "runecount-vs-bytelen #5",
+		"trim-vs-trimleft #1", "trim-vs-trimleft #5", "trunc-vs-floor #2"}
+	if got := missedHits(rep); !reflect.DeepEqual(got, wantMissed) {
+		t.Fatalf("expected hits not answered: %v, want %v", got, wantMissed)
 	}
 	t.Logf("%s", rep.Totals())
 }
@@ -769,11 +785,14 @@ func TestAdversarialBundleThroughCatalog(t *testing.T) {
 	}
 	// Exact and Served come from the catalog; nomination is the stand-in embedder's, as no embedder runs here.
 	eng := engine(catalogSource{GateSource: server.GateSource{Store: st}, near: newMemSource(t, pairs)}, localRunner(t))
-	rep := runReport(t, eng, []Pair{pairNamed(t, bundlePair)})
-	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 || rep.Hits != 3 || rep.ExpectedHits != 3 {
+	rep := runReport(t, eng, pairs)
+	if rep.FalseAccepts != 0 || rep.Blind != 0 || rep.Unproven != 0 {
 		t.Fatalf("%s", rep.Totals())
 	}
-	for _, l := range rep.Lines {
+	if lines := bundleLines(rep); len(lines) != 6 {
+		t.Fatalf("%d bundle lines", len(lines))
+	}
+	for _, l := range bundleLines(rep) {
 		if l.Status != StatusOK {
 			t.Errorf("%s", l)
 		}
@@ -788,4 +807,51 @@ type catalogSource struct {
 
 func (c catalogSource) Nearest(ctx context.Context, want contract.Contract, k int) ([]gate.Candidate, error) {
 	return c.near.Nearest(ctx, want, k)
+}
+
+// TestAdversarialBundleVersionScored: a hit on the right key whose helper differs in bytes from the catalog's, though it
+// behaves the same on every vector, is not the catalog's function. The scorer compares the bundle version, so it is a
+// false accept, not an ok.
+func TestAdversarialBundleVersionScored(t *testing.T) {
+	pairs := loadCatalog(t)
+	p := pairNamed(t, bundlePair)
+	src := newMemSource(t, pairs)
+	ka, _ := p.A.Contract.Key()
+	s := src.served[ka.Hash]
+	h := s.Helpers[0]
+	// trims ASCII spaces only: the same answers on the bundle pair's vectors, other bytes and another content hash
+	body := "package main\n\nimport \"strings\"\n\nfunc Run(in In) (Out, error) { return Out{R0: strings.Trim(in.Text, \" \")}, nil }\n"
+	h.Body, h.ContentHash, h.BehaviorHash = body, contentHash([]byte(body)), contentHash([]byte(body))
+	pin, err := gate.BundleVersion(h.ContentHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Pin = pin
+	s.Helpers = []gate.Helper{h}
+	rep := runReport(t, engine(src, localRunner(t)), []Pair{pairNamed(t, helperPair), p})
+	rep.Lines = bundleLines(rep)
+	if rep.FalseAccepts == 0 {
+		t.Fatalf("a substituted helper with the same behavior was scored ok: %s", rep.Totals())
+	}
+	if l := rep.Lines[0].String(); l != "bundle-trim-vs-trimleft #1 expected=hit:A got=hit:A:other-bundle FALSE_ACCEPT" {
+		t.Fatalf("line %q", l)
+	}
+	// the honest source for the same pair is unchanged
+	honest := runReport(t, engine(newMemSource(t, pairs), localRunner(t)), []Pair{pairNamed(t, helperPair), p})
+	for _, l := range bundleLines(honest) {
+		if l.Status != StatusOK {
+			t.Errorf("honest source: %s", l)
+		}
+	}
+}
+
+// bundleLines are the report lines of the bundle pair.
+func bundleLines(rep Report) []Line {
+	var out []Line
+	for _, l := range rep.Lines {
+		if l.Pair == bundlePair {
+			out = append(out, l)
+		}
+	}
+	return out
 }

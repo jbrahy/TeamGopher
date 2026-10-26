@@ -65,6 +65,9 @@ func runInputs(t *testing.T, r *localrun.Runner, tw Twin, inputs [][]json.RawMes
 		}
 		proj, err = gocode.Lang{}.Generate(tw.Contract, tw.Body)
 	} else {
+		if err := lintBundleRoot(tw.Body); err != nil {
+			t.Fatalf("lint: %v", err)
+		}
 		// A bundle root imports its helpers, which the single-file lint refuses: its imports must be exactly the
 		// declared helpers, and the bundle is built the way the gate builds it.
 		hs, cerr := Closure(loadCatalog(t), tw)
@@ -92,6 +95,18 @@ func runInputs(t *testing.T, r *localrun.Runner, tw Twin, inputs [][]json.RawMes
 		t.Fatalf("run: %v", err)
 	}
 	return res
+}
+
+// lintBundleRoot applies the model-body lint to a bundle root with its helper imports taken out: they are the one thing
+// the single-file lint refuses, and they are checked separately against helpers.json.
+func lintBundleRoot(body []byte) error {
+	var kept []string
+	for _, line := range strings.Split(string(body), "\n") {
+		if !strings.Contains(line, `"burrowfn/h/`) {
+			kept = append(kept, line)
+		}
+	}
+	return gocode.LintGenerated([]byte(strings.Join(kept, "\n")))
 }
 
 // typeGate requires the type gate to pass for the requester want and the candidate.
@@ -436,5 +451,31 @@ func TestCatalogHelpersRefs(t *testing.T) {
 	dir := copyPairs(t, bundlePair)
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), helperPair) {
 		t.Errorf("bundle pair alone: err = %v", err)
+	}
+}
+
+// TestBundleRootLint: a bundle root is held to the model-body lint once its helper imports are taken out.
+func TestBundleRootLint(t *testing.T) {
+	p := pairNamed(t, bundlePair)
+	for _, tw := range []Twin{p.A, p.B} {
+		if err := lintBundleRoot(tw.Body); err != nil {
+			t.Fatalf("catalog root fails the lint: %v", err)
+		}
+	}
+	for name, edit := range map[string]func(string) string{
+		"line directive":     func(b string) string { return strings.Replace(b, "func Run", "//line x.go:1\nfunc Run", 1) },
+		"compiler directive": func(b string) string { return strings.Replace(b, "func Run", "//go:noinline\nfunc Run", 1) },
+		"extra import":       func(b string) string { return strings.Replace(b, `"unicode/utf8"`, `"unicode/utf8"`+"\n\t\"os\"", 1) },
+		"goroutine": func(b string) string {
+			return strings.Replace(b, "if err != nil", "go func() {}()\n\tif err != nil", 1)
+		},
+	} {
+		body := edit(string(p.A.Body))
+		if body == string(p.A.Body) {
+			t.Fatalf("%s: edit changed nothing", name)
+		}
+		if err := lintBundleRoot([]byte(body)); err == nil {
+			t.Errorf("%s: a bundle root with it passes the lint", name)
+		}
 	}
 }

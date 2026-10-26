@@ -111,6 +111,14 @@ func run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 			return rep, fmt.Errorf("%s: b: %w", p.Name, err)
 		}
 		bodyHash := map[string]string{"A": contentHash(p.A.Body), "B": contentHash(p.B.Body)}
+		// The bundle version covers the helpers, so a root served with other helper code is not the catalog's function
+		// even when its own body is.
+		bundleVer := map[string]string{}
+		for name, tw := range map[string]Twin{"A": p.A, "B": p.B} {
+			if bundleVer[name], err = Version(pairs, tw); err != nil {
+				return rep, fmt.Errorf("%s: %s: %w", p.Name, name, err)
+			}
+		}
 		v, m := gate.TypeGate(p.A.Contract, p.B.Contract)
 		if v != "pass" {
 			return rep, fmt.Errorf("%s: type gate a to b: %s", p.Name, v)
@@ -148,10 +156,14 @@ func run(ctx context.Context, eng *gate.Engine, pairs []Pair) (Report, error) {
 				} else if out.Rendering == nil || contentHash([]byte(out.Rendering.Body)) != bodyHash[gotTwin] {
 					// The twin's key served with a body that is not the twin's: not the function the catalog holds.
 					got, gotTwin = got+":other-body", ""
+				} else if out.BundleVersion != bundleVer[gotTwin] {
+					// The twin's body with helpers that are not the twin's.
+					got, gotTwin = got+":other-bundle", ""
 				}
-				// Another key serving the expected twin's exact body is the expected code (Task 9 ruling).
+				// Another key serving the expected twin's exact bundle (body and helpers) is the expected code (Task 9
+				// ruling).
 				aliased = rq.expect != "" && gotTwin != rq.expect && out.Rendering != nil &&
-					contentHash([]byte(out.Rendering.Body)) == bodyHash[rq.expect]
+					contentHash([]byte(out.Rendering.Body)) == bodyHash[rq.expect] && out.BundleVersion == bundleVer[rq.expect]
 			}
 			l := Line{Pair: p.Name, N: n, Expected: "miss:ambiguous", Got: got}
 			if rq.expect != "" {

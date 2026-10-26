@@ -197,10 +197,14 @@ func runAdversarial(ctx context.Context, o adversarialOpts, deps adversarialDeps
 		if err != nil {
 			return fail(fmt.Errorf("store %s: %w", tw.Name, err))
 		}
-		if r, err := st.VerifiedBody(ctx, key.Hash, "go"); err == nil {
-			if stored, err := bundleVersionOfPins(r.ContentHash, r.Helpers); err != nil || stored != version {
-				return fail(fmt.Errorf("store %s: the stored bundle version is not the catalog's", tw.Name))
-			}
+		// The pins the roots are declared with are the catalog's versions: the stored rendering must exist and have the
+		// bundle version the catalog computes for the twin.
+		r, err := st.VerifiedBody(ctx, key.Hash, "go")
+		if err != nil {
+			return fail(fmt.Errorf("store %s: the stored bundle version is not the catalog's (no served rendering to read it from)", tw.Name))
+		}
+		if stored, err := bundleVersionOfPins(r.ContentHash, r.Helpers); err != nil || stored != version {
+			return fail(fmt.Errorf("store %s: the stored bundle version is not the catalog's", tw.Name))
 		}
 		keys[tw.Name], versions[tw.Name] = key, version
 	}

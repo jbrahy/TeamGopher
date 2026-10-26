@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -100,9 +102,9 @@ func TestAdversarialCLIBadDirBeforeDB(t *testing.T) {
 	}
 }
 
-// fakeAdversarialDeps has no embedder, a store that only records the contract (a real write into the schema) and
-// counts calls, and a runner that is never reached because nothing is served. The real sandbox and embedder are not
-// available locally; the box run is Task 14.
+// fakeAdversarialDeps has no embedder, a store that writes what a real one would (the function, its suite and a
+// verified rendering pinned to its declared helpers, without running anything) and counts calls, and a runner that
+// fails every run. The real sandbox and embedder are not available locally; the box run is Task 14.
 func fakeAdversarialDeps(t *testing.T, stores *int) adversarialDeps {
 	t.Helper()
 	return adversarialDeps{
@@ -112,15 +114,50 @@ func fakeAdversarialDeps(t *testing.T, stores *int) adversarialDeps {
 			if stores != nil {
 				*stores++
 			}
-			k, _, err := st.Put(ctx, in.Contract)
-			if err != nil {
-				return server.StoreResult{}, err
-			}
-			return server.StoreResult{Key: k.String(), Status: "verified", Served: true}, nil
+			return fakeStore(ctx, st, in, nil)
 		},
 		runner:          failRunner{},
 		vectorExtension: catalog.VectorExtensionSchema,
 	}
+}
+
+// fakeStore writes the function, its suite and a verified Go rendering of in.Body whose helper pins are in.Helpers
+// (the helper's rendering version and content hash read from the catalog); mod, when set, may change the pins first.
+func fakeStore(ctx context.Context, st *catalog.Store, in server.StoreInput, mod func([]catalog.HelperPin)) (server.StoreResult, error) {
+	k, _, err := st.Put(ctx, in.Contract)
+	if err != nil {
+		return server.StoreResult{}, err
+	}
+	if err := st.PutVectors(ctx, k.Hash, in.Vectors); err != nil {
+		return server.StoreResult{}, err
+	}
+	var pins []catalog.HelperPin
+	for _, ref := range in.Helpers {
+		hash := ref.Burrow[strings.LastIndexByte(ref.Burrow, '@')+1:]
+		hr, err := st.VerifiedBody(ctx, hash, "go")
+		if err != nil {
+			return server.StoreResult{}, err
+		}
+		pins = append(pins, catalog.HelperPin{Hash: hash, Version: hr.Version, ContentHash: hr.ContentHash, BundleVersion: ref.Pin})
+	}
+	if mod != nil {
+		mod(pins)
+	}
+	stored, err := st.Vectors(ctx, k.Hash)
+	if err != nil {
+		return server.StoreResult{}, err
+	}
+	sj, err := json.Marshal(stored)
+	if err != nil {
+		return server.StoreResult{}, err
+	}
+	now := time.Now().UTC()
+	sum := sha256.Sum256(in.Body)
+	if _, err := st.PutRendering(ctx, catalog.Rendering{IntentHash: k.Hash, Lang: "go", Body: string(in.Body),
+		BehaviorHash: hex.EncodeToString(sum[:]), Status: "verified", VerifiedAt: &now, SuiteJSON: sj, Helpers: pins}); err != nil {
+		return server.StoreResult{}, err
+	}
+	return server.StoreResult{Key: k.String(), Status: "verified", Served: true}, nil
 }
 
 type failRunner struct{}
@@ -216,7 +253,7 @@ func TestAdversarialCLISchemaDropped(t *testing.T) {
 	created := recordSchemas(&deps)
 	var out, errb bytes.Buffer
 	code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
-	// The fakes serve nothing, so every lookup is no_candidate: requests 3, 4 and 6 are unproven and the exit is 1.
+	// The runner fails every run, so every lookup is all_failed: requests 3, 4 and 6 are unproven and the exit is 1.
 	if code != 1 || errb.Len() != 0 {
 		t.Fatalf("code %d stderr %q", code, errb.String())
 	}
@@ -228,7 +265,7 @@ func TestAdversarialCLISchemaDropped(t *testing.T) {
 	if len(lines) != 6*len(pairs)+1 || !strings.HasPrefix(lines[len(lines)-1], wantTotals) {
 		t.Fatalf("output %q", out.String())
 	}
-	if lines[0] != "base62-vs-base64url #1 expected=hit:A got=miss:no_candidate MISS" {
+	if lines[0] != "base62-vs-base64url #1 expected=hit:A got=miss:all_failed MISS" {
 		t.Fatalf("first line %q", lines[0])
 	}
 	if len(*created) != 1 || schemaExists(t, admin, (*created)[0]) {
@@ -295,11 +332,7 @@ func TestAdversarialCLIStoresHelpersFirst(t *testing.T) {
 	deps := fakeAdversarialDeps(t, nil)
 	deps.store = func(ctx context.Context, st *catalog.Store, _ catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
 		calls = append(calls, call{in.Contract.Object, strings.Join(in.Contract.Traits, "|"), in.Helpers})
-		k, _, err := st.Put(ctx, in.Contract)
-		if err != nil {
-			return server.StoreResult{}, err
-		}
-		return server.StoreResult{Key: k.String(), Status: "verified", Served: true}, nil
+		return fakeStore(ctx, st, in, nil)
 	}
 	var out, errb bytes.Buffer
 	runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
@@ -342,6 +375,32 @@ func TestAdversarialCLIStoresHelpersFirst(t *testing.T) {
 	for i, c := range calls {
 		if len(c.helpers) > 0 && c.object != bp.A.Contract.Object {
 			t.Errorf("store %d (%s) declares helpers", i, c.object)
+		}
+	}
+}
+
+// A store that says it served a twin but left nothing in the catalog, or left a bundle pinned at the wrong version, is
+// an error: the pins the roots are declared with must be the ones the stored helpers have.
+func TestAdversarialCLIChecksStoredBundleVersion(t *testing.T) {
+	adminPool(t)
+	for name, store := range map[string]func(ctx context.Context, st *catalog.Store, e catalog.Embedder, in server.StoreInput) (server.StoreResult, error){
+		"nothing stored": func(_ context.Context, _ *catalog.Store, _ catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
+			return server.StoreResult{Key: "x", Status: "verified", Served: true}, nil
+		},
+		"wrong helper pin": func(ctx context.Context, st *catalog.Store, _ catalog.Embedder, in server.StoreInput) (server.StoreResult, error) {
+			return fakeStore(ctx, st, in, func(pins []catalog.HelperPin) {
+				for i := range pins {
+					pins[i].BundleVersion = "bv1-" + strings.Repeat("7", 64)
+				}
+			})
+		},
+	} {
+		deps := fakeAdversarialDeps(t, nil)
+		deps.store = store
+		var out, errb bytes.Buffer
+		code := runAdversarial(context.Background(), adversarialOpts{dir: adversarialDir}, deps, &out, &errb)
+		if code != 2 || !strings.Contains(errb.String(), "stored bundle version is not the catalog's") || out.Len() != 0 {
+			t.Errorf("%s: code %d out %q stderr %q", name, code, out.String(), errb.String())
 		}
 	}
 }
