@@ -2,6 +2,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin"
+	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
@@ -368,6 +370,13 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 	}
 	var opt verify.Options
 	var bundle resolvedBundle
+	if len(in.Helpers) == 0 && lang == langs.Default && bytes.Contains(body, []byte("burrowfn")) {
+		// No helpers are declared, so the body may import none; refuse before anything is written. Only a body that
+		// mentions burrowfn is parsed here, so every other body takes the 4g path unchanged.
+		if _, err := gocode.CheckHelperImports(body, nil); err != nil {
+			return StoreResult{}, fmt.Errorf("%w: body: %w", ErrInvalid, err)
+		}
+	}
 	if len(in.Helpers) > 0 {
 		if lang != langs.Default {
 			return StoreResult{}, fmt.Errorf("%w: helpers require lang %q", ErrInvalid, langs.Default)
@@ -451,6 +460,7 @@ func (s *Service) Store(ctx context.Context, in StoreInput) (StoreResult, error)
 		}
 		return res, nil
 	case errors.Is(err, catalog.ErrHelperCycle):
+		// defense in depth: resolveHelpers checks first, so this is a cycle that appeared since
 		return StoreResult{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	case errors.Is(err, plugin.ErrContract):
 		return StoreResult{}, fmt.Errorf("%w: contract: %w", ErrInvalid, err)

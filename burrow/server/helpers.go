@@ -95,7 +95,7 @@ func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, b
 	closures := make(map[string][]catalog.ClosureRow, len(refs))
 	add := func(f *fn) error {
 		if old := fns[f.hash]; old != nil {
-			if old.version != f.version || old.pin != "" && f.pin != "" && old.pin != f.pin {
+			if old.version != f.version {
 				return invalidHelpers("helper version conflict: %s is pinned at two versions", short(f.hash))
 			}
 			old.direct = old.direct || f.direct
@@ -113,6 +113,7 @@ func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, b
 	}
 	sort.Slice(order, func(a, b int) bool { return hashes[order[a]] < hashes[order[b]] })
 	served := map[string]catalog.Rendering{}
+	treePin := map[string]map[string]string{} // direct hash -> child hash -> the bundle version an edge in its tree stores
 	for _, i := range order {
 		h := hashes[i]
 		r, err := s.Catalog.VerifiedBody(ctx, h, langs.Default)
@@ -126,11 +127,23 @@ func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, b
 		if err != nil {
 			return resolvedBundle{}, fmt.Errorf("store load helper contract: %w", err)
 		}
+		if key, err := c.Key(); err != nil || gate.BundleID(key) != refs[i].Burrow {
+			return resolvedBundle{}, invalidHelpers("helpers[%d].burrow is malformed", i)
+		}
 		rows, err := s.Catalog.ClosureOf(ctx, h, r.Version)
 		if err != nil {
 			return resolvedBundle{}, fmt.Errorf("store load helper closure: %w", err)
 		}
 		served[h], closures[h] = r, rows
+		treePin[h] = map[string]string{}
+		for _, p := range r.Helpers {
+			treePin[h][p.Hash] = p.BundleVersion
+		}
+		for _, row := range rows {
+			for _, p := range row.Pins {
+				treePin[h][p.Hash] = p.BundleVersion
+			}
+		}
 		if err := add(&fn{hash: h, body: r.Body, contentHash: r.ContentHash, behaviorHash: r.BehaviorHash, contract: c,
 			version: r.Version, pins: r.Helpers, direct: true, pin: refs[i].Pin, servable: true}); err != nil {
 			return resolvedBundle{}, err
@@ -156,13 +169,16 @@ func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, b
 	}
 
 	// Each pin must be the helper's served bundle version, computed over the helper's own stored closure.
-	build := func(rows []catalog.ClosureRow, direct map[string]bool) []gate.Helper {
+	build := func(rows []catalog.ClosureRow, direct map[string]bool, edges map[string]string) []gate.Helper {
 		out := make([]gate.Helper, 0, len(rows))
 		for _, row := range rows {
 			f := fns[row.Hash]
 			h := gate.Helper{Key: contract.IntentKey{Path: contract.IntentPath(f.contract.Verb, f.contract.Object), Hash: f.hash},
 				Contract: f.contract, Version: f.version, Body: f.body, ContentHash: f.contentHash, BehaviorHash: f.behaviorHash,
 				Pin: f.pin, Direct: direct[f.hash]}
+			if p, ok := edges[f.hash]; ok {
+				h.Pin = p
+			}
 			for _, p := range f.pins {
 				h.Requires = append(h.Requires, p.Hash)
 			}
@@ -179,9 +195,10 @@ func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, b
 			own = append(own, p.Hash)
 			directOfH[p.Hash] = true
 		}
-		v, err := gate.CheckClosure(h, r.Body, r.ContentHash, own, build(closures[h], directOfH))
+		v, err := gate.CheckClosure(h, r.Body, r.ContentHash, own, build(closures[h], directOfH, treePin[h]))
 		if err != nil {
-			return resolvedBundle{}, invalidHelpers("helper %s: %s", short(h), err)
+			// the stored closure does not hold together: catalog corruption, not a request fault
+			return resolvedBundle{}, fmt.Errorf("store helper %s: %w: %v", short(h), gate.ErrCorruptRendering, err)
 		}
 		if v != refs[i].Pin {
 			return resolvedBundle{}, stale(h)
@@ -204,7 +221,7 @@ func (s *Service) resolveHelpers(ctx context.Context, root contract.IntentKey, b
 	}
 	sortedDirect := append([]string(nil), hashes...)
 	sort.Strings(sortedDirect)
-	helpers := build(union, directSet)
+	helpers := build(union, directSet, nil)
 	version, err := gate.CheckClosure(root.Hash, string(body), sha256Hex(body), sortedDirect, helpers)
 	if err != nil {
 		return resolvedBundle{}, invalidHelpers("%s", err)

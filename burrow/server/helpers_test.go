@@ -379,7 +379,7 @@ func TestStoreBundleReuseNeedsSamePins(t *testing.T) {
 	in := e.input()
 	in.Helpers = nil
 	_, err = e.svc.Store(ctx, in)
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "declare it in helpers") {
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "not declared in helpers") {
 		t.Fatalf("body without helpers: %v", err)
 	}
 	if n := rows(t, e.pool, `select count(*) from renderings where intent_hash = $1`, e.rootKey.Hash); n != 1 {
@@ -434,4 +434,246 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// fnWritten counts the functions rows for c.
+func fnWritten(t *testing.T, e *bundleEnv, c contract.Contract) int {
+	t.Helper()
+	k, err := c.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows(t, e.pool, `select count(*) from functions where intent_hash = $1`, k.Hash)
+}
+
+func TestStoreUndeclaredHelperNoHelpersField(t *testing.T) {
+	e := newBundleEnv(t)
+	c := e.rootC
+	c.Object = "String.BrandNew"
+	for name, imp := range map[string]string{
+		"helper import": "burrowfn/h/" + e.helperKey.Hash, "other burrowfn": "burrowfn/x",
+	} {
+		in := e.input()
+		in.Contract, in.Helpers = c, nil
+		in.Body = []byte("package main\n\nimport h \"" + imp + "\"\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n")
+		_, err := e.svc.Store(context.Background(), in)
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+		if n := fnWritten(t, e, c); n != 0 {
+			t.Errorf("%s: %d functions rows written before the lint", name, n)
+		}
+	}
+}
+
+func TestStoreHelpersStalePinInDiamond409(t *testing.T) {
+	e := newBundleEnv(t)
+	xHash, xPin, xID := putFn(t, e.st, "String.DiamondX", "package main // x\n")
+	yHash, yPin, yID := putFn(t, e.st, "String.DiamondY", "package main // y\n", xPin)
+	in := e.input()
+	in.Body = []byte(importing(xHash, yHash))
+	stale := []byte(xPin.BundleVersion)
+	if stale[len(stale)-1] == '0' {
+		stale[len(stale)-1] = '1'
+	} else {
+		stale[len(stale)-1] = '0'
+	}
+	in.Helpers = []HelperRef{{Burrow: xID, Pin: string(stale)}, {Burrow: yID, Pin: yPin.BundleVersion}}
+	_, err := e.svc.Store(context.Background(), in)
+	if !errors.Is(err, ErrHelperPinStale) || errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want the 409 class", err)
+	}
+	e.nothingWritten(t, "stale diamond")
+}
+
+func TestStoreHelpersWrongIDPath(t *testing.T) {
+	e := newBundleEnv(t)
+	in := e.input()
+	in.Helpers = []HelperRef{{Burrow: "string/fake/path@" + e.helperKey.Hash, Pin: e.helperPin}}
+	_, err := e.svc.Store(context.Background(), in)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "helpers[0].burrow is malformed") {
+		t.Fatalf("err = %v", err)
+	}
+	e.nothingWritten(t, "wrong path")
+}
+
+func TestStoreHelpersCorruptClosure500(t *testing.T) {
+	for name, corrupt := range map[string]func(t *testing.T, e *bundleEnv, cHash string){
+		"body": func(t *testing.T, e *bundleEnv, cHash string) {
+			if _, err := e.pool.Exec(context.Background(), `update renderings set body = 'package main // tampered' where intent_hash = $1`, cHash); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"edge bundle version": func(t *testing.T, e *bundleEnv, cHash string) {
+			if _, err := e.pool.Exec(context.Background(), `update rendering_helpers set helper_bundle_version = $2 where helper_hash = $1`,
+				cHash, "bv1-"+strings.Repeat("7", 64)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		e := newBundleEnv(t)
+		cHash, cPin, _ := putFn(t, e.st, "String.DeepC", "package main // c\n")
+		bHash, bPin, _ := putFn(t, e.st, "String.DeepB", "package main // b\n", cPin)
+		aHash, aPin, aID := putFn(t, e.st, "String.DeepA", "package main // a\n", bPin)
+		_ = bHash
+		corrupt(t, e, cHash)
+		in := e.input()
+		in.Body = []byte(importing(aHash))
+		in.Helpers = []HelperRef{{Burrow: aID, Pin: aPin.BundleVersion}}
+		_, err := e.svc.Store(context.Background(), in)
+		if !errors.Is(err, gate.ErrCorruptRendering) || errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrCorruptRendering and not ErrInvalid", name, err)
+		}
+		e.nothingWritten(t, name)
+	}
+}
+
+func TestStoreHelpersPinNotServedKinds(t *testing.T) {
+	e := newBundleEnv(t)
+	ctx := context.Background()
+	suite := vector.Suite{{Name: "v", Category: "happy", Input: rawList(`"x"`), Expect: vector.Expect{Output: rawList(`"x"`)}}}
+	mk := func(object string) (contract.Contract, string) {
+		c := contract.Contract{Verb: "Convert", Object: object, Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"string"}}
+		k, _, err := e.st.Put(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, k.Hash
+	}
+	put := func(h, body, status string, verifiedAt *time.Time, suiteJSON []byte) {
+		t.Helper()
+		if _, err := e.st.PutRendering(ctx, catalog.Rendering{IntentHash: h, Lang: "go", Body: body, BehaviorHash: strings.Repeat("a", 64),
+			Status: status, VerifiedAt: verifiedAt, SuiteJSON: suiteJSON}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	cases := map[string]func() (string, string){
+		"candidate": func() (string, string) {
+			_, h := mk("String.PinCandidate")
+			if err := e.st.PutVectors(ctx, h, suite); err != nil {
+				t.Fatal(err)
+			}
+			put(h, "package main // cand\n", "candidate", nil, nil)
+			return h, "package main // cand\n"
+		},
+		"retired": func() (string, string) {
+			h, _, _ := putFn(t, e.st, "String.PinRetired", "package main // ret\n")
+			if _, err := e.pool.Exec(ctx, `update renderings set status = 'retired' where intent_hash = $1`, h); err != nil {
+				t.Fatal(err)
+			}
+			return h, "package main // ret\n"
+		},
+		"unconfirmed suite": func() (string, string) {
+			_, h := mk("String.PinUnconfirmed")
+			if _, err := e.st.PutModelVectors(ctx, h, suite, "m"); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := e.st.Vectors(ctx, h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(h, "package main // unc\n", "verified", &now, mustJSON(t, stored))
+			return h, "package main // unc\n"
+		},
+		"superseded": func() (string, string) {
+			h, _, _ := putFn(t, e.st, "String.PinSuperseded", "package main // first\n")
+			stored, err := e.st.Vectors(ctx, h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(h, "package main // second\n", "verified", &now, mustJSON(t, stored))
+			return h, "package main // second\n"
+		},
+	}
+	for name, mkHelper := range cases {
+		h, body := mkHelper()
+		bv, err := gate.BundleVersion(sha(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hc, err := e.st.Get(ctx, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := hc.Key()
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := e.input()
+		in.Body = []byte(importing(h))
+		in.Helpers = []HelperRef{{Burrow: gate.BundleID(k), Pin: bv}}
+		_, err = e.svc.Store(ctx, in)
+		if !errors.Is(err, ErrHelperPinStale) || errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want the 409 class", name, err)
+		}
+		e.nothingWritten(t, name)
+	}
+}
+
+func TestStoreHelpersClosureCaps400(t *testing.T) {
+	e := newBundleEnv(t)
+	// 17 functions: top pins 8 leaves, top2 pins 7 others, and the root pins both
+	leaf := func(i int) catalog.HelperPin {
+		_, p, _ := putFn(t, e.st, "String.Leaf"+string(rune('A'+i)), "package main // leaf "+string(rune('a'+i))+"\n")
+		return p
+	}
+	var l1, l2 []catalog.HelperPin
+	for i := 0; i < 8; i++ {
+		l1 = append(l1, leaf(i))
+	}
+	for i := 8; i < 15; i++ {
+		l2 = append(l2, leaf(i))
+	}
+	topHash, topPin, topID := putFn(t, e.st, "String.TopOne", "package main // top\n", l1...)
+	top2Hash, top2Pin, top2ID := putFn(t, e.st, "String.TopTwo", "package main // top2\n", l2...)
+	in := e.input()
+	in.Body = []byte(importing(topHash, top2Hash))
+	in.Helpers = []HelperRef{{Burrow: topID, Pin: topPin.BundleVersion}, {Burrow: top2ID, Pin: top2Pin.BundleVersion}}
+	_, err := e.svc.Store(context.Background(), in)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "more than 16") {
+		t.Fatalf("17 functions: %v", err)
+	}
+	e.nothingWritten(t, "17 functions")
+}
+
+func TestStoreHelpersBodyBytesCap400(t *testing.T) {
+	e := newBundleEnv(t)
+	var hashes []string
+	var refs []HelperRef
+	for i := 0; i < 3; i++ {
+		body := "package main // " + strings.Repeat("x", 700<<10) + string(rune('a'+i)) + "\n"
+		h, p, id := putFn(t, e.st, "String.Big"+string(rune('A'+i)), body)
+		hashes, refs = append(hashes, h), append(refs, HelperRef{Burrow: id, Pin: p.BundleVersion})
+	}
+	in := e.input()
+	in.Body = []byte(importing(hashes...))
+	in.Helpers = refs
+	_, err := e.svc.Store(context.Background(), in)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "2 MiB") {
+		t.Fatalf("err = %v", err)
+	}
+	e.nothingWritten(t, "2 MiB")
+}
+
+// A cycle that appears between the read-only pre-check and the write is caught by PutRendering's transaction.
+func TestStoreHelpersCycleInTransaction400(t *testing.T) {
+	e := newBundleEnv(t)
+	ctx := context.Background()
+	_, rootPin, _ := putFnC(t, e.st, e.rootC, e.rootSuite, "package main // v1\n")
+	inner := e.svc.verifyFn
+	e.svc.verifyFn = func(ctx context.Context, st *catalog.Store, r sandbox.Runner, l plugin.Language, hash string, body []byte, opt verify.Options) (verify.Outcome, error) {
+		// a candidate of the helper that pins the root closes the loop
+		now := time.Now().UTC()
+		_ = now
+		if _, err := e.st.PutRendering(ctx, catalog.Rendering{IntentHash: e.helperKey.Hash, Lang: "go", Body: "package main // closes the loop\n",
+			BehaviorHash: strings.Repeat("a", 64), Status: "candidate", Helpers: []catalog.HelperPin{rootPin}}); err != nil {
+			t.Error(err)
+		}
+		return inner(ctx, st, r, l, hash, body, opt)
+	}
+	_, err := e.svc.Store(ctx, e.input())
+	if !errors.Is(err, ErrInvalid) || !errors.Is(err, catalog.ErrHelperCycle) {
+		t.Fatalf("err = %v, want a 400 wrapping ErrHelperCycle", err)
+	}
 }
