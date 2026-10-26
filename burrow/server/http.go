@@ -654,43 +654,12 @@ func loadProvenance(w http.ResponseWriter, raw json.RawMessage) (*catalog.Proven
 // cap of objects with exactly the string fields burrow and pin, names exact and each once. It writes a 400 and returns
 // false on any problem. What the ids and pins mean is the service's to check.
 func loadHelpers(w http.ResponseWriter, raw json.RawMessage) ([]HelperRef, bool) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, true
-	}
-	var entries []json.RawMessage
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		writeInvalid(w, "helpers must be an array of objects with burrow and pin")
+	refs, err := ParseHelpers(raw)
+	if err != nil {
+		writeInvalid(w, err.Error())
 		return nil, false
 	}
-	if len(entries) > gate.MaxDirectHelpers {
-		writeInvalid(w, fmt.Sprintf("helpers has more than %d entries", gate.MaxDirectHelpers))
-		return nil, false
-	}
-	var out []HelperRef
-	for i, e := range entries {
-		var f map[string]json.RawMessage
-		if err := json.Unmarshal(e, &f); err != nil || f == nil {
-			writeInvalid(w, fmt.Sprintf("helpers[%d] must be an object with burrow and pin", i))
-			return nil, false
-		}
-		if err := checkTopKeys(e, []string{"burrow", "pin"}); err != nil {
-			writeInvalid(w, fmt.Sprintf("helpers[%d]: %v", i, err))
-			return nil, false
-		}
-		var ref HelperRef
-		for _, fld := range []struct {
-			name string
-			dst  *string
-		}{{"burrow", &ref.Burrow}, {"pin", &ref.Pin}} {
-			v, ok := f[fld.name]
-			if !ok || json.Unmarshal(v, fld.dst) != nil {
-				writeInvalid(w, fmt.Sprintf("helpers[%d].%s is malformed", i, fld.name))
-				return nil, false
-			}
-		}
-		out = append(out, ref)
-	}
-	return out, true
+	return refs, true
 }
 
 type failureJSON struct {

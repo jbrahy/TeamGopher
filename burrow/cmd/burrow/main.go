@@ -17,6 +17,7 @@ import (
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
+	"github.com/TeamGopher/burrow/server"
 	"github.com/TeamGopher/burrow/vector"
 	"github.com/TeamGopher/burrow/verify"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,7 +34,8 @@ const usage = `usage: burrow <command>
   vectors [--replace] <key> <vectors.json>
   vectors --show <key>
   vectors --confirm <key> <suite sha256>
-  verify [--lang L] <key> <body>
+  verify [--lang L] [--helpers <helpers.json>] <key> <body>
+  bundle <key>   (exit 4: no served go rendering)
   get <key> <lang>
   build <key> <lang> | --sweep   (--sweep fails cli rows of both build and generate)
   embed <key | --all>
@@ -153,16 +155,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return vectorsOutput(ctx, pool, rest[0], rest[1], replace)
 		})
 	case "verify":
-		lang, rest := langs.Default, args[1:]
-		if args[1] == "--lang" {
-			lang, rest = args[2], args[3:]
-		}
-		if _, lerr := langs.Get(lang); lerr != nil {
+		o, _ := parseVerifyArgs(args[1:])
+		if _, lerr := langs.Get(o.lang); lerr != nil {
 			err = lerr
 			break
 		}
+		var helpers []server.HelperRef
+		if o.helpers != "" {
+			if o.lang != langs.Default {
+				err = errors.New("helpers require lang go")
+				break
+			}
+			if helpers, err = readHelpersFile(o.helpers); err != nil {
+				break
+			}
+		}
 		out, err = withPoolTimeout(verifyTimeout, func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-			return verifyOutput(ctx, pool, rest[0], rest[1], lang)
+			return verifyOutput(ctx, pool, o.key, o.body, o.lang, helpers)
+		})
+	case "bundle":
+		out, err = withPool(func(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+			return bundleOutput(ctx, catalog.NewStore(pool), args[1])
 		})
 	case "get":
 		if _, lerr := langs.Get(args[2]); lerr != nil {
@@ -238,10 +251,10 @@ func validArgs(args []string) bool {
 		}
 		return false
 	case "verify":
-		if len(args) > 1 && args[1] == "--lang" {
-			return len(args) == 5 && args[2] != ""
-		}
-		return len(args) == 3
+		_, ok := parseVerifyArgs(args[1:])
+		return ok
+	case "bundle":
+		return len(args) == 2 && args[1] != "" && !strings.HasPrefix(args[1], "-")
 	case "get":
 		return len(args) == 3
 	case "build":
@@ -400,9 +413,55 @@ func vectorsOutput(ctx context.Context, pool *pgxpool.Pool, ref, path string, re
 	return "stored " + key.String() + "\n", nil
 }
 
+type verifyOpts struct{ lang, helpers, key, body string }
+
+// parseVerifyArgs parses "[--lang L] [--helpers <file>] <key> <body>": each flag at most once with a non-empty value,
+// before the two positional arguments.
+func parseVerifyArgs(args []string) (verifyOpts, bool) {
+	o := verifyOpts{lang: langs.Default}
+	seen := map[string]bool{}
+	i := 0
+	for ; i < len(args) && strings.HasPrefix(args[i], "--"); i += 2 {
+		a := args[i]
+		if (a != "--lang" && a != "--helpers") || seen[a] || i+1 == len(args) || args[i+1] == "" {
+			return o, false
+		}
+		seen[a] = true
+		if a == "--lang" {
+			o.lang = args[i+1]
+		} else {
+			o.helpers = args[i+1]
+		}
+	}
+	if len(args)-i != 2 {
+		return o, false
+	}
+	o.key, o.body = args[i], args[i+1]
+	return o, true
+}
+
+// readHelpersFile reads a helpers file: a JSON array of {"burrow":...,"pin":...}, parsed as the store request's
+// field is. An empty array is refused, since the flag exists to declare helpers.
+func readHelpersFile(path string) ([]server.HelperRef, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := server.ParseHelpers(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(refs) == 0 {
+		return nil, errors.New("helpers file lists no helpers")
+	}
+	return refs, nil
+}
+
 // verifyOutput verifies the body in path as the lang rendering of ref. A
-// non-Go body must reproduce the behavior of the verified Go rendering.
-func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang string) (string, error) {
+// non-Go body must reproduce the behavior of the verified Go rendering. With helpers the body is checked and built
+// as a bundle exactly as a store with helpers would (through server.Service), and the output ends with the bundle
+// version.
+func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang string, helpers []server.HelperRef) (string, error) {
 	l, err := langs.Get(lang)
 	if err != nil {
 		return "", err
@@ -430,6 +489,15 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang strin
 		}
 		opt.ExpectBehavior = r.BehaviorHash
 	}
+	bundleVersion := ""
+	if len(helpers) > 0 {
+		var hopt verify.Options
+		hopt, bundleVersion, err = server.New(st, nil, nil, sandbox.Runner{}).HelperOptions(ctx, key, body, helpers)
+		if err != nil {
+			return "", err
+		}
+		opt.Helpers, opt.Pins = hopt.Helpers, hopt.Pins
+	}
 	res, err := verify.VerifyLang(ctx, st, sandbox.Runner{}, l, key.Hash, body, opt)
 	var failures *verify.Failures
 	if errors.As(err, &failures) || errors.Is(err, verify.ErrBehaviorMismatch) {
@@ -441,7 +509,11 @@ func verifyOutput(ctx context.Context, pool *pgxpool.Pool, ref, path, lang strin
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("verified %s %s v%d behavior %s\n", key.String(), lang, res.Version, res.BehaviorHash[:12]), nil
+	line := fmt.Sprintf("verified %s %s v%d behavior %s\n", key.String(), lang, res.Version, res.BehaviorHash[:12])
+	if bundleVersion != "" {
+		line += "bundle " + bundleVersion + "\n"
+	}
+	return line, nil
 }
 
 func getOutput(ctx context.Context, pool *pgxpool.Pool, ref, lang string) (string, error) {

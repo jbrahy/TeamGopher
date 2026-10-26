@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -14,6 +15,7 @@ import (
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/plugin/langs"
+	"github.com/TeamGopher/burrow/verify"
 )
 
 // ErrHelperPinStale marks a store whose helper pin is not the served bundle version of that helper. Callers map it to
@@ -310,4 +312,52 @@ func (s *Service) renderingInfo(ctx context.Context, r catalog.Rendering) (*Rend
 		return nil, err
 	}
 	return info, nil
+}
+
+// ParseHelpers parses a helpers array as a store request carries it: absent, null and [] are no helpers; otherwise at
+// most the closure's direct cap of objects with exactly the string fields burrow and pin, names exact and each once.
+// What the ids and pins mean is resolveHelpers' to check.
+func ParseHelpers(raw []byte) ([]HelperRef, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return nil, errors.New("helpers must be an array of objects with burrow and pin")
+	}
+	if len(entries) > gate.MaxDirectHelpers {
+		return nil, fmt.Errorf("helpers has more than %d entries", gate.MaxDirectHelpers)
+	}
+	var out []HelperRef
+	for i, e := range entries {
+		var f map[string]json.RawMessage
+		if err := json.Unmarshal(e, &f); err != nil || f == nil {
+			return nil, fmt.Errorf("helpers[%d] must be an object with burrow and pin", i)
+		}
+		if err := checkTopKeys(e, []string{"burrow", "pin"}); err != nil {
+			return nil, fmt.Errorf("helpers[%d]: %v", i, err)
+		}
+		var ref HelperRef
+		for _, fld := range []struct {
+			name string
+			dst  *string
+		}{{"burrow", &ref.Burrow}, {"pin", &ref.Pin}} {
+			v, ok := f[fld.name]
+			if !ok || json.Unmarshal(v, fld.dst) != nil {
+				return nil, fmt.Errorf("helpers[%d].%s is malformed", i, fld.name)
+			}
+		}
+		out = append(out, ref)
+	}
+	return out, nil
+}
+
+// HelperOptions resolves refs for a Go body of the function root exactly as Store does (all read-only) and returns
+// the verify options that build and store the bundle, with the bundle version the stored rendering will have.
+func (s *Service) HelperOptions(ctx context.Context, root contract.IntentKey, body []byte, refs []HelperRef) (verify.Options, string, error) {
+	b, err := s.resolveHelpers(ctx, root, body, refs)
+	if err != nil {
+		return verify.Options{}, "", err
+	}
+	return verify.Options{Helpers: b.Sources, Pins: b.Pins}, b.Version, nil
 }

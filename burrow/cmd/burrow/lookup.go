@@ -359,7 +359,8 @@ func legacyText(res server.LookupResult) string {
 	return fmt.Sprintf("exact %s v%d\n", res.Key, res.Rendering.Version)
 }
 
-// gateText is the gate answer: the hit or miss line, one line per candidate and the cross-check line when there is one.
+// gateText is the gate answer: the hit or miss line, for a hit with helpers a "helpers <n> <bundle version>" line (n
+// counts every function of the closure), one line per candidate and the cross-check line when there is one.
 func gateText(res server.GateResult) string {
 	var b strings.Builder
 	o, tr := res.Outcome, res.Outcome.Trail
@@ -369,6 +370,9 @@ func gateText(res server.GateResult) string {
 			rule = *tr.Verdict.Rule
 		}
 		fmt.Fprintf(&b, "hit %s %s rule=%s\n", res.Key, o.BundleVersion, rule)
+		if o.Rendering != nil && len(o.Rendering.Helpers) > 0 {
+			fmt.Fprintf(&b, "helpers %d %s\n", len(o.Rendering.Helpers), o.BundleVersion)
+		}
 	} else {
 		fmt.Fprintf(&b, "miss %s\n", o.Reason)
 	}

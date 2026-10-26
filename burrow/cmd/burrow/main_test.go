@@ -37,7 +37,7 @@ func TestRun(t *testing.T) {
 		{"vectors replace missing arg", []string{"vectors", "--replace", "k"}, 2, "", "  vectors [--replace] <key> <vectors.json>"},
 		{"vectors replace extra arg", []string{"vectors", "--replace", "k", "v.json", "x"}, 2, "", "usage: burrow <command>"},
 		{"vectors four args without flag", []string{"vectors", "k", "v.json", "x"}, 2, "", "usage: burrow <command>"},
-		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify [--lang L] <key> <body>"},
+		{"verify missing arg", []string{"verify", "k"}, 2, "", "  verify [--lang L] [--helpers <helpers.json>] <key> <body>"},
 		{"verify lang three args", []string{"verify", "--lang", "go"}, 2, "", "usage: burrow <command>"},
 		{"verify lang four args", []string{"verify", "--lang", "go", "k"}, 2, "", "usage: burrow <command>"},
 		{"verify lang six args", []string{"verify", "--lang", "go", "k", "b", "x"}, 2, "", "usage: burrow <command>"},
@@ -424,7 +424,7 @@ func TestVerifyLangFlagParsing(t *testing.T) {
 		}
 	}
 	var out, errb bytes.Buffer
-	if code := run([]string{"verify", "--lang", "go", "k"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "  verify [--lang L] <key> <body>") {
+	if code := run([]string{"verify", "--lang", "go", "k"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "  verify [--lang L] [--helpers <helpers.json>] <key> <body>") {
 		t.Fatalf("exit %d stderr %q", code, errb.String())
 	}
 }

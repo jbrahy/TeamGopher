@@ -66,11 +66,14 @@ func (e *canceledError) Error() string {
 func exitCodeFor(err error) int {
 	var ce *canceledError
 	var ue *unconfirmedError
+	var ns *notServedError
 	switch {
 	case errors.As(err, &ce):
 		return 130
 	case errors.As(err, &ue):
 		return exitUnconfirmed
+	case errors.As(err, &ns):
+		return exitMiss
 	}
 	return 1
 }
