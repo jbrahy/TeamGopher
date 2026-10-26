@@ -7,6 +7,8 @@ package ui
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -106,6 +108,14 @@ func New(cfg Config) (http.Handler, error) {
 	return h, nil
 }
 
+type ctxKey struct{}
+
+// requestID returns the id the handler gave the request.
+func requestID(ctx context.Context) string {
+	id, _ := ctx.Value(ctxKey{}).(string)
+	return id
+}
+
 type discard struct{}
 
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
@@ -118,7 +128,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Referrer-Policy", "no-referrer")
 	hd.Set("X-Frame-Options", "DENY")
 	hd.Set("Cache-Control", "no-store")
-	ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+	var raw [8]byte
+	_, _ = rand.Read(raw[:])
+	id := hex.EncodeToString(raw[:])
+	hd.Set("X-Request-Id", id)
+	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), ctxKey{}, id), requestTimeout)
 	defer cancel()
 	h.mux.ServeHTTP(w, r.WithContext(ctx))
 }
@@ -146,7 +160,7 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, pag
 	email, _ := h.email(r.Context())
 	var buf bytes.Buffer
 	if err := h.pages[page].ExecuteTemplate(&buf, "layout.html", pageData{Title: title, Email: email, D: data}); err != nil {
-		h.log.Printf("web: render %s: %v", page, err)
+		h.log.Printf("web: id=%s render %s: %v", requestID(r.Context()), page, err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -176,13 +190,16 @@ func (h *handler) problem(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, browse.ErrBadRequest):
 		h.fail(w, r, http.StatusBadRequest, strings.TrimPrefix(err.Error(), browse.ErrBadRequest.Error()+": "))
 	default:
-		h.log.Printf("web: %s %s: %v", r.Method, r.URL.Path, err)
-		h.fail(w, r, http.StatusInternalServerError, "internal error")
+		// Never the error text: it can name tables, queries or a connection. It goes to the log with the request id,
+		// and the page gives the id so an operator can find the line.
+		id := requestID(r.Context())
+		h.log.Printf("web: id=%s %s %s: %v", id, r.Method, r.URL.Path, err)
+		h.fail(w, r, http.StatusInternalServerError, "internal error, request id "+id)
 	}
 }
 
 func badParam(name string) error {
-	return fmt.Errorf("%w: %s must be a whole number from 1 to 1000000", browse.ErrBadRequest, name)
+	return fmt.Errorf("%w: %s must be a whole number from 1 to %d", browse.ErrBadRequest, name, browse.MaxPage)
 }
 
 // intParam reads a positive integer query parameter, def when it is absent.
@@ -192,7 +209,7 @@ func intParam(r *http.Request, name string, def int) (int, error) {
 		return def, nil
 	}
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 || n > 1_000_000 {
+	if err != nil || n < 1 || n > browse.MaxPage {
 		return 0, badParam(name)
 	}
 	return n, nil
@@ -285,7 +302,7 @@ func (h *handler) function(w http.ResponseWriter, r *http.Request) {
 		Contract jsonView
 		Vectors  jsonView
 		Limit    int
-	}{d, jsonView{Text: d.Contract, Truncated: len(d.Contract) >= browse.RowCellLimit, Limit: browse.RowCellLimit},
+	}{d, jsonView{Text: d.Contract, Truncated: d.ContractTruncated, Limit: browse.RowCellLimit},
 		jsonView{Text: d.Suite.Vectors, Truncated: d.Suite.VectorsTruncated, Limit: browse.RowCellLimit}, browse.RowCellLimit})
 }
 

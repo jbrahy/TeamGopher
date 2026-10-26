@@ -36,9 +36,12 @@ type TrailPage struct {
 
 // Trails returns page (1 based) of lookup trails, newest first by id, DefaultPageSize rows.
 func (b *Browser) Trails(ctx context.Context, page int) (TrailPage, error) {
-	page, size := clampPage(page, DefaultPageSize)
+	page, size, err := checkPage(page, DefaultPageSize)
+	if err != nil {
+		return TrailPage{}, err
+	}
 	out := TrailPage{Page: page, PageSize: size}
-	err := b.inTx(ctx, func(tx pgx.Tx) error {
+	err = b.inTx(ctx, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select count(*) from lookup_trails`).Scan(&out.Total); err != nil {
 			return fmt.Errorf("count trails: %w", err)
 		}

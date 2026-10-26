@@ -2,10 +2,10 @@ package browse
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -50,14 +50,20 @@ func (b *Browser) Functions(ctx context.Context, search string, page int) (Funct
 	if len(search) > maxSearchLen {
 		return FunctionPage{}, fmt.Errorf("%w: search is longer than %d bytes", ErrBadRequest, maxSearchLen)
 	}
-	page, size := clampPage(page, DefaultPageSize)
+	if !validText(search) {
+		return FunctionPage{}, fmt.Errorf("%w: search is not valid text", ErrBadRequest)
+	}
+	page, size, err := checkPage(page, DefaultPageSize)
+	if err != nil {
+		return FunctionPage{}, err
+	}
 	out := FunctionPage{Search: search, Page: page, PageSize: size}
 	esc := likeEscape(search)
 	const where = ` where $1 = '' or f.intent_path ilike '%' || $2 || '%' escape '\'
 		or f.contract->>'verb' ilike '%' || $2 || '%' escape '\'
 		or f.contract->>'object' ilike '%' || $2 || '%' escape '\'
 		or f.intent_hash::text like lower($2) || '%' escape '\'`
-	err := b.inTx(ctx, func(tx pgx.Tx) error {
+	err = b.inTx(ctx, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select count(*) from functions f`+where, search, esc).Scan(&out.Total); err != nil {
 			return fmt.Errorf("count functions: %w", err)
 		}
@@ -141,18 +147,30 @@ type Node struct {
 
 // FunctionDetail is everything stored about one function.
 type FunctionDetail struct {
-	Key           string
-	Hash          string
-	Path          string
-	Contract      string // the stored JSON
-	CreatedAt     time.Time
-	Embedding     string // "none" or the dimension and model, never the vector
-	Suite         Suite
-	Renderings    []Rendering
-	Tree          []Node
-	TreeTruncated bool
-	PinnedBy      int
+	Key               string
+	Hash              string
+	Path              string
+	Contract          string // the stored JSON, cut at RowCellLimit bytes
+	ContractTruncated bool
+	CreatedAt         time.Time
+	Embedding         string // "none" or the dimension and model, never the vector
+	Suite             Suite
+	Renderings        []Rendering
+	// Tree is what `burrow bundle` prints for the served Go rendering; TreeState says whether there is one, whether
+	// its closure is fully served, and whether the closure fails its integrity check (TreeNote has the reason).
+	Tree      []Node
+	TreeState string
+	TreeNote  string
+	PinnedBy  int
 }
+
+// Tree states.
+const (
+	TreeServed           = "served"             // a served rendering whose closure is served and intact
+	TreeNone             = "none"               // no served Go rendering
+	TreeClosureNotServed = "closure_not_served" // a helper is not served; the tree is shown as stored
+	TreeCorrupt          = "corrupt"            // the closure fails an integrity check
+)
 
 var keySuffixRE = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
@@ -164,7 +182,7 @@ const (
 // FunctionDetail returns the function named by key ("<intent path>@<12 to 64 hex>"), or ErrNotFound.
 func (b *Browser) FunctionDetail(ctx context.Context, key string) (FunctionDetail, error) {
 	at := strings.LastIndexByte(key, '@')
-	if at < 1 || len(key) > 600 || !keySuffixRE.MatchString(key[at+1:]) {
+	if at < 1 || len(key) > 600 || !validText(key) || !keySuffixRE.MatchString(key[at+1:]) {
 		return FunctionDetail{}, ErrNotFound
 	}
 	path, suffix := key[:at], key[at+1:]
@@ -172,7 +190,8 @@ func (b *Browser) FunctionDetail(ctx context.Context, key string) (FunctionDetai
 	err := b.inTx(ctx, func(tx pgx.Tx) error {
 		var dims *int
 		var model *string
-		rows, err := tx.Query(ctx, `select intent_hash::text, intent_path, left(contract::text, $3), created_at, embedding_model, vector_dims(embedding)
+		var contractCut *bool
+		rows, err := tx.Query(ctx, `select intent_hash::text, intent_path, left(contract::text, $3), octet_length(contract::text) > $3, created_at, embedding_model, vector_dims(embedding)
 			from functions where intent_path = $1 and intent_hash::text like $2 || '%' limit 2`, path, suffix, RowCellLimit)
 		if err != nil {
 			return fmt.Errorf("select function: %w", err)
@@ -181,7 +200,7 @@ func (b *Browser) FunctionDetail(ctx context.Context, key string) (FunctionDetai
 		for rows.Next() {
 			n++
 			if n == 1 {
-				if err := rows.Scan(&d.Hash, &d.Path, &d.Contract, &d.CreatedAt, &model, &dims); err != nil {
+				if err := rows.Scan(&d.Hash, &d.Path, &d.Contract, &contractCut, &d.CreatedAt, &model, &dims); err != nil {
 					rows.Close()
 					return fmt.Errorf("scan function: %w", err)
 				}
@@ -194,6 +213,9 @@ func (b *Browser) FunctionDetail(ctx context.Context, key string) (FunctionDetai
 		if n != 1 {
 			return ErrNotFound
 		}
+		var cut bool
+		d.Contract, cut = capText(d.Contract, RowCellLimit)
+		d.ContractTruncated = cut || (contractCut != nil && *contractCut)
 		d.Key = contract.IntentKey{Path: d.Path, Hash: d.Hash}.String()
 		d.Embedding = "none"
 		if dims != nil {
@@ -222,7 +244,7 @@ func loadSuite(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	var proposer, by *string
 	var vectors string
 	var trunc bool
-	err := tx.QueryRow(ctx, `select left(vectors::text, $2), length(vectors::text) > $2, source, proposer, confirmed_at, confirmed_by, created_at
+	err := tx.QueryRow(ctx, `select left(vectors::text, $2), octet_length(vectors::text) > $2, source, proposer, confirmed_at, confirmed_by, created_at
 		from test_vectors where intent_hash = $1`, d.Hash, RowCellLimit).
 		Scan(&vectors, &trunc, &d.Suite.Source, &proposer, &d.Suite.ConfirmedAt, &by, &d.Suite.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -231,7 +253,9 @@ func loadSuite(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	if err != nil {
 		return fmt.Errorf("select suite: %w", err)
 	}
-	d.Suite.Present, d.Suite.Vectors, d.Suite.VectorsTruncated = true, vectors, trunc
+	var cut bool
+	vectors, cut = capText(vectors, RowCellLimit)
+	d.Suite.Present, d.Suite.Vectors, d.Suite.VectorsTruncated = true, vectors, trunc || cut
 	if proposer != nil {
 		d.Suite.Proposer = *proposer
 	}
@@ -277,7 +301,7 @@ func bundleVersion(contentHash string, pins []Pin) string {
 }
 
 func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
-	rows, err := tx.Query(ctx, `select lang, version, left(body, $2), length(body) > $2, status, content_hash::text, behavior_hash::text, verified_at, created_at
+	rows, err := tx.Query(ctx, `select lang, version, left(body, $2), octet_length(body) > $2, status, content_hash::text, behavior_hash::text, verified_at, created_at
 		from renderings where intent_hash = $1 order by lang, version`, d.Hash, RowCellLimit)
 	if err != nil {
 		return fmt.Errorf("select renderings: %w", err)
@@ -288,6 +312,9 @@ func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 			rows.Close()
 			return fmt.Errorf("scan rendering: %w", err)
 		}
+		var cut bool
+		r.Body, cut = capText(r.Body, RowCellLimit)
+		r.BodyTruncated = r.BodyTruncated || cut
 		d.Renderings = append(d.Renderings, r)
 	}
 	rows.Close()
@@ -323,86 +350,168 @@ func loadRenderings(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
 	return nil
 }
 
-// loadTree fills the bundle tree of the lowest verified Go rendering: the root at depth 0, then each helper once at
-// its longest depth, in hash order, as `burrow bundle` prints it. It walks at most maxTreeDepth levels and
-// maxTreeNodes functions.
+const maxClosureRows = 64
+
+// closureSQL is catalog.ClosureOf's walk, run inside the browser's own read-only transaction so it shares the
+// snapshot of the other queries: every rendering reachable from ($1, $2) through the pins, each (function, version)
+// once at its longest depth, with whether its suite is trusted and whether it is the lowest verified version.
+const closureSQL = `with recursive walk(h, v, depth) as (
+		     select helper_hash, helper_version, 1 from rendering_helpers
+		      where intent_hash = $1 and lang = 'go' and version = $2
+		     union all
+		     select p.helper_hash, p.helper_version, w.depth + 1
+		       from walk w join rendering_helpers p on p.intent_hash = w.h and p.lang = 'go' and p.version = w.v
+		      where w.depth < $3
+		 ), deepest as (select h, v, max(depth) as depth from walk group by h, v)
+		 select r.intent_hash::text, r.version, r.body, r.content_hash::text, r.behavior_hash::text, r.status, f.contract::text, d.depth,
+		        ` + servedExpr + `,
+		        coalesce(r.version = (select min(m.version) from renderings m
+		                              where m.intent_hash = r.intent_hash and m.lang = r.lang and m.status = 'verified'), false)
+		 from deepest d
+		 join renderings r on r.intent_hash = d.h and r.lang = 'go' and r.version = d.v
+		 join functions f on f.intent_hash = r.intent_hash
+		 order by d.depth, r.intent_hash, r.version
+		 limit ` + "65"
+
+// servedExpr is catalog's servedSQL for alias r: a suite the gate may serve under (caller's, or confirmed).
+const servedExpr = `exists (select 1 from test_vectors t where t.intent_hash = r.intent_hash
+		                    and (t.source = 'caller' or t.confirmed_at is not null))`
+
+type closureRow struct {
+	hash, body, content, behavior, status string
+	c                                     contract.Contract
+	version, depth                        int
+	trusted, lowest                       bool
+	pins                                  []Pin
+}
+
+// loadTree fills the bundle tree of the served Go rendering as `burrow bundle` does: the root is the lowest
+// verified Go rendering under a trusted suite (none: TreeNone), then its closure, each (function, version) once at
+// its longest depth in depth, hash, version order. A closure with a function that is not served is shown with
+// TreeClosureNotServed; one that fails the gate's integrity checks is shown with TreeCorrupt and the reason.
 func loadTree(ctx context.Context, tx pgx.Tx, d *FunctionDetail) error {
-	var root *Rendering
-	for i := range d.Renderings {
-		r := &d.Renderings[i]
-		if r.Lang == "go" && r.Status == "verified" {
-			root = r // renderings are in version order: the first is the lowest
-			break
-		}
-	}
-	if root == nil {
+	var version int
+	var body, content string
+	err := tx.QueryRow(ctx, `select version, body, content_hash::text from renderings r
+		where r.intent_hash = $1 and r.lang = 'go' and r.status = 'verified' and `+servedExpr+`
+		order by version asc limit 1`, d.Hash).Scan(&version, &body, &content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		d.TreeState = TreeNone
 		return nil
 	}
-	d.Tree = []Node{{Depth: 0, Key: d.Key, Version: root.Version, BundleVersion: root.BundleVersion}}
-	type ref struct {
-		hash    string
-		version int
+	if err != nil {
+		return fmt.Errorf("select served rendering: %w", err)
 	}
-	depth := map[string]int{}
-	version := map[string]int{}
-	paths := map[string]string{}
-	frontier := []ref{{d.Hash, root.Version}}
-	pinsOf := map[ref][]Pin{{d.Hash, root.Version}: root.Pins}
-	for level := 1; level <= maxTreeDepth && len(frontier) > 0; level++ {
-		var next []ref
-		for _, f := range frontier {
-			pins, ok := pinsOf[f]
-			if !ok {
-				var err error
-				if pins, err = loadPins(ctx, tx, f.hash, "go", f.version); err != nil {
-					return err
-				}
-				pinsOf[f] = pins
-			}
-			for _, p := range pins {
-				if p.Hash == d.Hash {
-					continue
-				}
-				if _, seen := version[p.Hash]; !seen && len(version) >= maxTreeNodes {
-					d.TreeTruncated = true
-					continue
-				}
-				depth[p.Hash], version[p.Hash] = level, p.Version
-				paths[p.Hash] = p.Key
-				next = append(next, ref{p.Hash, p.Version})
-			}
-		}
-		frontier = next
+	rootPins, err := loadPins(ctx, tx, d.Hash, "go", version)
+	if err != nil {
+		return err
 	}
-	if len(frontier) > 0 {
-		d.TreeTruncated = true
+	d.Tree = []Node{{Depth: 0, Key: d.Key, Version: version, BundleVersion: bundleVersion(content, rootPins)}}
+	d.TreeState = TreeServed
+	if len(rootPins) == 0 {
+		return nil
 	}
-	hashes := make([]string, 0, len(version))
-	for h := range version {
-		hashes = append(hashes, h)
+	rows, err := tx.Query(ctx, closureSQL, d.Hash, version, maxTreeDepth)
+	if err != nil {
+		return fmt.Errorf("select closure: %w", err)
 	}
-	sort.Slice(hashes, func(i, j int) bool {
-		if depth[hashes[i]] != depth[hashes[j]] {
-			return depth[hashes[i]] < depth[hashes[j]]
+	var cl []closureRow
+	for rows.Next() {
+		var r closureRow
+		var raw string
+		if err := rows.Scan(&r.hash, &r.version, &r.body, &r.content, &r.behavior, &r.status, &raw, &r.depth, &r.trusted, &r.lowest); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan closure row: %w", err)
 		}
-		return hashes[i] < hashes[j]
-	})
-	for _, h := range hashes {
-		var content string
-		err := tx.QueryRow(ctx, `select content_hash::text from renderings where intent_hash = $1 and lang = 'go' and version = $2`, h, version[h]).Scan(&content)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
+		if err := json.Unmarshal([]byte(raw), &r.c); err != nil {
+			rows.Close()
+			d.TreeState, d.TreeNote = TreeCorrupt, "a stored contract does not decode"
+			return nil
 		}
-		if err != nil {
-			return fmt.Errorf("select helper rendering: %w", err)
+		cl = append(cl, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range cl {
+		if cl[i].pins, err = loadPins(ctx, tx, cl[i].hash, "go", cl[i].version); err != nil {
+			return err
 		}
-		pins, ok := pinsOf[ref{h, version[h]}]
-		if !ok {
-			if pins, err = loadPins(ctx, tx, h, "go", version[h]); err != nil {
+		path := contract.IntentPath(cl[i].c.Verb, cl[i].c.Object)
+		d.Tree = append(d.Tree, Node{Depth: cl[i].depth, Key: contract.IntentKey{Path: path, Hash: cl[i].hash}.String(),
+			Version: cl[i].version, BundleVersion: bundleVersion(cl[i].content, cl[i].pins)})
+	}
+	if len(cl) > maxClosureRows {
+		d.TreeState, d.TreeNote = TreeCorrupt, fmt.Sprintf("the closure has more than %d functions", maxClosureRows)
+		d.Tree = d.Tree[:maxClosureRows+1]
+		return nil
+	}
+	for _, r := range cl {
+		if r.status != "verified" || !r.trusted || !r.lowest {
+			d.TreeState = TreeClosureNotServed
+			return nil
+		}
+	}
+	if err := checkClosure(d.Hash, body, content, rootPins, cl); err != nil {
+		d.TreeState, d.TreeNote = TreeCorrupt, err.Error()
+	}
+	return nil
+}
+
+// checkClosure is server.GateSource.Served's integrity pass followed by gate.CheckClosure, over rows read in this
+// transaction. TestTreeMatchesGateSource keeps the two in step.
+func checkClosure(rootHash, rootBody, rootContent string, rootPins []Pin, cl []closureRow) error {
+	byHash := make(map[string]closureRow, len(cl))
+	for _, r := range cl {
+		k, err := r.c.Key()
+		if err != nil || k.Hash != r.hash {
+			return fmt.Errorf("helper %s has a contract that is not its intent key", r.hash[:12])
+		}
+		byHash[r.hash] = r
+	}
+	direct := map[string]bool{}
+	edge := map[string]Pin{}
+	note := func(p Pin) error {
+		p.Key = ""
+		if old, ok := edge[p.Hash]; ok && old != p {
+			return fmt.Errorf("edges to helper %s disagree", p.Hash[:12])
+		}
+		edge[p.Hash] = p
+		return nil
+	}
+	var directHashes []string
+	for _, p := range rootPins {
+		direct[p.Hash] = true
+		directHashes = append(directHashes, p.Hash)
+		if err := note(p); err != nil {
+			return err
+		}
+	}
+	for _, r := range cl {
+		for _, p := range r.pins {
+			if err := note(p); err != nil {
 				return err
 			}
 		}
-		d.Tree = append(d.Tree, Node{Depth: depth[h], Key: paths[h], Version: version[h], BundleVersion: bundleVersion(content, pins)})
+	}
+	for h, p := range edge {
+		r, ok := byHash[h]
+		if !ok || r.version != p.Version || r.content != p.ContentHash {
+			return fmt.Errorf("an edge to helper %s does not match its rendering", h[:12])
+		}
+	}
+	helpers := make([]gate.Helper, 0, len(cl))
+	for _, r := range cl {
+		h := gate.Helper{Key: contract.IntentKey{Path: contract.IntentPath(r.c.Verb, r.c.Object), Hash: r.hash}, Contract: r.c,
+			Version: r.version, Body: r.body, ContentHash: r.content, BehaviorHash: r.behavior, Pin: edge[r.hash].BundleVersion, Direct: direct[r.hash]}
+		for _, p := range r.pins {
+			h.Requires = append(h.Requires, p.Hash)
+		}
+		helpers = append(helpers, h)
+	}
+	if _, err := gate.CheckClosure(rootHash, rootBody, rootContent, directHashes, helpers); err != nil {
+		return err
 	}
 	return nil
 }

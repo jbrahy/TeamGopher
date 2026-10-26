@@ -50,10 +50,12 @@
 </section>
 {{else}}<p class="note">no renderings</p>{{end}}
 <h2>Bundle tree</h2>
-{{if .Tree}}<ul class="tree">
+{{if eq .TreeState "none"}}<p class="note">no served go rendering</p>
+{{else}}<ul class="tree">
 {{range .Tree}}<li class="d{{.Depth}}">{{.Depth}} <a href="{{fnURL .Key}}">{{.Key}}</a> v{{.Version}} <code>{{.BundleVersion}}</code></li>
 {{end}}</ul>
-{{if .TreeTruncated}}<p class="note">the tree was cut</p>{{end}}
-<p class="note">pinned_by {{.PinnedBy}}</p>{{else}}<p class="note">no verified Go rendering</p>{{end}}
+<p class="note">pinned_by {{.PinnedBy}}</p>
+{{if eq .TreeState "closure_not_served"}}<p class="note">closure_not_served</p>{{end}}
+{{if eq .TreeState "corrupt"}}<p class="note">the stored closure fails its integrity checks: {{.TreeNote}}</p>{{end}}{{end}}
 {{end}}
 {{end}}

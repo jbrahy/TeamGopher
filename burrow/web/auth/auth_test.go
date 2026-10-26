@@ -501,6 +501,9 @@ func TestLogout(t *testing.T) {
 	if c == nil || c.MaxAge >= 0 || c.Value != "" || !c.HttpOnly || !c.Secure || c.Path != "/" {
 		t.Fatalf("cookie not cleared: %+v", c)
 	}
+	if st := cookieNamed(rec, stateCookie); st == nil || st.MaxAge >= 0 || st.Value != "" || st.Path != "/" || !st.Secure || !st.HttpOnly {
+		t.Fatalf("state cookie not cleared on logout: %+v", st)
+	}
 	if rec := do(h, "GET", "/auth/logout", nil, sess); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET logout: %d", rec.Code)
 	}

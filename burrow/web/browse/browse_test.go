@@ -2,14 +2,20 @@ package browse
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,6 +24,7 @@ import (
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/server"
 )
 
 // fixture is a migrated throwaway catalog with a small known content: function A (snakecase-like, two renderings),
@@ -32,11 +39,21 @@ type fixture struct {
 }
 
 const (
-	hashContentA  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	hashContentB  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	hashBehavior  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	bodyA1        = "package main\n"
 	bodyWithXSS   = "package main\n\n// <script>alert('x')</script>\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"
 	embeddingFill = "0.3125" // a value that must never appear in any output
+)
+
+// sha is the content hash the gate expects of a body.
+func sha(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
+}
+
+var (
+	hashContentA = sha(bodyA1)
+	hashContentB = sha(bodyWithXSS)
 )
 
 func conv(object string) contract.Contract {
@@ -49,6 +66,9 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	dsn := os.Getenv("BURROW_TEST_DSN")
 	if dsn == "" {
+		if os.Getenv("BURROW_REQUIRE_DB") == "1" {
+			t.Fatal("BURROW_REQUIRE_DB=1 but BURROW_TEST_DSN is not set")
+		}
 		t.Skip("BURROW_TEST_DSN not set")
 	}
 	ctx := context.Background()
@@ -114,9 +134,10 @@ func (f *fixture) seed(t *testing.T) {
 	f.exec(t, `update functions set embedding = array_fill(`+embeddingFill+`::real, array[768])::vector, embedding_model = 'fake-embed-model' where intent_hash = $1`, f.ka.Hash)
 	long := strings.Repeat("x", 500)
 	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) values
-		($1,'go',1,'package main'||chr(10),$2,$3,'verified',now())`, f.ka.Hash, hashContentA, hashBehavior)
+		($1,'go',1,$4,$2,$3,'verified',now())`, f.ka.Hash, hashContentA, hashBehavior, bodyA1)
+	bodyA2 := "package main\n// " + long + "\n"
 	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status) values
-		($1,'go',2,$2,$3,$4,'candidate')`, f.ka.Hash, "package main\n// "+long+"\n", hashContentA, hashBehavior)
+		($1,'go',2,$2,$3,$4,'candidate')`, f.ka.Hash, bodyA2, sha(bodyA2), hashBehavior)
 	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) values
 		($1,'go',1,$2,$3,$4,'verified',now())`, f.kb.Hash, bodyWithXSS, hashContentB, hashBehavior)
 	f.exec(t, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version)
@@ -261,33 +282,6 @@ func TestTablesWhitelist(t *testing.T) {
 
 // Every table and column the migrations create is either shown, shown as a dimension, or excluded on purpose.
 // A new migration that adds a table or column fails here until someone decides what the browser may show.
-func TestWhitelistCoversSchema(t *testing.T) {
-	f := newFixture(t)
-	rows, err := f.pool.Query(ctx5(t), `select table_name, column_name from information_schema.columns
-		where table_schema = current_schema() order by table_name, ordinal_position`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var tbl, col string
-		rows.Scan(&tbl, &col)
-		if excludedTables[tbl] {
-			continue
-		}
-		if !classified(tbl, col) {
-			t.Errorf("column %s.%s is not classified in the browser's whitelist", tbl, col)
-		}
-	}
-	for tbl := range excludedTables {
-		for _, ti := range tables {
-			if ti.name == tbl {
-				t.Errorf("%s is both excluded and whitelisted", tbl)
-			}
-		}
-	}
-}
-
 func TestRowsUnknownTable(t *testing.T) {
 	f := newFixture(t)
 	for _, name := range []string{"nope", "", "miss_log", "pg_catalog.pg_user", "pg_user", "functions; drop table functions",
@@ -344,8 +338,8 @@ func TestRowsPaging(t *testing.T) {
 			t.Fatal("order changed between calls")
 		}
 	}
-	// Defaults: size 0 and page 0 or below are the default size and page 1.
-	d, _ := f.b.Rows(ctx, "lookup_trails", -3, 0)
+	// Defaults: size 0 is the default size.
+	d, _ := f.b.Rows(ctx, "lookup_trails", 1, 0)
 	if d.Page != 1 || d.PageSize != DefaultPageSize || len(d.Rows) != DefaultPageSize {
 		t.Fatalf("defaults: page %d size %d rows %d", d.Page, d.PageSize, len(d.Rows))
 	}
@@ -707,5 +701,430 @@ func TestJSONColumnsFlagged(t *testing.T) {
 		if row.JSON[i] != want {
 			t.Errorf("lookup_trails.%s json flag %v", c, row.JSON[i])
 		}
+	}
+}
+
+// ---- schema coverage ----
+
+// Every table and column the migrations create is either shown, shown as a dimension, or excluded on purpose, and
+// every whitelisted column exists with the kind the browser assumes. A new migration that adds a table or column
+// fails here until someone decides what the browser may show.
+func TestWhitelistCoversSchema(t *testing.T) {
+	f := newFixture(t)
+	rows, err := f.pool.Query(ctx5(t), `select table_name, column_name, data_type, udt_name from information_schema.columns
+		where table_schema = current_schema() order by table_name, ordinal_position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type colInfo struct{ dataType, udt string }
+	have := map[string]colInfo{}
+	n := 0
+	for rows.Next() {
+		var tbl, col, dt, udt string
+		if err := rows.Scan(&tbl, &col, &dt, &udt); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		have[tbl+"."+col] = colInfo{dt, udt}
+		if excludedTables[tbl] {
+			continue
+		}
+		if !classified(tbl, col) {
+			t.Errorf("column %s.%s is not classified in the browser's whitelist", tbl, col)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n < 80 {
+		t.Fatalf("information_schema returned only %d columns: the check did not run", n)
+	}
+	// The other direction: what the whitelist shows exists, as the kind assumed.
+	for _, tbl := range tables {
+		for _, c := range tbl.cols {
+			src := c.name
+			if c.kind == kDims {
+				src = "embedding"
+			}
+			ci, ok := have[tbl.name+"."+src]
+			if !ok {
+				t.Errorf("whitelisted %s.%s (column %s) does not exist", tbl.name, c.name, src)
+				continue
+			}
+			switch {
+			case c.kind == kDims && ci.udt != "vector":
+				t.Errorf("%s.%s is %s, not a vector", tbl.name, c.name, ci.udt)
+			case c.kind != kDims && (ci.udt == "vector" || ci.dataType == "bytea" || ci.dataType == "USER-DEFINED"):
+				t.Errorf("%s.%s is %s/%s and would be shown as text", tbl.name, c.name, ci.dataType, ci.udt)
+			case (ci.dataType == "jsonb" || ci.dataType == "json") != (c.kind == kJSON):
+				t.Errorf("%s.%s is %s but the whitelist has kind %d", tbl.name, c.name, ci.dataType, c.kind)
+			}
+		}
+		if _, ok := have[tbl.name+"."+tbl.pk[0].name]; !ok {
+			t.Errorf("%s has no primary key column %s", tbl.name, tbl.pk[0].name)
+		}
+	}
+	for tbl := range excludedTables {
+		for _, ti := range tables {
+			if ti.name == tbl {
+				t.Errorf("%s is both excluded and whitelisted", tbl)
+			}
+		}
+	}
+	// A rendering table the whitelist forgot would show up here as a column without a classification above; a
+	// view or table that exists only in the database is caught by the migrations check below.
+}
+
+// Without a database: every table or view a migration creates is whitelisted or excluded, so this fails in a plain
+// `go test` too when a migration adds one.
+func TestMigrationsTablesClassified(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "catalog", "migrations", "*.sql"))
+	if err != nil || len(files) < 8 {
+		t.Fatalf("migrations not found (%v, %d files)", err, len(files))
+	}
+	re := regexp.MustCompile(`(?i)create\s+(?:table|view)\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)`)
+	seen := 0
+	for _, file := range files {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+			seen++
+			name := m[1]
+			if excludedTables[name] {
+				continue
+			}
+			if _, err := lookupTable(name); err != nil {
+				t.Errorf("%s creates %s, which is neither whitelisted nor excluded", filepath.Base(file), name)
+			}
+		}
+	}
+	if seen < 9 {
+		t.Fatalf("found only %d created tables: the scan did not work", seen)
+	}
+}
+
+// ---- isolation, deadline, cache ----
+
+func TestSnapshotAndDeadline(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	err := f.b.inTx(ctx, func(tx pgx.Tx) error {
+		var iso, ro string
+		if err := tx.QueryRow(ctx, `show transaction_isolation`).Scan(&iso); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `show transaction_read_only`).Scan(&ro); err != nil {
+			return err
+		}
+		if iso != "repeatable read" || ro != "on" {
+			t.Errorf("isolation %q read only %q", iso, ro)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.b.CallTimeout = time.Nanosecond
+	if _, err := f.b.Tables(ctx); err == nil {
+		t.Error("a call under a 1 ns deadline succeeded")
+	}
+}
+
+func TestTablesCounted(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	var begun int
+	f.b.probe = func(pgx.Tx) { begun++ }
+	f.b.CountTTL = time.Hour
+	first, err := f.b.Tables(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `delete from verifier_verdicts`)
+	second, _ := f.b.Tables(ctx)
+	if begun != 1 {
+		t.Errorf("%d transactions for two calls inside the TTL", begun)
+	}
+	if first[len(first)-1].Rows != second[len(second)-1].Rows {
+		t.Error("cached counts differ")
+	}
+	f.b.CountTTL = 0
+	third, _ := f.b.Tables(ctx)
+	if begun != 2 {
+		t.Errorf("%d transactions after the TTL is off", begun)
+	}
+	for _, ti := range third {
+		if ti.Name == "verifier_verdicts" && ti.Rows != 0 {
+			t.Errorf("fresh count %d", ti.Rows)
+		}
+	}
+	// A caller cannot change the cache through the result.
+	second[0].Name = "changed"
+	f.b.CountTTL = time.Hour
+	f.b.Tables(ctx)
+	again, _ := f.b.Tables(ctx)
+	if again[0].Name == "changed" {
+		t.Error("the cache aliases the result")
+	}
+}
+
+// ---- byte caps, bad text, page bounds, empty parts ----
+
+func TestByteCaps(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	// 1,048,576 euro signs are 3 MiB: the single-row accessor returns at most 1 MiB, cut between characters.
+	f.exec(t, `update renderings set body = repeat('€', 1048576) where intent_hash = $1 and version = 2`, f.ka.Hash)
+	pg, _ := f.b.Rows(ctx, "renderings", 1, 10)
+	var id string
+	for _, r := range pg.Rows {
+		if strings.HasPrefix(r.Cells[indexOf(pg.Columns, "body")].Value, "€") {
+			id = r.ID
+			c := r.Cells[indexOf(pg.Columns, "body")]
+			if len(c.Value) > ListCellLimit || !utf8.ValidString(c.Value) || !c.Truncated {
+				t.Errorf("list cell: %d bytes, valid %v, truncated %v", len(c.Value), utf8.ValidString(c.Value), c.Truncated)
+			}
+		}
+	}
+	row, err := f.b.Row(ctx, "renderings", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := row.Cells[indexOf(row.Columns, "body")]
+	if len(c.Value) > RowCellLimit || len(c.Value) < RowCellLimit-3 || !utf8.ValidString(c.Value) || !c.Truncated {
+		t.Errorf("row cell: %d bytes, valid %v, truncated %v", len(c.Value), utf8.ValidString(c.Value), c.Truncated)
+	}
+	d, err := f.b.FunctionDetail(ctx, f.ka.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := d.Renderings[1].Body
+	if len(body) > RowCellLimit || !utf8.ValidString(body) || !d.Renderings[1].BodyTruncated {
+		t.Errorf("detail body: %d bytes, valid %v, truncated %v", len(body), utf8.ValidString(body), d.Renderings[1].BodyTruncated)
+	}
+	// Exactly at the cap is not truncated.
+	f.exec(t, `update renderings set body = repeat('a', $1) where intent_hash = $2 and version = 2`, RowCellLimit, f.ka.Hash)
+	row, _ = f.b.Row(ctx, "renderings", id)
+	if c := row.Cells[indexOf(row.Columns, "body")]; c.Truncated || len(c.Value) != RowCellLimit {
+		t.Errorf("at the cap: %d bytes, truncated %v", len(c.Value), c.Truncated)
+	}
+	if s, cut := capText("a\u20acb", 2); s != "a" || !cut {
+		t.Errorf("capText inside a character: %q %v", s, cut)
+	}
+}
+
+func TestBadTextRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	for _, bad := range []string{"a\x00b", "\xff\xfe", "ok\xc3", "\x00"} {
+		if _, err := f.b.Functions(ctx, bad, 1); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("Functions(%q): %v, want ErrBadRequest", bad, err)
+		}
+		if _, err := f.b.FunctionDetail(ctx, f.ka.Path+"@"+f.ka.Hash[:12]+bad); !errors.Is(err, ErrNotFound) {
+			t.Errorf("FunctionDetail key %q: %v, want ErrNotFound", bad, err)
+		}
+		if _, err := f.b.FunctionDetail(ctx, bad+"/x@"+f.ka.Hash[:12]); !errors.Is(err, ErrNotFound) {
+			t.Errorf("FunctionDetail path %q: %v, want ErrNotFound", bad, err)
+		}
+		for _, tbl := range []string{"functions", "renderings", "verifier_verdicts"} {
+			if _, err := f.b.Row(ctx, tbl, bad); !errors.Is(err, ErrNotFound) {
+				t.Errorf("Row(%s, %q): %v, want ErrNotFound", tbl, bad, err)
+			}
+			if _, err := f.b.Row(ctx, tbl, url.QueryEscape(bad)+"|x|1"); !errors.Is(err, ErrNotFound) {
+				t.Errorf("Row(%s, escaped %q): %v, want ErrNotFound", tbl, bad, err)
+			}
+		}
+	}
+	// The error text never holds the input.
+	_, err := f.b.Functions(ctx, strings.Repeat("Z", 400), 1)
+	if err == nil || strings.Contains(err.Error(), "ZZZ") {
+		t.Errorf("long search error %v", err)
+	}
+}
+
+func TestPageBounds(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	for _, p := range []int{0, -1, MaxPage + 1, 1 << 40, -1 << 40} {
+		if _, err := f.b.Rows(ctx, "functions", p, 10); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("Rows page %d: %v", p, err)
+		}
+		if _, err := f.b.Functions(ctx, "", p); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("Functions page %d: %v", p, err)
+		}
+		if _, err := f.b.Trails(ctx, p); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("Trails page %d: %v", p, err)
+		}
+	}
+	pg, err := f.b.Rows(ctx, "functions", MaxPage, 100)
+	if err != nil || len(pg.Rows) != 0 {
+		t.Errorf("page %d: %v, %d rows", MaxPage, err, len(pg.Rows))
+	}
+}
+
+func TestEmptyKeyPartOpens(t *testing.T) {
+	f := newFixture(t)
+	ctx := ctx5(t)
+	f.exec(t, `insert into verifier_verdicts (want_hash, candidate_hash, verifier, matched, reason) values ($1,$2,'',false,'no verifier name')`,
+		strings.Repeat("7", 64), f.ka.Hash)
+	pg, _ := f.b.Rows(ctx, "verifier_verdicts", 1, 10)
+	found := false
+	for _, r := range pg.Rows {
+		row, err := f.b.Row(ctx, "verifier_verdicts", r.ID)
+		if err != nil {
+			t.Errorf("Row(%q): %v", r.ID, err)
+			continue
+		}
+		if row.Cells[indexOf(row.Columns, "reason")].Value == "no verifier name" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the row with an empty key part cannot be opened")
+	}
+	if parts := splitID(rowID([]string{"a", "", "c"}), 3); len(parts) != 3 || parts[1] != "" {
+		t.Errorf("round trip %q", parts)
+	}
+}
+
+// ---- the bundle tree matches `burrow bundle` ----
+
+// addFunction stores a function with one verified Go rendering and the given pins; it returns its key.
+func (f *fixture) addFunction(t *testing.T, object, body string, pins ...pinSpec) contract.IntentKey {
+	t.Helper()
+	c := conv(object)
+	k, _ := c.Key()
+	canon, _ := c.Canonical()
+	raw, _ := json.Marshal(c)
+	f.exec(t, `insert into functions (intent_hash, intent_path, canonical, contract) values ($1,$2,$3,$4::jsonb)`, k.Hash, k.Path, canon, string(raw))
+	f.exec(t, `insert into test_vectors (intent_hash, vectors) values ($1,'[]'::jsonb)`, k.Hash)
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) values ($1,'go',1,$2,$3,$4,'verified',now())`,
+		k.Hash, body, sha(body), hashBehavior)
+	for _, p := range pins {
+		f.exec(t, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version)
+			values ($1,'go',1,$2,'go',$3,$4,$5)`, k.Hash, p.hash, p.version, p.content, p.bundle)
+	}
+	return k
+}
+
+type pinSpec struct {
+	hash, content, bundle string
+	version               int
+}
+
+// outcome classifies what the gate's source says about a function, like burrow bundle does.
+func (f *fixture) gateOutcome(t *testing.T, hash string) string {
+	t.Helper()
+	sv, err := server.GateSource{Store: catalog.NewStore(f.pool)}.Served(context.Background(), hash)
+	switch {
+	case errors.Is(err, gate.ErrCorruptRendering):
+		return TreeCorrupt
+	case err != nil:
+		t.Fatalf("Served: %v", err)
+	case sv == nil:
+		return "not served"
+	}
+	// burrow bundle then runs the gate's closure check on a served closure.
+	var direct []string
+	for _, h := range sv.Helpers {
+		if h.Direct {
+			direct = append(direct, h.Key.Hash)
+		}
+	}
+	if _, err := gate.CheckClosure(hash, sv.Body, sv.ContentHash, direct, sv.Helpers); err != nil {
+		return TreeCorrupt
+	}
+	return TreeServed
+}
+
+func (f *fixture) treeState(t *testing.T, k contract.IntentKey) FunctionDetail {
+	t.Helper()
+	d, err := f.b.FunctionDetail(ctx5(t), k.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestTreeStates(t *testing.T) {
+	f := newFixture(t)
+	// Served and intact: B over A.
+	d := f.treeState(t, f.kb)
+	if d.TreeState != TreeServed || d.TreeNote != "" || len(d.Tree) != 2 {
+		t.Fatalf("intact: %s %q %+v", d.TreeState, d.TreeNote, d.Tree)
+	}
+	if got := f.gateOutcome(t, f.kb.Hash); got != TreeServed {
+		t.Fatalf("gate source says %s", got)
+	}
+	// An unconfirmed model suite hides every rendering: no served Go rendering, whatever was verified.
+	f.exec(t, `update test_vectors set source = 'model', proposer = 'fake-model' where intent_hash = $1`, f.kb.Hash)
+	d = f.treeState(t, f.kb)
+	if d.TreeState != TreeNone || len(d.Tree) != 0 {
+		t.Errorf("unconfirmed suite: %s %+v", d.TreeState, d.Tree)
+	}
+	if got := f.gateOutcome(t, f.kb.Hash); got != "not served" {
+		t.Errorf("gate source says %s", got)
+	}
+	f.exec(t, `update test_vectors set confirmed_at = now(), confirmed_by = 'http' where intent_hash = $1`, f.kb.Hash)
+	if d = f.treeState(t, f.kb); d.TreeState != TreeServed {
+		t.Errorf("confirmed model suite: %s", d.TreeState)
+	}
+	// A helper that is not served (its suite unconfirmed) leaves the root unserved, and the tree is still shown.
+	f.exec(t, `update test_vectors set source = 'model', proposer = 'fake-model', confirmed_at = null, confirmed_by = null where intent_hash = $1`, f.ka.Hash)
+	d = f.treeState(t, f.kb)
+	if d.TreeState != TreeClosureNotServed || len(d.Tree) != 2 {
+		t.Errorf("helper not served: %s %+v", d.TreeState, d.Tree)
+	}
+	if got := f.gateOutcome(t, f.kb.Hash); got != "not served" {
+		t.Errorf("gate source says %s", got)
+	}
+	f.exec(t, `update test_vectors set source = 'caller', proposer = null where intent_hash = $1`, f.ka.Hash)
+	// Corruption: a helper body that is not its content hash.
+	f.exec(t, `update renderings set body = body || '// tampered' where intent_hash = $1 and version = 1`, f.ka.Hash)
+	d = f.treeState(t, f.kb)
+	if d.TreeState != TreeCorrupt || d.TreeNote == "" || len(d.Tree) != 2 {
+		t.Errorf("corrupt: %s %q %+v", d.TreeState, d.TreeNote, d.Tree)
+	}
+	if got := f.gateOutcome(t, f.kb.Hash); got != TreeCorrupt {
+		t.Errorf("gate source says %s", got)
+	}
+	if strings.Contains(d.TreeNote, "tampered") {
+		t.Error("the note quotes stored content")
+	}
+}
+
+// Two pinned versions of one helper are both listed, like ClosureOf; the closure is then not served because only
+// the lowest verified version of a function is.
+func TestTreeTwoVersionsOfOneHelper(t *testing.T) {
+	f := newFixture(t)
+	a2 := "package main\n// second\n"
+	f.exec(t, `delete from renderings where intent_hash = $1 and version = 2`, f.ka.Hash)
+	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at) values ($1,'go',2,$2,$3,$4,'verified',now())`,
+		f.ka.Hash, a2, sha(a2), hashBehavior)
+	bvA2, _ := gate.BundleVersionOf(sha(a2), nil)
+	// C pins A v2; B additionally pins C.
+	kc := f.addFunction(t, "String.Third", "package main\n// third\n", pinSpec{f.ka.Hash, sha(a2), bvA2, 2})
+	bvC, _ := gate.BundleVersionOf(sha("package main\n// third\n"), []gate.BundleDep{{Hash: f.ka.Hash, Version: bvA2}})
+	f.exec(t, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version)
+		values ($1,'go',1,$2,'go',1,$3,$4)`, f.kb.Hash, kc.Hash, sha("package main\n// third\n"), bvC)
+	d := f.treeState(t, f.kb)
+	var versionsOfA []int
+	for _, n := range d.Tree {
+		if n.Key == f.ka.String() {
+			versionsOfA = append(versionsOfA, n.Version)
+		}
+	}
+	sort.Ints(versionsOfA)
+	if len(versionsOfA) != 2 || versionsOfA[0] != 1 || versionsOfA[1] != 2 {
+		t.Fatalf("versions of the helper in the tree: %v (%+v)", versionsOfA, d.Tree)
+	}
+	if d.TreeState != TreeClosureNotServed {
+		t.Errorf("state %s", d.TreeState)
+	}
+	if got := f.gateOutcome(t, f.kb.Hash); got != "not served" {
+		t.Errorf("gate source says %s", got)
 	}
 }

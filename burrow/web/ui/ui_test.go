@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"io"
@@ -28,15 +31,26 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 
 const (
 	fixedAt       = "2026-10-26 12:00:00+00"
-	hashContentA  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	hashContentB  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	bodyA1        = "package main\n"
+	bodyB         = "package main\n\n// <script>alert('x')</script>\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"
 	hashBehavior  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 	embeddingFill = "0.3125"
 	signedInAs    = "john@example.org"
 )
 
+func sha(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
+}
+
+var (
+	hashContentA = sha(bodyA1)
+	hashContentB = sha(bodyB)
+)
+
 type fixture struct {
 	pool   *pgxpool.Pool
+	logs   *bytes.Buffer
 	web    http.Handler
 	ka, kb contract.IntentKey
 	bvA    string
@@ -53,6 +67,9 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	dsn := os.Getenv("BURROW_TEST_DSN")
 	if dsn == "" {
+		if os.Getenv("BURROW_REQUIRE_DB") == "1" {
+			t.Fatal("BURROW_REQUIRE_DB=1 but BURROW_TEST_DSN is not set")
+		}
 		t.Skip("BURROW_TEST_DSN not set")
 	}
 	ctx := context.Background()
@@ -98,11 +115,12 @@ func newFixture(t *testing.T) *fixture {
 	f.exec(t, `update functions set embedding = array_fill(`+embeddingFill+`::real, array[768])::vector, embedding_model = 'fake-embed-model' where intent_hash = $1`, f.ka.Hash)
 	long := strings.Repeat("x", 500)
 	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at) values
-		($1,'go',1,'package main'||chr(10),$2,$3,'verified',$4,$4)`, f.ka.Hash, hashContentA, hashBehavior, fixedAt)
+		($1,'go',1,$5,$2,$3,'verified',$4,$4)`, f.ka.Hash, hashContentA, hashBehavior, fixedAt, bodyA1)
+	bodyA2 := "package main\n// " + long + "\n"
 	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, created_at) values
-		($1,'go',2,$2,$3,$4,'candidate',$5)`, f.ka.Hash, "package main\n// "+long+"\n", hashContentA, hashBehavior, fixedAt)
+		($1,'go',2,$2,$3,$4,'candidate',$5)`, f.ka.Hash, bodyA2, sha(bodyA2), hashBehavior, fixedAt)
 	f.exec(t, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at) values
-		($1,'go',1,$2,$3,$4,'verified',$5,$5)`, f.kb.Hash, "package main\n\n// <script>alert('x')</script>\nfunc Run(in In) (Out, error) { return Out{}, nil }\n", hashContentB, hashBehavior, fixedAt)
+		($1,'go',1,$2,$3,$4,'verified',$5,$5)`, f.kb.Hash, bodyB, hashContentB, hashBehavior, fixedAt)
 	f.exec(t, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version, created_at)
 		values ($1,'go',1,$2,'go',1,$3,$4,$5)`, f.kb.Hash, f.ka.Hash, hashContentA, f.bvA, fixedAt)
 	f.exec(t, `insert into rendering_provenance (intent_hash, lang, version, project, run_id, leaf_id, source, recorded_at) values ($1,'go',1,'proj','run-1','leaf-1','store',$2)`, f.ka.Hash, fixedAt)
@@ -111,7 +129,8 @@ func newFixture(t *testing.T) *fixture {
 	f.exec(t, `insert into lookup_trails (request_id, created_at, intent_hash, intent_path, result, reason, candidates, sandbox_runs, duration_ms, trail, request_contract, request_vectors)
 		values ('fedcba9876543210',$3,$1,$2,'miss','no_candidate',0,0,3,'{"verdict":"miss"}'::jsonb,'{"verb":"Convert","object":"String.Screaming"}'::jsonb,'[{"input":["abc"]}]'::jsonb)`,
 		f.kb.Hash, f.kb.Path, fixedAt)
-	h, err := New(Config{Browser: browse.New(pool), Logger: log.New(io.Discard, "", 0),
+	f.logs = &bytes.Buffer{}
+	h, err := New(Config{Browser: browse.New(pool), Logger: log.New(f.logs, "", 0),
 		Email: func(context.Context) (string, bool) { return signedInAs, true }})
 	if err != nil {
 		t.Fatal(err)
@@ -341,6 +360,14 @@ func TestErrorPages(t *testing.T) {
 		"/tables/functions?page=1&size=abc":             400,
 		"/trails?page=99999999999999999999":             400,
 		"/functions?q=" + strings.Repeat("a", 500):      400,
+		"/functions?page=100001":                        400,
+		"/functions?page=0":                             400,
+		"/tables/functions?page=-1":                     400,
+		"/functions?q=%00":                              400,
+		"/functions?q=%ff%fe":                           400,
+		"/tables/renderings/%00":                        404,
+		"/tables/renderings/%ff":                        404,
+		"/functions/%00@000000000000":                   404,
 	}
 	for target, want := range cases {
 		rec := get(f.web, target)
@@ -361,6 +388,14 @@ func TestErrorPages(t *testing.T) {
 	rec := get(f.web, "/tables")
 	if rec.Code != 500 || strings.Contains(rec.Body.String(), "pool") || strings.Contains(rec.Body.String(), "closed") {
 		t.Errorf("database failure -> %d %q", rec.Code, rec.Body.String())
+	}
+	// The page names the request id, the log line carries it with the real error, and the page does not.
+	id := rec.Header().Get("X-Request-Id")
+	if len(id) != 16 || !strings.Contains(rec.Body.String(), id) {
+		t.Errorf("request id %q not on the page %q", id, rec.Body.String())
+	}
+	if !strings.Contains(f.logs.String(), "id="+id) || !strings.Contains(f.logs.String(), "pool") {
+		t.Errorf("log %q lacks the id and the cause", f.logs.String())
 	}
 }
 
@@ -442,5 +477,28 @@ func TestIsWebPath(t *testing.T) {
 		if IsWebPath(p) != want {
 			t.Errorf("IsWebPath(%q) = %v", p, !want)
 		}
+	}
+}
+
+// The bundle tree section says why there is no tree, or what is wrong with the closure, in `burrow bundle`'s words.
+func TestTreeStatesShown(t *testing.T) {
+	f := newFixture(t)
+	page := func() string { return get(f.web, "/functions/"+f.kb.String()).Body.String() }
+	if p := page(); strings.Contains(p, "closure_not_served") || strings.Contains(p, "integrity") || strings.Contains(p, "no served go rendering") {
+		t.Error("an intact bundle shows a warning")
+	}
+	f.exec(t, `update test_vectors set source = 'model', proposer = 'fake-model' where intent_hash = $1`, f.ka.Hash)
+	if !strings.Contains(page(), "closure_not_served") {
+		t.Error("an unserved helper is not reported")
+	}
+	f.exec(t, `update test_vectors set source = 'model', proposer = 'fake-model' where intent_hash = $1`, f.kb.Hash)
+	if !strings.Contains(page(), "no served go rendering") {
+		t.Error("an unconfirmed suite is not reported")
+	}
+	f.exec(t, `update test_vectors set source = 'caller', proposer = null`)
+	f.exec(t, `update renderings set body = body || '// tampered' where intent_hash = $1 and version = 1`, f.ka.Hash)
+	p := page()
+	if !strings.Contains(p, "fails its integrity checks") || strings.Contains(p, "tampered") {
+		t.Errorf("a corrupt closure is not reported, or the page quotes stored text")
 	}
 }

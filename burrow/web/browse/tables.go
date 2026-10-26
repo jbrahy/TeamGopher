@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -138,15 +139,30 @@ func (t *tableDef) columnNames() []string {
 	return out
 }
 
-// selectList is the select list for the table with each value cut at limit characters: per column the text and a
-// flag saying it was cut. The limit is bound as parameter $limitParam; the expressions are constants of this package.
+// selectList is the select list for the table: per column a prefix of at most limit characters (so at most 4 times
+// limit bytes come back) and whether the value is longer than limit bytes. scanCells cuts the prefix to limit bytes.
+// The limit is bound as parameter $limitParam; the expressions are constants of this package.
 func (t *tableDef) selectList(limitParam int) string {
 	var parts []string
 	for _, c := range t.cols {
 		expr := c.sql + "::text"
-		parts = append(parts, fmt.Sprintf("left(%s, $%d)", expr, limitParam), fmt.Sprintf("length(%s) > $%d", expr, limitParam))
+		parts = append(parts, fmt.Sprintf("left(%s, $%d)", expr, limitParam), fmt.Sprintf("octet_length(%s) > $%d", expr, limitParam))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// makeCells turns the scanned prefixes and flags into cells cut at limit bytes.
+func makeCells(vals []*string, flags []*bool, limit int) []Cell {
+	cells := make([]Cell, len(vals))
+	for i := range cells {
+		if vals[i] == nil {
+			cells[i].Null = true
+			continue
+		}
+		v, cut := capText(*vals[i], limit)
+		cells[i] = Cell{Value: v, Truncated: cut || (flags[i] != nil && *flags[i])}
+	}
+	return cells
 }
 
 // pkOrder orders by the table's own columns, qualified: an unqualified name would resolve to an output column of
@@ -176,7 +192,8 @@ func rowID(parts []string) string {
 	return strings.Join(esc, "|")
 }
 
-// splitID is the inverse of rowID; it returns nil when the id does not have n parts.
+// splitID is the inverse of rowID (an empty part round-trips); it returns nil when the id does not have n parts or
+// holds text Postgres would refuse.
 func splitID(id string, n int) []string {
 	parts := strings.Split(id, "|")
 	if len(parts) != n {
@@ -184,7 +201,7 @@ func splitID(id string, n int) []string {
 	}
 	for i, p := range parts {
 		u, err := url.QueryUnescape(p)
-		if err != nil || u == "" {
+		if err != nil || !validText(u) {
 			return nil
 		}
 		parts[i] = u
@@ -199,8 +216,16 @@ type TableInfo struct {
 	Rows    int64
 }
 
-// Tables returns the whitelisted tables with their columns and row counts, sorted by name.
+// Tables returns the whitelisted tables with their columns and exact row counts, sorted by name. The counts are
+// reused for CountTTL, so a page that lists them does not run a count on every table at every view.
 func (b *Browser) Tables(ctx context.Context) ([]TableInfo, error) {
+	b.mu.Lock()
+	if b.counts != nil && b.CountTTL > 0 && time.Since(b.countsAt) < b.CountTTL {
+		out := append([]TableInfo(nil), b.counts...)
+		b.mu.Unlock()
+		return out, nil
+	}
+	b.mu.Unlock()
 	var out []TableInfo
 	err := b.inTx(ctx, func(tx pgx.Tx) error {
 		for i := range tables {
@@ -213,6 +238,11 @@ func (b *Browser) Tables(ctx context.Context) ([]TableInfo, error) {
 		}
 		return nil
 	})
+	if err == nil {
+		b.mu.Lock()
+		b.counts, b.countsAt = append([]TableInfo(nil), out...), time.Now()
+		b.mu.Unlock()
+	}
 	return out, err
 }
 
@@ -234,7 +264,7 @@ type Page struct {
 	Rows     []RowView
 }
 
-func scanCells(rows pgx.Rows, n int) ([]Cell, error) {
+func scanCells(rows pgx.Rows, n, limit int) ([]Cell, error) {
 	vals := make([]*string, n)
 	flags := make([]*bool, n)
 	dest := make([]any, 0, 2*n)
@@ -244,15 +274,7 @@ func scanCells(rows pgx.Rows, n int) ([]Cell, error) {
 	if err := rows.Scan(dest...); err != nil {
 		return nil, err
 	}
-	cells := make([]Cell, n)
-	for i := range cells {
-		if vals[i] == nil {
-			cells[i].Null = true
-			continue
-		}
-		cells[i] = Cell{Value: *vals[i], Truncated: flags[i] != nil && *flags[i]}
-	}
-	return cells, nil
+	return makeCells(vals, flags, limit), nil
 }
 
 // Rows returns page (1 based) of the raw rows of a whitelisted table in primary key order, size capped at
@@ -262,7 +284,10 @@ func (b *Browser) Rows(ctx context.Context, table string, page, size int) (Page,
 	if err != nil {
 		return Page{}, err
 	}
-	page, size = clampPage(page, size)
+	page, size, err = checkPage(page, size)
+	if err != nil {
+		return Page{}, err
+	}
 	out := Page{Table: t.name, Columns: t.columnNames(), JSON: t.jsonFlags(), Page: page, PageSize: size}
 	err = b.inTx(ctx, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select count(*) from "`+t.name+`"`).Scan(&out.Total); err != nil {
@@ -293,15 +318,7 @@ func (b *Browser) Rows(ctx context.Context, table string, page, size int) (Page,
 				out.HasNext = true
 				break
 			}
-			cells := make([]Cell, len(vals))
-			for i := range cells {
-				if vals[i] == nil {
-					cells[i].Null = true
-				} else {
-					cells[i] = Cell{Value: *vals[i], Truncated: flags[i] != nil && *flags[i]}
-				}
-			}
-			out.Rows = append(out.Rows, RowView{ID: rowID(ids), Cells: cells})
+			out.Rows = append(out.Rows, RowView{ID: rowID(ids), Cells: makeCells(vals, flags, ListCellLimit)})
 		}
 		return rows.Err()
 	})
@@ -361,7 +378,7 @@ func (b *Browser) Row(ctx context.Context, table, id string) (RowDetail, error) 
 			}
 			return ErrNotFound
 		}
-		out.Cells, err = scanCells(rows, len(t.cols))
+		out.Cells, err = scanCells(rows, len(t.cols), RowCellLimit)
 		return err
 	})
 	return out, err
