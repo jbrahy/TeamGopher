@@ -2,8 +2,10 @@ package auth
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -39,6 +41,9 @@ type fakeGoogle struct {
 	noToken bool
 	form    url.Values
 	calls   int
+	// challenge is the code_challenge of the authorize request; when set the endpoint behaves like Google with
+	// PKCE: a missing or wrong code_verifier is refused.
+	challenge string
 }
 
 func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +52,14 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.calls++
 	_ = r.ParseForm()
 	g.form = r.PostForm
+	if g.challenge != "" {
+		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+		if base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
+			w.WriteHeader(400)
+			io.WriteString(w, `{"error":"invalid_grant","error_description":"Missing code verifier."}`)
+			return
+		}
+	}
 	if g.status != 0 {
 		w.WriteHeader(g.status)
 		io.WriteString(w, `{"error":"invalid_grant"}`)
@@ -64,7 +77,7 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func goodClaims(email string) map[string]any {
 	return map[string]any{"iss": "https://accounts.google.com", "aud": fakeClientID, "exp": t0.Add(time.Hour).Unix(),
-		"email": email, "email_verified": true}
+		"email": email, "email_verified": true, "hd": "example.org"}
 }
 
 type rig struct {
@@ -132,6 +145,7 @@ func (r *rig) login(t *testing.T) (*http.Cookie, string) {
 	if c == nil {
 		t.Fatal("no state cookie")
 	}
+	r.g.challenge = loc.Query().Get("code_challenge")
 	return c, loc.Query().Get("state")
 }
 
@@ -216,16 +230,19 @@ func TestLoginRedirect(t *testing.T) {
 	}
 	q := loc.Query()
 	for k, want := range map[string]string{"client_id": fakeClientID, "redirect_uri": publicURL + "/auth/callback",
-		"response_type": "code", "scope": "openid email", "hd": "example.org"} {
+		"response_type": "code", "scope": "openid email", "hd": "example.org", "code_challenge_method": "S256"} {
 		if q.Get(k) != want {
 			t.Errorf("%s = %q, want %q", k, q.Get(k), want)
 		}
+	}
+	if len(q.Get("code_challenge")) != 43 {
+		t.Errorf("code_challenge %q", q.Get("code_challenge"))
 	}
 	if len(q.Get("state")) < 20 {
 		t.Errorf("state %q", q.Get("state"))
 	}
 	c := cookieNamed(rec, stateCookie)
-	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/auth" || c.MaxAge != 600 {
+	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" || c.MaxAge != 600 {
 		t.Fatalf("state cookie %+v", c)
 	}
 	if strings.Contains(c.Value, fakeSession) {
@@ -252,7 +269,7 @@ func TestCallbackSuccess(t *testing.T) {
 		t.Fatalf("status %d location %q", rec.Code, rec.Header().Get("Location"))
 	}
 	c := cookieNamed(rec, sessionCookie)
-	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 12*3600 {
+	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" || c.MaxAge != 12*3600 {
 		t.Fatalf("session cookie %+v", c)
 	}
 	if !c.Expires.Equal(t0.Add(12 * time.Hour)) {
@@ -285,6 +302,11 @@ func TestCallbackRefusals(t *testing.T) {
 		"two at signs":           func(g *fakeGoogle) { g.claims["email"] = "a@evil.test@example.org" },
 		"empty local part":       func(g *fakeGoogle) { g.claims["email"] = "@example.org" },
 		"no email":               func(g *fakeGoogle) { delete(g.claims, "email") },
+		"no hd":                  func(g *fakeGoogle) { delete(g.claims, "hd") },
+		"other hd":               func(g *fakeGoogle) { g.claims["hd"] = "example.com" },
+		"empty hd":               func(g *fakeGoogle) { g.claims["hd"] = "" },
+		"hd suffix":              func(g *fakeGoogle) { g.claims["hd"] = "example.org.evil.test" },
+		"hd not a string":        func(g *fakeGoogle) { g.claims["hd"] = []string{"example.org"} },
 		"unverified email":       func(g *fakeGoogle) { g.claims["email_verified"] = false },
 		"verified missing":       func(g *fakeGoogle) { delete(g.claims, "email_verified") },
 		"verified as text false": func(g *fakeGoogle) { g.claims["email_verified"] = "false" },
@@ -313,6 +335,7 @@ func TestCallbackRefusals(t *testing.T) {
 	// both issuer spellings; email_verified as the text "true".
 	ok := map[string]func(g *fakeGoogle){
 		"uppercase email":    func(g *fakeGoogle) { g.claims["email"] = "John@EXAMPLE.ORG" },
+		"uppercase hd":       func(g *fakeGoogle) { g.claims["hd"] = "EXAMPLE.org" },
 		"aud list":           func(g *fakeGoogle) { g.claims["aud"] = []string{"x", fakeClientID} },
 		"bare issuer":        func(g *fakeGoogle) { g.claims["iss"] = "accounts.google.com" },
 		"verified as string": func(g *fakeGoogle) { g.claims["email_verified"] = "true" },
@@ -330,11 +353,13 @@ func TestCallbackRefusals(t *testing.T) {
 func TestCallbackStateChecks(t *testing.T) {
 	r := newRig(t)
 	sc, state := r.login(t)
+	challenge := r.g.challenge
 	_, other := r.login(t)
+	r.g.challenge = challenge // the fake token endpoint answers for the first login
 	tampered := *sc
 	tampered.Value = sc.Value[:len(sc.Value)-2] + "xx"
 	foreign := *sc
-	foreign.Value = "AAAA." + strings.SplitN(sc.Value, ".", 2)[1]
+	foreign.Value = "AAAA." + strings.SplitN(sc.Value, ".", 2)[1] // another state under the old signature
 	cases := map[string]*httptest.ResponseRecorder{
 		"state mismatch":   r.callback(other, sc, ""),
 		"no state cookie":  r.callback(state, nil, ""),
@@ -503,3 +528,178 @@ func TestCallbackNeverLogsCredentials(t *testing.T) {
 		}
 	}
 }
+
+// PKCE: the authorize request carries an S256 challenge, the verifier stays in the signed state cookie, and the
+// token request sends it; the fake token endpoint refuses a missing or wrong verifier like Google does.
+func TestPKCE(t *testing.T) {
+	r := newRig(t)
+	sc, state := r.login(t)
+	if r.g.challenge == "" {
+		t.Fatal("no challenge sent")
+	}
+	if rec := r.callback(state, sc, ""); rec.Code != http.StatusFound {
+		t.Fatalf("with the right verifier: %d", rec.Code)
+	}
+	if v := r.g.form.Get("code_verifier"); len(v) != 43 || v == r.g.challenge {
+		t.Errorf("code_verifier %q", v)
+	}
+	// The challenge is not the verifier, and two logins use two verifiers.
+	r2 := newRig(t)
+	sc2, _ := r2.login(t)
+	if sc.Value == sc2.Value {
+		t.Error("two logins produced one state cookie")
+	}
+	// A token endpoint holding a different challenge refuses the exchange: no session.
+	r3 := newRig(t)
+	sc3, state3 := r3.login(t)
+	r3.g.challenge = "A" + r3.g.challenge[1:]
+	rec := r3.callback(state3, sc3, "")
+	if rec.Code < 400 || cookieNamed(rec, sessionCookie) != nil {
+		t.Errorf("wrong verifier: status %d", rec.Code)
+	}
+	// An exchange that sends no verifier is refused too (a cookie built without one cannot validate).
+	if strings.Count(sc.Value, ".") != 3 {
+		t.Errorf("state cookie shape %q", sc.Value)
+	}
+}
+
+func TestHostPrefixedCookies(t *testing.T) {
+	if sessionCookie != "__Host-burrow_session" || stateCookie != "__Host-burrow_state" {
+		t.Fatalf("names %q %q", sessionCookie, stateCookie)
+	}
+	r := newRig(t)
+	sc, state := r.login(t)
+	rec := r.callback(state, sc, "")
+	for _, c := range rec.Result().Cookies() {
+		if c.Path != "/" || c.Domain != "" || !c.Secure {
+			t.Errorf("cookie %s: path %q domain %q secure %v", c.Name, c.Path, c.Domain, c.Secure)
+		}
+	}
+	out := do(r.handler(), "POST", "/auth/logout", nil)
+	for _, c := range out.Result().Cookies() {
+		if c.Path != "/" || c.Domain != "" || !c.Secure || c.MaxAge >= 0 {
+			t.Errorf("clearing cookie %s: %+v", c.Name, c)
+		}
+	}
+}
+
+func TestPublicURLCanonical(t *testing.T) {
+	cfg := testConfig()
+	cfg.PublicURL = "https://Burrow.Example.Test:443"
+	a, err := New(cfg, Options{Now: func() time.Time { return t0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.cfg.PublicURL != "https://burrow.example.test" {
+		t.Fatalf("public url %q", a.cfg.PublicURL)
+	}
+	h := a.Handler(http.NotFoundHandler())
+	rec := do(h, "GET", "/auth/login", nil)
+	if loc, _ := url.Parse(rec.Header().Get("Location")); loc.Query().Get("redirect_uri") != "https://burrow.example.test/auth/callback" {
+		t.Errorf("redirect_uri %q", loc.Query().Get("redirect_uri"))
+	}
+	if out := do(h, "POST", "/auth/logout", map[string]string{"Origin": "https://burrow.example.test"}); out.Code != http.StatusSeeOther {
+		t.Errorf("logout with the canonical origin: %d", out.Code)
+	}
+	if out := do(h, "POST", "/auth/logout", map[string]string{"Origin": "https://burrow.example.test:8443"}); out.Code != http.StatusForbidden {
+		t.Errorf("logout with another port: %d", out.Code)
+	}
+	for in, want := range map[string]string{"http://127.0.0.1:80": "http://127.0.0.1", "https://x.test:8443": "https://x.test:8443",
+		"https://X.TEST": "https://x.test"} {
+		c := testConfig()
+		c.PublicURL = in
+		if err := c.normalize(); err != nil || c.PublicURL != want {
+			t.Errorf("%s -> %q (%v), want %q", in, c.PublicURL, err, want)
+		}
+	}
+}
+
+// The email domain is compared after ASCII lowercasing on both sides, exactly: no Unicode folding.
+func TestEmailDomainExactAfterASCIILower(t *testing.T) {
+	for email, want := range map[string]bool{"a@example.org": true, "a@EXAMPLE.ORG": true, "a@Example.Org": true,
+		"a@example.org.": false, "a@example.cöm": false, "a@Krahy.com": false, "a@example.org ": false,
+		" a@example.org": true /* the local part is not trimmed or inspected */} {
+		if got := emailAllowed(email, "example.org"); got != want {
+			t.Errorf("emailAllowed(%q) = %v, want %v", email, got, want)
+		}
+	}
+	// A configured domain is lowercased the same way.
+	c := testConfig()
+	c.AllowedDomain = "EXAMPLE.org"
+	if err := c.normalize(); err != nil || c.AllowedDomain != "example.org" {
+		t.Errorf("domain %q (%v)", c.AllowedDomain, err)
+	}
+}
+
+// No path variant reaches the protected handler without a session, and the auth routes are exact.
+func TestPathVariantsNeverReachNext(t *testing.T) {
+	r := newRig(t)
+	var reached []string
+	h := r.a.Handler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		reached = append(reached, req.Method+" "+req.URL.String())
+		io.WriteString(w, "protected")
+	}))
+	paths := []string{"//auth/login", "/auth/login/", "/AUTH/login", "/Auth/Callback", "/auth%2Flogin", "/auth%2flogout", "/auth/../x",
+		"/auth/./login", "/x/../auth/login", "/%61uth/login", "/auth/login%00", "/auth/login;x=1", "/auth/", "/auth", "/auth/other",
+		"/admin", "/functions", "/", "/healthz", "/v1/functions/x", "//", "/..%2f", "/auth/callback/", "/auth/logout/"}
+	for _, p := range paths {
+		for _, method := range []string{"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"} {
+			for _, accept := range []string{"", "text/html"} {
+				req := httptest.NewRequest(method, "/", nil)
+				req.URL.Path, req.URL.RawPath = "", ""
+				if u, err := url.Parse(p); err == nil {
+					req.URL = u
+				}
+				req.RequestURI = p
+				if accept != "" {
+					req.Header.Set("Accept", accept)
+				}
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				if strings.Contains(rec.Body.String(), "protected") {
+					t.Errorf("%s %s (accept %q) reached the protected handler", method, p, accept)
+				}
+			}
+		}
+	}
+	if len(reached) != 0 {
+		t.Fatalf("next was called without a session: %v", reached)
+	}
+	// With a session the same handler does serve, so the checks above are not vacuous.
+	sc, state := r.login(t)
+	sess := cookieNamed(r.callback(state, sc, ""), sessionCookie)
+	if rec := do(h, "GET", "/functions", nil, sess); rec.Body.String() != "protected" {
+		t.Fatalf("a signed-in request did not reach next: %d", rec.Code)
+	}
+}
+
+// A cookie of one purpose does not validate as the other, even with the same secret: the MAC covers the purpose.
+func TestCookiePurposeBinding(t *testing.T) {
+	r := newRig(t)
+	exp := t0.Add(time.Hour)
+	// A session payload MACed as a state cookie.
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"e":"john@example.org","x":` + strconvI(exp.Unix()) + `}`))
+	asSession := payload + "." + r.a.mac("state", payload)
+	if rec := do(r.handler(), "GET", "/x", map[string]string{"Accept": "application/json"}, &http.Cookie{Name: sessionCookie, Value: asSession}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a state-purpose MAC was accepted as a session: %d", rec.Code)
+	}
+	// A state cookie MACed as a session.
+	body := "stateval.verifierval." + strconvI(exp.Unix())
+	asState := body + "." + r.a.mac("session", body)
+	rec := do(r.handler(), "GET", "/auth/callback?code=c&state=stateval", nil, &http.Cookie{Name: stateCookie, Value: asState})
+	if rec.Code < 400 || cookieNamed(rec, sessionCookie) != nil {
+		t.Errorf("a session-purpose MAC was accepted as a state cookie: %d", rec.Code)
+	}
+	// Control: the right purposes do validate.
+	okSession := payload + "." + r.a.mac("session", payload)
+	if rec := do(r.handler(), "GET", "/x", nil, &http.Cookie{Name: sessionCookie, Value: okSession}); rec.Code != 200 {
+		t.Errorf("control session: %d", rec.Code)
+	}
+	okState := body + "." + r.a.mac("state", body)
+	r.g.challenge = ""
+	if rec := do(r.handler(), "GET", "/auth/callback?code=c&state=stateval", nil, &http.Cookie{Name: stateCookie, Value: okState}); rec.Code != http.StatusFound {
+		t.Errorf("control state: %d", rec.Code)
+	}
+}
+
+func strconvI(n int64) string { return fmt.Sprint(n) }

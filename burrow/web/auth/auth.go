@@ -8,7 +8,9 @@
 // reads the claims of the returned id_token. The token comes straight from the token endpoint, so its signature is
 // not verified (OIDC Core 3.1.3.7); iss, aud, exp, email_verified and the email domain are. A pass issues the session
 // cookie. POST /auth/logout clears it. The redirect after login is always "/": no request value is ever used as a
-// redirect target.
+// redirect target. The code exchange uses PKCE (S256); the verifier travels in the signed state cookie. The id_token
+// must carry hd equal to the allowed domain as well as a verified email in it, which assumes the domain is a Google
+// Workspace domain.
 package auth
 
 import (
@@ -30,8 +32,10 @@ import (
 )
 
 const (
-	sessionCookie = "burrow_session"
-	stateCookie   = "burrow_state"
+	// The __Host- prefix makes browsers accept the cookies only with Secure, Path=/ and no Domain, so a sibling
+	// subdomain cannot set or shadow them.
+	sessionCookie = "__Host-burrow_session"
+	stateCookie   = "__Host-burrow_state"
 
 	sessionTTL = 12 * time.Hour
 	stateTTL   = 10 * time.Minute
@@ -76,7 +80,7 @@ func ConfigFromEnv(getenv func(string) string) (cfg Config, enabled bool, err er
 		return Config{}, false, fmt.Errorf("web sign-in needs all of %s; not set: %s", strings.Join(envNames, ", "), strings.Join(missing, ", "))
 	}
 	cfg = Config{ClientID: vals[0], ClientSecret: vals[1], SessionSecret: vals[2], PublicURL: vals[3],
-		AllowedDomain: strings.ToLower(strings.TrimSpace(getenv("BURROW_ALLOWED_DOMAIN")))}
+		AllowedDomain: asciiLower(strings.TrimSpace(getenv("BURROW_ALLOWED_DOMAIN")))}
 	if cfg.AllowedDomain == "" {
 		cfg.AllowedDomain = "example.org"
 	}
@@ -103,8 +107,19 @@ func (c *Config) normalize() error {
 	case (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil:
 		return errors.New("BURROW_PUBLIC_URL must be a base URL without a path, query or user")
 	}
-	c.PublicURL = u.Scheme + "://" + u.Host
-	c.AllowedDomain = strings.ToLower(c.AllowedDomain)
+	host := asciiLower(u.Hostname())
+	if strings.Contains(u.Host, ":") && strings.HasPrefix(u.Host, "[") {
+		host = "[" + host + "]"
+	}
+	port := u.Port()
+	if (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+		port = ""
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	c.PublicURL = u.Scheme + "://" + host
+	c.AllowedDomain = asciiLower(c.AllowedDomain)
 	if c.AllowedDomain == "" || strings.ContainsAny(c.AllowedDomain, "@ /") {
 		return errors.New("BURROW_ALLOWED_DOMAIN must be a bare domain such as example.org")
 	}
@@ -210,12 +225,20 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := base64.RawURLEncoding.EncodeToString(raw)
+	vraw := make([]byte, 32)
+	if _, err := rand.Read(vraw); err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	verifier := base64.RawURLEncoding.EncodeToString(vraw)
+	challenge := sha256.Sum256([]byte(verifier))
 	exp := a.now().Add(stateTTL)
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: a.sign("state", state, strconv.FormatInt(exp.Unix(), 10)),
-		Path: "/auth", MaxAge: int(stateTTL / time.Second), Expires: exp, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: a.sign("state", state, verifier, strconv.FormatInt(exp.Unix(), 10)),
+		Path: "/", MaxAge: int(stateTTL / time.Second), Expires: exp, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	q := url.Values{
 		"client_id": {a.cfg.ClientID}, "redirect_uri": {a.cfg.PublicURL + "/auth/callback"}, "response_type": {"code"},
 		"scope": {"openid email"}, "state": {state}, "hd": {a.cfg.AllowedDomain}, "prompt": {"select_account"},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"},
 	}
 	http.Redirect(w, r, a.authURL+"?"+q.Encode(), http.StatusFound)
 }
@@ -235,8 +258,8 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The state cookie is single use: it is cleared whatever the outcome.
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/auth", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
-	state, ok := a.readState(c.Value)
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	state, verifier, ok := a.readState(c.Value)
 	if !ok || q.Get("state") == "" || !hmac.Equal([]byte(q.Get("state")), []byte(state)) {
 		a.fail(w, http.StatusForbidden, "state does not match")
 		return
@@ -249,7 +272,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadRequest, "no code")
 		return
 	}
-	claims, err := a.exchange(r.Context(), q.Get("code"))
+	claims, err := a.exchange(r.Context(), q.Get("code"), verifier)
 	if err != nil {
 		a.fail(w, http.StatusBadGateway, err.Error())
 		return
@@ -281,12 +304,13 @@ type idClaims struct {
 	Exp           json.Number     `json:"exp"`
 	Email         string          `json:"email"`
 	EmailVerified json.RawMessage `json:"email_verified"`
+	HD            string          `json:"hd"`
 }
 
 // exchange trades the code for the id_token claims. Errors are fixed strings without any response content.
-func (a *Auth) exchange(ctx context.Context, code string) (idClaims, error) {
+func (a *Auth) exchange(ctx context.Context, code, verifier string) (idClaims, error) {
 	form := url.Values{"code": {code}, "client_id": {a.cfg.ClientID}, "client_secret": {a.cfg.ClientSecret},
-		"redirect_uri": {a.cfg.PublicURL + "/auth/callback"}, "grant_type": {"authorization_code"}}
+		"redirect_uri": {a.cfg.PublicURL + "/auth/callback"}, "grant_type": {"authorization_code"}, "code_verifier": {verifier}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return idClaims{}, errors.New("cannot build the token request")
@@ -340,10 +364,13 @@ func (a *Auth) check(c idClaims) (string, error) {
 	if !truthy(c.EmailVerified) {
 		return "", errors.New("email is not verified")
 	}
+	if asciiLower(c.HD) != a.cfg.AllowedDomain {
+		return "", errors.New("id_token hosted domain is not the allowed domain")
+	}
 	if !emailAllowed(c.Email, a.cfg.AllowedDomain) {
 		return "", errors.New("email is outside the allowed domain")
 	}
-	return strings.ToLower(c.Email), nil
+	return asciiLower(c.Email), nil
 }
 
 // audienceHas reports whether the aud claim, a string or a list of strings, holds id.
@@ -373,10 +400,21 @@ func truthy(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &s) == nil && s == "true"
 }
 
-// emailAllowed reports whether email has one "@", a local part and exactly the domain (case-insensitive).
+// asciiLower lowercases A to Z only. The domain checks compare exactly after it, with no Unicode case folding.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// emailAllowed reports whether email has one "@", a local part and exactly the domain, both sides ASCII-lowercased.
 func emailAllowed(email, domain string) bool {
 	local, dom, ok := strings.Cut(email, "@")
-	return ok && local != "" && !strings.Contains(dom, "@") && strings.EqualFold(dom, domain)
+	return ok && local != "" && !strings.Contains(dom, "@") && asciiLower(dom) == asciiLower(domain)
 }
 
 // ---- signed cookies ----
@@ -394,20 +432,21 @@ func (a *Auth) mac(purpose, body string) string {
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
-// readState returns the state of a valid, unexpired state cookie value "<state>.<exp>.<mac>".
-func (a *Auth) readState(v string) (string, bool) {
+// readState returns the state and the PKCE verifier of a valid, unexpired state cookie value
+// "<state>.<verifier>.<exp>.<mac>".
+func (a *Auth) readState(v string) (state, verifier string, ok bool) {
 	parts := strings.Split(v, ".")
-	if len(parts) != 3 || parts[0] == "" {
-		return "", false
+	if len(parts) != 4 || parts[0] == "" || parts[1] == "" {
+		return "", "", false
 	}
-	if !hmac.Equal([]byte(parts[2]), []byte(a.mac("state", parts[0]+"."+parts[1]))) {
-		return "", false
+	if !hmac.Equal([]byte(parts[3]), []byte(a.mac("state", strings.Join(parts[:3], ".")))) {
+		return "", "", false
 	}
-	exp, err := strconv.ParseInt(parts[1], 10, 64)
+	exp, err := strconv.ParseInt(parts[2], 10, 64)
 	if err != nil || exp <= a.now().Unix() {
-		return "", false
+		return "", "", false
 	}
-	return parts[0], true
+	return parts[0], parts[1], true
 }
 
 type sessionPayload struct {
