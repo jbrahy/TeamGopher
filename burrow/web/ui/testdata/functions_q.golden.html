@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functions - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a class="brand" href="/">Burrow</a>
+<a href="/functions">Functions</a>
+<a href="/tables">Tables</a>
+<a href="/trails">Lookup trails</a>
+<span class="who">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+</nav>
+</header>
+<main>
+
+<h1>Functions</h1>
+<form method="get" action="/functions" class="search">
+<input type="text" name="q" value="snake" maxlength="100" placeholder="path, verb, object or hash">
+<button type="submit">Search</button>
+</form>
+<table>
+<thead><tr><th>key</th><th>verb</th><th>object</th><th>languages</th><th>verified</th><th>candidate</th><th>retired</th></tr></thead>
+<tbody>
+<tr><td><a href="/functions/string/snakecase/convert@6ea3dbafb96c">string/snakecase/convert@6ea3dbafb96c</a></td><td>Convert</td><td>String.SnakeCase</td><td>go</td><td class="num">1</td><td class="num">1</td><td class="num">0</td></tr>
+</tbody>
+</table>
+<p class="pager"> page 1 (1 total)</p>
+
+</main>
+</body>
+</html>

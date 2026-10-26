@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lookup trails - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a class="brand" href="/">Burrow</a>
+<a href="/functions">Functions</a>
+<a href="/tables">Tables</a>
+<a href="/trails">Lookup trails</a>
+<span class="who">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+</nav>
+</header>
+<main>
+
+<h1>Lookup trails</h1>
+<table>
+<thead><tr><th>id</th><th>time</th><th>function</th><th>result</th><th>hit</th><th>candidates</th><th>ms</th></tr></thead>
+<tbody>
+<tr><td><a href="/trails/2">2</a></td><td>2026-10-26 12:00:00Z</td><td>string/screaming/convert</td><td>miss (no_candidate)</td><td></td><td class="num">0</td><td class="num">3</td></tr>
+<tr><td><a href="/trails/1">1</a></td><td>2026-10-26 12:00:00Z</td><td>string/screaming/convert</td><td>hit</td><td>v1 bv1-51d089c9b16b183cbfc40b3111ece65b4beb5f7ceae21943e619c36fb4afefdc</td><td class="num">1</td><td class="num">12</td></tr>
+</tbody>
+</table>
+<p class="pager"> page 1 (2 total)</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>string/screaming/convert@61498ecf35da - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a class="brand" href="/">Burrow</a>
+<a href="/functions">Functions</a>
+<a href="/tables">Tables</a>
+<a href="/trails">Lookup trails</a>
+<span class="who">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+</nav>
+</header>
+<main>
+
+
+<h1>string/screaming/convert@61498ecf35da</h1>
+<dl>
+<dt>intent hash</dt><dd><code>61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</code></dd>
+<dt>intent path</dt><dd>string/screaming/convert</dd>
+<dt>created</dt><dd>2026-10-26 12:00:00Z</dd>
+<dt>embedding</dt><dd>none</dd>
+<dt>pinned by</dt><dd>0 live renderings</dd>
+<dt>raw rows</dt><dd><a href="/tables/functions/61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d">functions row</a></dd>
+</dl>
+<h2>Contract</h2>
+<pre>{
+  &#34;verb&#34;: &#34;Convert&#34;,
+  &#34;inputs&#34;: [
+    {
+      &#34;name&#34;: &#34;text&#34;,
+      &#34;type&#34;: &#34;string&#34;
+    }
+  ],
+  &#34;object&#34;: &#34;String.Screaming&#34;,
+  &#34;traits&#34;: [],
+  &#34;effects&#34;: [],
+  &#34;outputs&#34;: [
+    &#34;string&#34;
+  ],
+  &#34;failures&#34;: []
+}</pre>
+<details><summary>raw</summary><pre>{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.Screaming&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</pre></details>
+<h2>Test suite</h2>
+<dl>
+<dt>source</dt><dd>caller</dd>
+
+
+<dt>stored</dt><dd>2026-10-26 12:00:00Z</dd>
+</dl>
+<pre>[
+  {
+    &#34;input&#34;: [
+      &#34;a&#34;
+    ],
+    &#34;expect&#34;: {
+      &#34;output&#34;: [
+        &#34;b&#34;
+      ]
+    }
+  }
+]</pre>
+<details><summary>raw</summary><pre>[{&#34;input&#34;: [&#34;a&#34;], &#34;expect&#34;: {&#34;output&#34;: [&#34;b&#34;]}}]</pre></details>
+<h2>Renderings</h2>
+
+<section class="rendering">
+<h3>go v1 <span class="status verified">verified</span></h3>
+<dl>
+<dt>content hash</dt><dd><code>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></dd>
+<dt>behavior hash</dt><dd><code>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</code></dd>
+<dt>bundle version</dt><dd><code>bv1-8be68db1d1ebf70fdf7a3bdc555ff0ad8a626482d21aa001bfe8cad0f88ed3f1</code></dd>
+<dt>verified</dt><dd>2026-10-26 12:00:00Z</dd>
+<dt>created</dt><dd>2026-10-26 12:00:00Z</dd>
+</dl>
+<h4>Helper pins</h4>
+<table>
+<thead><tr><th>helper</th><th>version</th><th>content hash</th><th>bundle version</th></tr></thead>
+<tbody>
+<tr><td><a href="/functions/string/snakecase/convert@6ea3dbafb96c">string/snakecase/convert@6ea3dbafb96c</a></td><td class="num">1</td><td><code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code></td><td><code>bv1-51d089c9b16b183cbfc40b3111ece65b4beb5f7ceae21943e619c36fb4afefdc</code></td></tr>
+</tbody>
+</table>
+
+<h4>Body</h4>
+<pre class="code">package main
+
+// &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;
+func Run(in In) (Out, error) { return Out{}, nil }
+</pre>
+
+</section>
+
+<h2>Bundle tree</h2>
+<ul class="tree">
+<li class="d0">0 <a href="/functions/string/screaming/convert@61498ecf35da">string/screaming/convert@61498ecf35da</a> v1 <code>bv1-8be68db1d1ebf70fdf7a3bdc555ff0ad8a626482d21aa001bfe8cad0f88ed3f1</code></li>
+<li class="d1">1 <a href="/functions/string/snakecase/convert@6ea3dbafb96c">string/snakecase/convert@6ea3dbafb96c</a> v1 <code>bv1-51d089c9b16b183cbfc40b3111ece65b4beb5f7ceae21943e619c36fb4afefdc</code></li>
+</ul>
+
+<p class="note">pinned_by 0</p>
+
+
+</main>
+</body>
+</html>

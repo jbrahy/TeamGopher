@@ -689,3 +689,23 @@ func TestTrails(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONColumnsFlagged(t *testing.T) {
+	f := newFixture(t)
+	pg, err := f.b.Rows(ctx5(t), "functions", 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range pg.Columns {
+		if want := c == "contract"; pg.JSON[i] != want {
+			t.Errorf("functions.%s json flag %v", c, pg.JSON[i])
+		}
+	}
+	row, _ := f.b.Row(ctx5(t), "lookup_trails", "1")
+	for i, c := range row.Columns {
+		want := c == "trail" || c == "request_contract" || c == "request_vectors"
+		if row.JSON[i] != want {
+			t.Errorf("lookup_trails.%s json flag %v", c, row.JSON[i])
+		}
+	}
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalog - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a class="brand" href="/">Burrow</a>
+<a href="/functions">Functions</a>
+<a href="/tables">Tables</a>
+<a href="/trails">Lookup trails</a>
+<span class="who">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+</nav>
+</header>
+<main>
+
+<h1>Catalog</h1>
+<h2>Tables</h2>
+<table>
+<thead><tr><th>table</th><th>rows</th></tr></thead>
+<tbody>
+<tr><td><a href="/tables/build_attempts">build_attempts</a></td><td class="num">0</td></tr>
+<tr><td><a href="/tables/builds">builds</a></td><td class="num">0</td></tr>
+<tr><td><a href="/tables/functions">functions</a></td><td class="num">2</td></tr>
+<tr><td><a href="/tables/lookup_trails">lookup_trails</a></td><td class="num">2</td></tr>
+<tr><td><a href="/tables/rendering_helpers">rendering_helpers</a></td><td class="num">1</td></tr>
+<tr><td><a href="/tables/rendering_provenance">rendering_provenance</a></td><td class="num">1</td></tr>
+<tr><td><a href="/tables/renderings">renderings</a></td><td class="num">3</td></tr>
+<tr><td><a href="/tables/schema_migrations">schema_migrations</a></td><td class="num">8</td></tr>
+<tr><td><a href="/tables/test_vectors">test_vectors</a></td><td class="num">2</td></tr>
+<tr><td><a href="/tables/verifier_verdicts">verifier_verdicts</a></td><td class="num">0</td></tr>
+</tbody>
+</table>
+<h2>Last lookups</h2>
+<table>
+<thead><tr><th>id</th><th>time</th><th>function</th><th>result</th><th>hit</th><th>candidates</th><th>ms</th></tr></thead>
+<tbody>
+<tr><td><a href="/trails/2">2</a></td><td>2026-10-26 12:00:00Z</td><td>string/screaming/convert</td><td>miss (no_candidate)</td><td></td><td class="num">0</td><td class="num">3</td></tr>
+<tr><td><a href="/trails/1">1</a></td><td>2026-10-26 12:00:00Z</td><td>string/screaming/convert</td><td>hit</td><td>v1 bv1-51d089c9b16b183cbfc40b3111ece65b4beb5f7ceae21943e619c36fb4afefdc</td><td class="num">1</td><td class="num">12</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

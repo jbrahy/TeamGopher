@@ -495,3 +495,176 @@ func TestServeWiresGateLog(t *testing.T) {
 		}
 	}
 }
+
+// webEnv sets a complete, fake web sign-in configuration.
+func webEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("BURROW_GOOGLE_CLIENT_ID", "fake-client-id.apps.example.test")
+	t.Setenv("BURROW_GOOGLE_CLIENT_SECRET", "fake-client-secret-xyz")
+	t.Setenv("BURROW_SESSION_SECRET", "0123456789abcdef0123456789abcdef-fake")
+	t.Setenv("BURROW_PUBLIC_URL", "https://burrow.example.test")
+}
+
+// startServe runs runServe on a probe and returns its address and a stop function that checks the exit code.
+func startServe(t *testing.T) (addr string, stop func(), errb *syncBuffer) {
+	t.Helper()
+	var p serveProbe
+	ctx, cancel := context.WithCancel(context.Background())
+	errb = &syncBuffer{}
+	done := make(chan int, 1)
+	go func() { done <- runServe(ctx, errb, p.deps()) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if s := errb.String(); strings.Contains(s, "burrow serve: listening on ") {
+			addr = strings.TrimSpace(strings.TrimPrefix(strings.SplitN(s, "\n", 2)[0], "burrow serve: listening on "))
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if addr == "" {
+		cancel()
+		t.Fatalf("no startup line: %q", errb.String())
+	}
+	return addr, func() {
+		cancel()
+		select {
+		case code := <-done:
+			if code != 0 {
+				t.Errorf("exit %d: %s", code, errb.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("did not stop")
+		}
+	}, errb
+}
+
+type answer struct {
+	status int
+	header http.Header
+	body   string
+}
+
+func fetch(t *testing.T, method, url string, hdr map[string]string) answer {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	h := resp.Header.Clone()
+	h.Del("X-Request-Id")
+	h.Del("Date")
+	return answer{resp.StatusCode, h, string(b)}
+}
+
+func TestServeWebPartialConfigRefuses(t *testing.T) {
+	for _, drop := range []string{"BURROW_GOOGLE_CLIENT_ID", "BURROW_GOOGLE_CLIENT_SECRET", "BURROW_SESSION_SECRET", "BURROW_PUBLIC_URL"} {
+		serveEnv(t)
+		webEnv(t)
+		t.Setenv(drop, "")
+		var p serveProbe
+		var errb bytes.Buffer
+		if code := runServe(context.Background(), &errb, p.deps()); code != 1 {
+			t.Fatalf("without %s: exit %d, stderr %q", drop, code, errb.String())
+		}
+		if !strings.Contains(errb.String(), drop) {
+			t.Errorf("without %s: stderr %q does not name it", drop, errb.String())
+		}
+		if p.pool != 0 || p.listen != 0 {
+			t.Errorf("without %s: pool opened %d, listener bound %d before refusing", drop, p.pool, p.listen)
+		}
+		for _, bad := range []string{"fake-client-secret-xyz", "0123456789abcdef0123456789abcdef-fake", serveToken, "dsn-secret-xyz"} {
+			if strings.Contains(errb.String(), bad) {
+				t.Errorf("stderr leaks %q", bad)
+			}
+		}
+	}
+}
+
+// The API answers the same bytes with the web interface on as with it off, for /v1 and /healthz and anything else
+// that is not a web path.
+func TestServeWebLeavesAPIUntouched(t *testing.T) {
+	probes := []struct {
+		method, path string
+		hdr          map[string]string
+	}{
+		{"GET", "/healthz", nil},
+		{"POST", "/v1/lookup", nil},
+		{"POST", "/v1/lookup", map[string]string{"Authorization": "Bearer " + serveToken, "Content-Type": "application/json"}},
+		{"GET", "/v1/functions/nope@000000000000/go", map[string]string{"Authorization": "Bearer " + serveToken}},
+		{"GET", "/v1/builds/00000000000000000000000000000000", map[string]string{"Authorization": "Bearer " + serveToken}},
+		{"GET", "/anything-else", nil},
+		{"GET", "/anything-else", map[string]string{"Authorization": "Bearer " + serveToken}},
+		{"GET", "/v1/../functions", map[string]string{"Authorization": "Bearer " + serveToken}},
+	}
+	collect := func() []answer {
+		addr, stop, _ := startServe(t)
+		defer stop()
+		var out []answer
+		for _, pr := range probes {
+			out = append(out, fetch(t, pr.method, "http://"+addr+pr.path, pr.hdr))
+		}
+		return out
+	}
+	serveEnv(t)
+	off := collect()
+	serveEnv(t)
+	webEnv(t)
+	on := collect()
+	for i, pr := range probes {
+		if pr.path == "/v1/../functions" {
+			continue // the client cleans this path before sending; it is covered by the routing test of web/ui
+		}
+		if off[i].status != on[i].status || off[i].body != on[i].body || off[i].header.Get("Content-Type") != on[i].header.Get("Content-Type") {
+			t.Errorf("%s %s differs: off %d %q, on %d %q", pr.method, pr.path, off[i].status, off[i].body, on[i].status, on[i].body)
+		}
+	}
+	if off[0].status != 200 || off[1].status != 401 {
+		t.Fatalf("baseline answers %d %d", off[0].status, off[1].status)
+	}
+}
+
+func TestServeWebMountedBehindSignIn(t *testing.T) {
+	serveEnv(t)
+	webEnv(t)
+	addr, stop, errb := startServe(t)
+	defer stop()
+	base := "http://" + addr
+	html := map[string]string{"Accept": "text/html"}
+	if a := fetch(t, "GET", base+"/", html); a.status != 302 || a.header.Get("Location") != "/auth/login" {
+		t.Errorf("home unauthenticated: %d %q", a.status, a.header.Get("Location"))
+	}
+	for _, p := range []string{"/functions", "/tables", "/tables/functions", "/trails", "/trails/1", "/static/style.css", "/functions/x@000000000000"} {
+		if a := fetch(t, "GET", base+p, html); a.status != 302 {
+			t.Errorf("%s unauthenticated: %d", p, a.status)
+		}
+		if a := fetch(t, "GET", base+p, nil); a.status != 401 {
+			t.Errorf("%s unauthenticated, not a browser: %d", p, a.status)
+		}
+	}
+	// The API bearer token does not open the web pages.
+	if a := fetch(t, "GET", base+"/functions", map[string]string{"Authorization": "Bearer " + serveToken}); a.status != 401 {
+		t.Errorf("bearer token on a web page: %d", a.status)
+	}
+	login := fetch(t, "GET", base+"/auth/login", nil)
+	if login.status != 302 || !strings.HasPrefix(login.header.Get("Location"), "https://accounts.google.com/") {
+		t.Errorf("login: %d %q", login.status, login.header.Get("Location"))
+	}
+	if !strings.Contains(errb.String(), "web interface on at https://burrow.example.test") {
+		t.Errorf("no startup note: %q", errb.String())
+	}
+	for _, bad := range []string{"fake-client-secret-xyz", "0123456789abcdef0123456789abcdef-fake", serveToken, "dsn-secret-xyz"} {
+		if strings.Contains(errb.String(), bad) || strings.Contains(login.header.Get("Location"), bad) {
+			t.Errorf("a secret leaks: %q", bad)
+		}
+	}
+}

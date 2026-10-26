@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lookup trail 2 - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a class="brand" href="/">Burrow</a>
+<a href="/functions">Functions</a>
+<a href="/tables">Tables</a>
+<a href="/trails">Lookup trails</a>
+<span class="who">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+</nav>
+</header>
+<main>
+
+<h1><a href="/tables">Tables</a> / <a href="/tables/lookup_trails">lookup_trails</a> / row</h1>
+<dl class="row">
+<dt>id</dt><dd><pre>2</pre></dd>
+<dt>request_id</dt><dd><pre>fedcba9876543210</pre></dd>
+<dt>created_at</dt><dd><pre>2026-10-26 05:00:00-07</pre></dd>
+<dt>intent_hash</dt><dd><pre>61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</pre></dd>
+<dt>intent_path</dt><dd><pre>string/screaming/convert</pre></dd>
+<dt>result</dt><dd><pre>miss</pre></dd>
+<dt>reason</dt><dd><pre>no_candidate</pre></dd>
+<dt>hit_hash</dt><dd><i>null</i></dd>
+<dt>hit_version</dt><dd><i>null</i></dd>
+<dt>bundle_version</dt><dd><i>null</i></dd>
+<dt>pinned</dt><dd><pre>false</pre></dd>
+<dt>candidates</dt><dd><pre>0</pre></dd>
+<dt>sandbox_runs</dt><dd><pre>0</pre></dd>
+<dt>duration_ms</dt><dd><pre>3</pre></dd>
+<dt>trail</dt><dd><pre>{
+  &#34;verdict&#34;: &#34;miss&#34;
+}</pre>
+<details><summary>raw</summary><pre>{&#34;verdict&#34;: &#34;miss&#34;}</pre></details></dd>
+<dt>request_contract</dt><dd><pre>{
+  &#34;verb&#34;: &#34;Convert&#34;,
+  &#34;object&#34;: &#34;String.Screaming&#34;
+}</pre>
+<details><summary>raw</summary><pre>{&#34;verb&#34;: &#34;Convert&#34;, &#34;object&#34;: &#34;String.Screaming&#34;}</pre></details></dd>
+<dt>request_vectors</dt><dd><pre>[
+  {
+    &#34;input&#34;: [
+      &#34;abc&#34;
+    ]
+  }
+]</pre>
+<details><summary>raw</summary><pre>[{&#34;input&#34;: [&#34;abc&#34;]}]</pre></details></dd>
+</dl>
+
+</main>
+</body>
+</html>

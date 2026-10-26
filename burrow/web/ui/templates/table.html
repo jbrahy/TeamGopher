@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1><a href="/tables">Tables</a> / {{.Table}}</h1>
+{{template "pager" .Pager}}
+<table class="rows">
+<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}<th></th></tr></thead>
+<tbody>
+{{range .Rows}}<tr>{{range .Cells}}<td>{{template "cell" .}}</td>{{end}}<td><a href="{{rowURL $.Table .ID}}">{{if .AnyTruncated}}show full{{else}}row{{end}}</a></td></tr>
+{{end}}</tbody>
+</table>
+{{template "pager" .Pager}}
+{{end}}

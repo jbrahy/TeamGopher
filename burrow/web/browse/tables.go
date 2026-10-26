@@ -121,6 +121,15 @@ func lookupTable(name string) (*tableDef, error) {
 	return nil, ErrUnknownTable
 }
 
+// jsonFlags marks the columns that hold JSON, so a page can pretty-print them.
+func (t *tableDef) jsonFlags() []bool {
+	out := make([]bool, len(t.cols))
+	for i, c := range t.cols {
+		out[i] = c.kind == kJSON
+	}
+	return out
+}
+
 func (t *tableDef) columnNames() []string {
 	out := make([]string, len(t.cols))
 	for i, c := range t.cols {
@@ -217,6 +226,7 @@ type RowView struct {
 type Page struct {
 	Table    string
 	Columns  []string
+	JSON     []bool // JSON[i]: column i holds JSON
 	Page     int
 	PageSize int
 	Total    int64
@@ -253,7 +263,7 @@ func (b *Browser) Rows(ctx context.Context, table string, page, size int) (Page,
 		return Page{}, err
 	}
 	page, size = clampPage(page, size)
-	out := Page{Table: t.name, Columns: t.columnNames(), Page: page, PageSize: size}
+	out := Page{Table: t.name, Columns: t.columnNames(), JSON: t.jsonFlags(), Page: page, PageSize: size}
 	err = b.inTx(ctx, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select count(*) from "`+t.name+`"`).Scan(&out.Total); err != nil {
 			return fmt.Errorf("count %s: %w", t.name, err)
@@ -303,6 +313,7 @@ type RowDetail struct {
 	Table   string
 	ID      string
 	Columns []string
+	JSON    []bool // JSON[i]: column i holds JSON
 	Cells   []Cell
 }
 
@@ -337,7 +348,7 @@ func (b *Browser) Row(ctx context.Context, table, id string) (RowDetail, error) 
 		args = append(args, v)
 		conds[i] = fmt.Sprintf(`"%s" = $%d::%s`, p.name, i+2, p.typ)
 	}
-	out := RowDetail{Table: t.name, ID: rowID(parts), Columns: t.columnNames()}
+	out := RowDetail{Table: t.name, ID: rowID(parts), Columns: t.columnNames(), JSON: t.jsonFlags()}
 	err = b.inTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select `+t.selectList(1)+` from "`+t.name+`" where `+strings.Join(conds, " and "), args...)
 		if err != nil {

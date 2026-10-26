@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>Catalog</h1>
+<h2>Tables</h2>
+<table>
+<thead><tr><th>table</th><th>rows</th></tr></thead>
+<tbody>
+{{range .Tables}}<tr><td><a href="{{tableURL .Name}}">{{.Name}}</a></td><td class="num">{{.Rows}}</td></tr>
+{{end}}</tbody>
+</table>
+<h2>Last lookups</h2>
+{{template "trailtable" .Trails}}
+{{end}}

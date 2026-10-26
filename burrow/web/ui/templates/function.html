@@ -1,0 +1,59 @@
+{{define "content"}}
+{{with .F}}
+<h1>{{.Key}}</h1>
+<dl>
+<dt>intent hash</dt><dd><code>{{.Hash}}</code></dd>
+<dt>intent path</dt><dd>{{.Path}}</dd>
+<dt>created</dt><dd>{{ts .CreatedAt}}</dd>
+<dt>embedding</dt><dd>{{.Embedding}}</dd>
+<dt>pinned by</dt><dd>{{.PinnedBy}} live rendering{{if ne .PinnedBy 1}}s{{end}}</dd>
+<dt>raw rows</dt><dd><a href="{{rowURL "functions" .Hash}}">functions row</a></dd>
+</dl>
+<h2>Contract</h2>
+{{template "json" $.Contract}}
+<h2>Test suite</h2>
+{{if .Suite.Present}}<dl>
+<dt>source</dt><dd>{{.Suite.Source}}</dd>
+{{if .Suite.Proposer}}<dt>proposer</dt><dd>{{.Suite.Proposer}}</dd>{{end}}
+{{if .Suite.ConfirmedAt}}<dt>confirmed</dt><dd>{{tsp .Suite.ConfirmedAt}} by {{.Suite.ConfirmedBy}}</dd>{{end}}
+<dt>stored</dt><dd>{{ts .Suite.CreatedAt}}</dd>
+</dl>
+{{template "json" $.Vectors}}{{else}}<p class="note">no suite stored</p>{{end}}
+<h2>Renderings</h2>
+{{range $i, $r := .Renderings}}
+<section class="rendering">
+<h3>{{$r.Lang}} v{{$r.Version}} <span class="status {{$r.Status}}">{{$r.Status}}</span></h3>
+<dl>
+<dt>content hash</dt><dd><code>{{$r.ContentHash}}</code></dd>
+<dt>behavior hash</dt><dd><code>{{$r.BehaviorHash}}</code></dd>
+{{if $r.BundleVersion}}<dt>bundle version</dt><dd><code>{{$r.BundleVersion}}</code></dd>{{end}}
+<dt>verified</dt><dd>{{if $r.VerifiedAt}}{{tsp $r.VerifiedAt}}{{else}}no{{end}}</dd>
+<dt>created</dt><dd>{{ts $r.CreatedAt}}</dd>
+</dl>
+{{if $r.Pins}}<h4>Helper pins</h4>
+<table>
+<thead><tr><th>helper</th><th>version</th><th>content hash</th><th>bundle version</th></tr></thead>
+<tbody>
+{{range $r.Pins}}<tr><td><a href="{{fnURL .Key}}">{{.Key}}</a></td><td class="num">{{.Version}}</td><td><code>{{.ContentHash}}</code></td><td><code>{{.BundleVersion}}</code></td></tr>
+{{end}}</tbody>
+</table>{{end}}
+{{if $r.Provenance}}<h4>Provenance</h4>
+<table>
+<thead><tr><th>project</th><th>run</th><th>leaf</th><th>source</th><th>recorded</th></tr></thead>
+<tbody>
+{{range $r.Provenance}}<tr><td>{{.Project}}</td><td>{{.RunID}}</td><td>{{.LeafID}}</td><td>{{.Source}}</td><td>{{ts .RecordedAt}}</td></tr>
+{{end}}</tbody>
+</table>{{end}}
+<h4>Body</h4>
+<pre class="code">{{$r.Body}}</pre>
+{{if $r.BodyTruncated}}<p class="note">cut at {{$.Limit}} bytes</p>{{end}}
+</section>
+{{else}}<p class="note">no renderings</p>{{end}}
+<h2>Bundle tree</h2>
+{{if .Tree}}<ul class="tree">
+{{range .Tree}}<li class="d{{.Depth}}">{{.Depth}} <a href="{{fnURL .Key}}">{{.Key}}</a> v{{.Version}} <code>{{.BundleVersion}}</code></li>
+{{end}}</ul>
+{{if .TreeTruncated}}<p class="note">the tree was cut</p>{{end}}
+<p class="note">pinned_by {{.PinnedBy}}</p>{{else}}<p class="note">no verified Go rendering</p>{{end}}
+{{end}}
+{{end}}

@@ -16,6 +16,9 @@ import (
 	"github.com/TeamGopher/burrow/llm"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/server"
+	"github.com/TeamGopher/burrow/web/auth"
+	"github.com/TeamGopher/burrow/web/browse"
+	"github.com/TeamGopher/burrow/web/ui"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -121,6 +124,12 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err := server.CheckListenAddr(addr, os.Getenv("BURROW_ALLOW_NONLOOPBACK") == "1"); err != nil {
 		return fail(err)
 	}
+	// The web interface is on only with all of its sign-in settings; a partial set refuses to start, before any
+	// database is opened.
+	webCfg, webOn, err := auth.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return fail(err)
+	}
 	lp, err := newLookupParts()
 	if err != nil {
 		return fail(err)
@@ -179,7 +188,27 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 		svc.WaitBuilds()
 	}()
 	h := server.NewHandler(svc, token, logger)
+	var webNote string
+	if webOn {
+		// Web paths go to the sign-in and the read-only pages on the same listener; every other path, all of /v1
+		// and /healthz included, goes to the API handler untouched.
+		authn, err := auth.New(webCfg, auth.Options{Logger: logger})
+		if err != nil {
+			ln.Close()
+			return fail(err)
+		}
+		pages, err := ui.New(ui.Config{Browser: browse.New(store.Pool()), Logger: logger, Email: auth.Email})
+		if err != nil {
+			ln.Close()
+			return fail(err)
+		}
+		h = ui.Mount(h, authn.Handler(pages))
+		webNote = "burrow serve: web interface on at " + webCfg.PublicURL + "\n"
+	}
 	fmt.Fprintf(stderr, "burrow serve: listening on %s\n", ln.Addr())
+	if webNote != "" {
+		fmt.Fprint(stderr, webNote)
+	}
 	err = server.Serve(ctx, ln, h, logger)
 	// After the shutdown grace period a run may still hold a container; podman
 	// runs in its own process group, so it would outlive this process.

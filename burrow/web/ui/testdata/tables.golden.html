@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tables - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a class="brand" href="/">Burrow</a>
+<a href="/functions">Functions</a>
+<a href="/tables">Tables</a>
+<a href="/trails">Lookup trails</a>
+<span class="who">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+</nav>
+</header>
+<main>
+
+<h1>Tables</h1>
+<table>
+<thead><tr><th>table</th><th>columns</th><th>rows</th></tr></thead>
+<tbody>
+<tr><td><a href="/tables/build_attempts">build_attempts</a></td><td>build_id, attempt, status, rendering_version, detail, duration_ms, created_at</td><td class="num">0</td></tr>
+<tr><td><a href="/tables/builds">builds</a></td><td>id, intent_hash, lang, origin, status, translator, reference_version, version, error_class, created_at, started_at, finished_at, kind, vectors_source, vectors_proposed, vectors_accepted, correlation, prov_project, prov_run_id, prov_leaf_id</td><td class="num">0</td></tr>
+<tr><td><a href="/tables/functions">functions</a></td><td>intent_hash, intent_path, canonical, contract, embedding_dims, embedding_model, created_at</td><td class="num">2</td></tr>
+<tr><td><a href="/tables/lookup_trails">lookup_trails</a></td><td>id, request_id, created_at, intent_hash, intent_path, result, reason, hit_hash, hit_version, bundle_version, pinned, candidates, sandbox_runs, duration_ms, trail, request_contract, request_vectors</td><td class="num">2</td></tr>
+<tr><td><a href="/tables/rendering_helpers">rendering_helpers</a></td><td>intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version, created_at</td><td class="num">1</td></tr>
+<tr><td><a href="/tables/rendering_provenance">rendering_provenance</a></td><td>intent_hash, lang, version, project, run_id, leaf_id, source, recorded_at</td><td class="num">1</td></tr>
+<tr><td><a href="/tables/renderings">renderings</a></td><td>intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at</td><td class="num">3</td></tr>
+<tr><td><a href="/tables/schema_migrations">schema_migrations</a></td><td>version</td><td class="num">8</td></tr>
+<tr><td><a href="/tables/test_vectors">test_vectors</a></td><td>intent_hash, vectors, created_at, source, proposer, confirmed_at, confirmed_by</td><td class="num">2</td></tr>
+<tr><td><a href="/tables/verifier_verdicts">verifier_verdicts</a></td><td>want_hash, candidate_hash, verifier, matched, reason, created_at</td><td class="num">0</td></tr>
+</tbody>
+</table>
+<p class="note">Rows are shown as stored. Embedding vectors are never shown, only their dimension.</p>
+
+</main>
+</body>
+</html>

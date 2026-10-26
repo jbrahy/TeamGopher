@@ -25,6 +25,9 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
+// Pool returns the pool the store reads and writes through, for callers that run their own read-only queries.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
 // Put stores c under its intent key. Contracts are immutable: if the key
 // already exists the stored row is left untouched and created is false.
 func (s *Store) Put(ctx context.Context, c contract.Contract) (contract.IntentKey, bool, error) {
