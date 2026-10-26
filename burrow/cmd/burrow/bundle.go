@@ -10,6 +10,7 @@ import (
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
 	"github.com/TeamGopher/burrow/plugin/langs"
+	"github.com/TeamGopher/burrow/server"
 )
 
 // notServedError reports that a function has no served Go rendering; it exits with exitMiss.
@@ -17,10 +18,15 @@ type notServedError struct{ key string }
 
 func (e *notServedError) Error() string { return "no served go rendering for " + e.key }
 
+// errBundleCorrupt is all the operator is told about a closure that fails its integrity checks; the details stay in the
+// catalog.
+var errBundleCorrupt = errors.New("the stored closure fails its integrity checks")
+
 // bundleOutput prints the closure of the served Go rendering of ref as an indented tree, one line per function:
 // "<depth> <key> v<rendering version> <bundle version>", the root first at depth 0, then each helper once at its
 // longest depth in hash order, and a last line "pinned_by <n>", the number of live renderings that pin a rendering of
-// the function. It is the operator's view before a retire or a suite change.
+// the function. A closure that is not fully served ends with "closure_not_served"; one that fails an integrity check
+// is an error and prints no tree. It is the operator's view before a retire or a suite change.
 func bundleOutput(ctx context.Context, st *catalog.Store, ref string) (string, error) {
 	key, _, err := resolveKey(ctx, st, ref)
 	if err != nil {
@@ -36,6 +42,25 @@ func bundleOutput(ctx context.Context, st *catalog.Store, ref string) (string, e
 	rootVersion, err := bundleVersionOfPins(r.ContentHash, r.Helpers)
 	if err != nil {
 		return "", err
+	}
+	unserved := false
+	if len(r.Helpers) > 0 {
+		// The same checks the gate makes before it runs a bundle. A closure that is not fully served is a normal
+		// state the operator wants to see, so it is printed and marked; one that fails an integrity check is not.
+		served, err := server.GateSource{Store: st}.Served(ctx, key.Hash)
+		if err == nil && served != nil {
+			var direct []string
+			for _, h := range served.Helpers {
+				if h.Direct {
+					direct = append(direct, h.Key.Hash)
+				}
+			}
+			_, err = gate.CheckClosure(key.Hash, served.Body, served.ContentHash, direct, served.Helpers)
+		}
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", key, errBundleCorrupt)
+		}
+		unserved = served == nil
 	}
 	var b strings.Builder
 	line := func(depth int, k contract.IntentKey, version int, bv string) {
@@ -60,6 +85,9 @@ func bundleOutput(ctx context.Context, st *catalog.Store, ref string) (string, e
 		return "", err
 	}
 	fmt.Fprintf(&b, "pinned_by %d\n", n)
+	if unserved {
+		b.WriteString("closure_not_served\n")
+	}
 	return b.String(), nil
 }
 

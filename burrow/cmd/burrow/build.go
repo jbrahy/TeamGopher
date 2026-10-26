@@ -63,10 +63,16 @@ func (e *canceledError) Error() string {
 
 // exitCodeFor is the exit code of a failed command: 130 for a canceled
 // build, 3 for an unconfirmed generate, 1 otherwise.
+// usageError is a command line problem found while reading an argument's file; it exits with 2.
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
 func exitCodeFor(err error) int {
 	var ce *canceledError
 	var ue *unconfirmedError
 	var ns *notServedError
+	var us *usageError
 	switch {
 	case errors.As(err, &ce):
 		return 130
@@ -74,6 +80,8 @@ func exitCodeFor(err error) int {
 		return exitUnconfirmed
 	case errors.As(err, &ns):
 		return exitMiss
+	case errors.As(err, &us):
+		return 2
 	}
 	return 1
 }

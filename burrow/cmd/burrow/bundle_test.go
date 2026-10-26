@@ -7,12 +7,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
@@ -234,3 +238,146 @@ type jsonRaw = json.RawMessage
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// cmdRunEnv points run() at the schema of st's pool.
+func cmdRunEnv(t *testing.T, pool interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}) {
+	t.Helper()
+	var schema string
+	if err := pool.QueryRow(context.Background(), `select current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BURROW_DSN", os.Getenv("BURROW_TEST_DSN"))
+	t.Setenv("PGOPTIONS", "-c search_path="+schema+",public")
+}
+
+func TestBundleCommandCorruptClosure(t *testing.T) {
+	for name, corrupt := range map[string]func(t *testing.T, pool *pgxpool.Pool, hashes map[string]string){
+		"tampered edge": func(t *testing.T, pool *pgxpool.Pool, h map[string]string) {
+			if _, err := pool.Exec(context.Background(), `update rendering_helpers set helper_content_hash = repeat('7', 64) where helper_hash = $1`, h["f4"]); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"over deep": func(t *testing.T, pool *pgxpool.Pool, h map[string]string) {},
+	} {
+		st, pool := newCmdStorePool(t)
+		// a chain of five below the root: root -> f0 -> f1 -> f2 -> f3 -> f4
+		hashes := map[string]string{}
+		var pin *catalog.HelperPin
+		var last contract.IntentKey
+		for i := 4; i >= 0; i-- {
+			var pins []catalog.HelperPin
+			if pin != nil {
+				pins = []catalog.HelperPin{*pin}
+			}
+			name := "f" + strconv.Itoa(i)
+			h, k, p := cmdPutFn(t, st, "String.Deep"+strconv.Itoa(i), "package main // "+name+"\n", pins...)
+			hashes[name] = h
+			pin, last = &p, k
+		}
+		_, rKey, _ := cmdPutFn(t, st, "String.DeepRoot", "package main // root\n", *pin)
+		_ = last
+		corrupt(t, pool, hashes)
+		out, err := bundleOutput(context.Background(), st, rKey.String())
+		if err == nil || out != "" {
+			t.Errorf("%s: output %q err %v", name, out, err)
+		}
+		if exitCodeFor(err) == 0 || strings.Contains(fmt.Sprint(err), "package main") {
+			t.Errorf("%s: exit %d err %v", name, exitCodeFor(err), err)
+		}
+		cmdRunEnv(t, pool)
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"bundle", rKey.String()}, &stdout, &stderr); code == 0 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "burrow: ") {
+			t.Errorf("%s: run exit %d stdout %q stderr %q", name, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestBundleCommandDiamondRootPinsLeaf(t *testing.T) {
+	st := newCmdStore(t)
+	_, dKey, dPin := cmdPutFn(t, st, "String.DiaD", "package main // d\n")
+	_, bKey, bPin := cmdPutFn(t, st, "String.DiaB", "package main // b\n", dPin)
+	_, rKey, rPin := cmdPutFn(t, st, "String.DiaRoot", "package main // r\n", bPin, dPin)
+	out, err := bundleOutput(context.Background(), st, rKey.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "0 " + rKey.String() + " v1 " + rPin.BundleVersion + "\n" +
+		"  1 " + bKey.String() + " v1 " + bPin.BundleVersion + "\n" +
+		"    2 " + dKey.String() + " v1 " + dPin.BundleVersion + "\n" + "pinned_by 0\n"
+	if out != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+func TestBundleCommandNotServedThroughRun(t *testing.T) {
+	st, pool := newCmdStorePool(t)
+	ctx := context.Background()
+	cmdRunEnv(t, pool)
+	plain := contract.Contract{Verb: "Convert", Object: "String.OnlyContract", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"string"}}
+	k1, _, err := st.Put(ctx, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cand := plain
+	cand.Object = "String.OnlyCandidate"
+	k2, _, err := st.Put(ctx, cand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status)
+		values ($1, 'go', 1, 'package main', repeat('c', 64), repeat('b', 64), 'candidate')`, k2.Hash); err != nil {
+		t.Fatal(err)
+	}
+	for name, key := range map[string]string{"no rendering": k1.String(), "only a candidate": k2.String()} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"bundle", key}, &stdout, &stderr); code != 4 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "no served go rendering") {
+			t.Errorf("%s: exit %d stdout %q stderr %q", name, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestVerifyOutputStalePinRefused(t *testing.T) {
+	st, pool := newCmdStorePool(t)
+	ctx := context.Background()
+	_, hKey, hPin := cmdPutFn(t, st, "String.StaleH", "package main // h\n")
+	rHash, rKey, _ := cmdPutFn(t, st, "String.StaleR", "package main // plain root\n")
+	body := filepath.Join(t.TempDir(), "root.go")
+	src := "package main\n\nimport h \"burrowfn/h/" + hKey.Hash + "\"\n\nfunc Run(in In) (Out, error) {\n\to, err := h.Run(h.In{Text: in.Text})\n\treturn Out{R0: o.R0}, err\n}\n"
+	if err := os.WriteFile(body, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stale := []byte(hPin.BundleVersion)
+	stale[len(stale)-1] ^= 1 // flips between 0-9 and a-f neighbors: still hex, no longer the served version
+	if stale[len(stale)-1] > 'f' || (stale[len(stale)-1] > '9' && stale[len(stale)-1] < 'a') {
+		stale[len(stale)-1] = '0'
+	}
+	if string(stale) == hPin.BundleVersion {
+		stale[len(stale)-1] = '1'
+	}
+	_, err := verifyOutput(ctx, pool, rKey.String(), body, "go", []server.HelperRef{{Burrow: gate.BundleID(hKey), Pin: string(stale)}})
+	if !errors.Is(err, server.ErrHelperPinStale) {
+		t.Fatalf("err %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `select count(*) from renderings where intent_hash = $1`, rHash).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("root renderings %d (%v), want 1", n, err)
+	}
+}
+
+func TestHelpersFileLimits(t *testing.T) {
+	t.Setenv("BURROW_DSN", "")
+	dir := t.TempDir()
+	big := filepath.Join(dir, "big.json")
+	if err := os.WriteFile(big, bytes.Repeat([]byte(" "), server.MaxBodyBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"oversized": big, "device": "/dev/zero", "directory": dir} {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"verify", "--helpers", path, "k@abcdefabcdef", "b.go"}, &stdout, &stderr)
+		if code != 2 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "burrow: ") {
+			t.Errorf("%s: exit %d stdout %q stderr %q", name, code, stdout.String(), stderr.String())
+		}
+	}
+}

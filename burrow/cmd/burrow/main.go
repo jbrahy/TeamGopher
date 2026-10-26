@@ -441,11 +441,24 @@ func parseVerifyArgs(args []string) (verifyOpts, bool) {
 }
 
 // readHelpersFile reads a helpers file: a JSON array of {"burrow":...,"pin":...}, parsed as the store request's
-// field is. An empty array is refused, since the flag exists to declare helpers.
+// field is. It must be a regular file of at most the HTTP request body limit. An empty array is refused, since the flag exists to declare helpers.
 func readHelpersFile(path string) ([]server.HelperRef, error) {
-	raw, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, &usageError{"helpers file must be a regular file"}
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, server.MaxBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > server.MaxBodyBytes {
+		return nil, &usageError{fmt.Sprintf("helpers file is over %d bytes", server.MaxBodyBytes)}
 	}
 	refs, err := server.ParseHelpers(raw)
 	if err != nil {
