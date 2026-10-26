@@ -313,7 +313,10 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 				r, err := s.Catalog.VerifiedBody(ctx, hash, lang)
 				switch {
 				case err == nil:
-					out.ID, out.Rendering = "", renderingInfo(r)
+					out.ID = ""
+					if out.Rendering, err = s.renderingInfo(ctx, r); err != nil {
+						return BuildStart{}, err
+					}
 				case errors.Is(err, catalog.ErrNotFound):
 					// verified, but nothing served yet: never answer 202
 					// with a verified status and no rendering
@@ -328,7 +331,10 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 	if len(s.active) >= maxBuilds {
 		r, err := s.Catalog.VerifiedBody(ctx, hash, lang)
 		if err == nil {
-			out.Status, out.Rendering = "verified", renderingInfo(r)
+			out.Status = "verified"
+			if out.Rendering, err = s.renderingInfo(ctx, r); err != nil {
+				return BuildStart{}, err
+			}
 			return out, nil
 		}
 		if !errors.Is(err, catalog.ErrNotFound) {
@@ -341,7 +347,10 @@ func (s *Service) StartBuild(ctx context.Context, ref, lang string) (BuildStart,
 		return BuildStart{}, err
 	}
 	if served != nil {
-		out.Status, out.Rendering = "verified", renderingInfo(*served)
+		out.Status = "verified"
+		if out.Rendering, err = s.renderingInfo(ctx, *served); err != nil {
+			return BuildStart{}, err
+		}
 		return out, nil
 	}
 	s.active[slot] = id
@@ -383,7 +392,9 @@ func (s *Service) BuildStatus(ctx context.Context, id string) (BuildInfo, error)
 			// Only the rendering this job produced: a later store may have
 			// replaced the served one.
 			if bd.Version != nil && r.Version == *bd.Version {
-				out.Rendering = renderingInfo(r)
+				if out.Rendering, err = s.renderingInfo(ctx, r); err != nil {
+					return BuildInfo{}, err
+				}
 			}
 		case !errors.Is(err, catalog.ErrNotFound):
 			return BuildInfo{}, fmt.Errorf("load rendering: %w", err)

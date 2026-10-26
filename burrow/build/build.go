@@ -209,6 +209,10 @@ func (b *Builder) verify() verifyFunc {
 	return verify.VerifyLang
 }
 
+// ErrBundleNotTranslatable is returned for a function whose served Go rendering has helpers: a bundle is not
+// translated, because the other languages have no helper packages.
+var ErrBundleNotTranslatable = errors.New("function's go rendering has helpers; bundles cannot be translated")
+
 // Prepare validates the request and queues a build. When (hash, lang) already
 // has a served verified rendering it returns that and no build id. An unknown
 // function is an error wrapping catalog.ErrNotFound; a function without a
@@ -232,11 +236,15 @@ func (b *Builder) Prepare(ctx context.Context, hash, lang, origin string) (serve
 	if lang == langs.Default {
 		return nil, "", fmt.Errorf("%w for %s", verify.ErrNoReference, hash)
 	}
-	if _, err := st.VerifiedBody(ctx, hash, langs.Default); err != nil {
+	ref, err := st.VerifiedBody(ctx, hash, langs.Default)
+	if err != nil {
 		if errors.Is(err, catalog.ErrNotFound) {
 			return nil, "", fmt.Errorf("%w for %s", verify.ErrNoReference, hash)
 		}
 		return nil, "", err
+	}
+	if len(ref.Helpers) > 0 {
+		return nil, "", ErrBundleNotTranslatable
 	}
 	id, err := st.CreateBuild(ctx, hash, lang, origin, b.Translator.Name())
 	if err != nil {
@@ -360,6 +368,9 @@ func (r *run) execute(ctx context.Context) (Result, error) {
 	}
 	if err != nil {
 		return fail("upstream", err)
+	}
+	if len(ref.Helpers) > 0 {
+		return fail("bundle_not_translatable", ErrBundleNotTranslatable)
 	}
 	if !behaviorRE.MatchString(ref.BehaviorHash) {
 		return fail("internal", errors.New("reference behavior hash is malformed"))

@@ -238,7 +238,10 @@ func (s *Service) StartGenerate(ctx context.Context, in GenerateInput) (Generate
 	out.VectorsSource = start.VectorsSource
 	switch {
 	case start.Served != nil:
-		out.Status, out.Rendering = "verified", renderingInfo(*start.Served)
+		out.Status = "verified"
+		if out.Rendering, err = s.renderingInfo(ctx, *start.Served); err != nil {
+			return GenerateStartInfo{}, err
+		}
 		// The caller's provenance is recorded on the served version (validated above, idempotent), as a reused store
 		// does. Full-queue and unconfirmed answers record none.
 		if in.Provenance != nil {
@@ -278,7 +281,10 @@ func (s *Service) fullQueue(ctx context.Context, in GenerateInput, hash string, 
 		if differ {
 			return GenerateStartInfo{}, fmt.Errorf("%w: full queue", catalog.ErrVectorsExist)
 		}
-		out.Status, out.Rendering = "verified", renderingInfo(r)
+		out.Status = "verified"
+		if out.Rendering, err = s.renderingInfo(ctx, r); err != nil {
+			return GenerateStartInfo{}, err
+		}
 		return out, nil
 	case !errors.Is(err, catalog.ErrNotFound):
 		return GenerateStartInfo{}, fmt.Errorf("load rendering: %w", err)
@@ -444,7 +450,10 @@ func (s *Service) finishedGenerate(ctx context.Context, in GenerateInput, hash, 
 		if err != nil {
 			return GenerateStartInfo{}, fmt.Errorf("verified build %s has no served rendering: %w", id, err)
 		}
-		out.Status, out.Rendering = "verified", renderingInfo(r)
+		out.Status = "verified"
+		if out.Rendering, err = s.renderingInfo(ctx, r); err != nil {
+			return GenerateStartInfo{}, err
+		}
 	case "unconfirmed":
 		out.Status, out.ID = "unconfirmed", id
 	case "queued", "running":

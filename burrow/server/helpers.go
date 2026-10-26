@@ -21,7 +21,10 @@ import (
 var ErrHelperPinStale = errors.New("helper pin is not the served version")
 
 // HelperRef is one declared helper of a store request.
-type HelperRef struct{ Burrow, Pin string }
+type HelperRef struct {
+	Burrow string `json:"burrow"`
+	Pin    string `json:"pin"`
+}
 
 // resolvedBundle is a store's checked closure.
 type resolvedBundle struct {
@@ -266,4 +269,41 @@ func edgePin(rows []catalog.ClosureRow, direct []catalog.HelperPin, child string
 		}
 	}
 	return ""
+}
+
+// withPins fills info.Helpers (the direct pins as bundle ids and bundle versions, sorted by id) and info.BundleVersion
+// from the pins of the stored rendering r. A rendering without pins is left as it is.
+func (s *Service) withPins(ctx context.Context, info *RenderingInfo, r catalog.Rendering) error {
+	if len(r.Helpers) == 0 {
+		return nil
+	}
+	deps := make([]gate.BundleDep, 0, len(r.Helpers))
+	for _, p := range r.Helpers {
+		c, err := s.Catalog.Get(ctx, p.Hash)
+		if err != nil {
+			return fmt.Errorf("load helper contract %s: %w", short(p.Hash), err)
+		}
+		k, err := c.Key()
+		if err != nil {
+			return fmt.Errorf("derive helper key %s: %w", short(p.Hash), err)
+		}
+		info.Helpers = append(info.Helpers, HelperRef{Burrow: gate.BundleID(k), Pin: p.BundleVersion})
+		deps = append(deps, gate.BundleDep{Hash: p.Hash, Version: p.BundleVersion})
+	}
+	sort.Slice(info.Helpers, func(i, j int) bool { return info.Helpers[i].Burrow < info.Helpers[j].Burrow })
+	v, err := gate.BundleVersionOf(r.ContentHash, deps)
+	if err != nil {
+		return fmt.Errorf("bundle version of %s: %w", short(r.IntentHash), err)
+	}
+	info.BundleVersion = v
+	return nil
+}
+
+// renderingInfo describes a stored rendering, with its helper pins.
+func (s *Service) renderingInfo(ctx context.Context, r catalog.Rendering) (*RenderingInfo, error) {
+	info := renderingInfo(r)
+	if err := s.withPins(ctx, info, r); err != nil {
+		return nil, err
+	}
+	return info, nil
 }

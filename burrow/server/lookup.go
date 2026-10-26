@@ -112,6 +112,10 @@ type RenderingInfo struct {
 	ContentHash  string
 	VerifiedAt   time.Time
 	Provenance   []catalog.ProvenanceRecord
+	// Helpers are the rendering's direct helper pins and BundleVersion its bundle version; both are empty for a
+	// self-contained body.
+	Helpers       []HelperRef
+	BundleVersion string
 }
 
 // LookupResult is the answer to a Lookup. Outcome is exact, similar or none.
@@ -260,9 +264,9 @@ func (s *Service) withRendering(ctx context.Context, out LookupResult, hash, lan
 	r, err := s.Catalog.VerifiedBody(ctx, hash, lang)
 	switch {
 	case err == nil:
-		info := &RenderingInfo{Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash}
-		if r.VerifiedAt != nil {
-			info.VerifiedAt = *r.VerifiedAt
+		info, err := s.renderingInfo(ctx, r)
+		if err != nil {
+			return LookupResult{}, fmt.Errorf("lookup load helpers: %w", err)
 		}
 		out.Rendering = info
 	case !errors.Is(err, catalog.ErrNotFound):
@@ -595,10 +599,11 @@ func (s *Service) Get(ctx context.Context, ref, lang string) (key string, info R
 	case err != nil:
 		return "", RenderingInfo{}, false, fmt.Errorf("get load rendering: %w", err)
 	}
-	info = RenderingInfo{Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash}
-	if r.VerifiedAt != nil {
-		info.VerifiedAt = *r.VerifiedAt
+	gi, err := s.renderingInfo(ctx, r)
+	if err != nil {
+		return "", RenderingInfo{}, false, fmt.Errorf("get load helpers: %w", err)
 	}
+	info = *gi
 	info.Provenance, err = s.Catalog.ProvenanceOf(ctx, hash, lang, r.Version, maxProvenance)
 	if err != nil {
 		return "", RenderingInfo{}, false, fmt.Errorf("get load provenance: %w", err)

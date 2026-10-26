@@ -80,6 +80,7 @@ func newBundleEnv(t *testing.T) *bundleEnv {
 	lr := &localrun.Runner{}
 	t.Cleanup(lr.Close)
 	svc := New(st, nil, nil, sandbox.Runner{})
+	svc.gateRunner = lr
 	svc.verifyFn = func(ctx context.Context, st *catalog.Store, _ sandbox.Runner, l plugin.Language, hash string, body []byte, opt verify.Options) (verify.Outcome, error) {
 		return verify.VerifyLangWith(ctx, st, lr, l, hash, body, opt)
 	}

@@ -19,15 +19,18 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
+	"github.com/TeamGopher/burrow/build"
 	"github.com/TeamGopher/burrow/catalog"
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/gate"
+	"github.com/TeamGopher/burrow/plugin/gocode"
 	"github.com/TeamGopher/burrow/plugin/langs"
 	"github.com/TeamGopher/burrow/sandbox"
 	"github.com/TeamGopher/burrow/vector"
@@ -257,6 +260,10 @@ type renderingJSON struct {
 	BehaviorHash string `json:"behavior_hash"`
 	ContentHash  string `json:"content_hash"`
 	VerifiedAt   string `json:"verified_at"`
+	// Helpers are the direct helper pins and BundleVersion the bundle version, both only for a rendering with
+	// helpers. The helpers' code is never part of a rendering object; a pinned gate lookup returns it.
+	Helpers       []HelperRef `json:"helpers,omitempty"`
+	BundleVersion string      `json:"bundle_version,omitempty"`
 }
 
 func renderingOf(r *RenderingInfo) *renderingJSON {
@@ -265,7 +272,7 @@ func renderingOf(r *RenderingInfo) *renderingJSON {
 	}
 	return &renderingJSON{
 		Lang: r.Lang, Version: r.Version, Body: r.Body, BehaviorHash: r.BehaviorHash, ContentHash: r.ContentHash,
-		VerifiedAt: r.VerifiedAt.UTC().Format(time.RFC3339),
+		VerifiedAt: r.VerifiedAt.UTC().Format(time.RFC3339), Helpers: r.Helpers, BundleVersion: r.BundleVersion,
 	}
 }
 
@@ -330,16 +337,31 @@ type lookupResponse struct {
 	AwaitingConfirmation bool `json:"awaiting_confirmation"`
 }
 
-// bundleJSON is the hit's bundle. Helpers is always empty in Phase 4g.
+// bundleJSON is the hit's bundle. Helpers is empty for a self-contained body.
 type bundleJSON struct {
-	ID         string            `json:"id"`
-	Version    string            `json:"version"`
-	Root       bundleRootJSON    `json:"root"`
-	Files      []bundleFileJSON  `json:"files"`
-	Helpers    []json.RawMessage `json:"helpers"`
-	ParamOrder []string          `json:"param_order"`
-	InputMap   []int             `json:"input_map"`
-	OutputMap  []int             `json:"output_map"`
+	ID         string             `json:"id"`
+	Version    string             `json:"version"`
+	Root       bundleRootJSON     `json:"root"`
+	Files      []bundleFileJSON   `json:"files"`
+	Helpers    []bundleHelperJSON `json:"helpers"`
+	ParamOrder []string           `json:"param_order"`
+	InputMap   []int              `json:"input_map"`
+	OutputMap  []int              `json:"output_map"`
+}
+
+// bundleHelperJSON is one function of a bundle's closure.
+type bundleHelperJSON struct {
+	ID               string             `json:"id"`
+	Version          string             `json:"version"`
+	Key              string             `json:"key"`
+	Contract         *contract.Contract `json:"contract"`
+	Lang             string             `json:"lang"`
+	RenderingVersion int                `json:"rendering_version"`
+	BehaviorHash     string             `json:"behavior_hash"`
+	ContentHash      string             `json:"content_hash"`
+	ImportPath       string             `json:"import_path"`
+	Direct           bool               `json:"direct"`
+	Requires         []string           `json:"requires"`
 }
 
 type bundleRootJSON struct {
@@ -511,7 +533,7 @@ func gateResponse(res GateResult) (lookupResponse, error) {
 		return lookupResponse{}, errors.New("gate hit without a winner")
 	}
 	stored := contractOf(&o.Winner.Contract)
-	files, err := gate.BundleFiles(o.Winner.Contract, []byte(o.Rendering.Body), nil)
+	files, err := gate.BundleFiles(o.Winner.Contract, []byte(o.Rendering.Body), o.Rendering.Helpers)
 	if err != nil {
 		return lookupResponse{}, err
 	}
@@ -520,7 +542,7 @@ func gateResponse(res GateResult) (lookupResponse, error) {
 		ID: gate.BundleID(o.Winner.Key), Version: o.BundleVersion,
 		Root: bundleRootJSON{Key: key, Contract: stored, Lang: langs.Default, RenderingVersion: o.Rendering.Version,
 			BehaviorHash: o.Rendering.BehaviorHash, ContentHash: o.Rendering.ContentHash},
-		Files: make([]bundleFileJSON, 0, len(files)), Helpers: []json.RawMessage{}, ParamOrder: make([]string, 0, len(stored.Inputs)),
+		Files: make([]bundleFileJSON, 0, len(files)), Helpers: []bundleHelperJSON{}, ParamOrder: make([]string, 0, len(stored.Inputs)),
 		InputMap: append([]int{}, o.Mapping.Input...), OutputMap: append([]int{}, o.Mapping.Output...),
 	}
 	for _, f := range files {
@@ -529,15 +551,46 @@ func gateResponse(res GateResult) (lookupResponse, error) {
 	for _, in := range stored.Inputs {
 		b.ParamOrder = append(b.ParamOrder, in.Name)
 	}
+	info := RenderingInfo{Lang: langs.Default, Version: o.Rendering.Version, Body: o.Rendering.Body,
+		BehaviorHash: o.Rendering.BehaviorHash, ContentHash: o.Rendering.ContentHash, VerifiedAt: o.Rendering.VerifiedAt}
+	if len(o.Rendering.Helpers) > 0 {
+		b.Helpers = bundleHelpers(o.Rendering.Helpers)
+		for _, hj := range b.Helpers {
+			if hj.Direct {
+				info.Helpers = append(info.Helpers, HelperRef{Burrow: hj.ID, Pin: hj.Version})
+			}
+		}
+		info.BundleVersion = o.BundleVersion
+	}
 	out.Reason, out.Bundle, out.Key, out.Contract = nil, b, &key, stored
-	out.Rendering = renderingOf(&RenderingInfo{Lang: langs.Default, Version: o.Rendering.Version, Body: o.Rendering.Body,
-		BehaviorHash: o.Rendering.BehaviorHash, ContentHash: o.Rendering.ContentHash, VerifiedAt: o.Rendering.VerifiedAt})
+	out.Rendering = renderingOf(&info)
 	if o.Winner.FoundBy == "exact" || (o.Winner.FoundBy == "pinned" && o.Winner.Key.Hash == tr.KeyHash) {
 		out.Outcome = "exact"
 	} else {
 		out.Outcome = "similar"
 	}
 	return out, nil
+}
+
+// bundleHelpers describes the closure of a hit, sorted by bundle id.
+func bundleHelpers(hs []gate.Helper) []bundleHelperJSON {
+	ids := make(map[string]string, len(hs))
+	for _, h := range hs {
+		ids[h.Key.Hash] = gate.BundleID(h.Key)
+	}
+	out := make([]bundleHelperJSON, 0, len(hs))
+	for _, h := range hs {
+		e := bundleHelperJSON{ID: gate.BundleID(h.Key), Version: h.Pin, Key: h.Key.String(), Contract: contractOf(&h.Contract),
+			Lang: langs.Default, RenderingVersion: h.Version, BehaviorHash: h.BehaviorHash, ContentHash: h.ContentHash,
+			ImportPath: gocode.HelperImportPrefix + h.Key.Hash, Direct: h.Direct, Requires: []string{}}
+		for _, r := range h.Requires {
+			e.Requires = append(e.Requires, ids[r])
+		}
+		sort.Strings(e.Requires)
+		out = append(out, e)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // provenanceJSON is the provenance object of store and generate requests and of their answers.
@@ -597,6 +650,49 @@ func loadProvenance(w http.ResponseWriter, raw json.RawMessage) (*catalog.Proven
 	return &p, true
 }
 
+// loadHelpers parses the optional helpers array: absent, null and [] are no helpers; otherwise at most the service's
+// cap of objects with exactly the string fields burrow and pin, names exact and each once. It writes a 400 and returns
+// false on any problem. What the ids and pins mean is the service's to check.
+func loadHelpers(w http.ResponseWriter, raw json.RawMessage) ([]HelperRef, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, true
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		writeInvalid(w, "helpers must be an array of objects with burrow and pin")
+		return nil, false
+	}
+	if len(entries) > gate.MaxDirectHelpers {
+		writeInvalid(w, fmt.Sprintf("helpers has more than %d entries", gate.MaxDirectHelpers))
+		return nil, false
+	}
+	var out []HelperRef
+	for i, e := range entries {
+		var f map[string]json.RawMessage
+		if err := json.Unmarshal(e, &f); err != nil || f == nil {
+			writeInvalid(w, fmt.Sprintf("helpers[%d] must be an object with burrow and pin", i))
+			return nil, false
+		}
+		if err := checkTopKeys(e, []string{"burrow", "pin"}); err != nil {
+			writeInvalid(w, fmt.Sprintf("helpers[%d]: %v", i, err))
+			return nil, false
+		}
+		var ref HelperRef
+		for _, fld := range []struct {
+			name string
+			dst  *string
+		}{{"burrow", &ref.Burrow}, {"pin", &ref.Pin}} {
+			v, ok := f[fld.name]
+			if !ok || json.Unmarshal(v, fld.dst) != nil {
+				writeInvalid(w, fmt.Sprintf("helpers[%d].%s is malformed", i, fld.name))
+				return nil, false
+			}
+		}
+		out = append(out, ref)
+	}
+	return out, true
+}
+
 type failureJSON struct {
 	Vector   string `json:"vector"`
 	Expected string `json:"expected"`
@@ -614,6 +710,9 @@ type storeResponse struct {
 	Served     bool            `json:"served"`
 	Failures   []failureJSON   `json:"failures"`
 	Provenance *provenanceJSON `json:"provenance"`
+	// Helpers and BundleVersion are present only when the request declared helpers.
+	Helpers       []HelperRef `json:"helpers,omitempty"`
+	BundleVersion string      `json:"bundle_version,omitempty"`
 }
 
 func (h *handler) store(w http.ResponseWriter, r *http.Request) {
@@ -623,8 +722,9 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		Body       *string         `json:"body"`
 		Lang       *string         `json:"lang"`
 		Provenance json.RawMessage `json:"provenance"`
+		Helpers    json.RawMessage `json:"helpers"`
 	}
-	if !decodeExact(w, r, &req, "contract", "vectors", "body", "lang", "provenance") {
+	if !decodeExact(w, r, &req, "contract", "vectors", "body", "lang", "provenance", "helpers") {
 		return
 	}
 	lang, ok := requestLang(w, req.Lang)
@@ -652,7 +752,11 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.api.Store(r.Context(), StoreInput{Contract: c, Vectors: suite, Body: []byte(*req.Body), Lang: lang, Provenance: prov})
+	helpers, ok := loadHelpers(w, req.Helpers)
+	if !ok {
+		return
+	}
+	res, err := h.api.Store(r.Context(), StoreInput{Contract: c, Vectors: suite, Body: []byte(*req.Body), Lang: lang, Provenance: prov, Helpers: helpers})
 	if err != nil {
 		replyError(w, r, err)
 		return
@@ -663,7 +767,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	out := storeResponse{
 		Key: res.Key, Created: res.Created, Status: res.Status, Version: res.Version,
 		Behavior: res.Behavior, Embedded: res.Embedded, Reused: res.Reused, Served: res.Served, Failures: []failureJSON{},
-		Provenance: provenanceOf(res.Provenance),
+		Provenance: provenanceOf(res.Provenance), Helpers: res.Helpers, BundleVersion: res.BundleVersion,
 	}
 	for _, f := range res.Failures {
 		out.Failures = append(out.Failures, failureJSON(f))
@@ -1167,6 +1271,19 @@ func replyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, verify.ErrNoReference):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "function has no verified go rendering; store the go body first")
+	case errors.Is(err, ErrHelperPinStale):
+		setClass(w, "conflict")
+		msg := strings.TrimPrefix(err.Error(), ErrHelperPinStale.Error()+": ")
+		writeError(w, http.StatusConflict, "conflict", clean(msg, maxMessageBytes))
+	case errors.Is(err, catalog.ErrHelperChanged):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", "a helper changed during verification; retry")
+	case errors.Is(err, build.ErrBundleNotTranslatable):
+		setClass(w, "conflict")
+		writeError(w, http.StatusConflict, "conflict", build.ErrBundleNotTranslatable.Error())
+	case errors.Is(err, gate.ErrCorruptRendering):
+		setClass(w, "internal:corrupt_rendering")
+		writeError(w, http.StatusInternalServerError, "internal", "internal error")
 	case errors.Is(err, catalog.ErrSuiteChanged):
 		setClass(w, "conflict")
 		writeError(w, http.StatusConflict, "conflict", "stored vectors changed during verification; retry")

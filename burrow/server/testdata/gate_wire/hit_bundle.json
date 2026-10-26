@@ -1,0 +1,208 @@
+{
+  "gate": "vectors",
+  "result": "hit",
+  "reason": null,
+  "bundle": {
+    "id": "string/bundleroot/convert@318c73656a5b00baa575264b6b9e2278addc6b79cfe6baed8d974c31a8496691",
+    "version": "bv1-1bf12b5fdb95b519b9df942fc2da07827933a302f8f7d44da6b465400ff01df1",
+    "root": {
+      "key": "string/bundleroot/convert@318c73656a5b",
+      "contract": {
+        "verb": "Convert",
+        "object": "String.BundleRoot",
+        "inputs": [
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ],
+        "outputs": [
+          "string"
+        ],
+        "effects": [],
+        "traits": [],
+        "failures": []
+      },
+      "lang": "go",
+      "rendering_version": 1,
+      "behavior_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "content_hash": "a93553e7855f93ce7aa1f3acd2284b3267224bb0a71334baccd10a61068b0ace"
+    },
+    "files": [
+      {
+        "path": "body.go",
+        "role": "root",
+        "content": "package main\n\nimport one \"burrowfn/h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3\"\n\nfunc Run(in In) (Out, error) {\n\to, err := one.Run(one.In{Text: in.Text})\n\treturn Out{R0: o.R0}, err\n}\n"
+      },
+      {
+        "path": "types.go",
+        "role": "glue",
+        "content": "package main\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 string\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return \u0026failure{kind: kind} }\n"
+      },
+      {
+        "path": "h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3/body.go",
+        "role": "helper",
+        "content": "package helper\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Text}, nil }\n// one\n"
+      },
+      {
+        "path": "h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3/types.go",
+        "role": "helper_glue",
+        "content": "package helper\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 string\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return \u0026failure{kind: kind} }\n"
+      },
+      {
+        "path": "h/16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862/body.go",
+        "role": "helper",
+        "content": "package helper\n\nfunc Run(in In) (Out, error) { return Out{R0: in.Text}, nil }\n// two\n"
+      },
+      {
+        "path": "h/16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862/types.go",
+        "role": "helper_glue",
+        "content": "package helper\n\n// In holds the positional inputs of Run.\ntype In struct {\n\tText string \"json:\\\"text\\\"\"\n}\n\n// Out holds the positional outputs of Run. Output lists are never null: the\n// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty\n// string at any depth; optional (pointer) outputs stay null when nil.\ntype Out struct {\n\tR0 string\n}\n\n// Failure kinds declared by the contract.\nconst ()\n\ntype failure struct{ kind string }\n\nfunc (f *failure) Error() string { return f.kind }\n\n// Fail returns an error that the harness reports as a contract failure of the given kind.\nfunc Fail(kind string) error { return \u0026failure{kind: kind} }\n"
+      }
+    ],
+    "helpers": [
+      {
+        "id": "string/bundleone/convert@c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3",
+        "version": "bv1-b378a6b3f090326e694be388eb5359e349b34b9e37b69e0d2fe585e5d8c5a4d7",
+        "key": "string/bundleone/convert@c5136173151f",
+        "contract": {
+          "verb": "Convert",
+          "object": "String.BundleOne",
+          "inputs": [
+            {
+              "name": "text",
+              "type": "string"
+            }
+          ],
+          "outputs": [
+            "string"
+          ],
+          "effects": [],
+          "traits": [],
+          "failures": []
+        },
+        "lang": "go",
+        "rendering_version": 1,
+        "behavior_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "content_hash": "233b09da2fc581a5b92a6f9f2bfa2f8dbe18af49bc44749b65e6aaeee6b3f8cb",
+        "import_path": "burrowfn/h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3",
+        "direct": true,
+        "requires": [
+          "string/bundletwo/convert@16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862"
+        ]
+      },
+      {
+        "id": "string/bundletwo/convert@16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862",
+        "version": "bv1-a88cd214dd6190d073ac161bb957195292561e33a903d53da6ce2d5c791b5450",
+        "key": "string/bundletwo/convert@16ed73ae2eaa",
+        "contract": {
+          "verb": "Convert",
+          "object": "String.BundleTwo",
+          "inputs": [
+            {
+              "name": "text",
+              "type": "string"
+            }
+          ],
+          "outputs": [
+            "string"
+          ],
+          "effects": [],
+          "traits": [],
+          "failures": []
+        },
+        "lang": "go",
+        "rendering_version": 1,
+        "behavior_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "content_hash": "30b2b35e0fdac91c5210b201a31ad785eedac44307dbdd95a1e61ec016fb5f01",
+        "import_path": "burrowfn/h/16ed73ae2eaad4a248adb92e2380bd18c2546fefd7b0981798b443c5193b2862",
+        "direct": false,
+        "requires": []
+      }
+    ],
+    "param_order": [
+      "text"
+    ],
+    "input_map": [
+      0
+    ],
+    "output_map": [
+      0
+    ]
+  },
+  "trail": {
+    "id": 4712,
+    "request_id": "0123456789abcdef",
+    "key": "string/bundleroot/convert@318c73656a5b",
+    "key_hash": "318c73656a5b00baa575264b6b9e2278addc6b79cfe6baed8d974c31a8496691",
+    "pinned": null,
+    "embedding": "used",
+    "candidates": [
+      {
+        "key": "string/bundleroot/convert@318c73656a5b",
+        "found_by": "exact",
+        "rank": 0,
+        "served": true,
+        "type_gate": "pass",
+        "prefilter": "skipped",
+        "vector_gate": {
+          "status": "pass",
+          "passed": 1,
+          "total": 1,
+          "first_failed": null,
+          "error": null,
+          "ms": 3
+        },
+        "bundle_version": "bv1-1bf12b5fdb95b519b9df942fc2da07827933a302f8f7d44da6b465400ff01df1",
+        "body_bytes": 372
+      }
+    ],
+    "cross_check": null,
+    "verdict": {
+      "result": "hit",
+      "reason": null,
+      "chosen": "string/bundleroot/convert@318c73656a5b",
+      "rule": "only_pass"
+    },
+    "ms": 9
+  },
+  "outcome": "exact",
+  "key": "string/bundleroot/convert@318c73656a5b",
+  "contract": {
+    "verb": "Convert",
+    "object": "String.BundleRoot",
+    "inputs": [
+      {
+        "name": "text",
+        "type": "string"
+      }
+    ],
+    "outputs": [
+      "string"
+    ],
+    "effects": [],
+    "traits": [],
+    "failures": []
+  },
+  "rendering": {
+    "lang": "go",
+    "version": 1,
+    "body": "package main\n\nimport one \"burrowfn/h/c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3\"\n\nfunc Run(in In) (Out, error) {\n\to, err := one.Run(one.In{Text: in.Text})\n\treturn Out{R0: o.R0}, err\n}\n",
+    "behavior_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "content_hash": "a93553e7855f93ce7aa1f3acd2284b3267224bb0a71334baccd10a61068b0ace",
+    "verified_at": "2026-10-26T01:30:00Z",
+    "helpers": [
+      {
+        "burrow": "string/bundleone/convert@c5136173151ff95bfb5e559bbf292ab9bd725d071931011883828f9d60d1aee3",
+        "pin": "bv1-b378a6b3f090326e694be388eb5359e349b34b9e37b69e0d2fe585e5d8c5a4d7"
+      }
+    ],
+    "bundle_version": "bv1-1bf12b5fdb95b519b9df942fc2da07827933a302f8f7d44da6b465400ff01df1"
+  },
+  "considered": [
+    "string/bundleroot/convert@318c73656a5b"
+  ],
+  "eligible": true,
+  "awaiting_confirmation": false
+}
+

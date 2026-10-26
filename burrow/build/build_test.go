@@ -1168,3 +1168,54 @@ func TestTranslateFromUnconfirmedIsNoReference(t *testing.T) {
 		t.Fatalf("go: %q %v", id, err)
 	}
 }
+
+// pinReference makes the function's Go reference a bundle root by direct SQL: an edge to a rendering of a second
+// function, as a store with helpers would have written.
+func (e *env) pinReference(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	c := contract.Contract{Verb: "Convert", Object: "String.Helper", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"string"}}
+	key, _, err := e.st.Put(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `insert into renderings (intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at)
+		values ($1, 'go', 1, 'package main', repeat('c', 64), repeat('b', 64), 'verified', now())`, key.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `insert into rendering_helpers (intent_hash, lang, version, helper_hash, helper_lang, helper_version,
+		helper_content_hash, helper_bundle_version) values ($1, 'go', $2, $3, 'go', 1, repeat('c', 64), $4)`,
+		e.hash, e.ref, key.Hash, "bv1-"+strings.Repeat("d", 64)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPrepareRefusesBundleRoot(t *testing.T) {
+	e := newEnv(t)
+	e.pinReference(t)
+	b := e.builder(&fakeTranslator{}, newFV(t, passStep("python")))
+	_, id, err := b.Prepare(context.Background(), e.hash, "python", "cli")
+	if !errors.Is(err, ErrBundleNotTranslatable) || id != "" || e.buildCount(t) != 0 {
+		t.Fatalf("prepare: %v %q builds %d", err, id, e.buildCount(t))
+	}
+}
+
+func TestBuildJobRefusesBundleRoot(t *testing.T) {
+	e := newEnv(t)
+	tr := &fakeTranslator{}
+	fv := newFV(t, passStep("python"))
+	b := e.builder(tr, fv)
+	_, id, err := b.Prepare(context.Background(), e.hash, "python", "cli")
+	if err != nil || id == "" {
+		t.Fatal(err)
+	}
+	e.pinReference(t) // the reference became a bundle root after the row was queued
+	_, err = b.Run(context.Background(), id)
+	var f *Failed
+	if !errors.As(err, &f) || f.Class != "bundle_not_translatable" || !errors.Is(err, ErrBundleNotTranslatable) {
+		t.Fatalf("run: %v", err)
+	}
+	if tr.calls() != 0 || len(fv.calls) != 0 {
+		t.Fatalf("translator %d verify %d", tr.calls(), len(fv.calls))
+	}
+}
