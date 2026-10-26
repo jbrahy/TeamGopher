@@ -377,6 +377,9 @@ func bundleVersion(key contract.IntentKey, s *Served) (string, error) {
 	}
 	var direct []string
 	for _, h := range s.Helpers {
+		if k, err := h.Contract.Key(); err != nil || k != h.Key {
+			return "", fmt.Errorf("gate served %s: %w: helper %s has a contract that is not its intent key", key, ErrCorruptRendering, h.Key.Hash[:12])
+		}
 		if h.Direct {
 			direct = append(direct, h.Key.Hash)
 		}

@@ -171,8 +171,8 @@ const closureTemplate = `with recursive walk(h, v, depth) as (
 		 ), deepest as (select h, v, max(depth) as depth from walk group by h, v)
 		 select r.intent_hash, r.version, r.body, r.content_hash, r.behavior_hash, r.status, f.contract, d.depth,
 		        __served__,
-		        r.version = (select min(m.version) from renderings m
-		                     where m.intent_hash = r.intent_hash and m.lang = r.lang and m.status = 'verified')
+		        coalesce(r.version = (select min(m.version) from renderings m
+		                              where m.intent_hash = r.intent_hash and m.lang = r.lang and m.status = 'verified'), false)
 		 from deepest d
 		 join renderings r on r.intent_hash = d.h and r.lang = 'go' and r.version = d.v
 		 join functions f on f.intent_hash = r.intent_hash

@@ -680,3 +680,19 @@ func TestPinWaitsForRetire(t *testing.T) {
 		t.Fatalf("%d edges to a retired rendering", n)
 	}
 }
+
+// A helper with no verified rendering at all is reported as not the lowest one, not as an error.
+func TestClosureOfHelperWithoutVerified(t *testing.T) {
+	s, pool := newTestStore(t)
+	ctx := context.Background()
+	h, r := newFn(t, s, "Test.H"), newFn(t, s, "Test.R")
+	p := verifyFn(t, s, h, "package h")
+	verifyFn(t, s, r, "package r", p)
+	if _, err := pool.Exec(ctx, `update renderings set status = 'retired' where intent_hash = $1`, h); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ClosureOf(ctx, r, 1)
+	if err != nil || len(rows) != 1 || rows[0].Lowest || rows[0].Status != "retired" {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+}

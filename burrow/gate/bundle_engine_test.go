@@ -2,9 +2,13 @@ package gate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TeamGopher/burrow/contract"
 	"github.com/TeamGopher/burrow/internal/localrun"
@@ -173,6 +177,7 @@ func TestCorruptHelperIsError(t *testing.T) {
 			h[1].Requires = []string{h[0].Key.Hash}
 			return h
 		},
+		"helper contract":  func(h []Helper) []Helper { h[0].Contract.Failures = []string{"extra"}; return h },
 		"requires missing": func(h []Helper) []Helper { h[0].Requires = []string{strings.Repeat("c", 64)}; return h },
 		"depth five": func([]Helper) []Helper {
 			return helperFns(t,
@@ -251,20 +256,43 @@ func TestSmallestBundleCountsHelpers(t *testing.T) {
 	}
 }
 
+// The no-helper trail is byte-identical to the one the 4g engine produced (testdata/trail_zero_helper.json, written
+// by the engine before Phase 4h).
 func TestZeroHelperTrailUnchanged(t *testing.T) {
 	src := newMemSource()
 	body := goBody("exact")
 	src.add(t, words("Text.Words"), body)
 	r := newScript()
 	r.bodies[body] = fieldsCount
-	o := lookup(t, engine(src, r), request(t, words("Text.Words"), wordVectors))
-	want, _ := BundleVersion(sha(body))
-	c := o.Trail.Candidates[0]
-	if o.BundleVersion != want || deref(c.BundleVersion) != want || deref(c.BodyBytes) != len(body) {
-		t.Fatalf("zero-helper trail changed: %s", trailJSON(o.Trail))
+	e := engine(src, r)
+	e.Now = func() time.Time { return time.Unix(1700000000, 0) }
+	o := lookup(t, e, request(t, words("Text.Words"), wordVectors))
+	want, err := os.ReadFile(filepath.Join("testdata", "trail_zero_helper.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(trailJSON(o.Trail), "helper") {
-		t.Fatalf("trail mentions helpers: %s", trailJSON(o.Trail))
+	got, err := json.Marshal(o.Trail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got)+"\n" != string(want) {
+		t.Fatalf("trail changed:\n got %s\nwant %s", got, want)
+	}
+}
+
+// A corrupt closure fails the lookup even when the candidate would fail the type gate.
+func TestCorruptClosureBeforeTypeGate(t *testing.T) {
+	src := newMemSource()
+	helpers := helperFns(t, hspec{obj: "One", body: goBody("one"), direct: true})
+	helpers[0].Body += "// tampered\n"
+	other := contract.Contract{Verb: "Count", Object: "Text.Other", Inputs: []contract.Param{{Name: "n", Type: "int64"}},
+		Outputs: []string{"int64"}, Effects: []string{}, Traits: []string{}, Failures: []string{}}
+	k := src.addBundle(t, other, goBody("other"), helpers)
+	src.nominate(k)
+	r := newScript()
+	o, err := engine(src, r).Lookup(context.Background(), request(t, words("Text.Words"), wordVectors))
+	if !errors.Is(err, ErrCorruptRendering) || o.Result == "hit" || len(r.runs()) != 0 {
+		t.Fatalf("err %v result %q runs %d", err, o.Result, len(r.runs()))
 	}
 }
 

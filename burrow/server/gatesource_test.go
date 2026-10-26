@@ -345,3 +345,88 @@ func TestGateSourceUnservableClosure(t *testing.T) {
 		t.Fatalf("unservable closure served: %+v %v", s, err)
 	}
 }
+
+func TestGateSourceRejectsCorruptHelperContract(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	ctx := context.Background()
+	hHash, hPin, _ := putFn(t, st, "String.GsCorruptH", "package main // h\n")
+	rHash, _, _ := putFn(t, st, "String.GsCorruptR", "package main // r\n", hPin)
+	if _, err := pool.Exec(ctx, `update functions set contract = jsonb_set(contract, '{failures}', '["extra"]') where intent_hash = $1`, hHash); err != nil {
+		t.Fatal(err)
+	}
+	s, err := GateSource{Store: st}.Served(ctx, rHash)
+	if !errors.Is(err, gate.ErrCorruptRendering) || s != nil {
+		t.Fatalf("served %+v err %v, want ErrCorruptRendering", s, err)
+	}
+}
+
+func TestGateSourceDiamondEdgeMismatch(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	ctx := context.Background()
+	h1, p1, _ := putFn(t, st, "String.GsH1", "package main // h1\n")
+	_, p2, _ := putFn(t, st, "String.GsH2", "package main // h2\n", p1)
+	rHash, _, _ := putFn(t, st, "String.GsDiamondR", "package main // r\n", p1, p2)
+	if s, err := (GateSource{Store: st}).Served(ctx, rHash); err != nil || s == nil || len(s.Helpers) != 2 {
+		t.Fatalf("before: %+v %v", s, err)
+	}
+	if _, err := pool.Exec(ctx, `update rendering_helpers set helper_bundle_version = $3 where intent_hash = $1 and helper_hash = $2`,
+		rHash, h1, "bv1-"+strings.Repeat("7", 64)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := GateSource{Store: st}.Served(ctx, rHash)
+	if !errors.Is(err, gate.ErrCorruptRendering) || s != nil {
+		t.Fatalf("served %+v err %v, want ErrCorruptRendering", s, err)
+	}
+}
+
+func TestGateSourceEdgeContentMismatch(t *testing.T) {
+	st, pool := newTestStorePool(t)
+	ctx := context.Background()
+	h1, p1, _ := putFn(t, st, "String.GsEdgeH", "package main // h\n")
+	rHash, _, _ := putFn(t, st, "String.GsEdgeR", "package main // r\n", p1)
+	if _, err := pool.Exec(ctx, `update rendering_helpers set helper_content_hash = $3 where intent_hash = $1 and helper_hash = $2`,
+		rHash, h1, strings.Repeat("7", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := (GateSource{Store: st}).Served(ctx, rHash); !errors.Is(err, gate.ErrCorruptRendering) || s != nil {
+		t.Fatalf("served %+v err %v, want ErrCorruptRendering", s, err)
+	}
+}
+
+func TestGateSourceUnservableKinds(t *testing.T) {
+	ctx := context.Background()
+	for name, mod := range map[string]string{
+		"retired":   `update renderings set status = 'retired' where intent_hash = $1`,
+		"candidate": `update renderings set status = 'candidate', verified_at = null where intent_hash = $1`,
+	} {
+		st, pool := newTestStorePool(t)
+		hHash, hPin, _ := putFn(t, st, "String.GsKindH", "package main // h\n")
+		rHash, _, _ := putFn(t, st, "String.GsKindR", "package main // r\n", hPin)
+		if _, err := pool.Exec(ctx, mod, hHash); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := (GateSource{Store: st}).Served(ctx, rHash); err != nil || s != nil {
+			t.Errorf("%s: served %+v err %v", name, s, err)
+		}
+	}
+	// the pinned rendering is no longer the lowest verified version: the edge names version 2 of a function whose
+	// version 1 is still verified
+	st, pool := newTestStorePool(t)
+	hHash, hPin, _ := putFn(t, st, "String.GsLowH", "package main // h1\n")
+	suite, err := st.Vectors(ctx, hHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if _, err := st.PutRendering(ctx, catalog.Rendering{IntentHash: hHash, Lang: "go", Body: "package main // h2\n", BehaviorHash: strings.Repeat("a", 64),
+		Status: "verified", VerifiedAt: &now, SuiteJSON: mustJSON(t, suite)}); err != nil {
+		t.Fatal(err)
+	}
+	rHash, _, _ := putFn(t, st, "String.GsLowR", "package main // r\n", hPin)
+	if _, err := pool.Exec(ctx, `update rendering_helpers set helper_version = 2 where intent_hash = $1`, rHash); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := (GateSource{Store: st}).Served(ctx, rHash); err != nil || s != nil {
+		t.Errorf("not lowest: served %+v err %v", s, err)
+	}
+}

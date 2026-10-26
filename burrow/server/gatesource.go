@@ -104,24 +104,56 @@ func (g GateSource) Served(ctx context.Context, hash string) (*gate.Served, erro
 	}
 	// The root is served only when every function of its closure is: a verified rendering that is the lowest verified
 	// version of its function under a trusted suite.
-	direct := make(map[string]bool, len(r.Helpers))
-	edge := make(map[string]string, len(rows))
-	for _, p := range r.Helpers {
-		direct[p.Hash] = true
-		edge[p.Hash] = p.BundleVersion
-	}
 	for _, row := range rows {
 		if row.Status != "verified" || !row.Trusted || !row.Lowest {
 			return nil, nil
 		}
+	}
+	// Integrity: every helper's contract is the one its hash names, and every edge to a helper (the root's and each
+	// row's) agrees with the others and with the row it points to. Anything else is catalog corruption.
+	corrupt := func(format string, args ...any) error {
+		return fmt.Errorf("served %s v%d: %w: %s", hash, r.Version, gate.ErrCorruptRendering, fmt.Sprintf(format, args...))
+	}
+	byHash := make(map[string]catalog.ClosureRow, len(rows))
+	for _, row := range rows {
+		k, err := row.Contract.Key()
+		if err != nil || k.Hash != row.Hash {
+			return nil, corrupt("helper %s has a contract that is not its intent key", row.Hash[:12])
+		}
+		byHash[row.Hash] = row
+	}
+	direct := make(map[string]bool, len(r.Helpers))
+	edge := make(map[string]catalog.HelperPin, len(rows))
+	note := func(p catalog.HelperPin) error {
+		if old, ok := edge[p.Hash]; ok && old != p {
+			return corrupt("edges to helper %s disagree", p.Hash[:12])
+		}
+		edge[p.Hash] = p
+		return nil
+	}
+	for _, p := range r.Helpers {
+		direct[p.Hash] = true
+		if err := note(p); err != nil {
+			return nil, err
+		}
+	}
+	for _, row := range rows {
 		for _, p := range row.Pins {
-			edge[p.Hash] = p.BundleVersion
+			if err := note(p); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for h, p := range edge {
+		row, ok := byHash[h]
+		if !ok || row.Version != p.Version || row.ContentHash != p.ContentHash {
+			return nil, corrupt("an edge to helper %s does not match its rendering", h[:12])
 		}
 	}
 	for _, row := range rows {
 		h := gate.Helper{Key: contract.IntentKey{Path: contract.IntentPath(row.Contract.Verb, row.Contract.Object), Hash: row.Hash},
 			Contract: row.Contract, Version: row.Version, Body: row.Body, ContentHash: row.ContentHash,
-			BehaviorHash: row.BehaviorHash, Pin: edge[row.Hash], Direct: direct[row.Hash]}
+			BehaviorHash: row.BehaviorHash, Pin: edge[row.Hash].BundleVersion, Direct: direct[row.Hash]}
 		for _, p := range row.Pins {
 			h.Requires = append(h.Requires, p.Hash)
 		}
