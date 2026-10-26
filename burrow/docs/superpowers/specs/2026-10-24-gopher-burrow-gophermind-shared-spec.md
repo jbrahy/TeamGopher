@@ -338,6 +338,8 @@ Steps 1, 2 and 3 run in parallel.
 - 2026-10-24, John: chains deferred; `chain=` reserved.
 - 2026-10-24, John: 100% means zero false accepts; misses are acceptable.
 - 2026-10-24, John: feature reuse from a previous project is explicit, named in the brief, with no search.
+- 2026-10-26, John (recorded by Burrow at his word, "Record 11"): the six Burrow implementation divergences of section 6.6, items 1 to 6, are accepted: the request has no `key`; failure names are lowercased and trimmed before comparing; the type gate compares type multisets with positional mapping; the exact-key candidate is preferred before the smallest bundle (R4, a deviation from the text of section 6.2 step 5); the executor must use `input_map` and `output_map` from the hit; a miss is not kept when the request is cancelled or rejected at validation.
+- 2026-10-26, John (same): section 6.6 notes 7 and 8 (Phase 4h store-side helper declaration and import convention; bundle version lines over the direct helpers) and the changed section 6.1 version text are accepted: `helper <64 hex intent hash> <helper bundle version>` lines sorted by hash, a repeated hash being an error. Eligibility is enforced at store only (section 3.8 unchanged).
 
 ## 12. Glossary
 
