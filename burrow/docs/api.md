@@ -694,11 +694,15 @@ A Go body may import other stored Burrow functions, each pinned by bundle versio
   as `"\x62urrowfn/..."` included), is 400 before anything is written. A body that does not parse takes the
   Phase 4g path unchanged.
 - Order of the checks, all before the contract and vectors are written (a refused store writes nothing): `lang`; at
-  most 8 entries; each id and pin well formed and each id once; a function is not its own helper; the imports equal
-  the declared set; then, against the catalog: each helper has a served Go rendering, the helper's current served
-  bundle version equals the pin, one rendering version per function across the closures, the root is not reachable
-  from its helpers, the caps hold (16 functions, depth 4, 2 MiB of bodies), and each stored closure passes its
-  integrity checks. Only then are the contract and vectors saved, the reuse check made (a reuse needs the same body
+  most 8 entries; each id and pin well formed and each intent hash once; a function is not its own helper; the
+  imports equal the declared set. Then, against the catalog, taking the direct helpers in hash order: the helper has a
+  served Go rendering (else 409); the id is the one its stored contract has (a mismatch of the id's path or hash
+  with the stored function answers 400 `helpers[i].burrow is malformed`); the helper's closure is read and merged with
+  the others, one rendering version per function (else 400 `helper version conflict`). After all helpers are read:
+  the root is not in the closure (400 `helper cycle`); every function of the closure is served (else 409); each
+  helper's stored closure passes its integrity checks (else 500) and its computed bundle version equals the pin (else
+  409, the stale pin); the whole closure keeps the caps, 16 functions, depth 4 and 2 MiB of bodies (400); and no live
+  rendering makes the root reachable from its helpers (400 `helper cycle`). Only then are the contract and vectors saved, the reuse check made (a reuse needs the same body
   AND the same pin set) and the composed bundle compiled and run against the stored vectors, as for any store. A
   compile failure of the composed bundle keeps the Phase 4g behavior: the contract and vectors are stored and the body
   is 400. The write of the rendering re-checks the pins and the function-level cycle rule inside its transaction, under

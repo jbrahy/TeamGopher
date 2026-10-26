@@ -232,7 +232,7 @@ Stored only when the built leaf is eligible, passed every gate, and its tests ar
 
 Every miss is kept with its full contract, vectors and trail. This is the data for revisiting chains (section 3.7) and for tuning embeddings.
 
-### 6.6 Burrow implementation notes (Phase 4g)
+### 6.6 Burrow implementation notes (Phases 4g and 4h)
 
 Where Burrow's implementation differs from the text of this spec. Recorded here as facts; the owning sessions are asked to record them in section 11.
 

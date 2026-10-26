@@ -113,3 +113,23 @@ func TestCheckBodyWithValidatesHelperPaths(t *testing.T) {
 		}
 	}
 }
+
+// The refusal of an import under burrowfn echoes at most 80 characters of the client's path, with a marker when it cut.
+func TestHelperImportsRefusalCapsTheEcho(t *testing.T) {
+	long := "burrowfn/" + strings.Repeat("x", 200)
+	_, err := HelperImports(helperBody(`h "` + long + `"`))
+	if !errors.Is(err, plugin.ErrInput) {
+		t.Fatalf("err = %v", err)
+	}
+	msg := err.Error()
+	if strings.Contains(msg, long) || strings.Contains(msg, strings.Repeat("x", 100)) || !strings.HasSuffix(msg, "... is not allowed") {
+		t.Fatalf("message %q", msg)
+	}
+	if want := "import " + long[:80] + "... is not allowed"; msg != want {
+		t.Fatalf("message %q, want %q", msg, want)
+	}
+	// a short path is echoed whole, as before
+	if _, err := HelperImports(helperBody(`h "burrowfn/x"`)); err == nil || err.Error() != "import burrowfn/x is not allowed" {
+		t.Fatalf("short path: %v", err)
+	}
+}

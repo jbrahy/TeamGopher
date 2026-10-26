@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/TeamGopher/burrow/plugin"
 )
@@ -83,7 +84,7 @@ func helperImports(body []byte) ([]HelperImport, error) {
 		}
 		hash, ok := strings.CutPrefix(path, HelperImportPrefix)
 		if !ok || !isHash(hash) {
-			return nil, fmt.Errorf("import %s is not allowed", path)
+			return nil, fmt.Errorf("import %s is not allowed", echoPath(path))
 		}
 		if imp.Name == nil {
 			return nil, errors.New("helper import must have an alias")
@@ -125,4 +126,19 @@ func isHash(s string) bool {
 func reservedAlias(name string) bool {
 	return reservedNames[name] || universeNames[name] || strings.HasPrefix(name, "Fail") ||
 		strings.HasPrefix(name, "harness") || name == "main" || name == "helper" || name == "Run"
+}
+
+// maxEchoPath is the most of a client-supplied import path an error message repeats.
+const maxEchoPath = 80
+
+// echoPath cuts a path to maxEchoPath bytes on a rune boundary and marks the cut.
+func echoPath(path string) string {
+	if len(path) <= maxEchoPath {
+		return path
+	}
+	cut := maxEchoPath
+	for cut > 0 && !utf8.RuneStart(path[cut]) {
+		cut--
+	}
+	return path[:cut] + "..."
 }

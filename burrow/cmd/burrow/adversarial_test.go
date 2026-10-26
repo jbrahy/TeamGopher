@@ -40,7 +40,7 @@ func TestAdversarialCLIUsage(t *testing.T) {
 	}
 	if !strings.Contains(usage, "\n  adversarial [--dir DIR] [--keep-schema]   (exit 1: false accepts, blind spots or unproven)\n") ||
 		!strings.Contains(usage, "the guarantee holds over the candidates the gate is shown") ||
-		!strings.Contains(usage, "false_accepts=6 blind=1 (R-crowd, open)") {
+		!strings.Contains(usage, "false_accepts=8 blind=1 (R-crowd, open)") {
 		t.Errorf("usage does not list adversarial:\n%s", usage)
 	}
 	for _, c := range []struct {
