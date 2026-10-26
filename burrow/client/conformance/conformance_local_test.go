@@ -770,21 +770,21 @@ func TestConformanceLocalStoreHelpersRejectedNoWrite(t *testing.T) {
 	localGate(t, checkStoreHelpersRejectedNoWrite)
 }
 
-// Each gate lookup stores one trail row and a refused request none: a read-only run adds exactly 7 rows, and 4 more
-// when the server holds the proof root (one for the hit, three for the pinned check).
+// Each gate lookup stores one trail row and a refused request none: a read-only run adds exactly 7 rows, and 5 more
+// when the server holds the proof root (one for the hit, three for the pinned check, one for the pins check).
 func TestConformanceLocalGateTrailRows(t *testing.T) {
 	skipLocalWithLiveEnv(t)
 	cfg, api := localRig(t, false, false)
 	cfg.needGateRun(t)
 	for _, check := range []func(*testing.T, config){checkGateHMACHit, checkGateHMACWrongVector, checkGatePinned,
 		checkGateNoCandidate, checkGateNotEligible, checkGateInvalid, checkLegacyMarked,
-		checkGateBundleHit, checkGateBundlePinned} {
+		checkGateBundleHit, checkGateBundlePinned, checkGetBundleRootHasPins} {
 		check(t, cfg)
 	}
 	api.mu.Lock()
 	defer api.mu.Unlock()
-	if api.trails != 11 {
-		t.Fatalf("trail rows = %d, want 11", api.trails)
+	if api.trails != 12 {
+		t.Fatalf("trail rows = %d, want 12", api.trails)
 	}
 }
 

@@ -186,10 +186,9 @@ func TestGateBundleFilePaths(t *testing.T) {
 			wantProtocol(t, g, err, c.want)
 		})
 	}
-	// 64 bytes is allowed.
-	if _, err := decodeGate(mutateDoc(t, hit, setPath(1, strings.Repeat("a", 61)+".go")), wordsContract); err != nil {
-		t.Fatalf("64-byte path: %v", err)
-	}
+	// A plain file is body.go or types.go, whatever its length: the server emits no other.
+	g, err := decodeGate(mutateDoc(t, hit, setPath(1, strings.Repeat("a", 61)+".go")), wordsContract)
+	wantProtocol(t, g, err, "path")
 }
 
 // setPass turns candidate i into a vector gate pass with the hit's bundle version.

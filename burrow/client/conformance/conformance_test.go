@@ -953,20 +953,34 @@ func proofKey(t *testing.T, cl *client.Client) string {
 	return k.String()
 }
 
-// checkGetBundleRootHasPins: a bundle root's rendering lists its direct pins and its bundle version, never the code.
+// checkGetBundleRootHasPins: a bundle root's rendering lists its direct pins and its bundle version, never the code,
+// and they are the gate hit's: the rendering's bundle_version is the hit's bundle.version and its one pin is the
+// direct helper's id and version.
 func checkGetBundleRootHasPins(t *testing.T, cfg config) {
+	cfg.needGateRun(t)
 	cl := cfg.client(t)
+	_, _, hit := proofHit(t, cl)
 	key := proofKey(t, cl)
 	got, err := cl.GetFunction(ctx(t), key, "go")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
 	r := got.Rendering
-	if len(r.Helpers) != 1 || !bundleVersionRe.MatchString(r.BundleVersion) || !bundleVersionRe.MatchString(r.Helpers[0].Pin) {
-		t.Fatalf("rendering pins %+v bundle_version %q", r.Helpers, r.BundleVersion)
+	var direct []client.BundleHelper
+	for _, h := range hit.Bundle.Helpers {
+		if h.Direct {
+			direct = append(direct, h)
+		}
 	}
-	if strings.Contains(r.Body, r.Helpers[0].Pin) {
-		t.Fatal("the rendering carries more than the root")
+	if len(direct) != 1 || len(r.Helpers) != 1 {
+		t.Fatalf("%d direct helpers in the hit, %d pins in the rendering", len(direct), len(r.Helpers))
+	}
+	if r.BundleVersion != hit.Bundle.Version || r.Helpers[0].Burrow != direct[0].ID || r.Helpers[0].Pin != direct[0].Version {
+		t.Fatalf("rendering pins %+v bundle_version %q differ from the hit's (bundle %q, direct helper %q at %q)",
+			r.Helpers, r.BundleVersion, hit.Bundle.Version, direct[0].ID, direct[0].Version)
+	}
+	if r.Body != hit.Bundle.Files[0].Content {
+		t.Fatal("the rendering is not the root file of the hit")
 	}
 	// the self-contained hmac function has no pins
 	hm := lookupExactHMAC(t, cl, hmacContract())

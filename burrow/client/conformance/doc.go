@@ -24,9 +24,9 @@
 // none); 4 of them call the embedder (the pinned and not-eligible lookups do not), and 4 run the hmac body in the
 // sandbox (more if another stored function has the hmac signature and passes too, which adds a cross-check). When
 // the server holds the Phase 4h proof root (examples/bundle/screaming over the library's snakecase function) the
-// bundle checks add 4 more rows (checkGateBundleHit one, checkGateBundlePinned three) and run its bundle in the
-// sandbox; without it they skip with a note. checkGetBundleRootHasPins and checkBuildBundleRoot409 are plain GET and
-// POST calls (the build is refused with 409, nothing is queued), and checkStoreHelpersRejectedNoWrite sends two
+// bundle checks add 5 more rows (checkGateBundleHit one, checkGateBundlePinned three, checkGetBundleRootHasPins one)
+// and run its bundle in the sandbox; without it they skip with a note. checkBuildBundleRoot409 is a plain POST (the
+// build is refused with 409, nothing is queued), and checkStoreHelpersRejectedNoWrite sends two
 // stores that must be refused with 400 before any write (an undeclared helper import and a malformed pin) and then
 // requires the key to be unknown. The
 // gate lookups run one at a time, below the server's limit of 2 concurrent gate lookups.

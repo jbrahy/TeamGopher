@@ -343,6 +343,8 @@ func (b *Bundle) validate(want contract.Contract) error {
 		return bad("bundle.files is empty")
 	case b.Files[0].Role != "root":
 		return bad("bundle.files[0] is not the root file")
+	case sha256Hex(b.Files[0].Content) != b.Root.ContentHash:
+		return bad("bundle.root.content_hash is not the sha256 of the root file")
 	}
 	rootVersion, err := b.checkHelpers()
 	if err != nil {
@@ -356,7 +358,13 @@ func (b *Bundle) validate(want contract.Contract) error {
 	if idPath, idHash, _ := strings.Cut(b.ID, "@"); idPath != keyPath || !strings.HasPrefix(idHash, keySuffix) {
 		return bad("bundle.id is not the path of bundle.root.key with a hash starting with its suffix")
 	}
-	roots, paths := 0, map[string]bool{}
+	// The plain files are exactly what the server emits: the root as body.go and the glue as types.go. Everything
+	// else is a helper file, at h/<hash>/body.go or types.go.
+	roots, glues, paths := 0, 0, map[string]bool{}
+	byHash := make(map[string]int, len(b.Helpers))
+	for i, h := range b.Helpers {
+		byHash[hashOfID(h.ID)] = i
+	}
 	for _, f := range b.Files {
 		switch {
 		case paths[f.Path]:
@@ -366,7 +374,7 @@ func (b *Bundle) validate(want contract.Contract) error {
 		}
 		paths[f.Path] = true
 		if strings.Contains(f.Path, "/") {
-			if _, err := b.checkHelperFile(f); err != nil {
+			if err := b.checkHelperFile(f, byHash); err != nil {
 				return err
 			}
 			continue
@@ -374,15 +382,21 @@ func (b *Bundle) validate(want contract.Contract) error {
 		switch {
 		case !plainGoFile(f.Path):
 			return bad("bundle.files path is not a plain .go file name of at most 64 bytes")
-		case f.Role != "root" && f.Role != "glue":
-			return bad("bundle.files role is not root or glue")
-		}
-		if f.Role == "root" {
+		case f.Path == "body.go" && f.Role == "root":
 			roots++
+		case f.Path == "types.go" && f.Role == "glue":
+			glues++
+		case f.Path != "body.go" && f.Path != "types.go":
+			return bad("bundle.files path is not body.go, types.go or a helper file")
+		default:
+			return bad("bundle.files role is not root for body.go and glue for types.go")
 		}
 	}
 	if roots != 1 {
-		return bad("bundle.files does not have exactly one root file")
+		return bad("bundle.files does not have exactly one root file body.go")
+	}
+	if glues != 1 {
+		return bad("bundle.files does not have exactly one glue file types.go")
 	}
 	for _, h := range b.Helpers {
 		hash := hashOfID(h.ID)

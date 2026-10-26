@@ -430,18 +430,15 @@ func TestStoreHelpersValidatedLocally(t *testing.T) {
 			t.Errorf("%s: err %v, requests %d", name, err, len(got()))
 		}
 	}
-	// eight valid ones are sent
+	// eight valid ones are sent (the fixture's answer carries no helpers, which is the server's affair, not this check's)
 	c, got := capture(t, fixtureDoc("StoreResult"))
 	var eight []HelperRef
 	for i := 0; i < 8; i++ {
 		eight = append(eight, HelperRef{id(i), pin})
 	}
-	if _, err := c.Store(context.Background(), StoreRequest{Contract: testContract, Body: "b", Helpers: eight}); err == nil || len(got()) != 1 {
-		// the fixture echoes no helpers for a request that declared eight: that is the server's mismatch, not ours;
-		// only that the request was sent matters here
-		if len(got()) != 1 {
-			t.Fatalf("requests %d, err %v", len(got()), err)
-		}
+	c.Store(context.Background(), StoreRequest{Contract: testContract, Body: "b", Helpers: eight})
+	if len(got()) != 1 {
+		t.Fatalf("requests %d, want the one request with eight helpers", len(got()))
 	}
 }
 
@@ -459,5 +456,148 @@ func TestStoreConflictMessages(t *testing.T) {
 		if !errors.Is(err, ErrConflict) || !errors.As(err, &e) || e.StatusCode != 409 || e.Message != msg {
 			t.Errorf("%q: %v", msg, err)
 		}
+	}
+}
+
+// ---- Task 11 review fixes ----
+
+func TestDecodeBundleTamperedRoot(t *testing.T) {
+	for name, doc := range map[string]string{
+		"with helpers": bundleDoc(t, func(m map[string]any) {
+			body := filesOf(m)[0].(map[string]any)["content"].(string) + "// tampered\n"
+			filesOf(m)[0].(map[string]any)["content"] = body
+			obj(m, "rendering")["body"] = body // the rendering and the root file agree; the content_hash does not
+		}),
+		"without helpers": mutateDoc(t, wireExample("lookup_hit.json"), func(m map[string]any) {
+			body := filesOf(m)[0].(map[string]any)["content"].(string) + "// tampered\n"
+			filesOf(m)[0].(map[string]any)["content"] = body
+			obj(m, "rendering")["body"] = body
+		}),
+	} {
+		want := bundleWant
+		if name == "without helpers" {
+			want = wordsContract
+		}
+		_, err := decodeGate(doc, want)
+		var pe *ProtocolError
+		if !errors.As(err, &pe) || !strings.Contains(pe.Reason, "content_hash") {
+			t.Errorf("%s: %v, want a protocol error naming content_hash", name, err)
+		}
+	}
+}
+
+// The plain files are exactly what the server emits: the root as body.go and the glue as types.go.
+func TestDecodeBundleFileSet(t *testing.T) {
+	extra := func(role string) func(m map[string]any) {
+		return func(m map[string]any) {
+			b := bundleOf(m)
+			b["files"] = append(b["files"].([]any), map[string]any{"path": "zz_extra.go", "role": role, "content": "package main\n"})
+		}
+	}
+	cases := []struct {
+		name string
+		edit func(m map[string]any)
+	}{
+		{"extra glue file", extra("glue")},
+		{"extra root file", extra("root")},
+		{"root not body.go", func(m map[string]any) { filesOf(m)[0].(map[string]any)["path"] = "main.go" }},
+		{"glue not types.go", func(m map[string]any) { filesOf(m)[1].(map[string]any)["path"] = "glue.go" }},
+		{"no glue", func(m map[string]any) {
+			b := bundleOf(m)
+			b["files"] = append([]any{filesOf(m)[0]}, filesOf(m)[2:]...)
+		}},
+	}
+	for _, c := range cases {
+		for name, base := range map[string]struct {
+			doc  func(func(m map[string]any)) string
+			want contract.Contract
+		}{
+			"bundle": {func(f func(m map[string]any)) string { return bundleDoc(t, f) }, bundleWant},
+			"4g hit": {func(f func(m map[string]any)) string { return mutateDoc(t, wireExample("lookup_hit.json"), f) }, wordsContract},
+		} {
+			if _, err := decodeGate(base.doc(c.edit), base.want); err == nil {
+				t.Errorf("%s (%s): accepted", c.name, name)
+			}
+		}
+	}
+}
+
+func TestDecodeBundleHelperIdentity(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(m map[string]any)
+		want string
+	}{
+		{"helper contract is not the id's", func(m map[string]any) {
+			c := helpersOf(m)[0].(map[string]any)["contract"].(map[string]any)
+			c["failures"] = []any{"extra"}
+		}, "contract"},
+		{"same hash under two paths", func(m map[string]any) {
+			a := helpersOf(m)[0].(map[string]any)
+			b := map[string]any{}
+			for k, v := range a {
+				b[k] = v
+			}
+			b["id"] = "string/zzz/convert@" + hashOfID(a["id"].(string))
+			b["key"] = "string/zzz/convert@" + hashOfID(a["id"].(string))[:12]
+			bundleOf(m)["helpers"] = append(helpersOf(m), b)
+		}, "two ids"},
+		{"the root as its own helper", func(m map[string]any) {
+			a := helpersOf(m)[0].(map[string]any)
+			a["id"] = bundleOf(m)["id"]
+			a["key"] = obj(m, "bundle", "root")["key"]
+			a["import_path"] = "burrowfn/h/" + hashOfID(bundleOf(m)["id"].(string))
+		}, "root"},
+	}
+	for _, c := range cases {
+		_, err := decodeGate(bundleDoc(t, c.edit), bundleWant)
+		var pe *ProtocolError
+		if !errors.As(err, &pe) || !strings.Contains(pe.Reason, c.want) {
+			t.Errorf("%s: %v, want a protocol error mentioning %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestRelocateImportPrefixes(t *testing.T) {
+	b := &Bundle{Files: []BundleFile{{Path: "body.go", Role: "root", Content: "package main\n"}}}
+	for _, ok := range []string{"example.com/app/leaves/x", "a", "a-b/c_d/e.f", "a1/b2", "gopkg.in/yaml.v3"} {
+		if _, err := b.Relocate(ok, "x"); err != nil {
+			t.Errorf("%q refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"a//b", "a/./b", "a/../b", "a/.../b", "a/-b", "-a", ".git/x", "a/.git", "a/.hidden/b", "~x", "a/~b", "a/b.", "a/b..c",
+		"a/b/", "/a", "a b", "a\"b", "a/é", "a:b"} {
+		if _, err := b.Relocate(bad, "x"); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestStoreHelpersRefusedLocally(t *testing.T) {
+	pin := "bv1-" + strings.Repeat("1", 64)
+	h1 := "string/a/convert@" + strings.Repeat("a", 64)
+	h1again := "string/zzz/convert@" + strings.Repeat("a", 64) // the same function under another path
+	self, err := testContract.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selfID := "string/a/convert@" + self.Hash
+	for name, req := range map[string]StoreRequest{
+		"same hash under two paths":      {Contract: testContract, Body: "b", Helpers: []HelperRef{{h1, pin}, {h1again, pin}}},
+		"lang python":                    {Contract: testContract, Body: "b", Lang: "python", Helpers: []HelperRef{{h1, pin}}},
+		"the function as its own helper": {Contract: testContract, Body: "b", Helpers: []HelperRef{{selfID, pin}}},
+	} {
+		c, got := capture(t, fixtureDoc("StoreResult"))
+		_, err := c.Store(context.Background(), req)
+		var ae *ArgumentError
+		if !errors.As(err, &ae) || len(got()) != 0 {
+			t.Errorf("%s: err %v, requests %d", name, err, len(got()))
+		}
+	}
+	// lang go is fine with helpers
+	c, got := capture(t, fixtureDoc("StoreResult"))
+	c.Store(context.Background(), StoreRequest{Contract: testContract, Body: "b", Lang: "go", Helpers: []HelperRef{{h1, pin}}})
+	if len(got()) != 1 {
+		t.Fatalf("lang go with helpers: %d requests", len(got()))
 	}
 }

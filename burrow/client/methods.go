@@ -90,17 +90,24 @@ type lookupVector struct {
 }
 
 // LookupWithVectors calls POST /v1/lookup with the requester's vectors (the gate mode): every candidate is run
-// against them in the sandbox and the answer is hit or miss with its trail. The request is checked first (1 to 64
-// vectors, each with one input per contract input; Burrow and Pin both set or both empty and well formed; Lang ""
-// or "go"), and a refusal is an *ArgumentError with nothing sent. A hit's bundle is checked against req.Contract:
-// InputMap and OutputMap are permutations of its input and output indexes that pair equal types. A hit must also agree
-// with itself and its trail (contract, root body, bundle id and bv1 version, plain .go file names with the root
-// first, a passing trail candidate for the winner). A bundle with helpers is checked further: sorted unique ids, import
-// paths, requires without cycles and at most 4 levels deep, each version the Merkle version of its content hash and its
-// requires' (hash, version) pairs, exactly two files per helper at h/<hash>/ with the helper body's sha256 (after the
-// package clause goes back to main) equal to its content_hash, and the rendering's pins equal to the direct entries, and a miss's candidates must fit its reason; any violation is
-// ErrProtocol. Retried on 429 (the server allows two
-// gate lookups at a time and answers a third with Retry-After), 502 and transport errors, 7 minutes per attempt; a
+// against them in the sandbox and the answer is hit or miss with its trail.
+//
+// The request is checked first (1 to 64 vectors, each with one input per contract input; Burrow and Pin both set or
+// both empty and well formed; Lang "" or "go"), and a refusal is an *ArgumentError with nothing sent.
+//
+// A hit's bundle is checked against req.Contract: InputMap and OutputMap are permutations of its input and output
+// indexes that pair equal types. A hit must also agree with itself and its trail: the contract, the root body (its
+// sha256 is root.content_hash), the bundle id and bv1 version, exactly two plain files (body.go as the root and types.go
+// as the glue, root first) and a passing trail candidate for the winner.
+//
+// A bundle with helpers is checked further. The ids are sorted and unique, each intent hash appears once and none is
+// the root's, each contract is the one its id names, the import paths are burrowfn/h/<hash>, and the requires name
+// entries without a cycle and at most 4 levels deep. Each version is the Merkle version of the content hash and the
+// (hash, version) pairs of the requires. Each helper has exactly two files at h/<hash>/, and the helper body's sha256,
+// once its package clause is main again, is its content_hash. The rendering's pins are the direct entries.
+//
+// A miss's candidates must fit its reason. Any violation is ErrProtocol. The call is retried on 429 (the server allows
+// two gate lookups at a time and answers a third with Retry-After), 502 and transport errors, 7 minutes per attempt; a
 // repeat only adds a trail row.
 func (c *Client) LookupWithVectors(ctx context.Context, req LookupRequest) (*GateResult, error) {
 	if err := checkLookupRequest(req); err != nil {
@@ -166,7 +173,7 @@ func (c *Client) Store(ctx context.Context, req StoreRequest) (*StoreResult, err
 	if err := checkProvenance(req.Provenance); err != nil {
 		return nil, err
 	}
-	if err := checkStoreHelpers(req.Helpers); err != nil {
+	if err := checkStoreHelpers(req); err != nil {
 		return nil, err
 	}
 	body := struct {

@@ -59,6 +59,9 @@ func bundleVersionOf(contentHash string, deps []versionDep) (string, error) {
 // hashOfID is the intent hash of a bundle id that bundleIDRe accepted.
 func hashOfID(id string) string { return id[strings.LastIndexByte(id, '@')+1:] }
 
+// idPathOf is the intent path of a bundle id that bundleIDRe accepted.
+func idPathOf(id string) string { return id[:strings.LastIndexByte(id, '@')] }
+
 // packageClause returns the package name of src and the byte range of that name.
 func packageClause(src string) (name string, start, end int, err error) {
 	fset := gotoken.NewFileSet()
@@ -123,13 +126,19 @@ func (b *Bundle) checkHelpers() (string, error) {
 		return "", bad("bundle.helpers has more than %d entries", maxClosure)
 	}
 	idx := make(map[string]int, len(b.Helpers))
+	rootHash := hashOfID(b.ID)
+	seenHash := make(map[string]bool, len(b.Helpers))
 	for i, h := range b.Helpers {
 		field := fmt.Sprintf("bundle.helpers[%d]", i)
 		switch {
 		case !bundleIDRe.MatchString(h.ID):
 			return "", bad("%s.id is malformed", field)
+		case hashOfID(h.ID) == rootHash:
+			return "", bad("%s is the root function itself", field)
 		case i > 0 && h.ID <= b.Helpers[i-1].ID:
 			return "", bad("bundle.helpers is not sorted by id without repeats")
+		case seenHash[hashOfID(h.ID)]:
+			return "", bad("bundle.helpers has one intent hash under two ids")
 		case !bundleVersionRe.MatchString(h.Version):
 			return "", bad("%s.version is not bv1- and 64 lowercase hex characters", field)
 		case !keyRe.MatchString(h.Key):
@@ -149,6 +158,11 @@ func (b *Bundle) checkHelpers() (string, error) {
 		if idPath, idHash, _ := strings.Cut(h.ID, "@"); idPath != h.Key[:at] || !strings.HasPrefix(idHash, h.Key[at+1:]) {
 			return "", bad("%s.id is not the path of its key with a hash starting with its suffix", field)
 		}
+		// the contract is the function the id names: its intent key has the id's path and hash
+		if k, err := h.Contract.Key(); err != nil || k.Hash != hashOfID(h.ID) || k.Path != idPathOf(h.ID) {
+			return "", bad("%s.contract is not the contract of its id", field)
+		}
+		seenHash[hashOfID(h.ID)] = true
 		idx[h.ID] = i
 	}
 	direct := 0
@@ -236,34 +250,34 @@ func (b *Bundle) checkHelpers() (string, error) {
 	return v, nil
 }
 
-// checkHelperFile checks one nested file of a bundle against the helper hashes and returns the hash it belongs to.
-func (b *Bundle) checkHelperFile(f BundleFile) (hash string, err error) {
+// checkHelperFile checks one nested file of a bundle against the helper entries, by intent hash.
+func (b *Bundle) checkHelperFile(f BundleFile, byHash map[string]int) error {
 	m := helperFileRe.FindStringSubmatch(f.Path)
 	if m == nil {
-		return "", bad("bundle.files path is not a plain .go file name or h/<hash>/body.go or types.go")
+		return bad("bundle.files path is not a plain .go file name or h/<hash>/body.go or types.go")
 	}
-	i := slices.IndexFunc(b.Helpers, func(h BundleHelper) bool { return hashOfID(h.ID) == m[1] })
-	if i < 0 {
-		return "", bad("bundle.files has a file of a helper that is not an entry")
+	i, ok := byHash[m[1]] // the hashes of the entries are unique (checkHelpers)
+	if !ok {
+		return bad("bundle.files has a file of a helper that is not an entry")
 	}
 	wantRole := "helper"
 	if m[2] == "types" {
 		wantRole = "helper_glue"
 	}
 	if f.Role != wantRole {
-		return "", bad("bundle.files role of %s is not %s", m[2]+".go", wantRole)
+		return bad("bundle.files role of %s is not %s", m[2]+".go", wantRole)
 	}
 	name, _, _, perr := packageClause(f.Content)
 	if perr != nil || name != helperPackage {
-		return "", bad("bundle.files helper file is not in package helper")
+		return bad("bundle.files helper file is not in package helper")
 	}
 	if m[2] == "body" {
 		src, err := unrenamePackage(f.Content)
 		if err != nil || sha256Hex(src) != b.Helpers[i].ContentHash {
-			return "", bad("bundle.files helper body is not the stored body: its sha256 is not the entry's content_hash")
+			return bad("bundle.files helper body is not the stored body: its sha256 is not the entry's content_hash")
 		}
 	}
-	return m[1], nil
+	return nil
 }
 
 func sha256Hex(s string) string {
@@ -273,16 +287,29 @@ func sha256Hex(s string) string {
 
 // ---- Relocate ----
 
-var importPrefixRe = regexp.MustCompile(`^[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$`)
+// importElemRe is one element of an import path prefix: it starts with a letter or digit, so it is not empty, ".",
+// ".." or "...", and has no leading "-", "." or "~"; it may hold letters, digits and . _ - after that.
+var importElemRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// validImportPrefix reports whether p is a module-style import path every element of which Go accepts: the elements
+// above, none ending in "." or holding "..".
+func validImportPrefix(p string) bool {
+	for _, e := range strings.Split(p, "/") {
+		if !importElemRe.MatchString(e) || strings.HasSuffix(e, ".") || strings.Contains(e, "..") {
+			return false
+		}
+	}
+	return true
+}
 
 // Relocate returns the bundle's files ready to be written under a caller's module: the package clause of the root
 // and glue files renamed to rootPackage, and every import path starting with "burrowfn/h/" in every file rewritten to
 // importPrefix + "/h/" + <hash>. Only the package clause identifier and those import path literals change; paths and
 // roles stay, so write each file at its Path under the directory whose import path is importPrefix. The helper files
-// keep package helper. importPrefix must be a module-style import path (letters, digits and . _ ~ - separated by
-// single slashes, no ".." part) and rootPackage a Go identifier. Relocate does not change the bundle.
+// keep package helper. importPrefix must be a module-style import path whose elements Go accepts (they start with a
+// letter or digit and hold letters, digits and . _ -, never end in "." or hold "..") and rootPackage a Go identifier. Relocate does not change the bundle.
 func (b *Bundle) Relocate(importPrefix, rootPackage string) ([]BundleFile, error) {
-	if !importPrefixRe.MatchString(importPrefix) || slices.Contains(strings.Split(importPrefix, "/"), "..") {
+	if !validImportPrefix(importPrefix) {
 		return nil, errors.New("burrow: relocate: import prefix is not a module-style import path")
 	}
 	if rootPackage == "_" || !gotoken.IsIdentifier(rootPackage) {
@@ -340,11 +367,23 @@ func relocateFile(src, importPrefix, rootPackage string, renamePackage bool) (st
 	return src, nil
 }
 
-// checkStoreHelpers refuses helpers the server would refuse for their shape: at most 8, a bundle id and a bundle
-// version each, no id twice.
-func checkStoreHelpers(hs []HelperRef) error {
+// checkStoreHelpers refuses helpers the server would refuse for their shape or without looking at the catalog: they
+// need lang go, at most 8, each a bundle id and a bundle version, no intent hash twice (whatever path it carries) and
+// not the function itself.
+func checkStoreHelpers(req StoreRequest) error {
+	hs := req.Helpers
+	if len(hs) == 0 {
+		return nil
+	}
+	if req.Lang != "" && req.Lang != "go" {
+		return &ArgumentError{"helpers", `need lang "" or "go"`}
+	}
 	if len(hs) > maxDirectHelpers {
 		return &ArgumentError{"helpers", "must hold at most 8 entries"}
+	}
+	self := ""
+	if k, err := req.Contract.Key(); err == nil {
+		self = k.Hash
 	}
 	seen := map[string]bool{}
 	for i, h := range hs {
@@ -353,10 +392,12 @@ func checkStoreHelpers(hs []HelperRef) error {
 			return &ArgumentError{"helpers", fmt.Sprintf("[%d].Burrow is not a bundle id (<intent path>@<64 lowercase hex>)", i)}
 		case !bundleVersionRe.MatchString(h.Pin):
 			return &ArgumentError{"helpers", fmt.Sprintf("[%d].Pin is not a bundle version (bv1- and 64 lowercase hex)", i)}
-		case seen[h.Burrow]:
-			return &ArgumentError{"helpers", fmt.Sprintf("[%d] repeats a bundle id", i)}
+		case seen[hashOfID(h.Burrow)]:
+			return &ArgumentError{"helpers", fmt.Sprintf("[%d] repeats an intent hash", i)}
+		case hashOfID(h.Burrow) == self:
+			return &ArgumentError{"helpers", fmt.Sprintf("[%d] is the function being stored", i)}
 		}
-		seen[h.Burrow] = true
+		seen[hashOfID(h.Burrow)] = true
 	}
 	return nil
 }
