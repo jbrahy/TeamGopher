@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -161,7 +162,7 @@ func wantRendering(t *testing.T, got *client.Rendering, lang string, version int
 		t.Fatal("rendering is nil")
 	}
 	want := client.Rendering{Lang: lang, Version: version, Body: "func f() {}", BehaviorHash: itHash, ContentHash: strings.Repeat("cd", 32), VerifiedAt: itNow}
-	if *got != want {
+	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("rendering = %+v, want %+v", *got, want)
 	}
 }

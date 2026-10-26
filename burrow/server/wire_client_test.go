@@ -131,35 +131,9 @@ func diffStructs(path string, s, c reflect.Type) []string {
 }
 
 // pendingClient lists server fields the Go client does not have yet. Each entry must still be a difference: remove it
-// when the client gains the field. Phase 4g Task 11 emptied it (gate, result, reason, bundle, trail on lookup;
-// provenance on store, generate, build status and get).
-//
-// Phase 4h Task 8 added the helper fields to the server; Task 11 teaches the client and empties the map again.
-var pendingClient = map[string]bool{
-	"getResponse.rendering[]: field \"bundle_version\" is on the server only":                  true,
-	"getResponse.rendering[]: field \"helpers\" is on the server only":                         true,
-	"renderingJSON: field \"bundle_version\" is on the server only":                            true,
-	"renderingJSON: field \"helpers\" is on the server only":                                   true,
-	"lookupResponse.rendering[]: field \"bundle_version\" is on the server only":               true,
-	"lookupResponse.rendering[]: field \"helpers\" is on the server only":                      true,
-	"storeResponse: field \"bundle_version\" is on the server only":                            true,
-	"storeResponse: field \"helpers\" is on the server only":                                   true,
-	"buildResponse.rendering[]: field \"bundle_version\" is on the server only":                true,
-	"buildResponse.rendering[]: field \"helpers\" is on the server only":                       true,
-	"generateResponse.rendering[]: field \"bundle_version\" is on the server only":             true,
-	"generateResponse.rendering[]: field \"helpers\" is on the server only":                    true,
-	"buildStatusResponse.rendering[]: field \"bundle_version\" is on the server only":          true,
-	"buildStatusResponse.rendering[]: field \"helpers\" is on the server only":                 true,
-	"lookupResponse.bundle[].helpers[]: server server.bundleHelperJSON, client jsontext.Value": true,
-}
-
-// pendingGateClient is pendingClient for TestWireParityGate: the differences Phase 4h Task 8 added, until Task 11.
-var pendingGateClient = map[string]bool{
-	"lookupResponse.bundle[].helpers[]: server server.bundleHelperJSON, client jsontext.Value": true,
-	"lookupResponse.rendering[]: field \"bundle_version\" is on the server only":               true,
-	"lookupResponse.rendering[]: field \"helpers\" is on the server only":                      true,
-	"bundleJSON.helpers[]: server server.bundleHelperJSON, client jsontext.Value":              true,
-}
+// when the client gains the field. It is empty: Phase 4g Task 11 emptied it, Phase 4h Task 8 filled it with the helper
+// fields and Phase 4h Task 11 emptied it again.
+var pendingClient = map[string]bool{}
 
 func TestServerWireMatchesClient(t *testing.T) {
 	pairs := []struct {
@@ -299,6 +273,8 @@ func TestWireParityGate(t *testing.T) {
 		{"bundleJSON", bundleJSON{}, client.Bundle{}},
 		{"bundleRootJSON", bundleRootJSON{}, client.BundleRoot{}},
 		{"bundleFileJSON", bundleFileJSON{}, client.BundleFile{}},
+		{"bundleHelperJSON", bundleHelperJSON{}, client.BundleHelper{}},
+		{"HelperRef", HelperRef{}, client.HelperRef{}},
 		{"gate.Trail", gate.Trail{}, client.Trail{}},
 		{"gate.TrailPin", gate.TrailPin{}, client.TrailPin{}},
 		{"gate.TrailCandidate", gate.TrailCandidate{}, client.TrailCandidate{}},
@@ -308,28 +284,19 @@ func TestWireParityGate(t *testing.T) {
 		{"provenanceJSON", provenanceJSON{}, client.Provenance{}},
 		{"provenanceRecordJSON", provenanceRecordJSON{}, client.ProvenanceRecord{}},
 	}
-	gateSeen := map[string]bool{}
 	for _, p := range pairs {
 		t.Run(p.name, func(t *testing.T) {
 			for _, d := range diffStructs(p.name, reflect.TypeOf(p.s), reflect.TypeOf(p.c)) {
-				if pendingGateClient[d] {
-					gateSeen[d] = true
-					continue
-				}
 				t.Error(d)
 			}
 		})
-	}
-	for d := range pendingGateClient {
-		if !gateSeen[d] {
-			t.Errorf("pending client field is no longer a difference, remove it from pendingGateClient: %s", d)
-		}
 	}
 	examples := []struct {
 		file string
 		into func() any
 	}{
 		{"lookup_hit.json", func() any { return new(client.GateResult) }},
+		{"hit_bundle.json", func() any { return new(client.GateResult) }},
 		{"lookup_miss.json", func() any { return new(client.GateResult) }},
 		{"lookup_legacy.json", func() any { return new(client.GateResult) }},
 		{"trail.json", func() any { return new(client.Trail) }},

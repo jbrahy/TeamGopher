@@ -50,7 +50,7 @@ func (r *Rendering) validate() error {
 	case r.VerifiedAt.IsZero():
 		return bad("rendering.verified_at is zero")
 	}
-	return nil
+	return checkPins("rendering", r.Helpers, r.BundleVersion)
 }
 
 func (r *LookupResult) validate() error {
@@ -184,6 +184,24 @@ func (r *gateReply) validate() error {
 	}
 	if b.Files[0].Content != g.Rendering.Body {
 		return bad("bundle root file content differs from rendering.body")
+	}
+	if len(b.Helpers) == 0 {
+		if g.Rendering.Helpers != nil || g.Rendering.BundleVersion != "" {
+			return bad("rendering carries helpers or bundle_version for a bundle without helpers")
+		}
+	} else {
+		var direct []HelperRef
+		for _, h := range b.Helpers {
+			if h.Direct {
+				direct = append(direct, HelperRef{h.ID, h.Version})
+			}
+		}
+		if !slices.Equal(g.Rendering.Helpers, direct) {
+			return bad("rendering.helpers is not the direct helpers of the bundle")
+		}
+		if g.Rendering.BundleVersion != b.Version {
+			return bad("rendering.bundle_version differs from bundle.version")
+		}
 	}
 	// The winner is a trail candidate that passed the vector gate with this bundle's version (gate/engine.go finish).
 	chosen := *g.Trail.Verdict.Chosen
@@ -319,14 +337,19 @@ func (b *Bundle) validate(want contract.Contract) error {
 		return bad("bundle.root.behavior_hash is not 64 lowercase hex characters")
 	case !hex64.MatchString(b.Root.ContentHash):
 		return bad("bundle.root.content_hash is not 64 lowercase hex characters")
-	case b.Version != bundleVersion(b.Root.ContentHash):
+	case len(b.Helpers) == 0 && b.Version != bundleVersion(b.Root.ContentHash):
 		return bad("bundle.version is not the bv1 version of bundle.root.content_hash")
 	case len(b.Files) == 0:
 		return bad("bundle.files is empty")
-	case len(b.Helpers) != 0:
-		return bad("bundle.helpers is not empty (this client knows bundles without helpers only)")
 	case b.Files[0].Role != "root":
 		return bad("bundle.files[0] is not the root file")
+	}
+	rootVersion, err := b.checkHelpers()
+	if err != nil {
+		return err
+	}
+	if b.Version != rootVersion {
+		return bad("bundle.version is not the bv1 version of bundle.root.content_hash and its direct helpers")
 	}
 	at := strings.LastIndexByte(b.Root.Key, '@') // keyRe guarantees one
 	keyPath, keySuffix := b.Root.Key[:at], b.Root.Key[at+1:]
@@ -336,22 +359,39 @@ func (b *Bundle) validate(want contract.Contract) error {
 	roots, paths := 0, map[string]bool{}
 	for _, f := range b.Files {
 		switch {
-		case !plainGoFile(f.Path):
-			return bad("bundle.files path is not a plain .go file name of at most 64 bytes")
 		case paths[f.Path]:
 			return bad("bundle.files path is repeated")
-		case f.Role != "root" && f.Role != "glue":
-			return bad("bundle.files role is not root or glue")
 		case f.Content == "":
 			return bad("bundle.files content is empty")
 		}
 		paths[f.Path] = true
+		if strings.Contains(f.Path, "/") {
+			if _, err := b.checkHelperFile(f); err != nil {
+				return err
+			}
+			continue
+		}
+		switch {
+		case !plainGoFile(f.Path):
+			return bad("bundle.files path is not a plain .go file name of at most 64 bytes")
+		case f.Role != "root" && f.Role != "glue":
+			return bad("bundle.files role is not root or glue")
+		}
 		if f.Role == "root" {
 			roots++
 		}
 	}
 	if roots != 1 {
 		return bad("bundle.files does not have exactly one root file")
+	}
+	for _, h := range b.Helpers {
+		hash := hashOfID(h.ID)
+		if !paths["h/"+hash+"/body.go"] {
+			return bad("bundle.files has no helper body file for every helper")
+		}
+		if !paths["h/"+hash+"/types.go"] {
+			return bad("bundle.files has no helper_glue file for every helper")
+		}
 	}
 	stored := b.Root.Contract.Inputs
 	if len(b.ParamOrder) != len(stored) {
@@ -437,7 +477,7 @@ func (r *StoreResult) validate() error {
 	case r.Served && r.Status != "verified":
 		return bad("served without status verified")
 	}
-	return nil
+	return checkPins("store result", r.Helpers, r.BundleVersion)
 }
 
 func (r *FunctionResult) validate() error {

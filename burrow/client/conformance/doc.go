@@ -22,7 +22,13 @@
 // the legacy mode (exact key only, no embedder). The gate checks make gate lookups (with vectors): each stores one
 // lookup trail row, so a read-only run adds 7 trail rows (checkGateInvalid's requests are refused with 400 and add
 // none); 4 of them call the embedder (the pinned and not-eligible lookups do not), and 4 run the hmac body in the
-// sandbox (more if another stored function has the hmac signature and passes too, which adds a cross-check). The
+// sandbox (more if another stored function has the hmac signature and passes too, which adds a cross-check). When
+// the server holds the Phase 4h proof root (examples/bundle/screaming over the library's snakecase function) the
+// bundle checks add 4 more rows (checkGateBundleHit one, checkGateBundlePinned three) and run its bundle in the
+// sandbox; without it they skip with a note. checkGetBundleRootHasPins and checkBuildBundleRoot409 are plain GET and
+// POST calls (the build is refused with 409, nothing is queued), and checkStoreHelpersRejectedNoWrite sends two
+// stores that must be refused with 400 before any write (an undeclared helper import and a malformed pin) and then
+// requires the key to be unknown. The
 // gate lookups run one at a time, below the server's limit of 2 concurrent gate lookups.
 // Mutation mode writes exactly one throwaway function, BurrowConformance.StoreProbe, with the same contract, vectors
 // and body every run, so repeat runs reuse it and add nothing. Qwen mode starts at most one generate job for

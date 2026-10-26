@@ -1,7 +1,6 @@
 package client
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/TeamGopher/burrow/contract"
@@ -16,6 +15,18 @@ type Rendering struct {
 	BehaviorHash string    `json:"behavior_hash"`
 	ContentHash  string    `json:"content_hash"`
 	VerifiedAt   time.Time `json:"verified_at"`
+	// Helpers are the direct helper pins of a rendering that imports other Burrow functions, sorted by bundle id, and
+	// BundleVersion its bundle version; both are absent for a self-contained rendering. A rendering never carries its
+	// helpers' code: a pinned gate lookup returns it.
+	Helpers       []HelperRef `json:"helpers,omitempty"`
+	BundleVersion string      `json:"bundle_version,omitempty"`
+}
+
+// HelperRef names a helper function at a bundle version: a store declares its helpers with it, and a rendering lists
+// its direct pins with it.
+type HelperRef struct {
+	Burrow string `json:"burrow"` // a bundle id, <intent path>@<64 lowercase hex>
+	Pin    string `json:"pin"`    // a bundle version, bv1- and 64 lowercase hex
 }
 
 // LookupResult is the answer of POST /v1/lookup. Contract is the STORED contract: call the rendering with its
@@ -55,17 +66,36 @@ type GateResult struct {
 }
 
 // Bundle is the code of a gate hit. Call the root with ParamOrder (the stored input order): stored input i takes the
-// requester's input InputMap[i], and stored output i is the requester's output OutputMap[i]. Helpers is always
-// empty in this version of the API (the client refuses a bundle with helpers).
+// requester's input InputMap[i], and stored output i is the requester's output OutputMap[i]. Helpers is the closure of
+// the functions the root imports, each once and sorted by id (empty for a self-contained root); Version covers them.
+// Write Files as they are, or through Relocate: the helper files live under h/<hash>/ and the root imports them as
+// burrowfn/h/<hash>.
 type Bundle struct {
-	ID         string            `json:"id"`
-	Version    string            `json:"version"`
-	Root       BundleRoot        `json:"root"`
-	Files      []BundleFile      `json:"files"`
-	Helpers    []json.RawMessage `json:"helpers"`
-	ParamOrder []string          `json:"param_order"`
-	InputMap   []int             `json:"input_map"`
-	OutputMap  []int             `json:"output_map"`
+	ID         string         `json:"id"`
+	Version    string         `json:"version"`
+	Root       BundleRoot     `json:"root"`
+	Files      []BundleFile   `json:"files"`
+	Helpers    []BundleHelper `json:"helpers"`
+	ParamOrder []string       `json:"param_order"`
+	InputMap   []int          `json:"input_map"`
+	OutputMap  []int          `json:"output_map"`
+}
+
+// BundleHelper is one function of a bundle's closure. Version is its own bundle version (the pin a parent stores),
+// ContentHash the sha256 of its stored body, ImportPath the path the code imports it by, Direct whether the root
+// imports it itself and Requires the ids of the helpers it imports.
+type BundleHelper struct {
+	ID               string             `json:"id"`
+	Version          string             `json:"version"`
+	Key              string             `json:"key"`
+	Contract         *contract.Contract `json:"contract"`
+	Lang             string             `json:"lang"`
+	RenderingVersion int                `json:"rendering_version"`
+	BehaviorHash     string             `json:"behavior_hash"`
+	ContentHash      string             `json:"content_hash"`
+	ImportPath       string             `json:"import_path"`
+	Direct           bool               `json:"direct"`
+	Requires         []string           `json:"requires"`
 }
 
 // BundleRoot describes the root function of a bundle. Contract is the stored contract.
@@ -79,7 +109,8 @@ type BundleRoot struct {
 }
 
 // BundleFile is one code file of a bundle. Role is "root" for the stored body and "glue" for the generated
-// declarations it needs.
+// declarations it needs; a helper's body is "helper" (package helper) and its generated declarations "helper_glue",
+// both at h/<hash>/body.go and h/<hash>/types.go.
 type BundleFile struct {
 	Path    string `json:"path"`
 	Role    string `json:"role"`
@@ -174,6 +205,9 @@ type StoreRequest struct {
 	Body       string
 	Lang       string
 	Provenance *Provenance
+	// Helpers declares the Burrow functions the Go body imports as burrowfn/h/<hash> (at most 8): each a bundle id and
+	// the bundle version served now. The body's imports must be exactly these. Empty for a self-contained body.
+	Helpers []HelperRef
 }
 
 // Failure is one failed vector of a store verification.
@@ -196,6 +230,10 @@ type StoreResult struct {
 	Failures []Failure `json:"failures"`
 	// Provenance echoes the request's provenance, nil when it had none.
 	Provenance *Provenance `json:"provenance"`
+	// Helpers echoes the declared pins (sorted by bundle id) and BundleVersion is the stored rendering's bundle
+	// version, also for a candidate. Both are absent for a store without helpers.
+	Helpers       []HelperRef `json:"helpers,omitempty"`
+	BundleVersion string      `json:"bundle_version,omitempty"`
 }
 
 // FunctionResult is the answer of GET /v1/functions/{key}/{lang}. Provenance lists the newest 20 provenance

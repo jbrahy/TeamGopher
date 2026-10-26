@@ -838,6 +838,192 @@ func checkGateInvalid(t *testing.T, cfg config) {
 	}
 }
 
+// ---- bundle checks (Phase 4h) ----
+
+// proofRootDir is the proof root of the helper bundles: examples/bundle/screaming, a Convert String.ScreamingSnakeCase
+// over the library's string/snakecase/convert function. The checks that need it skip, with a note, when the server
+// does not hold it.
+var proofRootDir = filepath.Join("..", "..", "examples", "bundle", "screaming")
+
+// proofRoot reads the proof root's contract and vectors, or skips when the checkout lacks them.
+func proofRoot(t *testing.T) (contract.Contract, vector.Suite) {
+	t.Helper()
+	cb, err := os.ReadFile(filepath.Join(proofRootDir, "contract.json"))
+	if err != nil {
+		t.Skip("the proof root is not in this checkout: " + err.Error())
+	}
+	c, err := contract.Load(bytes.NewReader(cb))
+	if err != nil {
+		t.Fatalf("proof root contract: %v", err)
+	}
+	vf, err := os.Open(filepath.Join(proofRootDir, "vectors.json"))
+	if err != nil {
+		t.Fatalf("proof root vectors: %v", err)
+	}
+	defer vf.Close()
+	vs, err := vector.Load(vf)
+	if err != nil {
+		t.Fatalf("proof root vectors: %v", err)
+	}
+	return c, vs
+}
+
+// proofHit gate-looks-up the proof root and returns the hit, or skips when the server holds no candidate for it.
+func proofHit(t *testing.T, cl *client.Client) (contract.Contract, vector.Suite, *client.GateResult) {
+	t.Helper()
+	c, vs := proofRoot(t)
+	res := gateLookup(t, cl, client.LookupRequest{Contract: c, Vectors: vs})
+	switch resultOf(res) {
+	case "hit":
+		return c, vs, res
+	case "miss no_candidate":
+		t.Skip("the proof root is not stored on this server")
+	}
+	t.Fatalf("proof root lookup: %s", resultOf(res))
+	return c, vs, nil
+}
+
+// checkGateBundleHit: the proof root comes back as a bundle with one direct helper. The client has already checked the
+// Merkle versions, the helper files and their content hashes while decoding; here the answer is also relocated.
+func checkGateBundleHit(t *testing.T, cfg config) {
+	cfg.needGateRun(t)
+	cl := cfg.client(t)
+	_, _, res := proofHit(t, cl)
+	b := res.Bundle
+	direct := 0
+	for _, h := range b.Helpers {
+		if h.Direct {
+			direct++
+		}
+	}
+	if direct != 1 || len(b.Helpers) < 1 {
+		t.Fatalf("%d helpers, %d direct", len(b.Helpers), direct)
+	}
+	if len(res.Rendering.Helpers) != 1 || res.Rendering.BundleVersion != b.Version {
+		t.Fatalf("rendering pins %+v bundle_version %q, bundle %q", res.Rendering.Helpers, res.Rendering.BundleVersion, b.Version)
+	}
+	var helperFiles int
+	for _, f := range b.Files {
+		if f.Role == "helper" || f.Role == "helper_glue" {
+			helperFiles++
+		}
+	}
+	if helperFiles != 2*len(b.Helpers) {
+		t.Fatalf("%d helper files for %d helpers", helperFiles, len(b.Helpers))
+	}
+	out, err := b.Relocate("example.com/app/leaves/x", "x")
+	if err != nil || len(out) != len(b.Files) {
+		t.Fatalf("relocate: %d files, %v", len(out), err)
+	}
+}
+
+// checkGateBundlePinned: the hit's own id and version resolve; the version with one hex digit changed does not.
+func checkGateBundlePinned(t *testing.T, cfg config) {
+	cfg.needGateRun(t)
+	cl := cfg.client(t)
+	c, vs, hit := proofHit(t, cl)
+	id, ver := hit.Bundle.ID, hit.Bundle.Version
+	res := gateLookup(t, cl, client.LookupRequest{Contract: c, Vectors: vs, Burrow: id, Pin: ver})
+	if resultOf(res) != "hit" || res.Bundle.Version != ver || res.Trail.Pinned == nil || !res.Trail.Pinned.Resolved {
+		t.Fatalf("pinned: result %q", resultOf(res))
+	}
+	other := "0"
+	if ver[len(ver)-1:] == "0" {
+		other = "1"
+	}
+	res = gateLookup(t, cl, client.LookupRequest{Contract: c, Vectors: vs, Burrow: id, Pin: ver[:len(ver)-1] + other})
+	if resultOf(res) != "miss no_candidate" || res.Trail.Pinned == nil || res.Trail.Pinned.Resolved {
+		t.Fatalf("wrong pin: result %q", resultOf(res))
+	}
+}
+
+// proofKey is the proof root's key, or skips when the server does not hold it.
+func proofKey(t *testing.T, cl *client.Client) string {
+	t.Helper()
+	c, _ := proofRoot(t)
+	k, err := c.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.GetFunction(ctx(t), k.String(), "go"); errors.Is(err, client.ErrNotFound) {
+		t.Skip("the proof root is not stored on this server")
+	} else if err != nil {
+		t.Fatalf("get proof root: %v", err)
+	}
+	return k.String()
+}
+
+// checkGetBundleRootHasPins: a bundle root's rendering lists its direct pins and its bundle version, never the code.
+func checkGetBundleRootHasPins(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	key := proofKey(t, cl)
+	got, err := cl.GetFunction(ctx(t), key, "go")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	r := got.Rendering
+	if len(r.Helpers) != 1 || !bundleVersionRe.MatchString(r.BundleVersion) || !bundleVersionRe.MatchString(r.Helpers[0].Pin) {
+		t.Fatalf("rendering pins %+v bundle_version %q", r.Helpers, r.BundleVersion)
+	}
+	if strings.Contains(r.Body, r.Helpers[0].Pin) {
+		t.Fatal("the rendering carries more than the root")
+	}
+	// the self-contained hmac function has no pins
+	hm := lookupExactHMAC(t, cl, hmacContract())
+	if hm.Rendering == nil || hm.Rendering.Helpers != nil || hm.Rendering.BundleVersion != "" {
+		t.Fatalf("hmac rendering %+v", hm.Rendering)
+	}
+}
+
+// checkBuildBundleRoot409: a bundle root is not translated.
+func checkBuildBundleRoot409(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	key := proofKey(t, cl)
+	_, err := cl.Build(ctx(t), key, "python")
+	var e *client.Error
+	if !errors.Is(err, client.ErrConflict) || !errors.As(err, &e) || e.StatusCode != 409 || !strings.Contains(e.Message, "bundles cannot be translated") {
+		t.Fatalf("build of a bundle root: %v", err)
+	}
+}
+
+// helperProbeContract is a function nothing ever stores: the helper stores below must be refused before any write.
+func helperProbeContract() contract.Contract {
+	return contract.Contract{
+		Verb: "Count", Object: "BurrowConformance.HelperProbe",
+		Inputs:  params("text", "string"),
+		Outputs: []string{"int64"}, Effects: []string{}, Traits: []string{probeTrait}, Failures: []string{},
+	}
+}
+
+// checkStoreHelpersRejectedNoWrite: a store with an undeclared helper import, and one with a malformed pin, are 400,
+// and the key is still unknown afterwards: the helper checks run before any write.
+func checkStoreHelpersRejectedNoWrite(t *testing.T, cfg config) {
+	cl := cfg.client(t)
+	ct := helperProbeContract()
+	suite := vector.Suite{vec("one", "happy", `"x"`, `1`)}
+	k, err := ct.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "package main\n\nimport h \"burrowfn/h/" + strings.Repeat("a", 64) + "\"\n\nfunc Run(in In) (Out, error) {\n\t_ = h.Run\n\treturn Out{R0: 1}, nil\n}\n"
+	if _, err := cl.Store(ctx(t), client.StoreRequest{Contract: ct, Vectors: suite, Body: body}); !errors.Is(err, client.ErrInvalidRequest) {
+		t.Fatalf("store with an undeclared helper import: %v", err)
+	}
+	// the client refuses a malformed pin before sending, so the malformed pin goes raw
+	token := cfg.token(t)
+	cj, _ := json.Marshal(ct)
+	sj, _ := json.Marshal(suite)
+	bj, _ := json.Marshal(body)
+	raw := `{"contract":` + string(cj) + `,"vectors":` + string(sj) + `,"body":` + string(bj) +
+		`,"helpers":[{"burrow":"string/x/convert@` + strings.Repeat("a", 64) + `","pin":"bv2-` + strings.Repeat("0", 64) + `"}]}`
+	if r := cfg.raw(t, http.MethodPost, "/v1/store", "application/json", []byte(raw), &token); r.status != 400 || r.errorCode() != "invalid_request" {
+		t.Fatalf("store with a malformed pin: status %d code %q", r.status, r.errorCode())
+	}
+	if _, err := cl.GetFunction(ctx(t), k.String(), "go"); !errors.Is(err, client.ErrNotFound) {
+		t.Fatalf("the refused store left something behind: %v", err)
+	}
+}
+
 func checkLegacyMarked(t *testing.T, cfg config) {
 	cl := cfg.client(t)
 	res := lookupExactHMAC(t, cl, hmacContract())
@@ -870,3 +1056,9 @@ func TestGateNoCandidate(t *testing.T)      { checkGateNoCandidate(t, live(t)) }
 func TestGateNotEligible(t *testing.T)      { checkGateNotEligible(t, live(t)) }
 func TestGateInvalid(t *testing.T)          { checkGateInvalid(t, live(t)) }
 func TestLegacyMarked(t *testing.T)         { checkLegacyMarked(t, live(t)) }
+
+func TestGateBundleHit(t *testing.T)               { checkGateBundleHit(t, live(t)) }
+func TestGateBundlePinned(t *testing.T)            { checkGateBundlePinned(t, live(t)) }
+func TestGetBundleRootHasPins(t *testing.T)        { checkGetBundleRootHasPins(t, live(t)) }
+func TestBuildBundleRoot409(t *testing.T)          { checkBuildBundleRoot409(t, live(t)) }
+func TestStoreHelpersRejectedNoWrite(t *testing.T) { checkStoreHelpersRejectedNoWrite(t, live(t)) }

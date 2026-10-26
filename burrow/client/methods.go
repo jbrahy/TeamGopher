@@ -95,7 +95,10 @@ type lookupVector struct {
 // or "go"), and a refusal is an *ArgumentError with nothing sent. A hit's bundle is checked against req.Contract:
 // InputMap and OutputMap are permutations of its input and output indexes that pair equal types. A hit must also agree
 // with itself and its trail (contract, root body, bundle id and bv1 version, plain .go file names with the root
-// first, a passing trail candidate for the winner), and a miss's candidates must fit its reason; any violation is
+// first, a passing trail candidate for the winner). A bundle with helpers is checked further: sorted unique ids, import
+// paths, requires without cycles and at most 4 levels deep, each version the Merkle version of its content hash and its
+// requires' (hash, version) pairs, exactly two files per helper at h/<hash>/ with the helper body's sha256 (after the
+// package clause goes back to main) equal to its content_hash, and the rendering's pins equal to the direct entries, and a miss's candidates must fit its reason; any violation is
 // ErrProtocol. Retried on 429 (the server allows two
 // gate lookups at a time and answers a third with Retry-After), 502 and transport errors, 7 minutes per attempt; a
 // repeat only adds a trail row.
@@ -156,9 +159,14 @@ func checkLookupRequest(req LookupRequest) error {
 
 // Store calls POST /v1/store. It is never retried: a store can run a sandbox verification and a 502 can follow a
 // partial write. Lang "" and a nil Provenance are omitted; a malformed Provenance is an *ArgumentError with nothing
-// sent.
+// sent, and so are Helpers that are more than 8, malformed or repeated. A stale pin is an ErrConflict (409: "helper
+// <12 hex> is not the served version; look it up again"; look the helper up again and retry), as is a helper that changed
+// during verification.
 func (c *Client) Store(ctx context.Context, req StoreRequest) (*StoreResult, error) {
 	if err := checkProvenance(req.Provenance); err != nil {
+		return nil, err
+	}
+	if err := checkStoreHelpers(req.Helpers); err != nil {
 		return nil, err
 	}
 	body := struct {
@@ -167,7 +175,8 @@ func (c *Client) Store(ctx context.Context, req StoreRequest) (*StoreResult, err
 		Body       string            `json:"body"`
 		Lang       string            `json:"lang,omitempty"`
 		Provenance *Provenance       `json:"provenance,omitempty"`
-	}{wireContract(req.Contract), wireSuite(req.Vectors), req.Body, req.Lang, req.Provenance}
+		Helpers    []HelperRef       `json:"helpers,omitempty"`
+	}{wireContract(req.Contract), wireSuite(req.Vectors), req.Body, req.Lang, req.Provenance, req.Helpers}
 	out := new(StoreResult)
 	if _, err := c.do(ctx, "POST /v1/store", http.MethodPost, "/v1/store", "", body, c.timeouts.store, false, ok200, out); err != nil {
 		return nil, err

@@ -339,7 +339,9 @@ func TestGateWireExamplesValidate(t *testing.T) {
 					t.Fatal(err)
 				}
 			case name == "hit_bundle.json":
-				t.Skip("a bundle with helpers: the client learns it in Phase 4h Task 11")
+				if _, err := decodeGate(doc, bundleWant); err != nil {
+					t.Fatal(err)
+				}
 			default:
 				t.Fatalf("no client validator for %s: add it here", name)
 			}
