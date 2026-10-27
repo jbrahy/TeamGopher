@@ -39,7 +39,8 @@ HTML-escaped. Only GET and HEAD are served (the sign-out form is the one POST). 
 
 | Path | What it shows |
 |---|---|
-| `/` | Row counts of the catalog tables and the last 10 lookups. |
+| `/` | A short welcome and what the site is, one card per kind of information with its row count and a one-line meaning, and the last 10 lookups explained in plain words. |
+| `/about` | Burrow in plain words: what it is, why it exists, how it works in four steps, what "never hands back the wrong piece" means, what this site shows, and a glossary of every term the site uses. Linked from the nav bar and the home page. |
 | `/functions` | Functions in intent-path order: key, verb, object, languages, counts of verified, candidate and retired renderings. `?q=` searches path, verb, object (case-insensitive, text matched literally) or a hash prefix. |
 | `/functions/<key>` | One function (`<intent path>@<12 hex>`): the contract JSON as stored; the test suite (source, proposer, confirmation, vectors JSON); every rendering with its body in `<pre>`, content and behavior hash, bundle version, verified time, helper pins (linked), and provenance rows; the embedding's dimension and model (never the vector); the bundle tree of the served Go rendering as `burrow bundle` prints it, with `pinned_by`; a link to the raw `functions` row. |
 | `/tables` | The whitelisted tables with their columns and row counts. |
@@ -53,6 +54,20 @@ The bundle tree states, in `burrow bundle`'s words: `no served go rendering` (no
 suite, for example an unconfirmed model suite), `closure_not_served` (a helper is not served; the tree is shown as
 stored), or a note that the closure fails its integrity checks (a body that is not its content hash, a pin that is not a
 helper's bundle version, and so on). The same checks the gate makes are run, read only.
+
+## Plain-language text
+
+The site is meant to be shown to people who are not engineers. Every page opens with a visible "About this page"
+paragraph (no script, nothing hidden) saying what it shows and what to try. The wording lives in one place,
+`web/ui/copy.go`: a friendly name and a description for each whitelisted table, a sentence for each column, the plain
+meaning of the statuses (verified is "tested and trusted", candidate is "proposed, not yet trusted", retired is
+"withdrawn"), the results and miss reasons (hit, miss, no_candidate, all_failed, ambiguous, not_eligible), and the
+glossary shown on `/about`. Badges carry their meaning twice, in a `title` attribute and as small visible text, so it
+works on a phone. The table pages have a "What the columns mean" guide (a collapsed `<details>` on narrow screens, always
+open on wide ones, with no script). A test fails when a whitelisted table or column has no description, when a
+description is left over for one that no longer exists, when a description is empty or has an em dash, when a badge term
+is missing from the glossary, and when a link or a `#fragment` on any page goes nowhere. Every statement was derived from
+`docs/design.md`, `docs/elevator-pitch.md`, `docs/api.md` and the code; a fact that could not be checked there was left out.
 
 ## The table whitelist
 
@@ -114,5 +129,5 @@ never a web page; a test covers it. Public nginx 404s every path outside its web
 
 ## Public path
 
-nginx proxies only `/`, `/functions`, `/tables`, `/trails`, `/static/` and `/auth/` to the service; every other path,
+nginx proxies only `/`, `/about`, `/functions`, `/tables`, `/trails`, `/static/` and `/auth/` to the service; every other path,
 `/v1/` and `/healthz` included, is a 404 from nginx. See `deploy/nginx/burrow.example.org.conf` and `docs/deploy.md`.
