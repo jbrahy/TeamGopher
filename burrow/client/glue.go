@@ -144,6 +144,9 @@ func glueGoType(t contract.Type) (string, error) {
 		}
 		return glueWrap("map[string]", t.Elem)
 	case contract.KindRecord:
+		if len(t.Fields) == 0 {
+			return "struct{}", nil // the empty record: the value {}
+		}
 		fields := append([]contract.Field(nil), t.Fields...)
 		sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
 		seen := map[string]bool{}

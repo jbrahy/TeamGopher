@@ -50,6 +50,9 @@ func wrap(prefix string, elem *contract.Type) (string, error) {
 }
 
 func recordType(in []contract.Field) (string, error) {
+	if len(in) == 0 {
+		return "struct{}", nil // the empty record: the value {}
+	}
 	fields := append([]contract.Field(nil), in...)
 	sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
 	seen := map[string]bool{}

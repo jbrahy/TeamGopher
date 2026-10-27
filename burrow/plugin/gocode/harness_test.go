@@ -170,9 +170,19 @@ func build(t *testing.T, c contract.Contract, body string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return buildProject(t, goBin, p)
+}
+
+// buildProject writes p (nested helper directories included) to a temp dir and builds it.
+func buildProject(t *testing.T, goBin string, p Project) string {
+	t.Helper()
 	dir := t.TempDir()
 	for n, b := range p.Files {
-		if err := os.WriteFile(filepath.Join(dir, n), b, 0o600); err != nil {
+		path := filepath.Join(dir, filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -509,4 +519,101 @@ func TestGenerateInputErrors(t *testing.T) {
 	if _, err := Generate(c, []byte(trivialBody)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The empty record: types.go spells it struct{}, the project builds, and {} goes in and out.
+func TestHarnessEmptyRecord(t *testing.T) {
+	skipShort(t)
+	c := contract.Contract{
+		Verb: "Log", Object: "Log.Line",
+		Inputs: []contract.Param{
+			{Name: "text", Type: "string"},
+			{Name: "meta", Type: "record{}"},
+			{Name: "maybe", Type: "optional<record{}>"},
+		},
+		Outputs: []string{"record{}", "list<record{}>", "optional<record{}>", "optional<record{}>", "map<string,record{}>", "record{a:record{},b:int64}"},
+	}
+	p, err := Generate(c, []byte(trivialBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := string(p.Files["types.go"])
+	for _, want := range []string{"Meta  struct{}", "Maybe *struct{}", "R0 struct{}", "R1 []struct{}", "R2 *struct{}", "R4 map[string]struct{}"} {
+		if !strings.Contains(types, want) {
+			t.Errorf("types.go lacks %q:\n%s", want, types)
+		}
+	}
+	body := `package main
+
+func Run(in In) (Out, error) {
+	var out Out
+	out.R1 = []struct{}{{}, {}}
+	out.R3 = &struct{}{}
+	out.R4 = map[string]struct{}{"k": {}}
+	out.R5.B = 3
+	return out, nil
+}
+`
+	bin := build(t, c, body)
+	stdout, _, code := runBin(t, bin, request(
+		vec(`"a"`, `{}`, `null`),
+		vec(`"a"`, `{}`, `{}`),
+		vec(`"a"`, `null`, `null`),
+		vec(`"a"`, `[]`, `null`),
+		vec(`"a"`, `"x"`, `null`),
+	))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	const ok = `{"output":[{},[{},{}],null,{},{"k":{}},{"a":{},"b":3}]}`
+	expect(t, rawResults(t, stdout), []string{
+		ok, ok,
+		`{"error":"decode input 1: null for non-optional parameter"}`,
+		`{"error":"decode input 1: *`,
+		`{"error":"decode input 1: *`,
+	})
+}
+
+// A body that returns the zero Out returns {} for an empty record, never null; and a body may not return a nil map or
+// slice for a list of empty records as null either.
+func TestHarnessEmptyRecordZeroValue(t *testing.T) {
+	skipShort(t)
+	c := contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "text", Type: "string"}},
+		Outputs: []string{"record{}", "list<record{}>", "map<string,record{}>"}}
+	bin := build(t, c, trivialBody)
+	stdout, _, code := runBin(t, bin, request(vec(`"x"`)))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	expect(t, rawResults(t, stdout), []string{`{"output":[{},[],{}]}`})
+}
+
+// A bundle whose root and helper both have record{} outputs: both glue files spell struct{}, the project builds, and the
+// root returns {} (the helper's own value is a different type, so the root translates, as in any bundle).
+func TestBundleEmptyRecordHelper(t *testing.T) {
+	skipShort(t)
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go toolchain not found")
+	}
+	hc := contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"record{}"}}
+	rc := contract.Contract{Verb: "Log", Object: "Log.Twice", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"record{}", "list<record{}>"}}
+	hash := strings.Repeat("ab", 32)
+	helper := "package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"
+	root := "package main\n\nimport lh \"burrowfn/h/" + hash + "\"\n\nfunc Run(in In) (Out, error) {\n\tif _, err := lh.Run(lh.In{Text: in.Text}); err != nil {\n\t\treturn Out{}, err\n\t}\n\treturn Out{R1: []struct{}{{}}}, nil\n}\n"
+	p, err := GenerateBundle(rc, []byte(root), []HelperSource{{Hash: hash, Contract: hc, Body: []byte(helper)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"types.go", "h/" + hash + "/types.go"} {
+		if !strings.Contains(string(p.Files[f]), "R0 struct{}") {
+			t.Errorf("%s lacks R0 struct{}:\n%s", f, p.Files[f])
+		}
+	}
+	bin := buildProject(t, goBin, p)
+	stdout, _, code := runBin(t, bin, request(vec(`"x"`)))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	expect(t, rawResults(t, stdout), []string{`{"output":[{},[{}]]}`})
 }

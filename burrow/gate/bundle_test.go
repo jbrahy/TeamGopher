@@ -358,3 +358,34 @@ func TestBundleFilesNoHelpersUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// BundleFiles carries the empty record through the root glue and the helper glue.
+func TestBundleFilesEmptyRecord(t *testing.T) {
+	hc := contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"record{}"}}
+	rc := contract.Contract{Verb: "Log", Object: "Log.Twice", Inputs: []contract.Param{{Name: "meta", Type: "record{}"}}, Outputs: []string{"optional<record{}>"}}
+	hk, err := hc.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := "package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n"
+	root := "package main\n\nimport lh \"burrowfn/h/" + hk.Hash + "\"\n\nfunc Run(in In) (Out, error) {\n\t_, err := lh.Run(lh.In{Text: \"x\"})\n\treturn Out{}, err\n}\n"
+	files, err := BundleFiles(rc, []byte(root), []Helper{{Key: hk, Contract: hc, Version: 1, Body: helper}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 4 {
+		t.Fatalf("%d files", len(files))
+	}
+	for _, f := range files {
+		switch f.Role {
+		case "glue":
+			if !strings.Contains(string(f.Content), "Meta struct{}") || !strings.Contains(string(f.Content), "R0 *struct{}") {
+				t.Errorf("root glue:\n%s", f.Content)
+			}
+		case "helper_glue":
+			if !strings.Contains(string(f.Content), "R0 struct{}") || !strings.HasPrefix(string(f.Content), "package helper") {
+				t.Errorf("helper glue:\n%s", f.Content)
+			}
+		}
+	}
+}

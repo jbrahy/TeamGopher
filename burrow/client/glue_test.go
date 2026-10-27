@@ -170,20 +170,26 @@ func TestGlueParityEdgeContracts(t *testing.T) {
 	}
 	p := func(name, typ string) contract.Param { return contract.Param{Name: name, Type: typ} }
 	cases := map[string]contract.Contract{
-		"float64":                 mk([]contract.Param{p("x", "float64")}, []string{"float64"}, []string{}, []string{}),
-		"optional":                mk([]contract.Param{p("x", "optional<string>")}, []string{"optional<int64>"}, []string{}, []string{}),
-		"map":                     mk([]contract.Param{p("m", "map<string,list<int64>>")}, []string{"map<string,string>"}, []string{}, []string{}),
-		"nested record":           mk([]contract.Param{p("r", "{b:{z:bool,a:list<bytes>},a:optional<map<string,float64>>}")}, []string{"list<{k:string,v:int64}>"}, []string{}, []string{}),
-		"several fails":           mk([]contract.Param{p("s", "string")}, []string{"string"}, []string{"not_found", "bad-input", "TooLong", "x y"}, []string{}),
-		"odd names":               mk([]contract.Param{p("snake_case-name", "string"), p("9lives", "int64"), p("a.b c", "bool")}, []string{"bytes"}, []string{}, []string{}),
-		"unicode names":           mk([]contract.Param{p("caf\u00e9", "string"), p("\u65e5\u672c", "int64")}, []string{"string"}, []string{"\u00e9chec"}, []string{}),
-		"200 char name":           mk([]contract.Param{p(long, "string")}, []string{"string"}, []string{long}, []string{}),
-		"effects":                 mk([]contract.Param{p("x", "string")}, []string{"string"}, []string{}, []string{"network"}),
-		"duplicate pascal inputs": mk([]contract.Param{p("a_b", "string"), p("a-b", "string")}, []string{"string"}, []string{}, []string{}),
-		"duplicate fail consts":   mk([]contract.Param{p("x", "string")}, []string{"string"}, []string{"a_b", "a-b"}, []string{}),
-		"bad type":                mk([]contract.Param{p("x", "list<")}, []string{"string"}, []string{}, []string{}),
-		"map with int key":        mk([]contract.Param{p("x", "map<int64,string>")}, []string{"string"}, []string{}, []string{}),
-		"no inputs no outputs":    mk([]contract.Param{}, []string{}, []string{}, []string{}),
+		"float64":                  mk([]contract.Param{p("x", "float64")}, []string{"float64"}, []string{}, []string{}),
+		"optional":                 mk([]contract.Param{p("x", "optional<string>")}, []string{"optional<int64>"}, []string{}, []string{}),
+		"map":                      mk([]contract.Param{p("m", "map<string,list<int64>>")}, []string{"map<string,string>"}, []string{}, []string{}),
+		"empty record out":         mk([]contract.Param{p("text", "string")}, []string{"record{}"}, []string{}, []string{}),
+		"empty record in":          mk([]contract.Param{p("meta", "record{}")}, []string{"string"}, []string{}, []string{}),
+		"empty record spaced":      mk([]contract.Param{p("meta", " Record{ } ")}, []string{" record{ }"}, []string{}, []string{}),
+		"empty record optional":    mk([]contract.Param{p("a", "optional<record{}>")}, []string{"optional<record{}>"}, []string{}, []string{}),
+		"empty record collections": mk([]contract.Param{p("a", "list<record{}>"), p("b", "map<string,record{}>")}, []string{"list<optional<record{}>>", "map<string,record{}>"}, []string{}, []string{}),
+		"empty record in a record": mk([]contract.Param{p("r", "record{b:record{},a:record{x:record{}}}")}, []string{"record{a:record{},b:int64}"}, []string{"boom"}, []string{}),
+		"nested record":            mk([]contract.Param{p("r", "{b:{z:bool,a:list<bytes>},a:optional<map<string,float64>>}")}, []string{"list<{k:string,v:int64}>"}, []string{}, []string{}),
+		"several fails":            mk([]contract.Param{p("s", "string")}, []string{"string"}, []string{"not_found", "bad-input", "TooLong", "x y"}, []string{}),
+		"odd names":                mk([]contract.Param{p("snake_case-name", "string"), p("9lives", "int64"), p("a.b c", "bool")}, []string{"bytes"}, []string{}, []string{}),
+		"unicode names":            mk([]contract.Param{p("caf\u00e9", "string"), p("\u65e5\u672c", "int64")}, []string{"string"}, []string{"\u00e9chec"}, []string{}),
+		"200 char name":            mk([]contract.Param{p(long, "string")}, []string{"string"}, []string{long}, []string{}),
+		"effects":                  mk([]contract.Param{p("x", "string")}, []string{"string"}, []string{}, []string{"network"}),
+		"duplicate pascal inputs":  mk([]contract.Param{p("a_b", "string"), p("a-b", "string")}, []string{"string"}, []string{}, []string{}),
+		"duplicate fail consts":    mk([]contract.Param{p("x", "string")}, []string{"string"}, []string{"a_b", "a-b"}, []string{}),
+		"bad type":                 mk([]contract.Param{p("x", "list<")}, []string{"string"}, []string{}, []string{}),
+		"map with int key":         mk([]contract.Param{p("x", "map<int64,string>")}, []string{"string"}, []string{}, []string{}),
+		"no inputs no outputs":     mk([]contract.Param{}, []string{}, []string{}, []string{}),
 	}
 	refused := 0
 	for name, c := range cases {
@@ -208,6 +214,13 @@ func TestGlueParityEdgeContracts(t *testing.T) {
 	}
 	if refused < 3 {
 		t.Errorf("only %d contracts were refused by both: the refusal cases are not exercised", refused)
+	}
+	for name := range cases {
+		if strings.HasPrefix(name, "empty record") {
+			if _, err := gocode.Generate(cases[name], stubBody); err != nil {
+				t.Errorf("%s: the server refuses a contract the client must render: %v", name, err)
+			}
+		}
 	}
 }
 

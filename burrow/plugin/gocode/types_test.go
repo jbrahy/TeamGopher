@@ -24,6 +24,13 @@ func TestGoType(t *testing.T) {
 		{"record{b:int64,a:string}", "struct{ A string `json:\"a\"`; B int64 `json:\"b\"` }"},
 		{"record{max_attempts:int64}", "struct{ MaxAttempts int64 `json:\"max_attempts\"` }"},
 		{"list<optional<record{id:int64,tags:list<string>}>>", "[]*struct{ Id int64 `json:\"id\"`; Tags []string `json:\"tags\"` }"},
+		{"record{}", "struct{}"},
+		{"record{ }", "struct{}"},
+		{"list<record{}>", "[]struct{}"},
+		{"optional<record{}>", "*struct{}"},
+		{"map<string,record{}>", "map[string]struct{}"},
+		{"list<optional<record{}>>", "[]*struct{}"},
+		{"record{a:record{},b:int64}", "struct{ A struct{} `json:\"a\"`; B int64 `json:\"b\"` }"},
 		{"record{inner:record{x:bool}}", "struct{ Inner struct{ X bool `json:\"x\"` } `json:\"inner\"` }"},
 	}
 	for _, tc := range tests {
