@@ -7,42 +7,57 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-<nav>
+<header class="top">
+<nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
-<a href="/functions">Functions</a>
-<a href="/tables">Tables</a>
-<a href="/trails">Lookup trails</a>
-<span class="who">john@example.org</span>
-<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+<ul class="links">
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookup trails</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
 </nav>
 </header>
 <main>
 
 <h1><a href="/tables">Tables</a> / functions</h1>
-<p class="pager"> page 1 (2 total)</p>
+<nav class="pager" aria-label="Pages">
+<span class="btn off">Previous</span>
+<span class="where">Page 1 of 1<span class="muted"> (2 total)</span></span>
+<span class="btn off">Next</span>
+</nav>
+<p class="hint small muted">Scroll sideways for more columns. Long values are cut in the list: open the row to see them whole.</p>
+<div class="scroll" role="region" aria-label="Rows of functions" tabindex="0">
 <table class="rows">
-<thead><tr><th>intent_hash</th><th>intent_path</th><th>canonical</th><th>contract</th><th>embedding_dims</th><th>embedding_model</th><th>created_at</th><th></th></tr></thead>
+<thead><tr><th>intent_hash</th><th>intent_path</th><th>canonical</th><th>contract</th><th>embedding_dims</th><th>embedding_model</th><th>created_at</th><th><span class="sr">row</span></th></tr></thead>
 <tbody>
-<tr><td>61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</td><td>string/screaming/convert</td><td>burrow-contract/v1
+<tr><td data-label="intent_hash" class="first">61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</td><td data-label="intent_path">string/screaming/convert</td><td data-label="canonical">burrow-contract/v1
 verb:convert
 object:string.screaming
 inputs:string
 outputs:string
 effects:
 traits:
-failures:</td><td>{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.Screaming&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</td><td><i>null</i></td><td><i>null</i></td><td>2026-10-26 05:00:00-07</td><td><a href="/tables/functions/61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d">row</a></td></tr>
-<tr><td>6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</td><td>string/snakecase/convert</td><td>burrow-contract/v1
+failures:</td><td data-label="contract">{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.Screaming&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</td><td data-label="embedding_dims"><i>null</i></td><td data-label="embedding_model"><i>null</i></td><td data-label="created_at">2026-10-26 05:00:00-07</td><td class="act" data-label="row"><a href="/tables/functions/61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d">open row</a></td></tr>
+<tr><td data-label="intent_hash" class="first">6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</td><td data-label="intent_path">string/snakecase/convert</td><td data-label="canonical">burrow-contract/v1
 verb:convert
 object:string.snakecase
 inputs:string
 outputs:string
 effects:
 traits:
-failures:</td><td>{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.SnakeCase&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</td><td>768</td><td>fake-embed-model</td><td>2026-10-26 05:00:00-07</td><td><a href="/tables/functions/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207">row</a></td></tr>
+failures:</td><td data-label="contract">{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.SnakeCase&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</td><td data-label="embedding_dims">768</td><td data-label="embedding_model">fake-embed-model</td><td data-label="created_at">2026-10-26 05:00:00-07</td><td class="act" data-label="row"><a href="/tables/functions/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207">open row</a></td></tr>
 </tbody>
 </table>
-<p class="pager"> page 1 (2 total)</p>
+</div>
+<nav class="pager" aria-label="Pages">
+<span class="btn off">Previous</span>
+<span class="where">Page 1 of 1<span class="muted"> (2 total)</span></span>
+<span class="btn off">Next</span>
+</nav>
 
 </main>
 </body>

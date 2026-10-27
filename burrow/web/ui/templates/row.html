@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1><a href="/tables">Tables</a> / <a href="{{tableURL .Table}}">{{.Table}}</a> / row</h1>
-<dl class="row">
+<dl class="kv">
 {{range .Fields}}<dt>{{.Name}}</dt><dd>{{if .Null}}<i>null</i>{{else if .JSON}}{{template "json" .Block}}{{else}}<pre>{{.Value}}</pre>{{if .Truncated}}<p class="note">cut at {{$.Limit}} bytes</p>{{end}}{{end}}</dd>
 {{end}}</dl>
 {{end}}

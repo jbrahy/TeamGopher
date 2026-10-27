@@ -1,14 +1,16 @@
 {{define "content"}}
 <h1>Functions</h1>
-<form method="get" action="/functions" class="search">
-<input type="text" name="q" value="{{.Search}}" maxlength="100" placeholder="path, verb, object or hash">
-<button type="submit">Search</button>
+<form method="get" action="/functions" class="search" role="search">
+<label class="sr" for="q">Search functions</label>
+<input id="q" type="search" name="q" value="{{.Search}}" maxlength="100" placeholder="path, verb, object or hash">
+<button type="submit" class="btn">Search</button>
 </form>
-{{if .Rows}}<table>
-<thead><tr><th>key</th><th>verb</th><th>object</th><th>languages</th><th>verified</th><th>candidate</th><th>retired</th></tr></thead>
-<tbody>
-{{range .Rows}}<tr><td><a href="{{fnURL .Key}}">{{.Key}}</a></td><td>{{.Verb}}</td><td>{{.Object}}</td><td>{{range $i, $l := .Langs}}{{if $i}}, {{end}}{{$l}}{{end}}</td><td class="num">{{.Verified}}</td><td class="num">{{.Candidate}}</td><td class="num">{{.Retired}}</td></tr>
-{{end}}</tbody>
-</table>{{else}}<p class="note">no functions match</p>{{end}}
+{{if .Rows}}<ul class="cards">
+{{range .Rows}}<li class="card">
+<a class="card-title" href="{{fnURL .Key}}">{{.Key}}</a>
+<p class="line small">{{.Verb}} &middot; {{.Object}}</p>
+<p class="line">{{range .Langs}}<span class="badge">{{.}}</span> {{end}}{{if .Verified}}<span class="badge good">{{.Verified}} verified</span> {{end}}{{if .Candidate}}<span class="badge warn">{{.Candidate}} candidate</span> {{end}}{{if .Retired}}<span class="badge bad">{{.Retired}} retired</span>{{end}}</p>
+</li>
+{{end}}</ul>{{else}}<p class="note">no functions match</p>{{end}}
 {{template "pager" .Pager}}
 {{end}}

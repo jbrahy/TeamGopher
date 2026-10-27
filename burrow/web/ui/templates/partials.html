@@ -2,10 +2,17 @@
 <p class="note">cut at {{.Limit}} bytes</p>{{else if .Large}}<details><summary>raw ({{len .Text}} bytes, not pretty-printed)</summary><pre>{{.Text}}</pre></details>{{else}}<pre>{{pretty .Text}}</pre>
 <details><summary>raw</summary><pre>{{.Text}}</pre></details>{{end}}{{end}}
 {{define "cell"}}{{if .Null}}<i>null</i>{{else}}{{.Value}}{{if .Truncated}} <em>[truncated]</em>{{end}}{{end}}{{end}}
-{{define "pager"}}<p class="pager">{{if .Prev}}<a href="{{.Prev}}">previous</a>{{end}} page {{.Page}}{{if .Next}} <a href="{{.Next}}">next</a>{{end}} ({{.Total}}{{if .Capped}}+{{end}} total{{if .Estimate}}, about {{.Estimate}}{{end}})</p>{{end}}
-{{define "trailtable"}}{{if .}}<table>
-<thead><tr><th>id</th><th>time</th><th>function</th><th>result</th><th>hit</th><th>candidates</th><th>ms</th></tr></thead>
-<tbody>
-{{range .}}<tr><td><a href="{{trailURL .ID}}">{{.ID}}</a></td><td>{{ts .CreatedAt}}</td><td>{{.Path}}</td><td>{{.Result}}{{if .Reason}} ({{.Reason}}){{end}}</td><td>{{if .BundleVersion}}v{{.HitVersion}} {{.BundleVersion}}{{end}}</td><td class="num">{{.Candidates}}</td><td class="num">{{.DurationMS}}</td></tr>
-{{end}}</tbody>
-</table>{{else}}<p class="note">no lookups yet</p>{{end}}{{end}}
+{{define "pager"}}<nav class="pager" aria-label="Pages">
+{{if .Prev}}<a class="btn" href="{{.Prev}}">Previous</a>{{else}}<span class="btn off">Previous</span>{{end}}
+<span class="where">Page {{.Page}}{{if .Pages}} of {{.Pages}}{{end}}<span class="muted"> ({{.Total}}{{if .Capped}}+{{end}} total{{if .Estimate}}, about {{.Estimate}}{{end}})</span></span>
+{{if .Next}}<a class="btn" href="{{.Next}}">Next</a>{{else}}<span class="btn off">Next</span>{{end}}
+</nav>{{end}}
+{{define "trailcards"}}{{if .}}<ul class="cards">
+{{range .}}<li class="card">
+<a class="card-title" href="{{trailURL .ID}}">Lookup {{.ID}}</a>
+<p class="line">{{if eq .Result "hit"}}<span class="badge good">hit</span>{{else}}<span class="badge bad">miss{{if .Reason}}: {{.Reason}}{{end}}</span>{{end}}{{if .Pinned}} <span class="badge">pinned</span>{{end}}</p>
+<p class="path">{{.Path}}</p>
+{{if .BundleVersion}}<p class="small muted">v{{.HitVersion}} <code>{{.BundleVersion}}</code></p>{{end}}
+<p class="small muted">{{ts .CreatedAt}} &middot; {{.Candidates}} candidates &middot; {{.DurationMS}} ms</p>
+</li>
+{{end}}</ul>{{else}}<p class="note">no lookups yet</p>{{end}}{{end}}

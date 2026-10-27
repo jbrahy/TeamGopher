@@ -7,20 +7,24 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-<nav>
+<header class="top">
+<nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
-<a href="/functions">Functions</a>
-<a href="/tables">Tables</a>
-<a href="/trails">Lookup trails</a>
-<span class="who">john@example.org</span>
-<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+<ul class="links">
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookup trails</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
 </nav>
 </header>
 <main>
 
 <h1><a href="/tables">Tables</a> / <a href="/tables/lookup_trails">lookup_trails</a> / row</h1>
-<dl class="row">
+<dl class="kv">
 <dt>id</dt><dd><pre>2</pre></dd>
 <dt>request_id</dt><dd><pre>fedcba9876543210</pre></dd>
 <dt>created_at</dt><dd><pre>2026-10-26 05:00:00-07</pre></dd>

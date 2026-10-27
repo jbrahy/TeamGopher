@@ -238,12 +238,13 @@ func intParam(r *http.Request, name string, def, max int) (int, error) {
 type pager struct {
 	Prev, Next string
 	Page       int
+	Pages      int // the last page; 0 when the count is capped and the end is not known
 	Total      int64
 	Capped     bool  // the count stops at Total
 	Estimate   int64 // with Capped: the planner's estimate of the whole count, 0 when unknown
 }
 
-func newPager(base string, q url.Values, page int, hasNext bool, total int64) pager {
+func newPager(base string, q url.Values, page, size int, hasNext bool, total int64, capped bool) pager {
 	link := func(p int) string {
 		v := url.Values{}
 		for k, vs := range q {
@@ -252,7 +253,13 @@ func newPager(base string, q url.Values, page int, hasNext bool, total int64) pa
 		v.Set("page", strconv.Itoa(p))
 		return base + "?" + v.Encode()
 	}
-	p := pager{Page: page, Total: total}
+	p := pager{Page: page, Total: total, Capped: capped}
+	if !capped && size > 0 {
+		p.Pages = int((total + int64(size) - 1) / int64(size))
+		if p.Pages < 1 {
+			p.Pages = 1
+		}
+	}
 	if page > 1 {
 		p.Prev = link(page - 1)
 	}
@@ -301,7 +308,7 @@ func (h *handler) functions(w http.ResponseWriter, r *http.Request) {
 		Search string
 		Rows   []browse.FunctionRow
 		Pager  pager
-	}{q, pg.Rows, newPager("/functions", keep, pg.Page, pg.HasNext, pg.Total)})
+	}{q, pg.Rows, newPager("/functions", keep, pg.Page, pg.PageSize, pg.HasNext, pg.Total, false)})
 }
 
 // largeJSON is the size above which a JSON value is shown once, raw and collapsed, and not also pretty-printed.
@@ -375,8 +382,8 @@ func (h *handler) table(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("size") != "" {
 		keep.Set("size", strconv.Itoa(pg.PageSize))
 	}
-	pgr := newPager("/tables/"+url.PathEscape(pg.Table), keep, pg.Page, pg.HasNext, pg.Total)
-	pgr.Capped, pgr.Estimate = pg.TotalCapped, pg.Estimate
+	pgr := newPager("/tables/"+url.PathEscape(pg.Table), keep, pg.Page, pg.PageSize, pg.HasNext, pg.Total, pg.TotalCapped)
+	pgr.Estimate = pg.Estimate
 	h.render(w, r, 200, "table", pg.Table, struct {
 		Table   string
 		Columns []string
@@ -428,8 +435,7 @@ func (h *handler) trails(w http.ResponseWriter, r *http.Request) {
 		h.problem(w, r, err)
 		return
 	}
-	pgr := newPager("/trails", url.Values{}, pg.Page, pg.HasNext, pg.Total)
-	pgr.Capped = pg.TotalCapped
+	pgr := newPager("/trails", url.Values{}, pg.Page, pg.PageSize, pg.HasNext, pg.Total, pg.TotalCapped)
 	h.render(w, r, 200, "trails", "Lookup trails", struct {
 		Rows  []browse.TrailRow
 		Pager pager

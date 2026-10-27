@@ -7,35 +7,50 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-<nav>
+<header class="top">
+<nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
-<a href="/functions">Functions</a>
-<a href="/tables">Tables</a>
-<a href="/trails">Lookup trails</a>
-<span class="who">john@example.org</span>
-<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+<ul class="links">
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookup trails</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
 </nav>
 </header>
 <main>
 
 <h1><a href="/tables">Tables</a> / renderings</h1>
-<p class="pager"> page 1 (3 total)</p>
+<nav class="pager" aria-label="Pages">
+<span class="btn off">Previous</span>
+<span class="where">Page 1 of 1<span class="muted"> (3 total)</span></span>
+<span class="btn off">Next</span>
+</nav>
+<p class="hint small muted">Scroll sideways for more columns. Long values are cut in the list: open the row to see them whole.</p>
+<div class="scroll" role="region" aria-label="Rows of renderings" tabindex="0">
 <table class="rows">
-<thead><tr><th>intent_hash</th><th>lang</th><th>version</th><th>body</th><th>content_hash</th><th>behavior_hash</th><th>status</th><th>verified_at</th><th>created_at</th><th></th></tr></thead>
+<thead><tr><th>intent_hash</th><th>lang</th><th>version</th><th>body</th><th>content_hash</th><th>behavior_hash</th><th>status</th><th>verified_at</th><th>created_at</th><th><span class="sr">row</span></th></tr></thead>
 <tbody>
-<tr><td>61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</td><td>go</td><td>1</td><td>package main
+<tr><td data-label="intent_hash" class="first">61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</td><td data-label="lang">go</td><td data-label="version">1</td><td data-label="body">package main
 
 // &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;
 func Run(in In) (Out, error) { return Out{}, nil }
-</td><td>473a40b4f29963d24f1c227f69bfae4e40e1bd98e3260caacb77d88145b27f80</td><td>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</td><td>verified</td><td>2026-10-26 05:00:00-07</td><td>2026-10-26 05:00:00-07</td><td><a href="/tables/renderings/61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d%7Cgo%7C1">row</a></td></tr>
-<tr><td>6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</td><td>go</td><td>1</td><td>package main
-</td><td>df1d036cbbf3df46e2045071e082245ece204c7f53ecf0a4e022bff9bb228f47</td><td>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</td><td>verified</td><td>2026-10-26 05:00:00-07</td><td>2026-10-26 05:00:00-07</td><td><a href="/tables/renderings/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207%7Cgo%7C1">row</a></td></tr>
-<tr><td>6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</td><td>go</td><td>2</td><td>package main
-// xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx <em>[truncated]</em></td><td>077004ecf94eb560f67e3fb7af733b906cfb7cb2bb48c114c3b82120f32a8dc4</td><td>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</td><td>candidate</td><td><i>null</i></td><td>2026-10-26 05:00:00-07</td><td><a href="/tables/renderings/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207%7Cgo%7C2">show full</a></td></tr>
+</td><td data-label="content_hash">473a40b4f29963d24f1c227f69bfae4e40e1bd98e3260caacb77d88145b27f80</td><td data-label="behavior_hash">cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</td><td data-label="status">verified</td><td data-label="verified_at">2026-10-26 05:00:00-07</td><td data-label="created_at">2026-10-26 05:00:00-07</td><td class="act" data-label="row"><a href="/tables/renderings/61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d%7Cgo%7C1">open row</a></td></tr>
+<tr><td data-label="intent_hash" class="first">6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</td><td data-label="lang">go</td><td data-label="version">1</td><td data-label="body">package main
+</td><td data-label="content_hash">df1d036cbbf3df46e2045071e082245ece204c7f53ecf0a4e022bff9bb228f47</td><td data-label="behavior_hash">cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</td><td data-label="status">verified</td><td data-label="verified_at">2026-10-26 05:00:00-07</td><td data-label="created_at">2026-10-26 05:00:00-07</td><td class="act" data-label="row"><a href="/tables/renderings/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207%7Cgo%7C1">open row</a></td></tr>
+<tr><td data-label="intent_hash" class="first">6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</td><td data-label="lang">go</td><td data-label="version">2</td><td data-label="body">package main
+// xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx <em>[truncated]</em></td><td data-label="content_hash">077004ecf94eb560f67e3fb7af733b906cfb7cb2bb48c114c3b82120f32a8dc4</td><td data-label="behavior_hash">cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</td><td data-label="status">candidate</td><td data-label="verified_at"><i>null</i></td><td data-label="created_at">2026-10-26 05:00:00-07</td><td class="act" data-label="row"><a href="/tables/renderings/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207%7Cgo%7C2">show full</a></td></tr>
 </tbody>
 </table>
-<p class="pager"> page 1 (3 total)</p>
+</div>
+<nav class="pager" aria-label="Pages">
+<span class="btn off">Previous</span>
+<span class="where">Page 1 of 1<span class="muted"> (3 total)</span></span>
+<span class="btn off">Next</span>
+</nav>
 
 </main>
 </body>

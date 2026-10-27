@@ -1,11 +1,14 @@
 {{define "content"}}
 <h1><a href="/tables">Tables</a> / {{.Table}}</h1>
 {{template "pager" .Pager}}
+<p class="hint small muted">Scroll sideways for more columns. Long values are cut in the list: open the row to see them whole.</p>
+<div class="scroll" role="region" aria-label="Rows of {{.Table}}" tabindex="0">
 <table class="rows">
-<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}<th></th></tr></thead>
+<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}<th><span class="sr">row</span></th></tr></thead>
 <tbody>
-{{range .Rows}}<tr>{{range .Cells}}<td>{{template "cell" .}}</td>{{end}}<td><a href="{{rowURL $.Table .ID}}">{{if .AnyTruncated}}show full{{else}}row{{end}}</a></td></tr>
+{{range .Rows}}<tr>{{range $i, $c := .Cells}}<td data-label="{{index $.Columns $i}}"{{if eq $i 0}} class="first"{{end}}>{{template "cell" $c}}</td>{{end}}<td class="act" data-label="row"><a href="{{rowURL $.Table .ID}}">{{if .AnyTruncated}}show full{{else}}open row{{end}}</a></td></tr>
 {{end}}</tbody>
 </table>
+</div>
 {{template "pager" .Pager}}
 {{end}}

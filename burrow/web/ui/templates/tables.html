@@ -1,10 +1,11 @@
 {{define "content"}}
 <h1>Tables</h1>
-<table>
-<thead><tr><th>table</th><th>columns</th><th>rows</th></tr></thead>
-<tbody>
-{{range .}}<tr><td><a href="{{tableURL .Name}}">{{.Name}}</a></td><td>{{range $i, $c := .Columns}}{{if $i}}, {{end}}{{$c}}{{end}}</td><td class="num">{{.Rows}}{{if .Capped}}+{{end}}</td></tr>
-{{end}}</tbody>
-</table>
+<ul class="cards">
+{{range .}}<li class="card">
+<a class="card-title" href="{{tableURL .Name}}">{{.Name}}</a>
+<p class="line"><span class="badge">{{.Rows}}{{if .Capped}}+{{end}} {{if and (eq .Rows 1) (not .Capped)}}row{{else}}rows{{end}}</span></p>
+<p class="cols small muted">{{range $i, $c := .Columns}}{{if $i}}, {{end}}{{$c}}{{end}}</p>
+</li>
+{{end}}</ul>
 <p class="note">Rows are shown as stored. Embedding vectors are never shown, only their dimension.</p>
 {{end}}

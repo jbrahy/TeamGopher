@@ -7,21 +7,25 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-<nav>
+<header class="top">
+<nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
-<a href="/functions">Functions</a>
-<a href="/tables">Tables</a>
-<a href="/trails">Lookup trails</a>
-<span class="who">john@example.org</span>
-<form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>
+<ul class="links">
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookup trails</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
 </nav>
 </header>
 <main>
 
 
 <h1>string/screaming/convert@61498ecf35da</h1>
-<dl>
+<dl class="kv">
 <dt>intent hash</dt><dd><code>61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</code></dd>
 <dt>intent path</dt><dd>string/screaming/convert</dd>
 <dt>created</dt><dd>2026-10-26 12:00:00Z</dd>
@@ -48,7 +52,7 @@
 }</pre>
 <details><summary>raw</summary><pre>{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.Screaming&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</pre></details>
 <h2>Test suite</h2>
-<dl>
+<dl class="kv">
 <dt>source</dt><dd>caller</dd>
 
 
@@ -70,8 +74,8 @@
 <h2>Renderings</h2>
 
 <section class="rendering">
-<h3>go v1 <span class="status verified">verified</span></h3>
-<dl>
+<h3>go v1 <span class="badge status verified">verified</span></h3>
+<dl class="kv">
 <dt>content hash</dt><dd><code>473a40b4f29963d24f1c227f69bfae4e40e1bd98e3260caacb77d88145b27f80</code></dd>
 <dt>behavior hash</dt><dd><code>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</code></dd>
 <dt>bundle version</dt><dd><code>bv1-b5bd89e8aac65b4fe5dd2117eb5a3d06b774bff286ff28210b3fdc9ca6e3a25c</code></dd>
@@ -79,12 +83,14 @@
 <dt>created</dt><dd>2026-10-26 12:00:00Z</dd>
 </dl>
 <h4>Helper pins</h4>
-<table>
+<div class="scroll" role="region" aria-label="Helper pins" tabindex="0">
+<table class="plain">
 <thead><tr><th>helper</th><th>version</th><th>content hash</th><th>bundle version</th></tr></thead>
 <tbody>
 <tr><td><a href="/functions/string/snakecase/convert@6ea3dbafb96c">string/snakecase/convert@6ea3dbafb96c</a></td><td class="num">1</td><td><code>df1d036cbbf3df46e2045071e082245ece204c7f53ecf0a4e022bff9bb228f47</code></td><td><code>bv1-81f8b4b7cae3eea4e879b73e90b1289d6b501be214ef807f28d8628426c22348</code></td></tr>
 </tbody>
 </table>
+</div>
 
 <h4>Body</h4>
 <pre class="code">package main

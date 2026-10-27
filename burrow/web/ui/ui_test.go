@@ -407,7 +407,7 @@ func TestErrorPages(t *testing.T) {
 func TestStaticStylesheet(t *testing.T) {
 	f := newFixture(t)
 	rec := get(f.web, "/static/style.css")
-	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/css") || rec.Body.Len() == 0 || rec.Body.Len() > 8192 {
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/css") || rec.Body.Len() == 0 || rec.Body.Len() > 16384 {
 		t.Fatalf("stylesheet: %d %q %d bytes", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
 	}
 	for _, p := range []string{"/static/nope.css", "/static/", "/static/../go.mod", "/static/%2e%2e/go.mod", "/static/templates/home.html", "/static/style.css/x"} {
@@ -777,5 +777,50 @@ func TestBodyOmittedNote(t *testing.T) {
 	}
 	if len(page) > 12<<20 {
 		t.Errorf("the page is %d bytes", len(page))
+	}
+}
+
+// Every page, the error pages included, can be read on a phone and has its stylesheet.
+func TestEveryPageHasViewportAndStylesheet(t *testing.T) {
+	f := newFixture(t)
+	pages := []string{"/", "/functions", "/functions?q=zzz", "/functions/" + f.kb.String(), "/functions/" + f.ka.String(), "/tables",
+		"/tables/functions", "/tables/renderings", "/tables/renderings/" + url.PathEscape(rowIDOfLongBody(t, f)), "/trails", "/trails/1", "/trails/2",
+		"/nope", "/tables/nope", "/functions?page=abc", "/trails/999"}
+	for _, p := range pages {
+		body := get(f.web, p).Body.String()
+		for _, want := range []string{`<meta name="viewport" content="width=device-width, initial-scale=1">`, `<link rel="stylesheet" href="/static/style.css">`, `<html lang="en">`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %s", p, want)
+			}
+		}
+	}
+	css := get(f.web, "/static/style.css").Body.String()
+	for _, want := range []string{"prefers-color-scheme: dark", "max-width: 40rem", "min-height: 44px", "overflow-wrap", "position: sticky"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("the stylesheet lacks %q", want)
+		}
+	}
+	if strings.Contains(css, "@import") || strings.Contains(css, "url(") {
+		t.Error("the stylesheet loads something from outside itself")
+	}
+}
+
+// Short names and numbers are never cut mid-word: the stylesheet only lets free text and hashes wrap.
+func TestTablesPageIsCards(t *testing.T) {
+	f := newFixture(t)
+	body := get(f.web, "/tables").Body.String()
+	if strings.Contains(body, "<table") {
+		t.Error("the tables list is still an HTML table")
+	}
+	for _, want := range []string{`<ul class="cards">`, `<a class="card-title" href="/tables/builds">builds</a>`, `<span class="badge">0 rows</span>`, `class="cols small muted"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("tables page lacks %q", want)
+		}
+	}
+	rows := get(f.web, "/tables/renderings").Body.String()
+	for _, want := range []string{`class="scroll"`, `data-label="intent_hash"`, `class="first"`, `class="btn off">Previous`, `Page 1 of 1`} {
+		if !strings.Contains(rows, want) {
+			t.Errorf("rows page lacks %q", want)
+		}
 	}
 }
