@@ -1057,3 +1057,48 @@ func TestGenerateRowsStorable(t *testing.T) {
 		}
 	}
 }
+
+// The generator draws the empty record: every value is {}, alone, with other types, and in collections.
+func TestGenerateEmptyRecord(t *testing.T) {
+	for _, specs := range [][]string{
+		{"record{}"}, {"record{}", "record{}"}, {"string", "record{}", "int64"}, {"optional<record{}>"}, {"list<record{}>"},
+		{"map<string,record{}>"}, {"record{a:record{},b:int64}"}, {"list<optional<record{}>>", "record{}"},
+	} {
+		types := mustTypes(t, specs...)
+		rows := mustGen(t, types, 21, CrossCheckInputs)
+		if err := checkRows(types, rows); err != nil {
+			t.Errorf("%v: %v", specs, err)
+		}
+		again, err := Generate(types, 21, CrossCheckInputs)
+		if err != nil || len(again) != len(rows) {
+			t.Fatalf("%v: %v", specs, err)
+		}
+		for i := range rows {
+			for j := range rows[i] {
+				if !bytes.Equal(rows[i][j], again[i][j]) {
+					t.Fatalf("%v: row %d position %d differs between runs", specs, i, j)
+				}
+			}
+		}
+	}
+	rows := mustGen(t, mustTypes(t, "record{}"), 3, CrossCheckInputs)
+	for i, r := range rows {
+		if string(r[0]) != "{}" {
+			t.Fatalf("row %d is %s, want {}", i, r[0])
+		}
+	}
+	if _, err := Generate(mustTypes(t, "record{}", "record{}", "record{}"), 5, 40); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMinimalValueOfEmptyRecord(t *testing.T) {
+	ty := mustTypes(t, "record{}", "record{a:record{}}")
+	if m, ok := minimal(ty[0]).(map[string]any); !ok || m == nil || len(m) != 0 {
+		t.Errorf("minimal(record{}) = %#v, want an empty non-nil map (marshals to {}, never null)", minimal(ty[0]))
+	}
+	b, _ := json.Marshal(minimal(ty[1]))
+	if string(b) != `{"a":{}}` {
+		t.Errorf("minimal(record{a:record{}}) = %s", b)
+	}
+}

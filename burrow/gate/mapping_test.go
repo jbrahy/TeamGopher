@@ -208,3 +208,32 @@ func TestMapSuiteEmptyFailureKept(t *testing.T) {
 		t.Fatalf("output vector got failure %q", got[0].Expect.Failure)
 	}
 }
+
+// record{} is an ordinary type to the type gate: it matches itself and nothing else, by name, by position and by type.
+func TestTypeGateEmptyRecord(t *testing.T) {
+	logLine := con([]contract.Param{p("text", "string")}, []string{"record{}"})
+	wantGate(t, logLine, logLine, "pass", Mapping{Input: []int{0}, Output: []int{0}})
+	// spelling does not matter
+	spaced := con([]contract.Param{p("text", "string")}, []string{" Record{ } "})
+	wantGate(t, logLine, spaced, "pass", Mapping{Input: []int{0}, Output: []int{0}})
+	// not another type, not a record with a field
+	for _, other := range []string{"string", "map<string,string>", "record{a:string}", "optional<record{}>", "list<record{}>", "bool"} {
+		wantGate(t, logLine, con([]contract.Param{p("text", "string")}, []string{other}), "signature", Mapping{})
+		wantGate(t, con([]contract.Param{p("text", "string")}, []string{other}), logLine, "signature", Mapping{})
+	}
+	// as inputs: by name, by position, by type, with other inputs around it
+	want := con([]contract.Param{p("a", "string"), p("meta", "record{}"), p("n", "int64")}, []string{"bool"})
+	cand := con([]contract.Param{p("n", "int64"), p("a", "string"), p("meta", "record{}")}, []string{"bool"})
+	wantGate(t, want, cand, "pass", Mapping{Input: []int{2, 0, 1}, Output: []int{0}})
+	renamed := con([]contract.Param{p("n", "int64"), p("a", "string"), p("extra", "record{}")}, []string{"bool"})
+	wantGate(t, want, renamed, "pass", Mapping{Input: []int{2, 0, 1}, Output: []int{0}})
+	// two empty records out, in either order, map to each other by position
+	two := con(nil, []string{"record{}", "record{}"})
+	wantGate(t, two, two, "pass", Mapping{Input: []int{}, Output: []int{0, 1}})
+	mixed := con(nil, []string{"record{}", "string", "record{}"})
+	swapped := con(nil, []string{"string", "record{}", "record{}"})
+	// ...but with the same type twice and a different order, outputs can only be mapped by type, which is ambiguous
+	wantGate(t, mixed, swapped, "params", Mapping{})
+	// a record{} input against a record with a field is a signature mismatch
+	wantGate(t, want, con([]contract.Param{p("a", "string"), p("meta", "record{x:int64}"), p("n", "int64")}, []string{"bool"}), "signature", Mapping{})
+}

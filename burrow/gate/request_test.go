@@ -249,3 +249,60 @@ func TestPrepareVectorsRejectsNUL(t *testing.T) {
 	c.Inputs[0].Name = "val\x00ue"
 	mustInvalid(t, c, okVectors(), "NUL")
 }
+
+func emptyRecordContract() contract.Contract {
+	return contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "text", Type: "string"}},
+		Outputs: []string{"record{}"}, Failures: []string{"too_long"}}
+}
+
+// A contract with record{} as its output takes vectors whose expected output is the object {}.
+func TestPrepareVectorsEmptyRecordOutput(t *testing.T) {
+	c := emptyRecordContract()
+	s, err := PrepareVectors(c, json.RawMessage(`[{"input":["hello"],"expect":{"output":[{}]}},{"input":["x"],"expect":{"output":[{ }]}},{"input":["y"],"expect":{"failure":"too_long"}}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s) != 3 || string(s[0].Expect.Output[0]) != "{}" {
+		t.Fatalf("suite %+v", s)
+	}
+	for name, raw := range map[string]string{
+		"null":           `[{"input":["a"],"expect":{"output":[null]}}]`,
+		"array":          `[{"input":["a"],"expect":{"output":[[]]}}]`,
+		"object":         `[{"input":["a"],"expect":{"output":[{"ok":true}]}}]`,
+		"string":         `[{"input":["a"],"expect":{"output":[""]}}]`,
+		"number":         `[{"input":["a"],"expect":{"output":[0]}}]`,
+		"no output":      `[{"input":["a"],"expect":{"output":[]}}]`,
+		"two outputs":    `[{"input":["a"],"expect":{"output":[{},{}]}}]`,
+		"empty vs field": `[{"input":["a"],"expect":{"output":[{"a":null}]}}]`,
+	} {
+		if _, err := PrepareVectors(c, json.RawMessage(raw)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestPrepareVectorsEmptyRecordInput(t *testing.T) {
+	c := contract.Contract{Verb: "Count", Object: "Thing.Fields", Inputs: []contract.Param{{Name: "meta", Type: "record{}"}, {Name: "n", Type: "int64"}},
+		Outputs: []string{"int64"}}
+	if _, err := PrepareVectors(c, json.RawMessage(`[{"input":[{},1],"expect":{"output":[0]}}]`)); err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range map[string]string{
+		"null":  `[{"input":[null,1],"expect":{"output":[0]}}]`,
+		"field": `[{"input":[{"a":1},1],"expect":{"output":[0]}}]`,
+		"list":  `[{"input":[[],1],"expect":{"output":[0]}}]`,
+	} {
+		if _, err := PrepareVectors(c, json.RawMessage(raw)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want ErrInvalid", name, err)
+		}
+	}
+	// optional and collections of empty records
+	oc := contract.Contract{Verb: "Count", Object: "Thing.Fields", Inputs: []contract.Param{{Name: "a", Type: "optional<record{}>"}, {Name: "b", Type: "list<record{}>"}, {Name: "c", Type: "map<string,record{}>"}},
+		Outputs: []string{"int64"}}
+	if _, err := PrepareVectors(oc, json.RawMessage(`[{"input":[null,[{},{}],{"k":{}}],"expect":{"output":[0]}},{"input":[{},[],{}],"expect":{"output":[0]}}]`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrepareVectors(oc, json.RawMessage(`[{"input":[null,[null],{}],"expect":{"output":[0]}}]`)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("null element of a list of records: %v", err)
+	}
+}

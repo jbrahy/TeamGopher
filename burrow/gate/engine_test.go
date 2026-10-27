@@ -1478,3 +1478,58 @@ func TestLookupRejectsNUL(t *testing.T) {
 		t.Fatalf("vector NUL: err %v, want ErrInvalid naming NUL", err)
 	}
 }
+
+func logLine(object string, in string) contract.Contract {
+	return contract.Contract{Verb: "Log", Object: object, Inputs: []contract.Param{{Name: in, Type: "string"}},
+		Outputs: []string{"record{}"}, Effects: []string{}, Traits: []string{}, Failures: []string{}}
+}
+
+const logVectors = `[{"input":["hello"],"expect":{"output":[{}]}},{"input":[""],"expect":{"output":[{}]}},{"input":["a b"],"expect":{"output":[{ }]}}]`
+
+// emptyRecord returns the empty record: the object {}.
+func emptyRecord(_ int, _ []json.RawMessage) plugin.Result { return out(map[string]any{}) }
+
+// A lookup for a contract whose output is record{} hits a stored candidate whose runs return {}, and refuses ones
+// that return null, an array or an object with a field: those are not the empty record.
+func TestLookupEmptyRecordOutput(t *testing.T) {
+	src := newMemSource()
+	good := goBody("log good")
+	k := src.add(t, logLine("Log.Line", "text"), good)
+	r := newScript()
+	r.bodies[good] = emptyRecord
+	o := lookup(t, engine(src, r), request(t, logLine("Log.Line", "text"), logVectors))
+	wantResult(t, o, "hit", "")
+	if o.Winner.Key != k || o.Winner.FoundBy != "exact" || o.Trail.Candidates[0].VectorGate.Passed != 3 {
+		t.Fatalf("winner %+v trail %s", o.Winner, trailJSON(o.Trail))
+	}
+	for name, bad := range map[string]behavior{
+		"null":     func(int, []json.RawMessage) plugin.Result { return out(nil) },
+		"array":    func(int, []json.RawMessage) plugin.Result { return out([]any{}) },
+		"a field":  func(int, []json.RawMessage) plugin.Result { return out(map[string]any{"ok": true}) },
+		"a string": func(int, []json.RawMessage) plugin.Result { return out("") },
+		"nothing":  func(int, []json.RawMessage) plugin.Result { return plugin.Result{Output: []json.RawMessage{}} },
+	} {
+		src := newMemSource()
+		body := goBody("log " + name)
+		src.add(t, logLine("Log.Line", "text"), body)
+		r := newScript()
+		r.bodies[body] = bad
+		o := lookup(t, engine(src, r), request(t, logLine("Log.Line", "text"), logVectors))
+		wantResult(t, o, "miss", "all_failed")
+	}
+}
+
+// The stored candidate may name its input differently: the type gate maps it and the run still returns {}.
+func TestLookupEmptyRecordMapsInputs(t *testing.T) {
+	src := newMemSource()
+	body := goBody("log renamed")
+	k := src.add(t, logLine("Log.Line", "message"), body)
+	r := newScript()
+	r.bodies[body] = emptyRecord
+	// The input name is not part of the intent key, so this is the same function and an exact hit.
+	o := lookup(t, engine(src, r), request(t, logLine("Log.Line", "text"), logVectors))
+	wantResult(t, o, "hit", "")
+	if o.Winner.Key != k {
+		t.Fatalf("winner %+v", o.Winner)
+	}
+}
