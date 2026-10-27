@@ -437,8 +437,11 @@ under that normalization, else the candidate fails the type gate with `failures`
    only as fields of records, and no declared failure) takes only the exact key, never an embedding nominee. Every
    function with that signature passes every vector of such a contract, so the vectors cannot tell two functions apart
    and a nominee could be a false accept. A miss is `no_candidate`, the trail has `embedding: "skipped"` and
-   `note: "unobservable_output: only the exact key is considered"`, and a pin is still honoured (it names its
-   candidate). Any observable output (a second output, a declared failure, `optional<record{}>`, `list<record{}>`,
+   `note: "unobservable_output: only the exact key is considered"`. A pinned request is an explicit choice and is not
+   limited to the exact key: the pin is considered (a pin to a same-signature function of another intent can be a hit,
+   with outcome `similar`), and its trail has `note: "unobservable_output: a pin is an explicit choice and is not limited
+   to the exact key"`. The operator-only paths (`burrow find`, `burrow seed --eval`, `Service.Lookup` with the model
+   verifier) do not apply the rule; they are not on the HTTP API. Any observable output (a second output, a declared failure, `optional<record{}>`, `list<record{}>`,
    `map<string,record{}>`) keeps the normal path.
 2. **Served gate.** A candidate with no served Go rendering (an unconfirmed model suite, only candidate or retired
    renderings) is listed with `served` false and goes no further. Requester vectors never unlock an unserved function.
@@ -516,8 +519,9 @@ A pinned lookup whose pin does not resolve:
 - `id` is the stored row id; `request_id` equals the response's `X-Request-Id`. `key` and `key_hash` are the
   REQUESTER's intent key.
 - `pinned`: `null`, or `{"id","version","resolved"}` with `resolved` true when the pin named the served rendering.
-- `note`: present only on a lookup that took a different path: `unobservable_output: only the exact key is considered`
-  (see "How a gate lookup decides"); absent otherwise. A client older than this field refuses the trail of such a lookup.
+- `note`: present on ANY lookup whose request contract is unobservable (a miss with nothing stored included), pinned or
+  not: `unobservable_output: ...` (see "How a gate lookup decides"); absent otherwise. A client older than this field,
+  which decodes strictly, refuses the trail of such a lookup.
 - `embedding`: `used`, `skipped` (pinned, `not_eligible` and unobservable-contract lookups) or `unavailable` (no embedder configured, CLI or
   test only; production always has one, and an embedder failure is a 502, never a partial candidate set).
 - Per candidate: `found_by` is `exact`, `embedding` or `pinned`; `rank` is 0 for exact and pinned, 1 to 3 for
