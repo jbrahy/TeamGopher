@@ -1,13 +1,21 @@
 {{define "content"}}
-<h1>Catalog</h1>
-<h2>Tables</h2>
+<h1>Burrow</h1>
+<p class="lead">Burrow is a library of small, tested pieces of code. Software-building AI tools can take a piece from the shelf instead of writing the same thing again. <a href="/about">Read what that means, in plain words.</a></p>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This is the front page. It shows what the library holds right now. You are looking at a read-only window: you can look at everything here, and nothing can be changed from this site. Try opening a card below, or go to <a href="/functions">Functions</a> to browse the pieces themselves.</p>
+</section>
+<h2>What is in the library</h2>
+<p class="explain">Each card is one kind of information the library keeps. The number is how many rows of it there are.</p>
 <ul class="cards counts">
 {{range .Tables}}<li class="card">
-<a class="card-title" href="{{tableURL .Name}}">{{.Name}}</a>
-<p class="line"><span class="badge">{{.Rows}}{{if .Capped}}+{{end}} {{if and (eq .Rows 1) (not .Capped)}}row{{else}}rows{{end}}</span></p>
+<a class="card-title" href="{{tableURL .Name}}">{{label .Name}}</a>
+<p class="line"><span class="badge">{{.Rows}}{{if .Capped}}+{{end}} {{rowWord .Rows .Capped}}</span></p>
+<p class="small muted">{{blurb .Name}}</p>
 </li>
 {{end}}</ul>
-<h2>Last lookups</h2>
+<h2>The most recent lookups</h2>
+<p class="explain">A lookup is a question someone asked Burrow: "do you already have this?" Here are the latest ones. Each shows whether Burrow found a piece to hand back (a hit) or not (a miss), with the reason in plain words. Open one to see how Burrow answered.</p>
 {{template "trailcards" .Trails}}
-<p><a class="btn" href="/trails">All lookup trails</a></p>
+<p><a class="btn" href="/trails">All lookups</a></p>
 {{end}}

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"html/template"
 	"io"
 	"log"
 	"net/http"
@@ -199,6 +200,7 @@ func TestGoldenPages(t *testing.T) {
 	longRow := rowIDOfLongBody(t, f)
 	pages := map[string]string{
 		"home":             "/",
+		"about":            "/about",
 		"functions":        "/functions",
 		"functions_q":      "/functions?q=snake",
 		"function_root":    "/functions/" + f.kb.String(),
@@ -434,7 +436,7 @@ func TestNoScriptNoExternalResources(t *testing.T) {
 func TestNav(t *testing.T) {
 	f := newFixture(t)
 	body := get(f.web, "/").Body.String()
-	for _, want := range []string{signedInAs, `<form method="post" action="/auth/logout">`, `href="/functions"`, `href="/tables"`, `href="/trails"`} {
+	for _, want := range []string{signedInAs, `<form method="post" action="/auth/logout">`, `href="/about"`, `href="/functions"`, `href="/tables"`, `href="/trails"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("nav lacks %q", want)
 		}
@@ -452,14 +454,14 @@ func TestMountRouting(t *testing.T) {
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "api") })
 	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "web") })
 	h := Mount(api, web, nil)
-	for _, p := range []string{"/", "/functions", "/functions/a/b@0123456789ab", "/tables", "/tables/x", "/tables/x/y", "/trails", "/trails/1",
+	for _, p := range []string{"/", "/about", "/functions", "/functions/a/b@0123456789ab", "/tables", "/tables/x", "/tables/x/y", "/trails", "/trails/1",
 		"/static/style.css", "/auth/login", "/auth/callback", "/auth/logout", "/auth/other"} {
 		if got := get(h, p).Body.String(); got != "web" {
 			t.Errorf("%s -> %s, want web", p, got)
 		}
 	}
 	for _, p := range []string{"/v1/lookup", "/v1/store", "/v1/functions/x", "/v1/builds/1", "/v1/generate", "/v1", "/v1/", "/healthz",
-		"/Functions", "/FUNCTIONS", "/functionsx", "/tablesx", "/trails.json", "/authx", "/static", "/staticx/y", "//functions", "//",
+		"/Functions", "/FUNCTIONS", "/About", "/aboutx", "/functionsx", "/tablesx", "/trails.json", "/authx", "/static", "/staticx/y", "//functions", "//",
 		"/v1/../functions", "/other", "/robots.txt", "/v1/%2e%2e/tables"} {
 		if got := get(h, p).Body.String(); got == "web" {
 			t.Errorf("%s reached the web handler", p)
@@ -477,7 +479,7 @@ func TestMountRouting(t *testing.T) {
 
 // IsWebPath is the single definition of the web paths.
 func TestIsWebPath(t *testing.T) {
-	for p, want := range map[string]bool{"/": true, "/functions": true, "/functions/x": true, "/auth/login": true, "/static/a": true,
+	for p, want := range map[string]bool{"/": true, "/about": true, "/functions": true, "/functions/x": true, "/auth/login": true, "/static/a": true,
 		"/v1/lookup": false, "/healthz": false, "/function": false, "": false, "/authx": false} {
 		if IsWebPath(p) != want {
 			t.Errorf("IsWebPath(%q) = %v", p, !want)
@@ -812,7 +814,7 @@ func TestTablesPageIsCards(t *testing.T) {
 	if strings.Contains(body, "<table") {
 		t.Error("the tables list is still an HTML table")
 	}
-	for _, want := range []string{`<ul class="cards">`, `<a class="card-title" href="/tables/builds">builds</a>`, `<span class="badge">0 rows</span>`, `class="cols small muted"`} {
+	for _, want := range []string{`<ul class="cards">`, `<a class="card-title" href="/tables/builds">Builds</a>`, `<span class="badge">0 rows</span>`, `table name: builds`, `class="cols small muted"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("tables page lacks %q", want)
 		}
@@ -821,6 +823,219 @@ func TestTablesPageIsCards(t *testing.T) {
 	for _, want := range []string{`class="scroll"`, `data-label="intent_hash"`, `class="first"`, `class="btn off">Previous`, `Page 1 of 1`} {
 		if !strings.Contains(rows, want) {
 			t.Errorf("rows page lacks %q", want)
+		}
+	}
+}
+
+// ---- plain-language text ----
+
+func allPages(t *testing.T, f *fixture) []string {
+	t.Helper()
+	return []string{"/", "/about", "/functions", "/functions?q=zzz", "/functions/" + f.kb.String(), "/functions/" + f.ka.String(), "/tables",
+		"/tables/functions", "/tables/renderings", "/tables/lookup_trails", "/tables/renderings/" + url.PathEscape(rowIDOfLongBody(t, f)), "/trails", "/trails/1", "/trails/2",
+		"/nope", "/tables/nope", "/functions?page=abc", "/trails/999"}
+}
+
+// Every page, the error pages included, opens with a visible "About this page" paragraph (no script, no hidden panel).
+func TestEveryPageHasAboutParagraph(t *testing.T) {
+	f := newFixture(t)
+	for _, p := range allPages(t, f) {
+		body := get(f.web, p).Body.String()
+		if !strings.Contains(body, `<section class="about-page" aria-label="About this page">`) || !strings.Contains(body, "About this page") {
+			t.Errorf("%s has no About this page paragraph", p)
+		}
+		i, j := strings.Index(body, `class="about-page"`), strings.Index(body, "<h1")
+		if i < 0 || j < 0 || i > j+400 {
+			t.Errorf("%s: the About this page paragraph is not at the top of the page", p)
+		}
+	}
+}
+
+// /about is behind the sign-in like every other page: a browser is sent to sign in, anything else gets 401.
+func TestAboutIsBehindSignIn(t *testing.T) {
+	f := newFixture(t)
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "api") })
+	h := Mount(api, fakeAuth(t).Handler(f.web), nil)
+	rec := send2(h, "GET", "/about", map[string]string{"Accept": "text/html"})
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/auth/login" || strings.Contains(rec.Body.String(), "About Burrow") {
+		t.Errorf("browser: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := send2(h, "GET", "/about", nil); rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "About Burrow") {
+		t.Errorf("not a browser: %d", rec.Code)
+	}
+	if rec := send2(h, "POST", "/about", nil); rec.Code == 200 {
+		t.Errorf("POST /about: %d", rec.Code)
+	}
+}
+
+func send2(h http.Handler, method, target string, hdr map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+var hrefRE = regexp.MustCompile(`href="([^"]*)"`)
+
+// Every link on every page goes somewhere that exists, and every #fragment names an id on its target page.
+func TestInternalLinksWork(t *testing.T) {
+	f := newFixture(t)
+	about := get(f.web, "/about").Body.String()
+	ids := func(body string) map[string]bool {
+		out := map[string]bool{}
+		for _, m := range regexp.MustCompile(`id="([^"]+)"`).FindAllStringSubmatch(body, -1) {
+			out[m[1]] = true
+		}
+		return out
+	}
+	aboutIDs := ids(about)
+	checked := map[string]bool{}
+	for _, page := range allPages(t, f) {
+		body := get(f.web, page).Body.String()
+		own := ids(body)
+		for _, m := range hrefRE.FindAllStringSubmatch(body, -1) {
+			href := strings.ReplaceAll(m[1], "&amp;", "&")
+			switch {
+			case href == "" || strings.HasPrefix(href, "/auth/") || strings.HasPrefix(href, "/static/"):
+				continue
+			case strings.HasPrefix(href, "#"):
+				if !own[href[1:]] {
+					t.Errorf("%s: the link %s has no target on the page", page, href)
+				}
+				continue
+			case !strings.HasPrefix(href, "/"):
+				t.Errorf("%s: the link %q is not a path on this site", page, href)
+				continue
+			}
+			path, frag, _ := strings.Cut(href, "#")
+			if frag != "" && path == "/about" && !aboutIDs[frag] {
+				t.Errorf("%s: the link %s names an id that /about does not have", page, href)
+			}
+			if checked[path] {
+				continue
+			}
+			checked[path] = true
+			if rec := get(f.web, path); rec.Code != 200 {
+				t.Errorf("%s: the link %s answers %d", page, path, rec.Code)
+			}
+		}
+	}
+	if len(checked) < 15 {
+		t.Errorf("only %d distinct links were followed", len(checked))
+	}
+}
+
+// The glossary on /about defines every term a badge can show, and every term it defines is used on the page's own
+// anchors: each id is unique and the badge words on the other pages are among them.
+func TestAboutGlossaryAndBadgeTerms(t *testing.T) {
+	f := newFixture(t)
+	about := get(f.web, "/about").Body.String()
+	for _, g := range glossary {
+		if !strings.Contains(about, `id="term-`+g.ID+`"`) || !strings.Contains(about, g.Meaning[:20]) {
+			t.Errorf("/about does not show the glossary entry %s", g.ID)
+		}
+	}
+	ids := glossaryTerms()
+	badge := regexp.MustCompile(`class="badge[^"]*" title="([a-z_]+)[:,]`)
+	for _, p := range []string{"/", "/functions", "/functions/" + f.kb.String(), "/functions/" + f.ka.String(), "/trails", "/trails/1"} {
+		for _, m := range badge.FindAllStringSubmatch(get(f.web, p).Body.String(), -1) {
+			if !ids[m[1]] {
+				t.Errorf("%s: the badge term %q is not in the glossary", p, m[1])
+			}
+		}
+	}
+	for _, want := range []string{"What Burrow is", "Why it exists", "four steps", "never hands back the wrong piece", "read-only window", "Glossary"} {
+		if !strings.Contains(about, want) {
+			t.Errorf("/about lacks %q", want)
+		}
+	}
+}
+
+// Badges carry the plain meaning twice: in a title attribute and as small visible text, so it works on a phone.
+func TestBadgesExplainThemselves(t *testing.T) {
+	f := newFixture(t)
+	d := get(f.web, "/functions/"+f.ka.String()).Body.String()
+	for _, want := range []string{`title="verified: tested and trusted"`, `>tested and trusted</span>`, `title="candidate: proposed, not yet trusted"`, `>proposed, not yet trusted</span>`} {
+		if !strings.Contains(d, want) {
+			t.Errorf("function page lacks %q", want)
+		}
+	}
+	if !strings.Contains(get(f.web, "/functions").Body.String(), `title="candidate: proposed, not yet trusted"`) {
+		t.Error("the list badges have no title")
+	}
+	trails := get(f.web, "/trails").Body.String()
+	for _, want := range []string{`title="miss, no_candidate: nothing suitable to try`, "nothing suitable to try", `title="hit: a stored piece passed all of the asker&#39;s tests and was handed back"`, "How to read a lookup"} {
+		if !strings.Contains(trails, want) {
+			t.Errorf("trails page lacks %q", want)
+		}
+	}
+	for reason, text := range reasonCopy {
+		if !strings.Contains(trails, template.HTMLEscapeString(text)) {
+			t.Errorf("the legend does not explain %s", reason)
+		}
+	}
+}
+
+// The table pages say what the table is and what each column means, on narrow and wide screens, and the tables list
+// puts a plain description on every card.
+func TestTablePagesDescribeThemselves(t *testing.T) {
+	f := newFixture(t)
+	list := get(f.web, "/tables").Body.String()
+	for name, c := range tableCopies {
+		if !strings.Contains(list, template.HTMLEscapeString(c.Blurb)) || !strings.Contains(list, ">"+c.Label+"</a>") {
+			t.Errorf("the tables list does not describe %s", name)
+		}
+	}
+	for _, c := range browse.Whitelist() {
+		page := get(f.web, "/tables/"+c.Name).Body.String()
+		if !strings.Contains(page, `<details class="colhelp"`) || !strings.Contains(page, `class="colhelp-wide"`) || !strings.Contains(page, "What the columns mean") {
+			t.Errorf("/tables/%s has no column guide", c.Name)
+		}
+		for _, col := range c.Columns {
+			if !strings.Contains(page, template.HTMLEscapeString(columnCopies[c.Name][col])) {
+				t.Errorf("/tables/%s does not explain the column %s", c.Name, col)
+			}
+		}
+		if !strings.Contains(page, template.HTMLEscapeString(tableCopies[c.Name].Blurb)) {
+			t.Errorf("/tables/%s does not say what the table is", c.Name)
+		}
+	}
+	row := get(f.web, "/tables/functions/"+f.ka.Hash).Body.String()
+	if !strings.Contains(row, template.HTMLEscapeString(columnCopies["functions"]["intent_hash"])) {
+		t.Error("the row page does not explain its columns")
+	}
+}
+
+// The function page uses plain headings, each with a one-line explanation, and keeps the technical values.
+func TestFunctionPagePlainHeadings(t *testing.T) {
+	f := newFixture(t)
+	body := get(f.web, "/functions/"+f.kb.String()).Body.String()
+	for _, want := range []string{"<h2>What it is meant to do</h2>", "<h2>The tests it must pass</h2>", "<h2>The code</h2>", "<h2>It builds on</h2>", "<h2>Used by</h2>",
+		"<h4>Parts it uses</h4>", "<details><summary>raw</summary>", "bundle version", "pinned_by 0"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("function page lacks %q", want)
+		}
+	}
+	prov := get(f.web, "/functions/"+f.ka.String()).Body.String()
+	if !strings.Contains(prov, "<h4>Where it came from</h4>") {
+		t.Error("the provenance section is not titled Where it came from")
+	}
+	if strings.Count(body, `class="explain`) < 5 {
+		t.Error("the headings do not each carry an explanation")
+	}
+}
+
+// The home page has its intro, plain count labels with one-line meanings, and the lookups explained.
+func TestHomeIsPlain(t *testing.T) {
+	f := newFixture(t)
+	body := get(f.web, "/").Body.String()
+	for _, want := range []string{"Burrow is a library of small, tested pieces of code", `href="/about"`, "What is in the library", "Functions", "Code versions", "Test sets", "Lookups",
+		"The pieces the library knows about", "A lookup is a question someone asked Burrow", "read-only window"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("home lacks %q", want)
 		}
 	}
 }

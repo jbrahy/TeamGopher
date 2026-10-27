@@ -1,5 +1,19 @@
 {{define "content"}}
-<h1><a href="/tables">Tables</a> / {{.Table}}</h1>
+<h1><a href="/tables">Tables</a> / {{label .Table}}</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>{{blurb .Table}}</p>
+<p>These are the raw rows of the table <code>{{.Table}}</code>, exactly as stored, in a fixed order. Try "open row" on any row to see all of it, or read the column guide below.</p>
+</section>
+<details class="colhelp" aria-label="What the columns mean"><summary>What the columns mean</summary>
+<dl class="kv">{{range .Columns}}<dt>{{.}}</dt><dd>{{colDesc $.Table .}}</dd>
+{{end}}</dl>
+</details>
+<div class="colhelp-wide" aria-label="What the columns mean">
+<h2>What the columns mean</h2>
+<dl class="kv">{{range .Columns}}<dt>{{.}}</dt><dd>{{colDesc $.Table .}}</dd>
+{{end}}</dl>
+</div>
 {{template "pager" .Pager}}
 <p class="hint small muted">Scroll sideways for more columns. Long values are cut in the list: open the row to see them whole.</p>
 <div class="scroll" role="region" aria-label="Rows of {{.Table}}" tabindex="0">

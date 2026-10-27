@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>functions - Burrow</title>
+<title>Functions - Burrow</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -11,9 +11,10 @@
 <nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
 <ul class="links">
+<li><a href="/about">About</a></li>
 <li><a href="/functions">Functions</a></li>
 <li><a href="/tables">Tables</a></li>
-<li><a href="/trails">Lookup trails</a></li>
+<li><a href="/trails">Lookups</a></li>
 </ul>
 <div class="user">
 <span class="who" title="john@example.org">john@example.org</span>
@@ -23,7 +24,33 @@
 </header>
 <main>
 
-<h1><a href="/tables">Tables</a> / functions</h1>
+<h1><a href="/tables">Tables</a> / Functions</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>The pieces the library knows about. Each one is described by a contract: what goes in, what comes out and what can go wrong. This table has one row per piece and does not hold its code.</p>
+<p>These are the raw rows of the table <code>functions</code>, exactly as stored, in a fixed order. Try "open row" on any row to see all of it, or read the column guide below.</p>
+</section>
+<details class="colhelp" aria-label="What the columns mean"><summary>What the columns mean</summary>
+<dl class="kv"><dt>intent_hash</dt><dd>The function&#39;s fingerprint: a code made from its contract, like a catalog number. The same contract always gives the same one.</dd>
+<dt>intent_path</dt><dd>A readable address built from the contract&#39;s subject and verb.</dd>
+<dt>canonical</dt><dd>The contract in standard wording. The fingerprint is made from this text.</dd>
+<dt>contract</dt><dd>The full contract as stored: inputs, outputs, kinds of failure and more.</dd>
+<dt>embedding_dims</dt><dd>How many numbers make up the function&#39;s meaning fingerprint, which is used to find close matches. Only the count is shown, never the numbers.</dd>
+<dt>embedding_model</dt><dd>The AI model that made that meaning fingerprint.</dd>
+<dt>created_at</dt><dd>When the function was first stored.</dd>
+</dl>
+</details>
+<div class="colhelp-wide" aria-label="What the columns mean">
+<h2>What the columns mean</h2>
+<dl class="kv"><dt>intent_hash</dt><dd>The function&#39;s fingerprint: a code made from its contract, like a catalog number. The same contract always gives the same one.</dd>
+<dt>intent_path</dt><dd>A readable address built from the contract&#39;s subject and verb.</dd>
+<dt>canonical</dt><dd>The contract in standard wording. The fingerprint is made from this text.</dd>
+<dt>contract</dt><dd>The full contract as stored: inputs, outputs, kinds of failure and more.</dd>
+<dt>embedding_dims</dt><dd>How many numbers make up the function&#39;s meaning fingerprint, which is used to find close matches. Only the count is shown, never the numbers.</dd>
+<dt>embedding_model</dt><dd>The AI model that made that meaning fingerprint.</dd>
+<dt>created_at</dt><dd>When the function was first stored.</dd>
+</dl>
+</div>
 <nav class="pager" aria-label="Pages">
 <span class="btn off">Previous</span>
 <span class="where">Page 1 of 1<span class="muted"> (2 total)</span></span>

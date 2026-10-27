@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>renderings - Burrow</title>
+<title>Code versions - Burrow</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -11,9 +11,10 @@
 <nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
 <ul class="links">
+<li><a href="/about">About</a></li>
 <li><a href="/functions">Functions</a></li>
 <li><a href="/tables">Tables</a></li>
-<li><a href="/trails">Lookup trails</a></li>
+<li><a href="/trails">Lookups</a></li>
 </ul>
 <div class="user">
 <span class="who" title="john@example.org">john@example.org</span>
@@ -23,7 +24,37 @@
 </header>
 <main>
 
-<h1><a href="/tables">Tables</a> / renderings</h1>
+<h1><a href="/tables">Tables</a> / Code versions</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>The actual code of each function, one row per version and programming language. It says whether a version is tested and trusted, only proposed, or withdrawn.</p>
+<p>These are the raw rows of the table <code>renderings</code>, exactly as stored, in a fixed order. Try "open row" on any row to see all of it, or read the column guide below.</p>
+</section>
+<details class="colhelp" aria-label="What the columns mean"><summary>What the columns mean</summary>
+<dl class="kv"><dt>intent_hash</dt><dd>The fingerprint of the function this code belongs to.</dd>
+<dt>lang</dt><dd>The programming language the code is written in.</dd>
+<dt>version</dt><dd>The version number, counting up from 1 for each function and language.</dd>
+<dt>body</dt><dd>The code itself.</dd>
+<dt>content_hash</dt><dd>A fingerprint of the code text.</dd>
+<dt>behavior_hash</dt><dd>A fingerprint of the answers the code gave on its tests.</dd>
+<dt>status</dt><dd>verified (tested and trusted), candidate (proposed, not yet trusted) or retired (withdrawn).</dd>
+<dt>verified_at</dt><dd>When the code passed all its tests.</dd>
+<dt>created_at</dt><dd>When this version was stored.</dd>
+</dl>
+</details>
+<div class="colhelp-wide" aria-label="What the columns mean">
+<h2>What the columns mean</h2>
+<dl class="kv"><dt>intent_hash</dt><dd>The fingerprint of the function this code belongs to.</dd>
+<dt>lang</dt><dd>The programming language the code is written in.</dd>
+<dt>version</dt><dd>The version number, counting up from 1 for each function and language.</dd>
+<dt>body</dt><dd>The code itself.</dd>
+<dt>content_hash</dt><dd>A fingerprint of the code text.</dd>
+<dt>behavior_hash</dt><dd>A fingerprint of the answers the code gave on its tests.</dd>
+<dt>status</dt><dd>verified (tested and trusted), candidate (proposed, not yet trusted) or retired (withdrawn).</dd>
+<dt>verified_at</dt><dd>When the code passed all its tests.</dd>
+<dt>created_at</dt><dd>When this version was stored.</dd>
+</dl>
+</div>
 <nav class="pager" aria-label="Pages">
 <span class="btn off">Previous</span>
 <span class="where">Page 1 of 1<span class="muted"> (3 total)</span></span>

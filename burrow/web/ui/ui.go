@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +58,23 @@ var funcs = template.FuncMap{
 	"tableURL": func(name string) string { return "/tables/" + url.PathEscape(name) },
 	"rowURL":   func(table, id string) string { return "/tables/" + url.PathEscape(table) + "/" + url.PathEscape(id) },
 	"trailURL": func(id int64) string { return "/trails/" + strconv.FormatInt(id, 10) },
+	"label": func(table string) string {
+		if c, ok := tableCopies[table]; ok {
+			return c.Label
+		}
+		return table
+	},
+	"blurb":      func(table string) string { return tableCopies[table].Blurb },
+	"colDesc":    func(table, col string) string { return columnCopies[table][col] },
+	"statusText": func(s string) string { return statusCopy[s] },
+	"resultText": func(s string) string { return resultCopy[s] },
+	"reasonText": func(s string) string { return reasonCopy[s] },
+	"rowWord": func(n int64, capped bool) string {
+		if n == 1 && !capped {
+			return "row"
+		}
+		return "rows"
+	},
 }
 
 // pretty indents JSON text; text that is not valid JSON is returned as it is.
@@ -84,7 +102,7 @@ func New(cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}
-	for _, name := range []string{"home", "functions", "function", "tables", "table", "row", "trails", "error"} {
+	for _, name := range []string{"home", "about", "functions", "function", "tables", "table", "row", "trails", "error"} {
 		c, err := base.Clone()
 		if err != nil {
 			return nil, err
@@ -96,6 +114,7 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	h.mux = http.NewServeMux()
 	h.mux.HandleFunc("/{$}", readOnly(h.home))
+	h.mux.HandleFunc("/about", readOnly(h.about))
 	h.mux.HandleFunc("/functions", readOnly(h.functions))
 	h.mux.HandleFunc("/functions/{key...}", readOnly(h.function))
 	h.mux.HandleFunc("/tables", readOnly(h.tables))
@@ -271,6 +290,32 @@ func newPager(base string, q url.Values, page, size int, hasNext bool, total int
 
 // ---- pages ----
 
+// readingOrder is the order the home and tables pages list the tables in: the main ones first, then the supporting ones.
+var readingOrder = []string{"functions", "renderings", "test_vectors", "lookup_trails", "rendering_helpers", "rendering_provenance",
+	"builds", "build_attempts", "verifier_verdicts", "schema_migrations"}
+
+// inReadingOrder returns ts sorted by readingOrder; a table not in the list goes last, in its given order.
+func inReadingOrder(ts []browse.TableInfo) []browse.TableInfo {
+	rank := map[string]int{}
+	for i, n := range readingOrder {
+		rank[n] = i
+	}
+	out := append([]browse.TableInfo(nil), ts...)
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, iok := rank[out[i].Name]
+		rj, jok := rank[out[j].Name]
+		switch {
+		case iok && jok:
+			return ri < rj
+		case iok:
+			return true
+		default:
+			return false
+		}
+	})
+	return out
+}
+
 func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 	ts, err := h.b.Tables(r.Context())
 	if err != nil {
@@ -285,7 +330,11 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, 200, "home", "Catalog", struct {
 		Tables []browse.TableInfo
 		Trails []browse.TrailRow
-	}{ts, tr})
+	}{inReadingOrder(ts), tr})
+}
+
+func (h *handler) about(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, 200, "about", "About", struct{ Glossary []glossaryEntry }{glossary})
 }
 
 func (h *handler) functions(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +395,7 @@ func (h *handler) tables(w http.ResponseWriter, r *http.Request) {
 		h.problem(w, r, err)
 		return
 	}
-	h.render(w, r, 200, "tables", "Tables", ts)
+	h.render(w, r, 200, "tables", "Tables", inReadingOrder(ts))
 }
 
 type rowV struct {
@@ -384,7 +433,7 @@ func (h *handler) table(w http.ResponseWriter, r *http.Request) {
 	}
 	pgr := newPager("/tables/"+url.PathEscape(pg.Table), keep, pg.Page, pg.PageSize, pg.HasNext, pg.Total, pg.TotalCapped)
 	pgr.Estimate = pg.Estimate
-	h.render(w, r, 200, "table", pg.Table, struct {
+	h.render(w, r, 200, "table", tableTitle(pg.Table), struct {
 		Table   string
 		Columns []string
 		Rows    []rowV
@@ -394,11 +443,20 @@ func (h *handler) table(w http.ResponseWriter, r *http.Request) {
 
 type fieldV struct {
 	Name      string
+	Desc      string
 	Null      bool
 	JSON      bool
 	Truncated bool
 	Value     string
 	Block     jsonView
+}
+
+// tableTitle is the friendly name of a table for a page title.
+func tableTitle(table string) string {
+	if c, ok := tableCopies[table]; ok {
+		return c.Label
+	}
+	return table
 }
 
 func (h *handler) rowPage(w http.ResponseWriter, r *http.Request, rd browse.RowDetail, err error, title string) {
@@ -409,7 +467,7 @@ func (h *handler) rowPage(w http.ResponseWriter, r *http.Request, rd browse.RowD
 	fields := make([]fieldV, len(rd.Columns))
 	for i, name := range rd.Columns {
 		c := rd.Cells[i]
-		fields[i] = fieldV{Name: name, Null: c.Null, JSON: rd.JSON[i], Truncated: c.Truncated, Value: c.Value,
+		fields[i] = fieldV{Name: name, Desc: columnCopies[rd.Table][name], Null: c.Null, JSON: rd.JSON[i], Truncated: c.Truncated, Value: c.Value,
 			Block: newJSONView(c.Value, c.Truncated)}
 	}
 	h.render(w, r, 200, "row", title, struct {
@@ -473,13 +531,13 @@ func (h *handler) static(w http.ResponseWriter, r *http.Request) {
 
 // ---- mounting ----
 
-// IsWebPath reports whether path belongs to the web interface: the home page, /functions, /tables, /trails,
+// IsWebPath reports whether path belongs to the web interface: the home page, /about, /functions, /tables, /trails,
 // /static and /auth. Everything else, including all of /v1 and /healthz, is the API's.
 func IsWebPath(path string) bool {
 	if path == "/" {
 		return true
 	}
-	for _, p := range []string{"/functions", "/tables", "/trails"} {
+	for _, p := range []string{"/about", "/functions", "/tables", "/trails"} {
 		if path == p || strings.HasPrefix(path, p+"/") {
 			return true
 		}

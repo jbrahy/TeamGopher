@@ -660,7 +660,7 @@ func TestServeWebMountedBehindSignIn(t *testing.T) {
 	if a := fetch(t, "GET", base+"/", html); a.status != 302 || a.header.Get("Location") != "/auth/login" {
 		t.Errorf("home unauthenticated: %d %q", a.status, a.header.Get("Location"))
 	}
-	for _, p := range []string{"/functions", "/tables", "/tables/functions", "/trails", "/trails/1", "/static/style.css", "/functions/x@000000000000"} {
+	for _, p := range []string{"/about", "/functions", "/tables", "/tables/functions", "/trails", "/trails/1", "/static/style.css", "/functions/x@000000000000"} {
 		if a := fetch(t, "GET", base+p, html); a.status != 302 {
 			t.Errorf("%s unauthenticated: %d", p, a.status)
 		}

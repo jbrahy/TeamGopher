@@ -7,12 +7,14 @@
 <span class="where">Page {{.Page}}{{if .Pages}} of {{.Pages}}{{end}}<span class="muted"> ({{.Total}}{{if .Capped}}+{{end}} total{{if .Estimate}}, about {{.Estimate}}{{end}})</span></span>
 {{if .Next}}<a class="btn" href="{{.Next}}">Next</a>{{else}}<span class="btn off">Next</span>{{end}}
 </nav>{{end}}
+{{define "status"}}<span class="badge status {{.}}" title="{{.}}: {{statusText .}}">{{.}}</span> <span class="explain small muted">{{statusText .}}</span>{{end}}
+{{define "resultbadge"}}{{if eq .Result "hit"}}<span class="badge good" title="hit: {{resultText "hit"}}">hit</span> <span class="explain small muted">{{resultText "hit"}}</span>{{else}}<span class="badge bad" title="miss{{if .Reason}}, {{.Reason}}{{end}}: {{if .Reason}}{{reasonText .Reason}}{{else}}{{resultText "miss"}}{{end}}">miss{{if .Reason}}: {{.Reason}}{{end}}</span> <span class="explain small muted">{{if .Reason}}{{reasonText .Reason}}{{else}}{{resultText "miss"}}{{end}}</span>{{end}}{{end}}
 {{define "trailcards"}}{{if .}}<ul class="cards">
 {{range .}}<li class="card">
 <a class="card-title" href="{{trailURL .ID}}">Lookup {{.ID}}</a>
-<p class="line">{{if eq .Result "hit"}}<span class="badge good">hit</span>{{else}}<span class="badge bad">miss{{if .Reason}}: {{.Reason}}{{end}}</span>{{end}}{{if .Pinned}} <span class="badge">pinned</span>{{end}}</p>
-<p class="path">{{.Path}}</p>
-{{if .BundleVersion}}<p class="small muted">v{{.HitVersion}} <code>{{.BundleVersion}}</code></p>{{end}}
-<p class="small muted">{{ts .CreatedAt}} &middot; {{.Candidates}} candidates &middot; {{.DurationMS}} ms</p>
+<p class="line">{{template "resultbadge" .}}{{if .Pinned}} <span class="badge" title="pinned: the asker named one exact version to use">pinned</span>{{end}}</p>
+<p class="path">Asked for: {{.Path}}</p>
+{{if .BundleVersion}}<p class="small muted">Handed back code version {{.HitVersion}}, fingerprint <code>{{.BundleVersion}}</code></p>{{end}}
+<p class="small muted">{{ts .CreatedAt}} &middot; {{.Candidates}} stored {{if eq .Candidates 1}}piece{{else}}pieces{{end}} tried &middot; {{.DurationMS}} ms</p>
 </li>
-{{end}}</ul>{{else}}<p class="note">no lookups yet</p>{{end}}{{end}}
+{{end}}</ul>{{else}}<p class="note">No lookups yet.</p>{{end}}{{end}}

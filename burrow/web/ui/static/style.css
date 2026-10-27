@@ -184,3 +184,22 @@ table.plain td code { overflow-wrap: normal; }
 .tree .d3 { padding-left: 3rem; }
 .tree .d4 { padding-left: 4rem; }
 .tree .d5 { padding-left: 5rem; }
+
+/* Plain-language text */
+.lead { font-size: 1.1rem; margin: .25rem 0 1rem; }
+.about-page { border-left: 4px solid var(--link); background: var(--panel); padding: .25rem 1rem .5rem; border-radius: 0 .5rem .5rem 0; margin: .5rem 0 1.25rem; }
+.about-page p { margin: .4rem 0; }
+.about-title { font-size: .8125rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .5rem 0 .1rem; }
+.explain { color: var(--muted); margin: .25rem 0 .5rem; }
+.badge + .explain, .status + .explain { margin-left: .25rem; }
+.steps li { margin: .5rem 0; }
+dl.kv.glossary dt { font-weight: 600; color: var(--fg); text-transform: none; font-size: 1rem; letter-spacing: 0; }
+dl.kv.glossary dd { margin-bottom: .5rem; }
+.legend { margin: .5rem 0 1rem; }
+.legend ul { margin: .25rem 0; padding-left: 1.25rem; }
+.colhelp { margin: .5rem 0 1rem; }
+.colhelp-wide { display: none; }
+@media (min-width: 40rem) {
+  .colhelp { display: none; }
+  .colhelp-wide { display: block; margin: .5rem 0 1rem; }
+}

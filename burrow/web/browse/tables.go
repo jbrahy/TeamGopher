@@ -434,3 +434,20 @@ func (b *Browser) Row(ctx context.Context, table, id string) (RowDetail, error) 
 	})
 	return out, err
 }
+
+// TableSpec is one whitelisted table and the columns the pages show for it (the shown names, so functions has
+// embedding_dims and not embedding). It needs no database: the UI uses it to check that every table and column has a
+// plain-language description.
+type TableSpec struct {
+	Name    string
+	Columns []string
+}
+
+// Whitelist returns the whitelisted tables with their shown columns, sorted by table name.
+func Whitelist() []TableSpec {
+	out := make([]TableSpec, len(tables))
+	for i := range tables {
+		out[i] = TableSpec{Name: tables[i].name, Columns: tables[i].columnNames()}
+	}
+	return out
+}

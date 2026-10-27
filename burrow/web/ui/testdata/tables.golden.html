@@ -11,9 +11,10 @@
 <nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
 <ul class="links">
+<li><a href="/about">About</a></li>
 <li><a href="/functions">Functions</a></li>
 <li><a href="/tables">Tables</a></li>
-<li><a href="/trails">Lookup trails</a></li>
+<li><a href="/trails">Lookups</a></li>
 </ul>
 <div class="user">
 <span class="who" title="john@example.org">john@example.org</span>
@@ -24,59 +25,73 @@
 <main>
 
 <h1>Tables</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>The library keeps its information in these tables. Each card says what one table holds and why. Open a card to see its raw rows exactly as they are stored. This is a read-only view: nothing here can be changed. If a word is new to you, the <a href="/about#glossary">glossary</a> explains it.</p>
+</section>
 <ul class="cards">
 <li class="card">
-<a class="card-title" href="/tables/build_attempts">build_attempts</a>
-<p class="line"><span class="badge">0 rows</span></p>
-<p class="cols small muted">build_id, attempt, status, rendering_version, detail, duration_ms, created_at</p>
+<a class="card-title" href="/tables/functions">Functions</a>
+<p class="line"><span class="badge">2 rows</span> <span class="small muted">table name: functions</span></p>
+<p class="small">The pieces the library knows about. Each one is described by a contract: what goes in, what comes out and what can go wrong. This table has one row per piece and does not hold its code.</p>
+<p class="cols small muted">Columns: intent_hash, intent_path, canonical, contract, embedding_dims, embedding_model, created_at</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/builds">builds</a>
-<p class="line"><span class="badge">0 rows</span></p>
-<p class="cols small muted">id, intent_hash, lang, origin, status, translator, reference_version, version, error_class, created_at, started_at, finished_at, kind, vectors_source, vectors_proposed, vectors_accepted, correlation, prov_project, prov_run_id, prov_leaf_id</p>
+<a class="card-title" href="/tables/renderings">Code versions</a>
+<p class="line"><span class="badge">3 rows</span> <span class="small muted">table name: renderings</span></p>
+<p class="small">The actual code of each function, one row per version and programming language. It says whether a version is tested and trusted, only proposed, or withdrawn.</p>
+<p class="cols small muted">Columns: intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/functions">functions</a>
-<p class="line"><span class="badge">2 rows</span></p>
-<p class="cols small muted">intent_hash, intent_path, canonical, contract, embedding_dims, embedding_model, created_at</p>
+<a class="card-title" href="/tables/test_vectors">Test sets</a>
+<p class="line"><span class="badge">2 rows</span> <span class="small muted">table name: test_vectors</span></p>
+<p class="small">The tests each function must pass. One row per function, holding its list of test cases and where they came from.</p>
+<p class="cols small muted">Columns: intent_hash, vectors, created_at, source, proposer, confirmed_at, confirmed_by</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/lookup_trails">lookup_trails</a>
-<p class="line"><span class="badge">2 rows</span></p>
-<p class="cols small muted">id, request_id, created_at, intent_hash, intent_path, result, reason, hit_hash, hit_version, bundle_version, pinned, candidates, sandbox_runs, duration_ms, trail, request_contract, request_vectors</p>
+<a class="card-title" href="/tables/lookup_trails">Lookups</a>
+<p class="line"><span class="badge">2 rows</span> <span class="small muted">table name: lookup_trails</span></p>
+<p class="small">One row each time someone asked Burrow &#34;do you already have this?&#34;, with the answer and how it was reached.</p>
+<p class="cols small muted">Columns: id, request_id, created_at, intent_hash, intent_path, result, reason, hit_hash, hit_version, bundle_version, pinned, candidates, sandbox_runs, duration_ms, trail, request_contract, request_vectors</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/rendering_helpers">rendering_helpers</a>
-<p class="line"><span class="badge">1 row</span></p>
-<p class="cols small muted">intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version, created_at</p>
+<a class="card-title" href="/tables/rendering_helpers">Building-block links</a>
+<p class="line"><span class="badge">1 row</span> <span class="small muted">table name: rendering_helpers</span></p>
+<p class="small">Which other functions a code version builds on. A code version can reuse other stored functions as parts, called helpers. This table records each such link.</p>
+<p class="cols small muted">Columns: intent_hash, lang, version, helper_hash, helper_lang, helper_version, helper_content_hash, helper_bundle_version, created_at</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/rendering_provenance">rendering_provenance</a>
-<p class="line"><span class="badge">1 row</span></p>
-<p class="cols small muted">intent_hash, lang, version, project, run_id, leaf_id, source, recorded_at</p>
+<a class="card-title" href="/tables/rendering_provenance">Where code came from</a>
+<p class="line"><span class="badge">1 row</span> <span class="small muted">table name: rendering_provenance</span></p>
+<p class="small">Who asked for a code version to be stored: the project, run and task labels that were sent along with it.</p>
+<p class="cols small muted">Columns: intent_hash, lang, version, project, run_id, leaf_id, source, recorded_at</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/renderings">renderings</a>
-<p class="line"><span class="badge">3 rows</span></p>
-<p class="cols small muted">intent_hash, lang, version, body, content_hash, behavior_hash, status, verified_at, created_at</p>
+<a class="card-title" href="/tables/builds">Builds</a>
+<p class="line"><span class="badge">0 rows</span> <span class="small muted">table name: builds</span></p>
+<p class="small">Jobs that make a new code version: either translating an existing function into another programming language, or writing one from a contract. A job is queued, then runs, then ends verified, unconfirmed or failed.</p>
+<p class="cols small muted">Columns: id, intent_hash, lang, origin, status, translator, reference_version, version, error_class, created_at, started_at, finished_at, kind, vectors_source, vectors_proposed, vectors_accepted, correlation, prov_project, prov_run_id, prov_leaf_id</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/schema_migrations">schema_migrations</a>
-<p class="line"><span class="badge">8 rows</span></p>
-<p class="cols small muted">version</p>
+<a class="card-title" href="/tables/build_attempts">Build attempts</a>
+<p class="line"><span class="badge">0 rows</span> <span class="small muted">table name: build_attempts</span></p>
+<p class="small">Each try a build job made, up to four, with how it ended and how long it took.</p>
+<p class="cols small muted">Columns: build_id, attempt, status, rendering_version, detail, duration_ms, created_at</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/test_vectors">test_vectors</a>
-<p class="line"><span class="badge">2 rows</span></p>
-<p class="cols small muted">intent_hash, vectors, created_at, source, proposer, confirmed_at, confirmed_by</p>
+<a class="card-title" href="/tables/verifier_verdicts">Remembered double-checks</a>
+<p class="line"><span class="badge">0 rows</span> <span class="small muted">table name: verifier_verdicts</span></p>
+<p class="small">Answers from an AI double-check of whether two differently worded requests mean the same thing, kept so the same question is not asked twice.</p>
+<p class="cols small muted">Columns: want_hash, candidate_hash, verifier, matched, reason, created_at</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/verifier_verdicts">verifier_verdicts</a>
-<p class="line"><span class="badge">0 rows</span></p>
-<p class="cols small muted">want_hash, candidate_hash, verifier, matched, reason, created_at</p>
+<a class="card-title" href="/tables/schema_migrations">Setup steps</a>
+<p class="line"><span class="badge">8 rows</span> <span class="small muted">table name: schema_migrations</span></p>
+<p class="small">The names of the database setup steps that have been applied. Only the names are shown.</p>
+<p class="cols small muted">Columns: version</p>
 </li>
 </ul>
-<p class="note">Rows are shown as stored. Embedding vectors are never shown, only their dimension.</p>
+<p class="note">Rows are shown as stored. The numbers used to find close matches are never shown, only how many there are.</p>
 
 </main>
 </body>

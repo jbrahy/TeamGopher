@@ -11,9 +11,10 @@
 <nav class="nav" aria-label="Main">
 <a class="brand" href="/">Burrow</a>
 <ul class="links">
+<li><a href="/about">About</a></li>
 <li><a href="/functions">Functions</a></li>
 <li><a href="/tables">Tables</a></li>
-<li><a href="/trails">Lookup trails</a></li>
+<li><a href="/trails">Lookups</a></li>
 </ul>
 <div class="user">
 <span class="who" title="john@example.org">john@example.org</span>
@@ -23,68 +24,85 @@
 </header>
 <main>
 
-<h1>Catalog</h1>
-<h2>Tables</h2>
+<h1>Burrow</h1>
+<p class="lead">Burrow is a library of small, tested pieces of code. Software-building AI tools can take a piece from the shelf instead of writing the same thing again. <a href="/about">Read what that means, in plain words.</a></p>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This is the front page. It shows what the library holds right now. You are looking at a read-only window: you can look at everything here, and nothing can be changed from this site. Try opening a card below, or go to <a href="/functions">Functions</a> to browse the pieces themselves.</p>
+</section>
+<h2>What is in the library</h2>
+<p class="explain">Each card is one kind of information the library keeps. The number is how many rows of it there are.</p>
 <ul class="cards counts">
 <li class="card">
-<a class="card-title" href="/tables/build_attempts">build_attempts</a>
-<p class="line"><span class="badge">0 rows</span></p>
-</li>
-<li class="card">
-<a class="card-title" href="/tables/builds">builds</a>
-<p class="line"><span class="badge">0 rows</span></p>
-</li>
-<li class="card">
-<a class="card-title" href="/tables/functions">functions</a>
+<a class="card-title" href="/tables/functions">Functions</a>
 <p class="line"><span class="badge">2 rows</span></p>
+<p class="small muted">The pieces the library knows about. Each one is described by a contract: what goes in, what comes out and what can go wrong. This table has one row per piece and does not hold its code.</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/lookup_trails">lookup_trails</a>
-<p class="line"><span class="badge">2 rows</span></p>
-</li>
-<li class="card">
-<a class="card-title" href="/tables/rendering_helpers">rendering_helpers</a>
-<p class="line"><span class="badge">1 row</span></p>
-</li>
-<li class="card">
-<a class="card-title" href="/tables/rendering_provenance">rendering_provenance</a>
-<p class="line"><span class="badge">1 row</span></p>
-</li>
-<li class="card">
-<a class="card-title" href="/tables/renderings">renderings</a>
+<a class="card-title" href="/tables/renderings">Code versions</a>
 <p class="line"><span class="badge">3 rows</span></p>
+<p class="small muted">The actual code of each function, one row per version and programming language. It says whether a version is tested and trusted, only proposed, or withdrawn.</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/schema_migrations">schema_migrations</a>
-<p class="line"><span class="badge">8 rows</span></p>
-</li>
-<li class="card">
-<a class="card-title" href="/tables/test_vectors">test_vectors</a>
+<a class="card-title" href="/tables/test_vectors">Test sets</a>
 <p class="line"><span class="badge">2 rows</span></p>
+<p class="small muted">The tests each function must pass. One row per function, holding its list of test cases and where they came from.</p>
 </li>
 <li class="card">
-<a class="card-title" href="/tables/verifier_verdicts">verifier_verdicts</a>
+<a class="card-title" href="/tables/lookup_trails">Lookups</a>
+<p class="line"><span class="badge">2 rows</span></p>
+<p class="small muted">One row each time someone asked Burrow &#34;do you already have this?&#34;, with the answer and how it was reached.</p>
+</li>
+<li class="card">
+<a class="card-title" href="/tables/rendering_helpers">Building-block links</a>
+<p class="line"><span class="badge">1 row</span></p>
+<p class="small muted">Which other functions a code version builds on. A code version can reuse other stored functions as parts, called helpers. This table records each such link.</p>
+</li>
+<li class="card">
+<a class="card-title" href="/tables/rendering_provenance">Where code came from</a>
+<p class="line"><span class="badge">1 row</span></p>
+<p class="small muted">Who asked for a code version to be stored: the project, run and task labels that were sent along with it.</p>
+</li>
+<li class="card">
+<a class="card-title" href="/tables/builds">Builds</a>
 <p class="line"><span class="badge">0 rows</span></p>
+<p class="small muted">Jobs that make a new code version: either translating an existing function into another programming language, or writing one from a contract. A job is queued, then runs, then ends verified, unconfirmed or failed.</p>
+</li>
+<li class="card">
+<a class="card-title" href="/tables/build_attempts">Build attempts</a>
+<p class="line"><span class="badge">0 rows</span></p>
+<p class="small muted">Each try a build job made, up to four, with how it ended and how long it took.</p>
+</li>
+<li class="card">
+<a class="card-title" href="/tables/verifier_verdicts">Remembered double-checks</a>
+<p class="line"><span class="badge">0 rows</span></p>
+<p class="small muted">Answers from an AI double-check of whether two differently worded requests mean the same thing, kept so the same question is not asked twice.</p>
+</li>
+<li class="card">
+<a class="card-title" href="/tables/schema_migrations">Setup steps</a>
+<p class="line"><span class="badge">8 rows</span></p>
+<p class="small muted">The names of the database setup steps that have been applied. Only the names are shown.</p>
 </li>
 </ul>
-<h2>Last lookups</h2>
+<h2>The most recent lookups</h2>
+<p class="explain">A lookup is a question someone asked Burrow: "do you already have this?" Here are the latest ones. Each shows whether Burrow found a piece to hand back (a hit) or not (a miss), with the reason in plain words. Open one to see how Burrow answered.</p>
 <ul class="cards">
 <li class="card">
 <a class="card-title" href="/trails/2">Lookup 2</a>
-<p class="line"><span class="badge bad">miss: no_candidate</span></p>
-<p class="path">string/screaming/convert</p>
+<p class="line"><span class="badge bad" title="miss, no_candidate: nothing suitable to try: no stored piece was found, or none had the right shape of inputs and outputs">miss: no_candidate</span> <span class="explain small muted">nothing suitable to try: no stored piece was found, or none had the right shape of inputs and outputs</span></p>
+<p class="path">Asked for: string/screaming/convert</p>
 
-<p class="small muted">2026-10-26 12:00:00Z &middot; 0 candidates &middot; 3 ms</p>
+<p class="small muted">2026-10-26 12:00:00Z &middot; 0 stored pieces tried &middot; 3 ms</p>
 </li>
 <li class="card">
 <a class="card-title" href="/trails/1">Lookup 1</a>
-<p class="line"><span class="badge good">hit</span></p>
-<p class="path">string/screaming/convert</p>
-<p class="small muted">v1 <code>bv1-81f8b4b7cae3eea4e879b73e90b1289d6b501be214ef807f28d8628426c22348</code></p>
-<p class="small muted">2026-10-26 12:00:00Z &middot; 1 candidates &middot; 12 ms</p>
+<p class="line"><span class="badge good" title="hit: a stored piece passed all of the asker&#39;s tests and was handed back">hit</span> <span class="explain small muted">a stored piece passed all of the asker&#39;s tests and was handed back</span></p>
+<p class="path">Asked for: string/screaming/convert</p>
+<p class="small muted">Handed back code version 1, fingerprint <code>bv1-81f8b4b7cae3eea4e879b73e90b1289d6b501be214ef807f28d8628426c22348</code></p>
+<p class="small muted">2026-10-26 12:00:00Z &middot; 1 stored piece tried &middot; 12 ms</p>
 </li>
 </ul>
-<p><a class="btn" href="/trails">All lookup trails</a></p>
+<p><a class="btn" href="/trails">All lookups</a></p>
 
 </main>
 </body>
