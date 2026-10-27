@@ -21,6 +21,23 @@ Authorization: Bearer 0123456789abcdef0123456789abcdef0123456789
 `POST` requests must send `Content-Type: application/json` (an optional `; charset=utf-8` is fine). Anything else
 is 415 with code `invalid_request`.
 
+## Type grammar
+
+A contract type (an input, an output, and every type inside a vector value) is one of `string`, `int64`, `float64`,
+`bool`, `bytes`, `list<T>`, `optional<T>`, `map<string,V>` (a scalar key) and `record{name:T,...}`. Keywords are
+case-insensitive and whitespace between tokens is ignored; the canonical spelling (what the intent key hashes) has
+neither: lowercase keywords, no spaces, record fields sorted by name.
+
+`record{}` is the empty record: a record with no fields, canonical spelling `record{}` (so `record{ }` and `Record{}`
+name the same type and the same key). Its one value is the JSON object `{}`. A vector value for it that is `null`, an
+array, a scalar, or an object with any member is refused (`want object, got ...`, `unexpected field "x"`, `null for
+non-optional record`); `optional<record{}>` also takes `null`, `list<record{}>` a list of `{}`, and `map<string,record{}>`
+an object whose values are `{}`. A stored function whose output is `record{}` returns `{}` and nothing else, so its
+vectors expect `{"output":[{}]}`; `examples/logline` is a worked example. The empty record is not any other type: a
+request for `record{}` and a stored function with `record{a:int64}`, `map<string,string>` or `optional<record{}>` at that
+position differ in signature. Generated Go spells it `struct{}`. No contract that parsed before this type was accepted
+changes its key.
+
 ## Limits
 
 - Request body: 4 MiB (4194304 bytes). A larger body is 413 with code `invalid_request`.

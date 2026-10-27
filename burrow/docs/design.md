@@ -46,7 +46,7 @@ Function (intent_key)
   edges          calls -> [Function], called_by -> [Function], used_by -> [Project@pin]
 ```
 
-Neutral types: `string, int64, float64, bool, bytes, list<T>, map<K,V>, record{}, optional<T>`.
+Neutral types: `string, int64, float64, bool, bytes, list<T>, map<K,V>, record{name:T,...}, optional<T>`; `record{}` (no fields, the value `{}`) is valid since Phase 4i (`docs/plans/2026-10-26-phase-4i-empty-record.md`).
 Failure modes are abstract kinds (`timeout`, `invalid_input`); each language renders them idiomatically.
 
 ## Keys
