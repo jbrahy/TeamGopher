@@ -24,7 +24,8 @@ is 415 with code `invalid_request`.
 ## Type grammar
 
 A contract type (an input, an output, and every type inside a vector value) is one of `string`, `int64`, `float64`,
-`bool`, `bytes`, `list<T>`, `optional<T>`, `map<string,V>` (a scalar key) and `record{name:T,...}`. Keywords are
+`bool`, `bytes`, `list<T>`, `optional<T>`, `map<K,V>` (the grammar takes any scalar key `K`; only `string` keys are
+supported downstream, so write `map<string,V>`) and `record{name:T,...}`. Keywords are
 case-insensitive and whitespace between tokens is ignored; the canonical spelling (what the intent key hashes) has
 neither: lowercase keywords, no spaces, record fields sorted by name.
 
@@ -431,7 +432,14 @@ under that normalization, else the candidate fails the type gate with `failures`
 1. **Candidates.** With `burrow`/`pin`: only the pinned candidate, and only when `pin` equals the bundle version of the
    function's currently served Go rendering (a superseded, retired or unconfirmed version is `no_candidate`, with
    `pinned.resolved` false). Otherwise the exact intent key (if stored), then the embedding's nearest functions with a
-   served Go rendering, the exact key removed, at most 3 kept: at most 4 candidates.
+   served Go rendering, the exact key removed, at most 3 kept: at most 4 candidates. One exception: a contract with
+   NO OBSERVABLE RESULT (at least one output, every output type has exactly one value, that is `record{}` alone or
+   only as fields of records, and no declared failure) takes only the exact key, never an embedding nominee. Every
+   function with that signature passes every vector of such a contract, so the vectors cannot tell two functions apart
+   and a nominee could be a false accept. A miss is `no_candidate`, the trail has `embedding: "skipped"` and
+   `note: "unobservable_output: only the exact key is considered"`, and a pin is still honoured (it names its
+   candidate). Any observable output (a second output, a declared failure, `optional<record{}>`, `list<record{}>`,
+   `map<string,record{}>`) keeps the normal path.
 2. **Served gate.** A candidate with no served Go rendering (an unconfirmed model suite, only candidate or retired
    renderings) is listed with `served` false and goes no further. Requester vectors never unlock an unserved function.
 3. **Type gate.** Stored effects must be empty, the sorted input and output types must equal the requester's, the
@@ -508,7 +516,9 @@ A pinned lookup whose pin does not resolve:
 - `id` is the stored row id; `request_id` equals the response's `X-Request-Id`. `key` and `key_hash` are the
   REQUESTER's intent key.
 - `pinned`: `null`, or `{"id","version","resolved"}` with `resolved` true when the pin named the served rendering.
-- `embedding`: `used`, `skipped` (pinned and `not_eligible` lookups) or `unavailable` (no embedder configured, CLI or
+- `note`: present only on a lookup that took a different path: `unobservable_output: only the exact key is considered`
+  (see "How a gate lookup decides"); absent otherwise. A client older than this field refuses the trail of such a lookup.
+- `embedding`: `used`, `skipped` (pinned, `not_eligible` and unobservable-contract lookups) or `unavailable` (no embedder configured, CLI or
   test only; production always has one, and an embedder failure is a 502, never a partial candidate set).
 - Per candidate: `found_by` is `exact`, `embedding` or `pinned`; `rank` is 0 for exact and pinned, 1 to 3 for
   embedding. `served` is false when the function has no served Go rendering; every later field is then `skipped`.

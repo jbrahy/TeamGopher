@@ -73,3 +73,10 @@ as in `library/`, and `body.go.txt` is a `package main` body declaring `func Run
 - trimspace-unicode: `"a "` gives "a" by strings.TrimSpace (U+00A0 is Unicode white space) and "a " by
   trimming " \t\n\r"; the same for `"　a"` and `"a\u000b"`. gen/v1 before 2026-10-25 was blind to this pair
   (padding was space and tab only); the widened padding pool tells them apart.
+
+## Pairs that cannot exist
+
+A pair needs vectors only one twin passes. Two functions whose only result is the empty record (`record{}`, no declared
+failure) cannot be told apart by any vector, so there is no such pair here. The gate guards that case differently: it
+considers only the exact key for such a contract and never an embedding nominee (`gate.Unobservable`,
+`gate/unobservable_test.go`). The pair count above is unchanged.
