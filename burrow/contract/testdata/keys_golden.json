@@ -2,6 +2,7 @@
   "examples/bundle/screaming/contract.json": "35a887bebf4b63c1e6a9fe6dab332017ef1da875da48bd917dbc817a5a08b194",
   "examples/clamp/contract.json": "4dc24093775360c8f6819c8b2a517e69f2860af2a0a85a68113f2b1d6ad94705",
   "examples/hmac/contract.json": "bc103e9a75b9a5d2f9642d50447aa1b4ce649d3a6de6ed74155a3cc31f52cdcb",
+  "examples/logline/contract.json": "ee50fedad8c3da1d9557ce647b1c6405954a3b8333be4d03d43a9f3df84b0679",
   "examples/slugify/contract.json": "220975057806b9c632b6d5b1b241ac7b2d70184c892d0be364aa51378ba6f6bd",
   "examples/trim/contract.json": "5bf77e4325444dbf8fcd7549a318820c30d869bdc613f5ebcba687f21bb6875a",
   "library/list/strings/dedupe/contract.json": "8b5be2a23554bbf4bc7c56d929f796a8c1764f2de86c1397d9b1c5cbfd3f64f5",

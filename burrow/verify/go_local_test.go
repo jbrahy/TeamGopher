@@ -173,9 +173,9 @@ func runLocalGo(t *testing.T, dir string, body []byte) (vector.Suite, []plugin.R
 }
 
 // TestGoGeneratedExamplesPassLocally runs the hand-written slugify and clamp
-// bodies against every example vector with the local go toolchain.
+// and logline bodies against every example vector with the local go toolchain.
 func TestGoGeneratedExamplesPassLocally(t *testing.T) {
-	for _, dir := range []string{"slugify", "clamp"} {
+	for _, dir := range []string{"slugify", "clamp", "logline"} {
 		t.Run(dir, func(t *testing.T) {
 			body, err := os.ReadFile(filepath.Join(examplesDir(), dir, "body.go.txt"))
 			if err != nil {

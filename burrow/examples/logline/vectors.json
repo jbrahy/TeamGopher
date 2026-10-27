@@ -1,0 +1,86 @@
+[
+ {
+  "name": "empty line",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "one word",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "two words",
+  "category": "happy",
+  "input": [
+   "two words"
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "unicode",
+  "category": "edge",
+  "input": [
+   "héllo wörld ☃"
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "line\n"
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "long line",
+  "category": "edge",
+  "input": [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "json looking",
+  "category": "edge",
+  "input": [
+   "{\"a\":1}"
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ }
+]

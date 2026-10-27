@@ -35,7 +35,7 @@ across Burrow. Today `ParseType` rejects `record{}` (the grammar needs at least 
    Verify: `go test ./plugin/gocode/ ./client/ ./gate/`.
 4. The other plugins (`pycode`, `perlcode`, `phpcode`, `rustcode`): the empty record works or is refused explicitly,
    following what each does with other records. Verify: `go test ./plugin/...`.
-5. End to end: `examples/log/line` (a Go leaf `Log.Line`, one string in, `record{}` out) goes store, verify, lookup hit
+5. End to end: `examples/logline` (a Go leaf `Log.Line`, one string in, `record{}` out) goes store, verify, lookup hit
    with the local runner. Not stored live. Verify: `go test ./verify/ ./gate/ ./server/ ./internal/localrun/` (DB tests on
    the local throwaway Postgres).
 6. Docs (`docs/api.md` type grammar, README, `CONTEXT.md` Phase 4i status and the spec text that needs John's word), the

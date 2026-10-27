@@ -1,0 +1,8 @@
+package main
+
+// Run is the shape of a log call: one line of text in, the empty record out. The empty record has no fields, so its
+// value is the JSON object {}; the zero Out is exactly that.
+func Run(in In) (Out, error) {
+	_ = in.Text
+	return Out{}, nil
+}
