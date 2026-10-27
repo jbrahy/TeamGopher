@@ -420,3 +420,75 @@ func TestPyHarnessFailureKind(t *testing.T) {
 	}
 	expect(t, rawResults(t, stdout), []string{`{"error":"invalid failure kind"}`, `{"error":"invalid failure kind"}`, `{"failure":"custom_kind"}`})
 }
+
+// The empty record is a dict that must be {} on the way in (an object, never null) and a dict on the way out.
+func TestPyHarnessEmptyRecord(t *testing.T) {
+	c := contract.Contract{
+		Verb: "Log", Object: "Log.Line",
+		Inputs:  []contract.Param{{Name: "text", Type: "string"}, {Name: "meta", Type: "record{}"}, {Name: "maybe", Type: "optional<record{}>"}},
+		Outputs: []string{"record{}", "list<record{}>", "optional<record{}>", "map<string,record{}>", "record{a:record{},b:int64}"},
+	}
+	body := `def run(text: str, meta: dict, maybe: dict | None):
+    assert meta == {}
+    return ({}, [{}, {}], maybe, {"k": {}}, {"a": {}, "b": 3})
+`
+	stdout, stderr, code := runHarness(t, c, body, request(
+		vec(`"a"`, `{}`, `null`),
+		vec(`"a"`, `{}`, `{}`),
+		vec(`"a"`, `null`, `null`),
+		vec(`"a"`, `[]`, `null`),
+		vec(`"a"`, `"x"`, `null`),
+		vec(`"a"`, `0`, `null`),
+	))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	expect(t, rawResults(t, stdout), []string{
+		`{"output":[{},[{},{}],null,{"k":{}},{"a":{},"b":3}]}`,
+		`{"output":[{},[{},{}],{},{"k":{}},{"a":{},"b":3}]}`,
+		`{"error":"decode input 1: null for non-optional parameter"}`,
+		`{"error":"decode input 1: *`,
+		`{"error":"decode input 1: *`,
+		`{"error":"decode input 1: *`,
+	})
+}
+
+// A body that returns None, a list or a string where the empty record is due is an error, not {}.
+func TestPyHarnessEmptyRecordWrongOutput(t *testing.T) {
+	c := contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{"record{}"}}
+	for name, ret := range map[string]string{"None": "None", "list": "[]", "string": `""`, "int": "0", "tuple": "()"} {
+		stdout, stderr, code := runHarness(t, c, "def run(text: str):\n    return "+ret+"\n", request(vec(`"a"`)))
+		if code != 0 {
+			t.Fatalf("%s: exit %d: %s", name, code, stderr)
+		}
+		got := rawResults(t, stdout)
+		if len(got) != 1 || !strings.HasPrefix(got[0], `{"error":`) {
+			t.Errorf("%s: %v, want an error result", name, got)
+		}
+	}
+}
+
+func TestPyTypeEmptyRecord(t *testing.T) {
+	for in, want := range map[string]string{"record{}": "dict", "list<record{}>": "list[dict]", "optional<record{}>": "dict | None",
+		"map<string,record{}>": "dict[str, dict]"} {
+		ty, err := contract.ParseType(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := PyType(ty)
+		if err != nil || got != want {
+			t.Errorf("PyType(%s) = %q, %v, want %q", in, got, err, want)
+		}
+	}
+	ty, _ := contract.ParseType("record{}")
+	d, err := descriptor(ty)
+	if err != nil || d != `("record", ())` {
+		t.Errorf("descriptor(record{}) = %q, %v", d, err)
+	}
+	// the conventions text says what the value is
+	var notes []string
+	recordNotes(&notes, "output 0", ty)
+	if len(notes) != 1 || strings.HasSuffix(notes[0], " ") || !strings.Contains(notes[0], "empty") {
+		t.Errorf("notes %q", notes)
+	}
+}

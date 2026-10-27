@@ -133,6 +133,10 @@ func recordNotes(notes *[]string, label string, t contract.Type) {
 		}
 		parts = append(parts, f.Name+": "+typ)
 	}
+	if len(parts) == 0 {
+		*notes = append(*notes, label+" "+noun+" with no keys: it is always the empty record {} (no entries)")
+		return
+	}
 	*notes = append(*notes, label+" "+noun+" with keys: "+strings.Join(parts, ", "))
 	for _, f := range rec.Fields {
 		recordNotes(notes, label+"."+f.Name, f.Type)

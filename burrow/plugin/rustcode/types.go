@@ -215,7 +215,11 @@ func (ts *Types) rustEncodeExpr(t contract.Type) (string, error) {
 	if t.Kind == contract.KindRecord {
 		var b strings.Builder
 		fmt.Fprintf(&b, "|o: &mut String, x: &%s| -> Result<(), String> { ", typ)
-		for i, f := range ts.recs[ts.index[t.String()]].Fields {
+		fields := ts.recs[ts.index[t.String()]].Fields
+		if len(fields) == 0 {
+			b.WriteString(`o.push_str("{"); `) // the opening brace otherwise comes with the first field
+		}
+		for i, f := range fields {
 			inner, err := ts.rustEncodeExpr(fieldType(t, f.JSON))
 			if err != nil {
 				return "", err

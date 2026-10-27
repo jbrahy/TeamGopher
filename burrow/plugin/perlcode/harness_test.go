@@ -615,3 +615,62 @@ func TestPerlHarnessDeepRecursion(t *testing.T) {
 		t.Errorf("expected the warning on stderr, got %q", stderr)
 	}
 }
+
+// The empty record through the echo body: {} comes back as {}, and null, arrays and scalars are refused (an empty
+// array in particular must not pass for an empty object).
+func TestEmptyRecordEcho(t *testing.T) {
+	cases := []struct {
+		name, typ string
+		input     []string
+		want      []string
+	}{
+		{"record", "record{}", []string{`{}`, `{ }`, `null`, `[]`, `""`, `0`, `false`},
+			[]string{`{"output":[{}]}`, `{"output":[{}]}`, `{"error":"decode input 0: null for non-optional parameter"}`,
+				"?", "?", "?", "?"}},
+		{"optional", "optional<record{}>", []string{`null`, `{}`, `[]`},
+			[]string{`{"output":[null]}`, `{"output":[{}]}`, "?"}},
+		{"list", "list<record{}>", []string{`[]`, `[{},{}]`, `[null]`, `[[]]`, `{}`},
+			[]string{`{"output":[[]]}`, `{"output":[[{},{}]]}`, "?", "?", "?"}},
+		{"map", "map<string,record{}>", []string{`{}`, `{"a":{}}`, `{"a":null}`, `{"a":[]}`},
+			[]string{`{"output":[{}]}`, `{"output":[{"a":{}}]}`, "?", "?"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			vs := make([]string, len(tc.input))
+			for i, in := range tc.input {
+				vs[i] = vec(in)
+			}
+			stdout, stderr, code := runHarness(t, echoContract(tc.typ, tc.typ), echoBody, request(vs...))
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr)
+			}
+			got := rawResults(t, stdout)
+			t.Logf("%s: %q", tc.typ, got)
+			for i, w := range tc.want {
+				if w == "?" {
+					if !strings.HasPrefix(got[i], `{"error":`) {
+						t.Errorf("input %s: %s, want an error result", tc.input[i], got[i])
+					}
+					continue
+				}
+				if got[i] != w {
+					t.Errorf("input %s: %s, want %s", tc.input[i], got[i], w)
+				}
+			}
+		})
+	}
+}
+
+// A body that returns something other than a hash or an empty value where the empty record is due is an error.
+func TestEmptyRecordWrongOutput(t *testing.T) {
+	for name, ret := range map[string]string{"undef": "undef", "array ref": "[]", "string": `"x"`, "number": "0"} {
+		stdout, stderr, code := runHarness(t, echoContract("string", "record{}"), "sub run {\n    return "+ret+";\n}\n", request(vec(`"a"`)))
+		if code != 0 {
+			t.Fatalf("%s: exit %d: %s", name, code, stderr)
+		}
+		got := rawResults(t, stdout)
+		if len(got) != 1 || !strings.HasPrefix(got[0], `{"error":`) {
+			t.Errorf("%s: %v, want an error result", name, got)
+		}
+	}
+}

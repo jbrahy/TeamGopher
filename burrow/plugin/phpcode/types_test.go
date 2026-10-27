@@ -134,3 +134,22 @@ func TestVarNameDuplicates(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestEmptyRecordTypeAndNotes(t *testing.T) {
+	ty, err := contract.ParseType("record{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PhpType(ty); err != nil {
+		t.Errorf("type: %v", err)
+	}
+	d, err := descriptor(ty)
+	if err != nil || d == "" {
+		t.Errorf("descriptor %q: %v", d, err)
+	}
+	var notes []string
+	recordNotes(&notes, "output 0", ty)
+	if len(notes) != 1 || strings.HasSuffix(notes[0], " ") || !strings.Contains(notes[0], "empty") {
+		t.Errorf("notes %q", notes)
+	}
+}

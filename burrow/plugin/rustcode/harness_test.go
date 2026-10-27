@@ -527,3 +527,64 @@ func TestRustHostileAliasAndMacro(t *testing.T) {
 		})
 	}
 }
+
+// The empty record: {} in and out, in collections and next to other records; null, arrays and scalars refused. The
+// encoder writes "{" and "}" for a record with no fields (it once wrote only the closing brace).
+func TestRustHarnessEmptyRecord(t *testing.T) {
+	c := contract.Contract{
+		Verb: "Log", Object: "Log.Line",
+		Inputs:  []contract.Param{{Name: "text", Type: "string"}, {Name: "meta", Type: "record{}"}, {Name: "maybe", Type: "optional<record{}>"}},
+		Outputs: []string{"record{}", "list<record{}>", "optional<record{}>", "map<string,record{}>", "record{a:record{},b:int64}"},
+	}
+	p, err := Lang{}.Generate(c, []byte("pub fn run(text: String, meta: Rec1, maybe: Option<Rec1>) -> Result<(Rec1, Vec<Rec1>, Option<Rec1>, std::collections::BTreeMap<String, Rec1>, Rec2), BurrowError> { Ok((meta, vec![Rec1 {}, Rec1 {}], maybe, std::collections::BTreeMap::from([(\"k\".to_string(), Rec1 {})]), Rec2 { a: Rec1 {}, b: 3 })) }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := writeFiles(t, p)
+	if code, out := compile(t, dir); code != 0 {
+		t.Fatalf("rustc exit %d:\n%s", code, out)
+	}
+	stdout, stderr, code := runner(t, dir)(request(
+		vec(`"a"`, `{}`, `null`),
+		vec(`"a"`, `{ }`, `{}`),
+		vec(`"a"`, `null`, `null`),
+		vec(`"a"`, `[]`, `null`),
+		vec(`"a"`, `"x"`, `null`),
+		vec(`"a"`, `0`, `null`),
+	))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	rs := results(t, stdout)
+	if len(rs) != 6 {
+		t.Fatalf("%d results", len(rs))
+	}
+	const want = `[{} [{},{}] null {"k":{}} {"a":{},"b":3}]`
+	if got := rawOut(rs[0]); strings.Join(got, " ") != strings.Trim(want, "[]") {
+		t.Errorf("first output %q, want %q", got, want)
+	}
+	if got := rawOut(rs[1]); got[2] != "{}" {
+		t.Errorf("optional record{} with {}: %q", got)
+	}
+	for i := 2; i < 6; i++ {
+		if rs[i].Error == "" || len(rs[i].Output) != 0 {
+			t.Errorf("result %d: %+v, want an error", i, rs[i])
+		}
+	}
+}
+
+func TestRustTypeEmptyRecord(t *testing.T) {
+	ts := NewTypes()
+	ty, err := contract.ParseType("record{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := ts.RustType(ty)
+	if err != nil || name != "Rec1" {
+		t.Fatalf("RustType = %q, %v", name, err)
+	}
+	enc, err := ts.rustEncodeExpr(ty)
+	if err != nil || !strings.Contains(enc, `o.push_str("{")`) {
+		t.Errorf("encoder for the empty record must open the object: %s (%v)", enc, err)
+	}
+}
