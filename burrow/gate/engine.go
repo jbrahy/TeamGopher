@@ -144,6 +144,9 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 			return Outcome{}, err
 		}
 		tr.Embedding = "skipped"
+		if Unobservable(want) {
+			tr.Note = UnobservablePinnedNote
+		}
 		tr.Pinned = &TrailPin{ID: pin.ID, Version: pin.Version}
 		en, err := e.resolvePin(ctx, pin)
 		if err != nil {

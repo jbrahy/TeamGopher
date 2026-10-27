@@ -35,7 +35,7 @@ func TestUnobservable(t *testing.T) {
 		"no outputs is unchanged":   {outsOnly(nil), false},
 		"a scalar":                  {outsOnly([]string{"string"}), false},
 		"an unparseable output":     {outsOnly([]string{"nonsense"}), false},
-		"blank failure name counts": {outsOnly([]string{"record{}"}, " "), true},
+		"blank failure names are ignored (Validate refuses them before the engine)": {outsOnly([]string{"record{}"}, " "), true},
 		"empty record input counts": {contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "m", Type: "record{}"}}, Outputs: []string{"string"}}, false},
 	} {
 		if got := Unobservable(tc.c); got != tc.want {
@@ -94,7 +94,9 @@ func TestUnobservableExactStillHits(t *testing.T) {
 	}
 }
 
-// A pinned lookup names its candidate: the pin is considered, as for any contract.
+// A pinned lookup names its candidate: a pin is an explicit choice and is not limited to the exact key, so a pin to a
+// same-signature function of another intent is considered, passes and is a hit (found_by pinned). The trail says why
+// the vectors prove little (UnobservablePinnedNote).
 func TestUnobservablePinnedStillConsidered(t *testing.T) {
 	src := newMemSource()
 	body := goBody("metric pinned")
@@ -104,11 +106,24 @@ func TestUnobservablePinnedStillConsidered(t *testing.T) {
 	req := request(t, logLine("Log.Line", "text"), logVectors)
 	req.Pin = &Pin{ID: BundleID(k), Version: mustBundleVersion(t, src, k)}
 	o := lookup(t, engine(src, r), req)
-	if o.Trail.Pinned == nil || !o.Trail.Pinned.Resolved || len(o.Trail.Candidates) != 1 || src.nearestCalls != 0 {
-		t.Fatalf("trail %s", trailJSON(o.Trail))
+	wantResult(t, o, "hit", "")
+	if o.Winner.Key != k || o.Winner.FoundBy != "pinned" || o.Trail.Pinned == nil || !o.Trail.Pinned.Resolved ||
+		len(o.Trail.Candidates) != 1 || src.nearestCalls != 0 {
+		t.Fatalf("winner %+v trail %s", o.Winner, trailJSON(o.Trail))
 	}
-	if o.Trail.Note != "" {
-		t.Errorf("a pinned lookup carries the note %q: the pin is what was asked for", o.Trail.Note)
+	if o.Trail.Note != UnobservablePinnedNote {
+		t.Errorf("note %q, want %q", o.Trail.Note, UnobservablePinnedNote)
+	}
+	// An observable contract pinned the same way carries no note.
+	obs := newMemSource()
+	wbody := goBody("words pinned")
+	wk := obs.add(t, words("Text.Words"), wbody)
+	wr := newScript()
+	wr.bodies[wbody] = fieldsCount
+	wreq := request(t, words("Text.Words"), wordVectors)
+	wreq.Pin = &Pin{ID: BundleID(wk), Version: mustBundleVersion(t, obs, wk)}
+	if wo := lookup(t, engine(obs, wr), wreq); wo.Trail.Note != "" {
+		t.Errorf("an observable pinned lookup has the note %q", wo.Trail.Note)
 	}
 }
 

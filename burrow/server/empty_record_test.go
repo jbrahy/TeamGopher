@@ -103,14 +103,16 @@ func TestEmptyRecordStoreVerifyLookup(t *testing.T) {
 }
 
 // Another function with the same signature and the empty record as its only result does not win a lookup for
-// examples/logline: the contract has no observable result, so the gate considers the exact key only (the trail says
-// so), and the stored lookalike is never run.
+// examples/logline, although the embedder nominates it: the contract has no observable result, so the gate considers the
+// exact key only (the trail says so) and the lookalike is never run. The test first proves that the lookalike IS
+// nominated (GateSource.Nearest returns it), so with the exact-only rule mutated off it would win and this test fails.
 func TestEmptyRecordLookalikeDoesNotWin(t *testing.T) {
 	needLocalGo(t)
 	st, _ := newTestStorePool(t)
 	lr := &localrun.Runner{}
 	t.Cleanup(lr.Close)
-	svc := New(st, nil, nil, sandbox.Runner{})
+	emb := vecEmbedder{vec: unitVec(0)} // every function gets the same vector: the lookalike is always the nearest
+	svc := New(st, emb, nil, sandbox.Runner{})
 	svc.gateRunner = lr
 	svc.verifyFn = func(ctx context.Context, st *catalog.Store, _ sandbox.Runner, l plugin.Language, hash string, body []byte, opt verify.Options) (verify.Outcome, error) {
 		return verify.VerifyLangWith(ctx, st, lr, l, hash, body, opt)
@@ -134,6 +136,17 @@ func TestEmptyRecordLookalikeDoesNotWin(t *testing.T) {
 	stored, err := cl.Store(ctx, client.StoreRequest{Contract: metric, Vectors: suite, Body: "package main\n\nfunc Run(in In) (Out, error) { return Out{}, nil }\n", Lang: "go"})
 	if err != nil || stored.Status != "verified" {
 		t.Fatalf("store the lookalike: %+v %v", stored, err)
+	}
+	mk, err := metric.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.EmbedFunction(ctx, st, emb, mk.Hash); err != nil {
+		t.Fatal(err)
+	}
+	near, err := GateSource{Store: st, Embed: emb}.Nearest(ctx, c, 4)
+	if err != nil || len(near) != 1 || near[0].Key != mk {
+		t.Fatalf("the embedder does not nominate the lookalike (%v, %v): the test would prove nothing", near, err)
 	}
 	res, err := cl.LookupWithVectors(ctx, client.LookupRequest{Contract: c, Vectors: suite})
 	if err != nil {

@@ -9,6 +9,10 @@ import (
 // UnobservableNote is the trail note of a lookup for an unobservable contract.
 const UnobservableNote = "unobservable_output: only the exact key is considered"
 
+// UnobservablePinnedNote is the trail note of a PINNED lookup for an unobservable contract: the pin is an explicit
+// choice and is considered whatever its intent, but the vectors cannot tell it from any same-signature function.
+const UnobservablePinnedNote = "unobservable_output: a pin is an explicit choice and is not limited to the exact key"
+
 // Unobservable reports whether nothing a run can return or fail with is visible to the contract: it has at least one
 // output, every output type has exactly one value (the empty record record{}, alone or only as fields of records), and
 // it declares no failure. Any function with the same signature passes every vector of such a contract, so the vectors

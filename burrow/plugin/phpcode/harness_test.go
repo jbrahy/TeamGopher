@@ -890,11 +890,11 @@ func TestEmptyRecordWrongOutput(t *testing.T) {
 
 // An array with a key the contract does not declare, returned where a record is due, is an error, not a dropped key.
 func TestPhpRefusesUndeclaredKeys(t *testing.T) {
-	cases := []struct{ name, out, ret string }{
-		{"empty record", "record{}", `['secret' => 1]`},
-		{"empty record in a list", "list<record{}>", `[[], ['x' => 2]]`},
-		{"empty record in a map", "map<string,record{}>", `['k' => ['y' => 1]]`},
-		{"record with an extra key", "record{a:int64}", `['a' => 1, 'extra' => 2]`},
+	cases := []struct{ name, out, ret, key string }{
+		{"empty record", "record{}", `['secret' => 1]`, "secret"},
+		{"empty record in a list", "list<record{}>", `[[], ['x' => 2]]`, "x"},
+		{"empty record in a map", "map<string,record{}>", `['k' => ['y' => 1]]`, "y"},
+		{"record with an extra key", "record{a:int64}", `['a' => 1, 'extra' => 2]`, "extra"},
 	}
 	for _, tc := range cases {
 		stdout, stderr, code := runHarness(t, echoContract("string", tc.out), "<?php\nfunction run($v)\n{\n    return "+tc.ret+";\n}\n", request(vec(`"a"`)))
@@ -902,9 +902,9 @@ func TestPhpRefusesUndeclaredKeys(t *testing.T) {
 			t.Fatalf("%s: exit %d: %s", tc.name, code, stderr)
 		}
 		got := rawResults(t, stdout)
-		t.Logf("%s: %q", tc.name, got)
-		if len(got) != 1 || !strings.HasPrefix(got[0], `{"error":`) {
-			t.Errorf("%s: %v, want an error result", tc.name, got)
+		want := `{"error":"encode output: unexpected field ` + tc.key + `"}`
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %v, want %s", tc.name, got, want)
 		}
 	}
 }
