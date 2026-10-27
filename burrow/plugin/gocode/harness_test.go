@@ -617,3 +617,23 @@ func TestBundleEmptyRecordHelper(t *testing.T) {
 	}
 	expect(t, rawResults(t, stdout), []string{`{"output":[{},[{}]]}`})
 }
+
+// The Go harness decodes with encoding/json, which ignores members the struct does not have: an input {"a":1} for
+// record{} (or an extra member inside a nested record) is accepted here. That leniency is deliberate and harmless
+// because the guard is upstream: vector.Suite.Validate (vector/shape.go) refuses such a value before any vector reaches
+// a harness, and TestCheckShape in vector/ pins it ("empty record with a field"). This test records the behavior so a
+// change to it is noticed, not endorsed.
+func TestHarnessNestedInputLenient(t *testing.T) {
+	skipShort(t)
+	c := contract.Contract{
+		Verb: "Log", Object: "Log.Line",
+		Inputs:  []contract.Param{{Name: "meta", Type: "record{}"}, {Name: "r", Type: "record{a:record{}}"}},
+		Outputs: []string{"record{}"},
+	}
+	bin := build(t, c, trivialBody)
+	stdout, _, code := runBin(t, bin, request(vec(`{"extra":1}`, `{"a":{"b":2}}`)))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	expect(t, rawResults(t, stdout), []string{`{"output":[{}]}`})
+}

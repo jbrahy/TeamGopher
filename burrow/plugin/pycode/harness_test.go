@@ -492,3 +492,30 @@ func TestPyTypeEmptyRecord(t *testing.T) {
 		t.Errorf("notes %q", notes)
 	}
 }
+
+// A record that comes back from the body with a key the contract does not declare is an error, as in Perl and PHP:
+// nothing is dropped silently (an empty record must not carry a payload out under its name).
+func TestPyHarnessRefusesUndeclaredKeys(t *testing.T) {
+	cases := []struct {
+		name, out, ret, want string
+	}{
+		{"empty record with a key", "record{}", `{"secret": 1}`, `{"error":"encode output: unexpected field secret"}`},
+		{"empty record inside a list", "list<record{}>", `[{}, {"x": 2}]`, `{"error":"encode output: unexpected field x"}`},
+		{"empty record in a map", "map<string,record{}>", `{"k": {"y": 1}}`, `{"error":"encode output: unexpected field y"}`},
+		{"empty record in an optional", "optional<record{}>", `{"z": 1}`, `{"error":"encode output: unexpected field z"}`},
+		{"record with an extra key", "record{a:int64}", `{"a": 1, "extra": 2}`, `{"error":"encode output: unexpected field extra"}`},
+		{"nested extra key", "record{a:record{b:int64}}", `{"a": {"b": 1, "c": 3}}`, `{"error":"encode output: unexpected field c"}`},
+		{"empty record ok", "record{}", `{}`, `{"output":[{}]}`},
+		{"list of empty ok", "list<record{}>", `[{}, {}]`, `{"output":[[{},{}]]}`},
+		{"record ok", "record{a:int64,b:optional<string>}", `{"a": 1}`, `{"output":[{"a":1,"b":null}]}`},
+		{"record ok with all keys", "record{a:int64,b:optional<string>}", `{"a": 1, "b": "x"}`, `{"output":[{"a":1,"b":"x"}]}`},
+	}
+	for _, tc := range cases {
+		c := contract.Contract{Verb: "Log", Object: "Log.Line", Inputs: []contract.Param{{Name: "text", Type: "string"}}, Outputs: []string{tc.out}}
+		stdout, stderr, code := runHarness(t, c, "def run(text: str):\n    return "+tc.ret+"\n", request(vec(`"a"`)))
+		if code != 0 {
+			t.Fatalf("%s: exit %d: %s", tc.name, code, stderr)
+		}
+		expect(t, rawResults(t, stdout), []string{tc.want})
+	}
+}

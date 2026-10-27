@@ -168,6 +168,9 @@ def encode(t, v):
                 out[name] = None
             else:
                 raise CodecError("missing field " + name)
+        for k in v:
+            if k not in out:
+                raise CodecError("unexpected field " + str(k))
         return out
     raise CodecError("unknown type " + tag)
 
