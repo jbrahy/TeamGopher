@@ -29,6 +29,16 @@ func TestParseTypeCanonical(t *testing.T) {
 		{"case record", "Record{a:Optional<Float64>}", "record{a:optional<float64>}"},
 		{"whitespace", " \n map < string ,\t list < bool > > \n", "map<string,list<bool>>"},
 		{"whitespace around colon", "record{ a : string }", "record{a:string}"},
+		{"empty record", "record{}", "record{}"},
+		{"empty record with spaces", "record{ }", "record{}"},
+		{"empty record with tabs and newlines", "record{\t\n \r}", "record{}"},
+		{"empty record upper case", "RECORD{}", "record{}"},
+		{"empty record padded", "  record  {  }  ", "record{}"},
+		{"list of empty records", "list<record{}>", "list<record{}>"},
+		{"optional empty record", "optional< record{ } >", "optional<record{}>"},
+		{"map to empty records", "map<string,record{}>", "map<string,record{}>"},
+		{"empty record field", "record{b:record{},a:record{ }}", "record{a:record{},b:record{}}"},
+		{"empty record nested in nothing else", "list<optional<record{}>>", "list<optional<record{}>>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,7 +90,6 @@ func TestParseTypeRejects(t *testing.T) {
 		{"unknown scalar", "int32"},
 		{"trailing garbage", "string x"},
 		{"trailing punct", "list<string>>"},
-		{"empty record", "record{}"},
 		{"duplicate fields", "record{a:string,a:int64}"},
 		{"list map key", "map<list<string>,int64>"},
 		{"record map key", "map<record{a:string},int64>"},
@@ -92,6 +101,13 @@ func TestParseTypeRejects(t *testing.T) {
 		{"unclosed list", "list<string"},
 		{"unclosed record", "record{a:string"},
 		{"trailing comma record", "record{a:string,}"},
+		{"only a comma", "record{,}"},
+		{"leading comma record", "record{,a:string}"},
+		{"two commas", "record{a:string,,b:bool}"},
+		{"empty record then garbage", "record{} x"},
+		{"empty record unclosed", "record{"},
+		{"empty record with a colon", "record{:}"},
+		{"empty record map key", "map<record{},int64>"},
 		{"map one arg", "map<string>"},
 		{"bare list", "list"},
 		{"bare record", "record"},
@@ -152,5 +168,95 @@ func TestParseTypeLengthCap(t *testing.T) {
 	}
 	if _, err := ParseType(strings.Repeat(" ", 1021) + "bool"); err == nil {
 		t.Error("1025 bytes accepted")
+	}
+}
+
+func TestEmptyRecordStructure(t *testing.T) {
+	a, err := ParseType("record{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ParseType("record{ }")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Kind != KindRecord || len(a.Fields) != 0 || !reflect.DeepEqual(a, b) {
+		t.Fatalf("empty record: %#v vs %#v", a, b)
+	}
+	// An empty record is not a record with a field, and is not any other type.
+	one, _ := ParseType("record{a:string}")
+	if a.String() == one.String() || a.String() == "list<string>" || reflect.DeepEqual(a, one) {
+		t.Errorf("empty record equals something else: %q %q", a.String(), one.String())
+	}
+	// Its canonical form is stable: the writer and the parser agree on it.
+	if a.String() != "record{}" {
+		t.Errorf("canonical %q", a.String())
+	}
+}
+
+// The depth cap counts an empty record like any other record: 32 levels are accepted, 33 are not.
+func TestEmptyRecordDepth(t *testing.T) {
+	inner := "record{}"
+	wrap := func(s string) string { return "list<" + s + ">" }
+	deep := inner
+	for i := 0; i < 31; i++ { // record{} itself is level 32
+		deep = wrap(deep)
+	}
+	if _, err := ParseType(deep); err != nil {
+		t.Fatalf("32 levels ending in record{}: %v", err)
+	}
+	_, err := ParseType(wrap(deep))
+	if err == nil || !strings.Contains(err.Error(), "type nesting deeper than 32") {
+		t.Fatalf("33 levels ending in record{}: %v", err)
+	}
+	// And inside a record field: record{a:record{a:...record{}}}.
+	rec := inner
+	for i := 0; i < 31; i++ {
+		rec = "record{a:" + rec + "}"
+	}
+	if _, err := ParseType(rec); err != nil {
+		t.Fatalf("32 nested records ending empty: %v", err)
+	}
+	if _, err := ParseType("record{a:" + rec + "}"); err == nil {
+		t.Fatal("33 nested records ending empty were accepted")
+	}
+}
+
+// A contract with record{} as an input and an output has a key, the key does not depend on how the type was
+// spelled, and it differs from the key of the same contract with another type.
+func TestEmptyRecordKey(t *testing.T) {
+	mk := func(out string) Contract {
+		return Contract{Verb: "Log", Object: "Log.Line", Inputs: []Param{{Name: "text", Type: "string"}}, Outputs: []string{out},
+			Effects: []string{}, Traits: []string{}, Failures: []string{}}
+	}
+	k1, err := mk("record{}").Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	k2, err := mk(" Record{ } ").Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	k3, err := mk("string").Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	k4, err := mk("record{a:string}").Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k1 != k2 {
+		t.Errorf("spelling changed the key: %v vs %v", k1, k2)
+	}
+	if k1.Hash == k3.Hash || k1.Hash == k4.Hash || k3.Hash == k4.Hash {
+		t.Errorf("keys collide: %s %s %s", k1.Hash, k3.Hash, k4.Hash)
+	}
+	in := mk("string")
+	in.Inputs = []Param{{Name: "payload", Type: "record{}"}}
+	if _, err := in.Key(); err != nil {
+		t.Errorf("record{} as an input: %v", err)
+	}
+	if err := mk("record{}").Validate(); err != nil {
+		t.Errorf("Validate: %v", err)
 	}
 }

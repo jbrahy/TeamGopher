@@ -94,7 +94,8 @@ func (t Type) write(b *strings.Builder) {
 }
 
 // ParseType parses a type expression. Record fields in the result are sorted
-// by name so that equal types compare equal.
+// by name so that equal types compare equal. record{} (also with whitespace inside the braces) is the empty record,
+// canonically "record{}", whose only value is the JSON object {}.
 func ParseType(s string) (Type, error) {
 	if len(s) > MaxTypeBytes {
 		return Type{}, fmt.Errorf("type longer than %d bytes", MaxTypeBytes)
@@ -233,6 +234,12 @@ func (p *typeParser) parseType() (Type, error) {
 func (p *typeParser) parseRecord() (Type, error) {
 	if err := p.expect('{'); err != nil {
 		return Type{}, err
+	}
+	// record{} (any whitespace between the braces) is the empty record: no fields, the value {}.
+	p.skipSpace()
+	if p.pos < len(p.s) && p.s[p.pos] == '}' {
+		p.pos++
+		return Type{Kind: KindRecord}, nil
 	}
 	var fields []Field
 	seen := map[string]bool{}
