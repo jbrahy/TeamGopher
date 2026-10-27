@@ -11,12 +11,15 @@ const MaxTrailBytes = 64 << 10
 // Trail is the record of one gate lookup. It holds keys, statuses, counts, indexes, hashes, the seed and timings,
 // never an input, output or expected value or a body. ID and RequestID are set by the caller.
 type Trail struct {
-	ID         int64            `json:"id"`
-	RequestID  string           `json:"request_id"`
-	Key        string           `json:"key"`
-	KeyHash    string           `json:"key_hash"`
-	Pinned     *TrailPin        `json:"pinned"`
-	Embedding  string           `json:"embedding"` // used, skipped or unavailable
+	ID        int64     `json:"id"`
+	RequestID string    `json:"request_id"`
+	Key       string    `json:"key"`
+	KeyHash   string    `json:"key_hash"`
+	Pinned    *TrailPin `json:"pinned"`
+	Embedding string    `json:"embedding"` // used, skipped or unavailable
+	// Note says why a lookup took a different path; empty (and left out) on the normal one. Today only
+	// UnobservableNote: the contract's result cannot be observed, so nominees were not considered.
+	Note       string           `json:"note,omitempty"`
 	Candidates []TrailCandidate `json:"candidates"`
 	CrossCheck *CrossCheck      `json:"cross_check"`
 	Verdict    Verdict          `json:"verdict"`

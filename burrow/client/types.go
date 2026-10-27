@@ -119,12 +119,16 @@ type BundleFile struct {
 
 // Trail is the record of one gate lookup, as stored by the server. It never holds output or expected values.
 type Trail struct {
-	ID         int64            `json:"id"`
-	RequestID  string           `json:"request_id"`
-	Key        string           `json:"key"`
-	KeyHash    string           `json:"key_hash"`
-	Pinned     *TrailPin        `json:"pinned"`
-	Embedding  string           `json:"embedding"` // used, skipped, unavailable
+	ID        int64     `json:"id"`
+	RequestID string    `json:"request_id"`
+	Key       string    `json:"key"`
+	KeyHash   string    `json:"key_hash"`
+	Pinned    *TrailPin `json:"pinned"`
+	Embedding string    `json:"embedding"` // used, skipped, unavailable
+	// Note says why the lookup took a different path; empty on the normal one. "unobservable_output: ..." means the
+	// contract's result cannot be observed (every output is the empty record and no failure is declared), so only the
+	// exact key was considered and no nominee was.
+	Note       string           `json:"note,omitempty"`
 	Candidates []TrailCandidate `json:"candidates"`
 	CrossCheck *CrossCheck      `json:"cross_check"`
 	Verdict    Verdict          `json:"verdict"`

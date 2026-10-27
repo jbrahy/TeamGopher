@@ -156,6 +156,10 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 		entries = append(entries, en)
 	} else {
 		tr.Embedding = "used"
+		unobservable := Unobservable(want)
+		if unobservable {
+			tr.Embedding, tr.Note = "skipped", UnobservableNote
+		}
 		c, err := e.Source.Exact(ctx, key.Hash)
 		if err != nil {
 			return Outcome{}, fmt.Errorf("gate exact: %w", err)
@@ -164,7 +168,10 @@ func (e *Engine) Lookup(ctx context.Context, req Request) (Outcome, error) {
 			c.FoundBy, c.Rank = "exact", 0
 			entries = append(entries, &entry{cand: *c})
 		}
-		near, err := e.Source.Nearest(ctx, want, 4)
+		var near []Candidate
+		if !unobservable {
+			near, err = e.Source.Nearest(ctx, want, 4)
+		}
 		switch {
 		case errors.Is(err, ErrNoEmbedder):
 			tr.Embedding = "unavailable"
