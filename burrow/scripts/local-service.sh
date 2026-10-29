@@ -52,6 +52,8 @@ PL
 
 load() {
   launchctl bootout "$DOMAIN/$PREFIX.$1" 2>/dev/null || true
+  # bootout is asynchronous: bootstrapping before the old job is gone fails with an I/O error.
+  for _ in $(seq 1 30); do loaded "$1" || break; sleep 1; done
   launchctl bootstrap "$DOMAIN" "$AGENTS/$PREFIX.$1.plist"
   launchctl kickstart -k "$DOMAIN/$PREFIX.$1"
 }
