@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -32,6 +33,9 @@ const (
 	maxBodyBytes   = 1 << 20
 	maxModelBytes  = 128
 	maxTokens      = 400
+	// reasoningHeadroom is added to every token limit when the server does not take a response format: such a
+	// server (a reasoning model such as Muse) spends tokens thinking before the answer.
+	reasoningHeadroom = 2048
 )
 
 // PromptVersion identifies the verifier prompt and response format. Change it
@@ -65,6 +69,9 @@ type Chat struct {
 	model string
 	http  *http.Client
 	limit time.Duration
+	// noFormat omits response_format from requests. The answer is then only as constrained as the prompt and the
+	// strict parsers on our side make it.
+	noFormat bool
 }
 
 // New returns a Chat for the server at rawURL (http or https) using model,
@@ -95,10 +102,20 @@ func NewWithLimit(rawURL, model string, limit time.Duration) (*Chat, error) {
 			return nil, errors.New("llm model name must not contain spaces or control characters")
 		}
 	}
+	// BURROW_LLM_RESPONSE_FORMAT=off is for a local server that rejects response_format (prod uses the default).
+	var noFormat bool
+	switch v := os.Getenv("BURROW_LLM_RESPONSE_FORMAT"); v {
+	case "", "on":
+	case "off":
+		noFormat = true
+	default:
+		return nil, fmt.Errorf("BURROW_LLM_RESPONSE_FORMAT must be on or off, got %q", v)
+	}
 	return &Chat{
-		url:   strings.TrimRight(rawURL, "/"),
-		model: model,
-		limit: limit,
+		url:      strings.TrimRight(rawURL, "/"),
+		model:    model,
+		limit:    limit,
+		noFormat: noFormat,
 		http: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 nil,
@@ -126,7 +143,7 @@ func (c *Chat) complete(ctx context.Context, system, user string) (string, error
 // Complete sends one system and one user message with the given response_format
 // and token limit and returns the assistant text.
 func (c *Chat) Complete(ctx context.Context, system, user string, format json.RawMessage, maxTokens int) (string, error) {
-	payload, err := json.Marshal(map[string]any{
+	reqBody := map[string]any{
 		"model":                c.model,
 		"temperature":          0,
 		"max_tokens":           maxTokens,
@@ -136,7 +153,12 @@ func (c *Chat) Complete(ctx context.Context, system, user string, format json.Ra
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},
-	})
+	}
+	if c.noFormat {
+		delete(reqBody, "response_format")
+		reqBody["max_tokens"] = maxTokens + reasoningHeadroom
+	}
+	payload, err := json.Marshal(reqBody)
 	if err != nil {
 		return "", fmt.Errorf("llm request: %w", err)
 	}

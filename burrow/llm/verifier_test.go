@@ -656,3 +656,33 @@ func TestVerifierDefaultLimitStays120s(t *testing.T) {
 		t.Fatalf("verifier default %v, limit %v", defaultTimeout, c.Limit())
 	}
 }
+
+func TestCompleteWithoutResponseFormat(t *testing.T) {
+	t.Setenv("BURROW_LLM_RESPONSE_FORMAT", "off")
+	f := newFake(t, 200, reply(`{"match":true,"reason":"r"}`))
+	defer f.srv.Close()
+	c, err := NewWithLimit(f.srv.URL, "m", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Complete(context.Background(), "sys", "usr", json.RawMessage(verdictFormat), 400); err != nil {
+		t.Fatal(err)
+	}
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal(f.body.Load().([]byte), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sent["response_format"]; ok {
+		t.Fatalf("response_format sent: %s", sent["response_format"])
+	}
+	if got := string(sent["max_tokens"]); got != "2448" {
+		t.Fatalf("max_tokens %s, want 400 plus the reasoning headroom 2048", got)
+	}
+}
+
+func TestResponseFormatSettingRejectsUnknownValue(t *testing.T) {
+	t.Setenv("BURROW_LLM_RESPONSE_FORMAT", "maybe")
+	if _, err := New("http://example.invalid", "m"); err == nil {
+		t.Fatal("want an error for BURROW_LLM_RESPONSE_FORMAT=maybe")
+	}
+}
