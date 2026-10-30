@@ -103,11 +103,11 @@ docker compose -f "$repo/deploy/local/compose.yaml" up -d --wait
 export BURROW_DSN="postgres://burrow:burrow@127.0.0.1:5433/burrow?sslmode=disable"
 "$BASE/bin/burrow" migrate
 export BURROW_ADDR=127.0.0.1:$BURROW_PORT
+export BURROW_WEB_LOCAL=1
 export BURROW_TOKEN_FILE="$repo/.local/token"
 export BURROW_EMBED_URL=http://127.0.0.1:$EMBED_PORT
-export BURROW_LLM_URL=http://127.0.0.1:8000
-export BURROW_LLM_MODEL=muse-glimmer-30b
-export BURROW_LLM_RESPONSE_FORMAT=off
+export BURROW_LLM_URL=http://127.0.0.1:8081
+export BURROW_LLM_MODEL=gemma-4-26b-a4b
 exec "$BASE/bin/burrow" serve
 W
   chmod 700 "$BASE/run-embedder.sh" "$BASE/run-burrow.sh"

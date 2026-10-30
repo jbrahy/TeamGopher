@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -192,6 +193,25 @@ func (a *Auth) Handler(next http.Handler) http.Handler {
 	})
 	mux.Handle("/", a.require(next))
 	return mux
+}
+
+// LocalOnly is the web interface's no-login mode, for a laptop with no network. It passes a request to next only
+// when its Host header names a loopback address, so a web page on another site cannot read the catalog through
+// DNS rebinding; any other Host gets 403. It does no sign-in at all, so it is safe only on a loopback listener,
+// which BURROW_WEB_LOCAL=1 insists on.
+func LocalOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.Trim(host, "[]")
+		if host != "localhost" && host != "127.0.0.1" && host != "::1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (a *Auth) require(next http.Handler) http.Handler {

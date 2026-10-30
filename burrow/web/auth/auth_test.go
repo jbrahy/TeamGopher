@@ -741,3 +741,28 @@ func TestSignInOutEvents(t *testing.T) {
 		t.Errorf("a newline in the address forged a line: %q", h.log.String())
 	}
 }
+
+func TestLocalOnlyHostCheck(t *testing.T) {
+	h := LocalOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
+	for host, want := range map[string]int{
+		"localhost":             200,
+		"localhost:8085":        200,
+		"127.0.0.1:8085":        200,
+		"[::1]:8085":            200,
+		"[::1]":                 200,
+		"evil.example.com":      403,
+		"evil.example.com:8085": 403,
+		"localhost.evil.com":    403,
+		"127.0.0.1.evil.com":    403,
+		"192.168.1.200:8085":     403,
+		"":                      403,
+	} {
+		req := httptest.NewRequest("GET", "/functions", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("Host %q: %d, want %d", host, rec.Code, want)
+		}
+	}
+}

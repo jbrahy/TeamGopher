@@ -16,10 +16,10 @@
 <li><a href="/tables">Tables</a></li>
 <li><a href="/trails">Lookups</a></li>
 </ul>
-<div class="user">
+{{if .Email}}<div class="user">
 <span class="who" title="{{.Email}}">{{.Email}}</span>
 <form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
-</div>
+</div>{{end}}
 </nav>
 </header>
 <main>

@@ -157,6 +157,13 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	if err != nil {
 		return fail(err)
 	}
+	webLocal := os.Getenv("BURROW_WEB_LOCAL") == "1"
+	if webLocal && webOn {
+		return fail(errors.New("BURROW_WEB_LOCAL=1 and the Google sign-in settings are mutually exclusive"))
+	}
+	if webLocal && os.Getenv("BURROW_ALLOW_NONLOOPBACK") == "1" {
+		return fail(errors.New("BURROW_WEB_LOCAL=1 has no sign-in and cannot be combined with BURROW_ALLOW_NONLOOPBACK=1"))
+	}
 	lp, err := newLookupParts()
 	if err != nil {
 		return fail(err)
@@ -216,6 +223,22 @@ func runServe(ctx context.Context, stderr io.Writer, deps serveDeps) int {
 	}()
 	h := server.NewHandler(svc, token, logger)
 	var webNote string
+	if webLocal {
+		// No-login mode for a laptop: the read-only pages straight on the loopback listener, Host-checked.
+		webPool, closeWeb, err := deps.openWebPool(ctx, dsn)
+		if err != nil {
+			ln.Close()
+			return fail(err)
+		}
+		defer closeWeb()
+		pages, err := ui.New(ui.Config{Browser: browse.New(webPool), Logger: logger})
+		if err != nil {
+			ln.Close()
+			return fail(err)
+		}
+		h = ui.Mount(h, auth.LocalOnly(pages), logger)
+		webNote = "burrow serve: web interface on without sign-in (BURROW_WEB_LOCAL=1), loopback only\n"
+	}
 	if webOn {
 		// Web paths go to the sign-in and the read-only pages on the same listener; every other path, all of /v1
 		// and /healthz included, goes to the API handler untouched.

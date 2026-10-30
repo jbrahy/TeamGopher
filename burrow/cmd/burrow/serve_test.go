@@ -711,3 +711,54 @@ func TestServeWebPoolLifecycle(t *testing.T) {
 		t.Errorf("web pool size %d", webPoolConns)
 	}
 }
+
+func TestServeWebLocalRefusals(t *testing.T) {
+	for name, set := range map[string]map[string]string{
+		"with google settings": {"BURROW_GOOGLE_CLIENT_ID": "x", "BURROW_GOOGLE_CLIENT_SECRET": "y", "BURROW_SESSION_SECRET": "0123456789abcdef0123456789abcdef-fake", "BURROW_PUBLIC_URL": "http://localhost:8085"},
+		"with nonloopback":     {"BURROW_ALLOW_NONLOOPBACK": "1", "BURROW_ADDR": "0.0.0.0:8085"},
+	} {
+		serveEnv(t)
+		t.Setenv("BURROW_WEB_LOCAL", "1")
+		for k, v := range set {
+			t.Setenv(k, v)
+		}
+		var p serveProbe
+		var errb bytes.Buffer
+		if code := runServe(context.Background(), &errb, p.deps()); code != 1 {
+			t.Fatalf("%s: exit %d, stderr %q", name, code, errb.String())
+		}
+		if !strings.Contains(errb.String(), "BURROW_WEB_LOCAL") {
+			t.Errorf("%s: stderr %q does not name BURROW_WEB_LOCAL", name, errb.String())
+		}
+		if p.pool != 0 || p.listen != 0 {
+			t.Errorf("%s: pool opened %d, listener bound %d before refusing", name, p.pool, p.listen)
+		}
+	}
+}
+
+func TestServeWebLocalNoLogin(t *testing.T) {
+	serveEnv(t)
+	t.Setenv("BURROW_WEB_LOCAL", "1")
+	addr, stop, errb, _ := startServe(t)
+	defer stop()
+	base := "http://" + addr
+	html := map[string]string{"Accept": "text/html"}
+	a := fetch(t, "GET", base+"/about", html)
+	if a.status != 200 || strings.Contains(a.body, "Sign out") || strings.Contains(a.body, "/auth/logout") {
+		t.Errorf("/about: %d, sign-out control present: %v", a.status, strings.Contains(a.body, "Sign out"))
+	}
+	if a := fetch(t, "GET", base+"/static/style.css", nil); a.status != 200 {
+		t.Errorf("/static/style.css: %d", a.status)
+	}
+	// There is no sign-in route.
+	if a := fetch(t, "GET", base+"/auth/login", html); a.status != 404 {
+		t.Errorf("/auth/login: %d, want 404", a.status)
+	}
+	// The API still wants its token.
+	if a := fetch(t, "POST", base+"/v1/lookup", nil); a.status != 401 {
+		t.Errorf("/v1/lookup without a token: %d", a.status)
+	}
+	if !strings.Contains(errb.String(), "without sign-in (BURROW_WEB_LOCAL=1)") {
+		t.Errorf("no startup note: %q", errb.String())
+	}
+}

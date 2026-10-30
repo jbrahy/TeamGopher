@@ -30,6 +30,15 @@ The code is three packages inside the Burrow service, mounted on the same loopba
   `BURROW_GOOGLE_CLIENT_SECRET`, `BURROW_SESSION_SECRET` (at least 32 bytes), `BURROW_PUBLIC_URL` (https origin).
   Optional: `BURROW_ALLOWED_DOMAIN`. With none set the web interface is off and its routes do not exist.
 
+## Local no-login mode
+
+For a laptop with no network, where Google sign-in cannot work: `BURROW_WEB_LOCAL=1` serves the same read-only pages with
+no sign-in. It starts only with a loopback listener and refuses to start with `BURROW_ALLOW_NONLOOPBACK=1` or with the
+Google settings set. Every web request must carry a loopback `Host` header (`localhost`, `127.0.0.1` or `[::1]`, any
+port), else 403, so another site cannot read the catalog by DNS rebinding. The nav bar shows no user and no sign-out
+button, and `/auth/*` does not exist. The API token rules are unchanged. `scripts/local-service.sh` and
+`scripts/local-up.sh` turn it on; the production unit never sets it. Open `http://localhost:8085/` (not the LAN address).
+
 ## Pages
 
 All pages are server-rendered HTML with one small stylesheet, no script and no external resource; every value is
