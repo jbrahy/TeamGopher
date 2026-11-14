@@ -42,7 +42,10 @@ echo "${bold}=== pre-deploy test gate ===${reset}"
 # gofmt walks the filesystem rather than the index, so it finds upstream's own
 # unformatted Go files and fails a gate that is meant to judge our code.
 step "gofmt"
-unformatted=$(gofmt -l . | grep -Ev '^(dist|libui-ng)/' || true)
+# gofmt runs on its own so a gofmt that cannot run fails the gate; the
+# `|| true` belongs only to grep, which exits 1 when no files are listed.
+gofmt_out=$(gofmt -l .) || fail "gofmt (could not run)"
+unformatted=$(printf '%s\n' "$gofmt_out" | grep -Ev '^(dist|libui-ng)/' || true)
 if [ -n "$unformatted" ]; then
   echo "${red}these files are not gofmt-clean:${reset}" >&2
   echo "$unformatted" >&2
