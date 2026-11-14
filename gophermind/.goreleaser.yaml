@@ -135,14 +135,9 @@ homebrew_casks:
     homepage: "https://github.com/teamgopher/gophermind.com"
     description: "A minimal agentic coding harness for OpenAI-compatible LLMs"
     license: MIT
-    # Belt-and-suspenders: strip the quarantine xattr on install. The binary is
-    # already signed + notarized, so this just guarantees no first-run prompt.
-    hooks:
-      post:
-        install: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/gophermind"]
-          end
+    # No quarantine-stripping post-install hook: the binary is signed and
+    # notarized, and GoReleaser renders that hook as a `postflight` block,
+    # which Homebrew now deprecates (brew doctor warns on every run).
 
 release:
   github:
