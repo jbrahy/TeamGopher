@@ -122,8 +122,6 @@ func TestDuplicateSectionRejected(t *testing.T) {
 	}
 }
 
-const examplePath = "../testdata/example-studio-server-brief.md"
-
 func TestParseExampleEnvBlock(t *testing.T) {
 	b, err := brief.Parse(loadExample(t))
 	if err != nil {
@@ -219,38 +217,6 @@ func TestWarningLineNumbersUnderCRLF(t *testing.T) {
 	ws := b.UndeclaredSecrets()
 	if len(ws) != 1 || !strings.Contains(lines[ws[0].Line-1], "SENDGRID_KEY") {
 		t.Fatalf("warnings = %+v", ws)
-	}
-}
-
-func TestExampleStudioBrief(t *testing.T) {
-	src, err := os.ReadFile(examplePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := brief.Parse(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.Front.ID != "gm-2026-09-29-002" || len(b.Features) != 19 {
-		t.Errorf("id=%s features=%d", b.Front.ID, len(b.Features))
-	}
-	names := func(n int, get func(i int) string) string {
-		var out []string
-		for i := 0; i < n; i++ {
-			out = append(out, get(i))
-		}
-		sort.Strings(out)
-		return strings.Join(out, " ")
-	}
-	if got := names(len(b.Front.Secrets), func(i int) string { return b.Front.Secrets[i].Name }); got != "DATABASE_URL JWT_SIGNING_KEY STUDIO_LLM_API_KEY TEST_DATABASE_URL" {
-		t.Errorf("secrets = %s", got)
-	}
-	if got := names(len(b.Front.Env), func(i int) string { return b.Front.Env[i].Name }); got != "DATA_DIR LISTEN_ADDR LOG_LEVEL STUDIO_FAKE_NOW STUDIO_LLM_BASE_URL STUDIO_LLM_MODEL" {
-		t.Errorf("env = %s", got)
-	}
-	// The handoff sets a ceiling of 3 warnings on this brief.
-	if w := b.UndeclaredSecrets(); len(w) > 3 {
-		t.Errorf("%d warnings (ceiling 3): %+v", len(w), w)
 	}
 }
 

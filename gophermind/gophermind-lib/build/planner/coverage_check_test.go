@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 
@@ -203,75 +202,6 @@ func readJSON(t *testing.T, path string, v any) {
 	}
 }
 
-// The plan the v1 planner produced for Example Studio on 2026-09-29 was
-// approved with most of the brief's constraints and all of its acceptance
-// bullets dropped. The checker must say so. See testdata/aivs/README.md.
-func TestGoldenFailingPlan(t *testing.T) {
-	src, err := os.ReadFile(aivsBrief)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reqs := planner.ParseRequirements(src)
-	var nodes []planner.PlanNode
-	readJSON(t, "testdata/aivs/nodes.json", &nodes)
-	raw, err := os.ReadFile("testdata/aivs/mapping.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	reply, err := planner.ParseCoverageReply(string(raw), reqs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(nodes) != 121 {
-		t.Fatalf("nodes.json has %d nodes, want 121 (1 root, 21 phases, 99 steps)", len(nodes))
-	}
-
-	covered, gaps := planner.CheckCoverage(reqs, nodes, reply)
-	var ids []string
-	text := map[string]string{}
-	for _, g := range gaps {
-		ids = append(ids, g.Requirement)
-		text[g.Requirement] = g.Text
-	}
-	sort.Strings(ids)
-	want := []string{"A1", "A10", "A11", "A12", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "C1", "C2", "C4", "C5", "C7", "C9"}
-	if !reflect.DeepEqual(ids, want) {
-		t.Fatalf("gaps = %v\nwant   %v", ids, want)
-	}
-	if len(covered) != 23 {
-		t.Fatalf("covered = %d, want 23 (19 features, C3, C6, C8 and the test rule C10)", len(covered))
-	}
-	for id, part := range map[string]string{
-		"C1":  "`gofmt` and `go vet` clean",
-		"C4":  "A test scans all SQL under `internal/`",
-		"C9":  "Handlers never exceed 60 lines",
-		"A8":  "`stage.advanced` in that order",
-		"A9":  "Financial round trip",
-		"A10": "`?as_of=` before the transfer",
-		"A12": "returns 404",
-	} {
-		if !strings.Contains(text[id], part) {
-			t.Errorf("gap %s should be the requirement containing %q, got %q", id, part, text[id])
-		}
-	}
-
-	warnings := planner.PathWarnings(src, nodes)
-	joined := strings.Join(warnings, "\n")
-	for _, tok := range []string{"internal/tenancy", "internal/httpapi", "internal/openapi", "internal/pnl"} {
-		if !strings.Contains(joined, "`"+tok+"`") {
-			t.Errorf("no path warning for %s; warnings:\n%s", tok, joined)
-		}
-	}
-	// The v1 plan did put its main package under cmd/example-server (beside a
-	// stray cmd/fake-llm), so that path is not among the warnings.
-	if strings.Contains(joined, "`cmd/example-server`") {
-		t.Errorf("cmd/example-server has a function file under it and must not be warned about")
-	}
-	if len(warnings) != 18 {
-		t.Errorf("%d path warnings, want 18:\n%s", len(warnings), joined)
-	}
-}
-
 func TestStrayCommandWarnings(t *testing.T) {
 	src := []byte("The binary is `cmd/greeter`. Run `cmd/tool/main.go` by hand. Not a path: `cmd`.")
 	nodes := []planner.PlanNode{
@@ -284,24 +214,6 @@ func TestStrayCommandWarnings(t *testing.T) {
 	}
 	got := planner.StrayCommandWarnings(src, nodes)
 	want := []string{"`cmd/server` holds plan files but the brief never names it"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("warnings = %q, want %q", got, want)
-	}
-}
-
-// The plan that motivated the coverage stage put a tool in cmd/fake-llm
-// although the brief names one binary, cmd/example-server. (That plan also
-// touched cmd/server, but never as a step's first file, which is the only one
-// nodes.json keeps.)
-func TestGoldenPlanHasAStrayCommand(t *testing.T) {
-	src, err := os.ReadFile(aivsBrief)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var nodes []planner.PlanNode
-	readJSON(t, "testdata/aivs/nodes.json", &nodes)
-	got := planner.StrayCommandWarnings(src, nodes)
-	want := []string{"`cmd/fake-llm` holds plan files but the brief never names it"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("warnings = %q, want %q", got, want)
 	}

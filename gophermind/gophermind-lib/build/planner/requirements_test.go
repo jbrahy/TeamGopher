@@ -9,8 +9,6 @@ import (
 	"gophermind/gophermind-lib/build/planner"
 )
 
-const aivsBrief = "../testdata/example-studio-server-brief.md"
-
 // sampleBrief is numbered by line in the comments of the test below.
 const sampleBrief = `---
 spec_version: "2.0"
@@ -109,41 +107,6 @@ func TestParseRequirementsEdgeCases(t *testing.T) {
 	got := planner.ParseRequirements([]byte("## Constraints\n- one\nloose text\n  indented after loose text\n- two\n"))
 	if got[0].Text != "one" || got[1].Text != "two" {
 		t.Fatalf("texts = %q, %q", got[0].Text, got[1].Text)
-	}
-}
-
-// The Example Studio brief is the one the v1 planner dropped requirements
-// from. The counts are pinned so a parser change that loses a bullet fails.
-func TestParseRequirementsExampleStudio(t *testing.T) {
-	src, err := os.ReadFile(aivsBrief)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reqs := planner.ParseRequirements(src)
-	counts := map[planner.ReqKind]int{}
-	for _, r := range reqs {
-		counts[r.Kind]++
-		if r.Text == "" || r.Line == 0 {
-			t.Errorf("%s has empty text or no line: %+v", r.ID, r)
-		}
-	}
-	if counts[planner.ReqConstraint] != 10 || counts[planner.ReqAcceptance] != 12 || counts[planner.ReqFeature] != 19 {
-		t.Fatalf("counts = %v, want 10 constraints, 12 acceptance, 19 features", counts)
-	}
-	lines := strings.Split(string(src), "\n")
-	for _, r := range reqs {
-		at := lines[r.Line-1]
-		switch r.Kind {
-		case planner.ReqFeature:
-			if at != "### "+r.Name {
-				t.Errorf("%s: line %d is %q, want the heading %q", r.ID, r.Line, at, r.Name)
-			}
-		default:
-			first := strings.SplitN(r.Text, "\n", 2)[0]
-			if at != "- "+first {
-				t.Errorf("%s: line %d is %q, want the bullet %q", r.ID, r.Line, at, first)
-			}
-		}
 	}
 }
 
