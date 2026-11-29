@@ -34,12 +34,12 @@ die() { echo "error: $*" >&2; exit 1; }
 healthy() { curl -fsS -m 3 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; }
 
 # The secrets the example briefs declare (examples/briefs/06-hookrelay.md,
-# 07-ledger-sync.md, 08-taskboard.md). A brief that declares secrets cannot load
+# 07-ledger-sync.md, 08-taskboard.md, 15-opsdesk.md). A brief that declares secrets cannot load
 # unless each one is in the vault, so a name not stored yet gets a placeholder.
 # A stored value is never overwritten. The passphrase is read from its file with
 # a read loop and handed to each gophermind command through that command's own
 # environment, never on argv and never printed.
-EXAMPLE_SECRETS="WEBHOOK_SIGNING_KEY SLACK_WEBHOOK_URL LEDGER_API_TOKEN JWT_SIGNING_KEY SMTP_PASSWORD ADMIN_BOOTSTRAP_TOKEN"
+EXAMPLE_SECRETS="WEBHOOK_SIGNING_KEY SLACK_WEBHOOK_URL LEDGER_API_TOKEN JWT_SIGNING_KEY SMTP_PASSWORD ADMIN_BOOTSTRAP_TOKEN INGEST_SIGNING_KEY API_ADMIN_TOKEN NOTIFY_WEBHOOK_URL"
 
 seed_placeholder_secrets() {
   [ -s "$BASE/vault-passphrase" ] || return 0

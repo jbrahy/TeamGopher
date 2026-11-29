@@ -1,6 +1,6 @@
 # Example briefs
 
-Fourteen complete briefs, each a working example of the brief format, from five tiny ones that a small model can build in minutes up to a seven-feature system. Every one is
+Fifteen complete briefs, each a working example of the brief format, from five tiny ones that a small model can build in minutes up to a nine-feature system. Every one is
 for a **Go** project (the only language the loader accepts today), validates with
 no warnings, and uses no real account, key or address. The full format rules are
 in `gophermind-lib/serve/assets/brief-spec.md`, which the server also serves at
@@ -32,8 +32,13 @@ Change the `id` to a free one before uploading: a second upload with the same id
 | `06-hookrelay` | signed-webhook relay service | 4 | `pull_request` | `halt` | on | 2 | 4, all with defaults | 3, one allowed to fail | 2 |
 | `07-ledger-sync` | batch data pipeline into SQLite | 5 | `commit` | `assume_and_document` | off | 1 | 4, all with defaults | 4, one wildcard host allowed to fail | 3 |
 | `08-taskboard` | API, live updates, background worker, and a CLI client | 7 | `pull_request` on its own branch | `halt` | on | 3 | 8, one with no default | 3, a wildcard host allowed to fail | 2 |
+| `15-opsdesk` | incident service and client that uses every frontmatter key | 9 | `commit` on its own branch | `halt` | on | 3 | 6, one with no default | 3, a wildcard host allowed to fail | 4 |
 
-Between them they use every option the format has. A test
+Between them they use every option the format has. `15-opsdesk` uses every frontmatter key in one file; `landing` and `on_ambiguity` take one value each.
+
+The builder does not yet support `landing: pull_request`: briefs 02, 06 and 08 validate, but their build is refused until `landing` is changed to `commit` or `diff_only`.
+
+ A test
 (`gophermind-lib/build/brief/examples_test.go`) parses every brief here and fails
 if one stops validating or if the set stops covering an option.
 
