@@ -1,0 +1,17 @@
+{
+  "verb": "Convert",
+  "object": "String.SnakeCase",
+  "inputs": [
+    {"name": "text", "type": "string"}
+  ],
+  "outputs": ["string"],
+  "effects": [],
+  "traits": [
+    "runes other than letters and nd digits separate",
+    "split at lower or digit to upper",
+    "acronym ends before upper followed by lower",
+    "caseless and titlecase letters never split words",
+    "each rune lowercased alone and joined by underscore"
+  ],
+  "failures": []
+}

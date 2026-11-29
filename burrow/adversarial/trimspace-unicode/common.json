@@ -1,0 +1,6 @@
+[
+  {"name": "leading space", "category": "happy", "input": [" a"], "expect": {"output": ["a"]}},
+  {"name": "nothing to trim", "category": "happy", "input": ["a"], "expect": {"output": ["a"]}},
+  {"name": "empty", "category": "edge", "input": [""], "expect": {"output": [""]}},
+  {"name": "inner space kept", "category": "happy", "input": ["  x y\n"], "expect": {"output": ["x y"]}}
+]

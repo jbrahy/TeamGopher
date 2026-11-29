@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>string/snakecase/convert@6ea3dbafb96c - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="/">Burrow</a>
+<ul class="links">
+<li><a href="/about">About</a></li>
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookups</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
+</nav>
+</header>
+<main>
+
+
+<h1>string/snakecase/convert@6ea3dbafb96c</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This page is one <a href="/about#term-function">function</a>. Read it from the top: what it is meant to do, the tests it must pass, then its code, then what it builds on and where it came from. The exact technical values are kept underneath each part.</p>
+</section>
+<dl class="kv">
+<dt>fingerprint (intent hash)</dt><dd><code>6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207</code></dd>
+<dt>readable address</dt><dd>string/snakecase/convert</dd>
+<dt>first stored</dt><dd>2026-10-26 12:00:00Z</dd>
+<dt>meaning fingerprint</dt><dd>768 dimensions (fake-embed-model)</dd>
+<dt>raw row</dt><dd><a href="/tables/functions/6ea3dbafb96c8baff9a26284c8e44386c0a8a0f705a5aab65728072f9c23f207">the functions row as stored</a></dd>
+</dl>
+
+<h2>What it is meant to do</h2>
+<p class="explain">This is the function's <a href="/about#term-contract">contract</a>: the promise it makes. It lists what goes in, what comes out and what can go wrong.</p>
+<pre>{
+  &#34;verb&#34;: &#34;Convert&#34;,
+  &#34;inputs&#34;: [
+    {
+      &#34;name&#34;: &#34;text&#34;,
+      &#34;type&#34;: &#34;string&#34;
+    }
+  ],
+  &#34;object&#34;: &#34;String.SnakeCase&#34;,
+  &#34;traits&#34;: [],
+  &#34;effects&#34;: [],
+  &#34;outputs&#34;: [
+    &#34;string&#34;
+  ],
+  &#34;failures&#34;: []
+}</pre>
+<details><summary>raw</summary><pre>{&#34;verb&#34;: &#34;Convert&#34;, &#34;inputs&#34;: [{&#34;name&#34;: &#34;text&#34;, &#34;type&#34;: &#34;string&#34;}], &#34;object&#34;: &#34;String.SnakeCase&#34;, &#34;traits&#34;: [], &#34;effects&#34;: [], &#34;outputs&#34;: [&#34;string&#34;], &#34;failures&#34;: []}</pre></details>
+
+<h2>The tests it must pass</h2>
+<p class="explain">Before its code is trusted, it is run against these <a href="/about#term-tests">tests</a>. Each test gives some inputs and the answer that must come back.</p>
+<dl class="kv">
+<dt>where the tests came from</dt><dd>caller (sent by whoever stored the function)</dd>
+
+
+<dt>stored</dt><dd>2026-10-26 12:00:00Z</dd>
+</dl>
+<pre>[
+  {
+    &#34;input&#34;: [
+      &#34;a&#34;
+    ],
+    &#34;expect&#34;: {
+      &#34;output&#34;: [
+        &#34;b&#34;
+      ]
+    }
+  }
+]</pre>
+<details><summary>raw</summary><pre>[{&#34;input&#34;: [&#34;a&#34;], &#34;expect&#34;: {&#34;output&#34;: [&#34;b&#34;]}}]</pre></details>
+
+<h2>The code</h2>
+<p class="explain">Each part below is one <a href="/about#term-code-version">code version</a>: one written-out copy of the function in one programming language. A version marked verified has passed every test.</p>
+
+<section class="rendering">
+<h3>go version 1 <span class="badge status verified" title="verified: tested and trusted">verified</span> <span class="explain small muted">tested and trusted</span></h3>
+<dl class="kv">
+<dt>code fingerprint</dt><dd><code>df1d036cbbf3df46e2045071e082245ece204c7f53ecf0a4e022bff9bb228f47</code></dd>
+<dt>behavior fingerprint</dt><dd><code>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</code></dd>
+<dt>handed-out fingerprint (bundle version)</dt><dd><code>bv1-81f8b4b7cae3eea4e879b73e90b1289d6b501be214ef807f28d8628426c22348</code></dd>
+<dt>passed its tests</dt><dd>2026-10-26 12:00:00Z</dd>
+<dt>stored</dt><dd>2026-10-26 12:00:00Z</dd>
+</dl>
+
+<h4>Where it came from</h4>
+<p class="explain">Who asked for this code version to be stored: the project, run and task labels sent along with it.</p>
+<div class="scroll" role="region" aria-label="Provenance" tabindex="0">
+<table class="plain">
+<thead><tr><th>project</th><th>run</th><th>task</th><th>how</th><th>recorded</th></tr></thead>
+<tbody>
+<tr><td>proj</td><td>run-1</td><td>leaf-1</td><td>store</td><td>2026-10-26 12:00:00Z</td></tr>
+</tbody>
+</table>
+</div>
+<h4>The code text</h4>
+<pre class="code">package main
+</pre>
+
+</section>
+
+<section class="rendering">
+<h3>go version 2 <span class="badge status candidate" title="candidate: proposed, not yet trusted">candidate</span> <span class="explain small muted">proposed, not yet trusted</span></h3>
+<dl class="kv">
+<dt>code fingerprint</dt><dd><code>077004ecf94eb560f67e3fb7af733b906cfb7cb2bb48c114c3b82120f32a8dc4</code></dd>
+<dt>behavior fingerprint</dt><dd><code>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</code></dd>
+<dt>handed-out fingerprint (bundle version)</dt><dd><code>bv1-08cc724cb0c3767662a6b24725996f13fcb0a70cf907e1b29fc041f8e357394a</code></dd>
+<dt>passed its tests</dt><dd>not yet</dd>
+<dt>stored</dt><dd>2026-10-26 12:00:00Z</dd>
+</dl>
+
+
+<h4>The code text</h4>
+<pre class="code">package main
+// xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+</pre>
+
+</section>
+
+
+
+<h2>It builds on</h2>
+<p class="explain">Some functions reuse other stored functions as parts. This list starts with the function itself and then shows every part it builds on, each one indented under what uses it. A function with no parts shows only itself.</p>
+<ul class="tree">
+<li class="d0">0 <a href="/functions/string/snakecase/convert@6ea3dbafb96c">string/snakecase/convert@6ea3dbafb96c</a> v1 <code>bv1-81f8b4b7cae3eea4e879b73e90b1289d6b501be214ef807f28d8628426c22348</code></li>
+</ul>
+
+
+
+
+<h2>Used by</h2>
+<p class="explain">How many live code versions of other functions build on this one. A function that others build on cannot be withdrawn until they are.</p>
+<p>1 live code version of other functions build on this one. <span class="muted small">(pinned_by 1)</span></p>
+
+
+</main>
+</body>
+</html>

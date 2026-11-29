@@ -1,0 +1,13 @@
+{
+  "verb": "Convert",
+  "object": "String.ScreamingSnakeCase",
+  "inputs": [
+    {"name": "text", "type": "string"}
+  ],
+  "outputs": ["string"],
+  "effects": [],
+  "traits": [
+    "upper case of the snake case form of the text"
+  ],
+  "failures": []
+}

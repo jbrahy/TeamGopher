@@ -1,0 +1,11 @@
+# Base pinned to the multi-arch OCI image INDEX (lists linux/arm64 v8, amd64, ...) of python:3.14-slim.
+# Provenance: GET https://registry-1.docker.io/v2/library/python/manifests/3.14-slim with
+# Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+# (Docker-Content-Digest header); the body of the pinned digest hashes to the digest itself.
+FROM docker.io/library/python:3.14-slim@sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8
+# Hardening: no setuid/setgid files, no pip/setuptools/wheel (nothing is installed at run time; no network).
+RUN mkdir -p /work \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && rm -rf /usr/local/bin/pip* /usr/local/lib/python3.14/site-packages/pip* \
+      /usr/local/lib/python3.14/site-packages/setuptools* /usr/local/lib/python3.14/site-packages/wheel* \
+ && python3 -c "import base64, hashlib, hmac, json"

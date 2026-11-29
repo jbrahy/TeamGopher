@@ -1,0 +1,8 @@
+[
+  {"name":"first","category":"happy","input":["a"],"expect":{"output":[0]}},
+  {"name":"second","category":"happy","input":["b"],"expect":{"output":[1]}},
+  {"name":"third","category":"edge","input":["c"],"expect":{"output":[2]}},
+  {"name":"fourth","category":"edge","input":["d"],"expect":{"output":[3]}},
+  {"name":"fifth","category":"happy","input":["e"],"expect":{"output":[4]}},
+  {"name":"sixth","category":"happy","input":["f"],"expect":{"output":[5]}}
+]

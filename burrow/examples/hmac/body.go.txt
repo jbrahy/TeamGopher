@@ -1,0 +1,18 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+)
+
+// Run reports whether signature is the HMAC-SHA256 of message under key. The
+// sandbox appends this file to the generated project as body.go; it is stored
+// here as body.go.txt so that go vet and go build skip it.
+func Run(in In) (Out, error) {
+	if len(in.Key) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	m := hmac.New(sha256.New, in.Key)
+	m.Write(in.Message)
+	return Out{R0: hmac.Equal(m.Sum(nil), in.Signature)}, nil
+}

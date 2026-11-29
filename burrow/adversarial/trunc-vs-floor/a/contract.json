@@ -1,0 +1,19 @@
+{
+  "verb": "Convert",
+  "object": "Float.Integral",
+  "inputs": [
+    {
+      "name": "value",
+      "type": "float64"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "results are clamped to plus or minus 2^53",
+    "fraction is dropped toward zero"
+  ],
+  "failures": []
+}

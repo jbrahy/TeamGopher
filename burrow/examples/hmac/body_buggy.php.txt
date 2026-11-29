@@ -1,0 +1,7 @@
+<?php
+function run(string $key, string $message, string $signature): bool
+{
+    // Deliberately wrong: it ignores the key and compares with ===.
+    // RFC 4231 case 1 and the empty-key vector expose it.
+    return hash('sha256', $message, true) === $signature;
+}

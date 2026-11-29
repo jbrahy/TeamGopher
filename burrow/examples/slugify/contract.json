@@ -1,0 +1,1 @@
+{"verb":"Slugify","object":"String.Slug","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["lowercase ascii","runs of other characters become one hyphen","no leading or trailing hyphen"],"failures":[]}

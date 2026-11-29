@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "functions": [
+    {
+      "path": "text/words/count",
+      "verb": "Count",
+      "object": "Text.Words",
+      "inputs": [{"name": "text", "type": "string"}],
+      "outputs": ["int64"],
+      "failures": [],
+      "spec": "Words are maximal runs of characters that are not Unicode white space; the empty string gives 0.",
+      "batch": 1,
+      "tier": "sonnet",
+      "calibration": false,
+      "dropped": ""
+    }
+  ]
+}

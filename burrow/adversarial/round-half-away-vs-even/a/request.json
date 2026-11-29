@@ -1,0 +1,5 @@
+[
+  {"name": "2.5 to 3", "category": "happy", "input": [2.5], "expect": {"output": [3]}},
+  {"name": "0.5 to 1", "category": "edge", "input": [0.5], "expect": {"output": [1]}},
+  {"name": "-2.5 to -3", "category": "happy", "input": [-2.5], "expect": {"output": [-3]}}
+]

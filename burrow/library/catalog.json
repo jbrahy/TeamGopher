@@ -1,0 +1,1393 @@
+{
+ "version": 1,
+ "functions": [
+  {
+   "path": "string/snakecase/convert",
+   "verb": "Convert",
+   "object": "String.SnakeCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Runes are classified with Go's `unicode` package: letter = `unicode.IsLetter` (category L), digit = `unicode.IsDigit` (category Nd), upper = `unicode.IsUpper`, lower = `unicode.IsLower`. Every other rune (combining marks, No and Nl numbers such as `²`, symbols, emoji, punctuation, white space) is a separator and is dropped, so a decomposed `résumé` gives `re_sume`. A word is a maximal run of letters and digits, further split before an upper rune when the previous rune is lower or a digit, or when the previous rune is upper and the next rune is lower (`HTTPServer` gives `http_server`, `version2Beta` gives `version2_beta`, `HTTP2Server` gives `http2_server`, `IPv6` gives `i_pv6`). Nothing else splits: not digit to lower (`v2beta`), not upper to digit, and never next to a letter that is neither upper nor lower (titlecase `ǅ`, caseless CJK; `東A` gives `東a`). Each rune is lowercased with `unicode.ToLower` alone, no special casing (`Σ` always gives `σ`, `İ` gives `i`); words joined by `_`; no words gives `\"\"`.",
+   "batch": 1,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "text/words/count",
+   "verb": "Count",
+   "object": "Text.Words",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Words are maximal runs of characters that are not Unicode white space (`unicode.IsSpace`); `\"\"` gives 0.",
+   "batch": 1,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/dedupe",
+   "verb": "Dedupe",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Keeps the first occurrence of each value in input order; comparison is byte-exact (no case folding, no Unicode normalization); `[]` gives `[]`.",
+   "batch": 1,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "luhn/number/validate",
+   "verb": "Validate",
+   "object": "Luhn.Number",
+   "inputs": [
+    {
+     "name": "digits",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True only when the text is ASCII digits only, at least 2 long, and passes the Luhn mod 10 check; spaces, signs or any other character give false.",
+   "batch": 1,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "page/bounds/compute",
+   "verb": "Compute",
+   "object": "Page.Bounds",
+   "inputs": [
+    {
+     "name": "total",
+     "type": "int64"
+    },
+    {
+     "name": "page",
+     "type": "int64"
+    },
+    {
+     "name": "size",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "record{has_next:bool,has_prev:bool,limit:int64,offset:int64,pages:int64}"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Page is 1-based. pages = ceil(total/size) (0 when total is 0); offset = (page-1)*size; limit = max(0, min(size, total-offset)); has_prev = page > 1; has_next = page < pages. A page past the end is allowed (limit 0). total < 0, page < 1 or size < 1 is invalid_input. Also invalid_input when the offset (page-1)*size would exceed 9007199254740991 (2^53-1), checked without multiplying as page-1 > 9007199254740991/size (integer division), so an offset of exactly 9007199254740991 is allowed.",
+   "batch": 1,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "semver/version/compare",
+   "verb": "Compare",
+   "object": "Semver.Version",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Returns -1, 0 or 1 by SemVer 2.0.0 precedence including pre-release rules; one optional leading `v` is allowed; build metadata (`+...`) is ignored; leading zeros in numeric identifiers, empty identifiers, missing parts or other characters are invalid_input.",
+   "batch": 1,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "shortcode/text/create",
+   "verb": "Create",
+   "object": "ShortCode.Text",
+   "inputs": [
+    {
+     "name": "entropy",
+     "type": "bytes"
+    },
+    {
+     "name": "length",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Alphabet `0-9A-Za-z` in that order (62 characters). Read entropy bytes in order; a byte of 248 or more is skipped; any other byte b emits alphabet[b mod 62]; stop at `length` characters. length outside 1 to 64, or too few usable bytes, is invalid_input.",
+   "batch": 1,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "hex/bytes/format",
+   "verb": "Format",
+   "object": "Hex.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Lowercase hex, two characters per byte; empty gives `\"\"`.",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "hex/text/parse",
+   "verb": "Parse",
+   "object": "Hex.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Accepts upper and lower case; no prefix, no white space; `\"\"` gives empty bytes; odd length or any non-hex character is invalid_input.",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "base64url/bytes/format",
+   "verb": "Format",
+   "object": "Base64URL.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "RFC 4648 section 5 alphabet (`-` and `_`), no padding; empty gives `\"\"`.",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "base64url/text/parse",
+   "verb": "Parse",
+   "object": "Base64URL.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "URL alphabet; padding optional but when present must be exactly right; `+`, `/`, white space, a length of 1 mod 4, or non-zero unused trailing bits are invalid_input.",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "sha256/text/hash",
+   "verb": "Hash",
+   "object": "SHA256.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "SHA-256 of the UTF-8 bytes of text as 64 lowercase hex characters.",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "hmac/signature/sign",
+   "verb": "Sign",
+   "object": "HMAC.Signature",
+   "inputs": [
+    {
+     "name": "key",
+     "type": "bytes"
+    },
+    {
+     "name": "message",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The 32-byte HMAC-SHA256 tag of message under key; an empty key is invalid_input (same rule as the live `hmac/signature/validate`).",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/constanttime/compare",
+   "verb": "Compare",
+   "object": "Bytes.ConstantTime",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "bytes"
+    },
+    {
+     "name": "b",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when a and b have the same length and bytes; the comparison time does not depend on the content (`crypto/subtle`).",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "uuid/v4/format",
+   "verb": "Format",
+   "object": "UUID.V4",
+   "inputs": [
+    {
+     "name": "entropy",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exactly 16 bytes, else invalid_input. Byte 6 becomes (b & 0x0f) or 0x40, byte 8 becomes (b & 0x3f) or 0x80; output lowercase 8-4-4-4-12 with hyphens.",
+   "batch": 2,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/camelcase/convert",
+   "verb": "Convert",
+   "object": "String.CamelCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Word split exactly as #1 (same separators and split rules); first word all lowercase; each later word has its first rune uppercased with `unicode.ToUpper` and the rest lowercased; every lowercasing is per rune with `unicode.ToLower` as in #1; joined with nothing; no words gives `\"\"`.",
+   "batch": 3,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/kebabcase/convert",
+   "verb": "Convert",
+   "object": "String.KebabCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Word split exactly as #1 (same separators and split rules); each rune lowercased with `unicode.ToLower` alone as in #1; words joined by `-`; no words gives `\"\"`.",
+   "batch": 3,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/titlecase/convert",
+   "verb": "Convert",
+   "object": "String.TitleCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Each word (a maximal run of non-white-space characters) has its first rune uppercased (`unicode.ToUpper`) and its other runes lowercased, so `don't` becomes `Don't`; all white space is kept exactly; no small-word exceptions.",
+   "batch": 3,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/runes/truncate",
+   "verb": "Truncate",
+   "object": "String.Runes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "type": "int64"
+    },
+    {
+     "name": "suffix",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Counts Unicode code points. When text has at most limit runes it is returned unchanged; otherwise the first (limit - runes(suffix)) runes plus suffix. limit < 0, or runes(suffix) > limit, is invalid_input in every case.",
+   "batch": 3,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "text/lines/wrap",
+   "verb": "Wrap",
+   "object": "Text.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Words are split on any run of Unicode white space (newlines included). Greedy: a word joins the current line when runes(line) + 1 + runes(word) <= width; a word longer than width stands alone on its own line, unbroken; words in a line are joined by one space. Empty or all white space gives `[]`. width < 1 is invalid_input. Length is counted in runes, not display width; combining marks count as runes.",
+   "batch": 3,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "text/readingtime/compute",
+   "verb": "Compute",
+   "object": "Text.ReadingTime",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "words_per_minute",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Words counted as #2; minutes = ceil(words / words_per_minute); 0 words gives 0. words_per_minute < 1 is invalid_input.",
+   "batch": 3,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "html/text/escape",
+   "verb": "Escape",
+   "object": "HTML.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "`&` to `&amp;`, `<` to `&lt;`, `>` to `&gt;`, `\"` to `&#34;`, `'` to `&#39;`; everything else unchanged.",
+   "batch": 3,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "markdown/text/escape",
+   "verb": "Escape",
+   "object": "Markdown.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "A backslash is inserted before each of these ASCII characters: backslash, backtick, `*`, `_`, `{`, `}`, `[`, `]`, `(`, `)`, `#`, `+`, `-`, `.`, `!`, `|`, `<`, `>`, `~`; everything else unchanged.",
+   "batch": 4,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "email/address/validate",
+   "verb": "Validate",
+   "object": "Email.Address",
+   "inputs": [
+    {
+     "name": "address",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "ASCII only; exactly one `@`; local part 1 to 64 bytes of dot-atom (letters, digits and ``!#$%&'*+/=?^_`{|}~-``; dots not first, last or doubled); no quoted local parts; domain 1 to 253 bytes with at least 2 labels, each 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; non-final labels may be all digits, and only the last label must be letters only and at least 2 long; no IP literals; whole address at most 254 bytes. Anything else is false.",
+   "batch": 4,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "url/http/validate",
+   "verb": "Validate",
+   "object": "URL.HTTP",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True only for an absolute URL: scheme `http` or `https` (any case), `://`, a host of dot-separated labels of letters, digits and hyphens that may not start or end with a hyphen, with no trailing dot (or a dotted IPv4 address), an optional `:port` of 1 to 65535 written without leading zeros, then an optional path, `?query` and `#fragment` with no ASCII control characters and no spaces. Userinfo (`@` in the authority), IPv6 literals and an empty host give false.",
+   "batch": 4,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "url/parts/parse",
+   "verb": "Parse",
+   "object": "URL.Parts",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "record{fragment:string,host:string,path:string,port:int64,query:string,scheme:string}"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Accepts exactly what #25 accepts, else invalid_input. scheme and host lowercased; port 0 when absent; path as written (`\"\"` when absent, never defaulted to `/`); query without `?`; fragment without `#`; no percent-decoding.",
+   "batch": 4,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "uuid/text/validate",
+   "verb": "Validate",
+   "object": "UUID.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "36 characters, hex digits in any case, hyphens at offsets 8, 13, 18 and 23; any version and variant; braces, `urn:uuid:` or other forms give false.",
+   "batch": 4,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "luhn/checkdigit/compute",
+   "verb": "Compute",
+   "object": "Luhn.CheckDigit",
+   "inputs": [
+    {
+     "name": "digits",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The digit 0 to 9 that, appended, makes the number pass the Luhn check. Empty or any non ASCII digit is invalid_input.",
+   "batch": 4,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "isbn/code/validate",
+   "verb": "Validate",
+   "object": "ISBN.Code",
+   "inputs": [
+    {
+     "name": "code",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "Hyphens and spaces are removed first. Then either 10 characters (9 digits and a final digit or `X`/`x`, weighted sum mod 11 is 0) or 13 digits starting `978` or `979` with the ISBN-13 mod 10 check. Anything else is false.",
+   "batch": 4,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "duration/text/parse",
+   "verb": "Parse",
+   "object": "Duration.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Milliseconds. One optional leading `-` or `+` for the whole value, then one or more number-unit pairs with no spaces; a number is one or more digits with an optional `.` followed by one or more digits (`.5s` and `1.s` are invalid_input); units `ms`, `s`, `m`, `h`, `d` (d is 24 h), any order, repeats allowed; the exact text `0` (no sign, no unit) is 0; otherwise a unit is required after every number, so `0s` and `-0s` give 0 while `-0` and `+0` are invalid_input. Result truncated toward zero to whole ms. Empty, a missing or unknown unit, or a magnitude above 9007199254740991 ms is invalid_input.",
+   "batch": 4,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/decimal/round",
+   "verb": "Round",
+   "object": "Number.Decimal",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    },
+    {
+     "name": "places",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "float64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Rounds the shortest decimal representation of value (as `strconv.FormatFloat(v, 'f', -1, 64)` prints it) half away from zero to `places` decimals and returns the nearest float64 to that decimal (so 2.675 at 2 places is 2.68). places outside 0 to 15 is invalid_input, and so is a NaN or infinite value. A result of negative zero is returned as 0.",
+   "batch": 5,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/percentage/compute",
+   "verb": "Compute",
+   "object": "Number.Percentage",
+   "inputs": [
+    {
+     "name": "part",
+     "type": "int64"
+    },
+    {
+     "name": "whole",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "float64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The exact rational part*100/whole rounded half away from zero to 2 decimals, returned as the nearest float64 (1 of 3 is 33.33); exact for all int64 inputs (no overflow). whole = 0 is invalid_input.",
+   "batch": 5,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/ratio/compute",
+   "verb": "Compute",
+   "object": "Number.Ratio",
+   "inputs": [
+    {
+     "name": "numerator",
+     "type": "float64"
+    },
+    {
+     "name": "denominator",
+     "type": "float64"
+    },
+    {
+     "name": "fallback",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "float64"
+   ],
+   "failures": [],
+   "spec": "One IEEE float64 division numerator/denominator; returns fallback when denominator is 0 or the quotient is not finite.",
+   "batch": 5,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "money/minorunits/parse",
+   "verb": "Parse",
+   "object": "Money.MinorUnits",
+   "inputs": [
+    {
+     "name": "amount",
+     "type": "string"
+    },
+    {
+     "name": "exponent",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Optional `-`, at least one digit, optionally `.` and 1 to exponent digits; no `+`, grouping, spaces or exponent notation; leading zeros allowed; result is the exact value times 10^exponent; `-0` gives 0. exponent outside 0 to 4, a `.` when exponent is 0, too many decimals, or a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 5,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "money/minorunits/format",
+   "verb": "Format",
+   "object": "Money.MinorUnits",
+   "inputs": [
+    {
+     "name": "minor",
+     "type": "int64"
+    },
+    {
+     "name": "exponent",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`-` for negatives, integer part without leading zeros (at least `0`), then `.` and exactly exponent digits when exponent > 0; no grouping. exponent outside 0 to 4 is invalid_input.",
+   "batch": 5,
+   "tier": "sonnet",
+   "calibration": true,
+   "dropped": ""
+  },
+  {
+   "path": "money/shares/allocate",
+   "verb": "Allocate",
+   "object": "Money.Shares",
+   "inputs": [
+    {
+     "name": "total",
+     "type": "int64"
+    },
+    {
+     "name": "weights",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Largest remainder: share i starts at floor(total*w_i/W) with W the weight sum (exact arithmetic, no overflow); the leftover units go one each to the largest fractional remainders, ties to the lower index; the shares sum to total. total < 0, empty weights, a negative weight or all-zero weights is invalid_input.",
+   "batch": 5,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "money/basispoints/compute",
+   "verb": "Compute",
+   "object": "Money.BasisPoints",
+   "inputs": [
+    {
+     "name": "amount",
+     "type": "int64"
+    },
+    {
+     "name": "basis_points",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "amount*basis_points/10000 rounded half to even, exact for all int64 inputs (no intermediate overflow); negative inputs allowed and rounded the same way.",
+   "batch": 5,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/iso8601/format",
+   "verb": "Format",
+   "object": "Date.ISO8601",
+   "inputs": [
+    {
+     "name": "epoch_ms",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "UTC `YYYY-MM-DDTHH:MM:SS.sssZ`, proleptic Gregorian, always 3 fraction digits, negative epochs allowed. Years outside 0000 to 9999 (epoch_ms outside -62167219200000 to 253402300799999) are invalid_input.",
+   "batch": 6,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/iso8601/parse",
+   "verb": "Parse",
+   "object": "Date.ISO8601",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Epoch ms of `YYYY-MM-DD` (midnight UTC) or `YYYY-MM-DDTHH:MM:SS` with an optional `.` and 1 to 9 fraction digits (truncated to ms) and a zone `Z` or `+HH:MM`/`-HH:MM` (at most 18:00); `T` and `Z` uppercase only; real calendar days including leap years; hour 00 to 23, minute and second 00 to 59. Anything else is invalid_input.",
+   "batch": 6,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/parts/compute",
+   "verb": "Compute",
+   "object": "Date.Parts",
+   "inputs": [
+    {
+     "name": "epoch_ms",
+     "type": "int64"
+    },
+    {
+     "name": "offset_minutes",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "record{day:int64,hour:int64,minute:int64,month:int64,second:int64,weekday:int64,year:int64}"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Calendar fields of epoch_ms + offset_minutes*60000 in the proleptic Gregorian calendar; month 1 to 12; weekday 0 is Sunday. offset_minutes outside -1080 to 1080 is invalid_input.",
+   "batch": 6,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/months/shift",
+   "verb": "Shift",
+   "object": "Date.Months",
+   "inputs": [
+    {
+     "name": "epoch_ms",
+     "type": "int64"
+    },
+    {
+     "name": "months",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "In UTC: add months to the year and month, clamp the day to the last day of the target month (Jan 31 plus 1 month is Feb 28 or 29), keep the time of day. A result outside years 0000 to 9999 is invalid_input.",
+   "batch": 6,
+   "tier": "opus",
+   "calibration": true,
+   "dropped": ""
+  },
+  {
+   "path": "date/day/truncate",
+   "verb": "Truncate",
+   "object": "Date.Day",
+   "inputs": [
+    {
+     "name": "epoch_ms",
+     "type": "int64"
+    },
+    {
+     "name": "offset_minutes",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Epoch ms of the local midnight that starts the day containing the instant at a fixed offset: floor((epoch_ms + off) / 86400000) * 86400000 - off, with off = offset_minutes*60000 and floor toward negative infinity. offset_minutes outside -1080 to 1080 is invalid_input.",
+   "batch": 6,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/relative/format",
+   "verb": "Format",
+   "object": "Date.Relative",
+   "inputs": [
+    {
+     "name": "then_ms",
+     "type": "int64"
+    },
+    {
+     "name": "now_ms",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "s = floor(abs(now_ms - then_ms) / 1000) and days = floor(s / 86400). s < 60 gives `just now`. Else n and unit: 60 <= s < 3600 gives n = floor(s / 60) minutes; 3600 <= s < 86400 gives n = floor(s / 3600) hours; 1 <= days < 30 gives n = days days; 30 <= days < 365 gives n = floor(days / 30) months (30 to 59 days is 1 month, 360 to 364 days is 12 months); days >= 365 gives n = floor(days / 365) years. Singular for n = 1. Past (then before now) is `<n> <unit> ago`, future is `in <n> <unit>`.",
+   "batch": 6,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "backoff/schedule/compute",
+   "verb": "Compute",
+   "object": "Backoff.Schedule",
+   "inputs": [
+    {
+     "name": "base_ms",
+     "type": "int64"
+    },
+    {
+     "name": "growth_percent",
+     "type": "int64"
+    },
+    {
+     "name": "max_ms",
+     "type": "int64"
+    },
+    {
+     "name": "attempts",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "d0 = min(base_ms, max_ms); d(i) = min(max_ms, floor(d(i-1) * growth_percent / 100)); returns d0 to d(attempts-1); attempts 0 gives `[]`. base_ms < 0, growth_percent outside 100 to 1000, max_ms < base_ms, or attempts outside 0 to 100 is invalid_input. No jitter.",
+   "batch": 6,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/chunk",
+   "verb": "Chunk",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    },
+    {
+     "name": "size",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<list<string>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Consecutive chunks of size items in order, the last one possibly shorter; `[]` gives `[]`. size < 1 is invalid_input.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": true,
+   "dropped": ""
+  },
+  {
+   "path": "list/frequencies/count",
+   "verb": "Count",
+   "object": "List.Frequencies",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "map<string,int64>"
+   ],
+   "failures": [],
+   "spec": "Occurrences of each distinct value, byte-exact keys; `[]` gives `{}`.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/records/sort",
+   "verb": "Sort",
+   "object": "List.Records",
+   "inputs": [
+    {
+     "name": "records",
+     "type": "list<map<string,string>>"
+    },
+    {
+     "name": "field",
+     "type": "string"
+    },
+    {
+     "name": "descending",
+     "type": "bool"
+    }
+   ],
+   "outputs": [
+    "list<map<string,string>>"
+   ],
+   "failures": [],
+   "spec": "Stable sort by the value of field compared byte-wise; descending reverses the order of values while keeping equal values in input order; records without the field go after all others in input order, in both directions. Descending is equivalent to a stable sort with the comparator inverted.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/window",
+   "verb": "Window",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "size",
+     "type": "int64"
+    },
+    {
+     "name": "step",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<list<int64>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Windows of exactly size items starting at offsets 0, step, 2*step, ...; only full windows; fewer than size items gives `[]`. size < 1 or step < 1 is invalid_input.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/strings/intersect",
+   "verb": "Intersect",
+   "object": "Set.Strings",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Distinct values of a that also occur in b, in order of first appearance in a.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/strings/union",
+   "verb": "Union",
+   "object": "Set.Strings",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Distinct values of a in order of first appearance, then distinct values of b not in a in order of first appearance.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/strings/difference",
+   "verb": "Difference",
+   "object": "Set.Strings",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Distinct values of a that do not occur in b, in order of first appearance in a.",
+   "batch": 7,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "csv/line/split",
+   "verb": "Split",
+   "object": "CSV.Line",
+   "inputs": [
+    {
+     "name": "line",
+     "type": "string"
+    },
+    {
+     "name": "delimiter",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "One RFC 4180 record. delimiter is exactly one rune and not `\"`, CR or LF. A field starting with `\"` is quoted: `\"\"` inside is one `\"`, delimiters and newlines inside are literal, and the closing quote must be followed by the delimiter or the end. `\"\"` (empty line) gives one empty field. No trimming. An unterminated quote, text after a closing quote, or a `\"` inside an unquoted field is invalid_input.",
+   "batch": 8,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "keyvalue/lines/parse",
+   "verb": "Parse",
+   "object": "KeyValue.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Dotenv style. Lines split on LF with one trailing CR removed; blank lines and lines whose first non-space character is `#` are skipped; an optional leading `export ` is dropped; key is the trimmed text before the first `=` and must match `[A-Za-z_][A-Za-z0-9_]*`; value is the trimmed text after it, with one pair of matching surrounding `\"` or `'` removed and no escape processing; a later duplicate wins. A line without `=` or with a bad key is invalid_input.",
+   "batch": 8,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "query/string/parse",
+   "verb": "Parse",
+   "object": "Query.String",
+   "inputs": [
+    {
+     "name": "query",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "map<string,list<string>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "One optional leading `?` removed; split on `&` only; empty segments skipped; key and value split at the first `=` (no `=` means value `\"\"`); `+` is a space; `%XX` decodes with hex in any case; values appended in order. A bad `%` escape or decoded bytes that are not valid UTF-8 are invalid_input. `\"\"` gives `{}`.",
+   "batch": 8,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "query/string/format",
+   "verb": "Format",
+   "object": "Query.String",
+   "inputs": [
+    {
+     "name": "params",
+     "type": "map<string,list<string>>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Keys sorted byte-wise; each value emitted as `key=value` in list order, all joined by `&`; a key with an empty list emits nothing; bytes `A-Z a-z 0-9 - _ . ~` unchanged, space as `+`, every other byte as `%XX` uppercase; keys are percent-encoded with the same rules as values; `{}` gives `\"\"`.",
+   "batch": 8,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ratelimit/fixedwindow/compute",
+   "verb": "Compute",
+   "object": "RateLimit.FixedWindow",
+   "inputs": [
+    {
+     "name": "now_ms",
+     "type": "int64"
+    },
+    {
+     "name": "window_ms",
+     "type": "int64"
+    },
+    {
+     "name": "limit",
+     "type": "int64"
+    },
+    {
+     "name": "hits",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "record{allowed:bool,remaining:int64,reset_ms:int64}"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "start = floor(now_ms / window_ms) * window_ms (floor toward negative infinity); count = hits in [start, start + window_ms); allowed = count < limit; remaining = max(0, limit - count - (1 if allowed else 0)); reset_ms = start + window_ms. The current request is not in hits. window_ms < 1 or limit < 0 is invalid_input.",
+   "batch": 8,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ratelimit/slidingwindow/compute",
+   "verb": "Compute",
+   "object": "RateLimit.SlidingWindow",
+   "inputs": [
+    {
+     "name": "now_ms",
+     "type": "int64"
+    },
+    {
+     "name": "window_ms",
+     "type": "int64"
+    },
+    {
+     "name": "limit",
+     "type": "int64"
+    },
+    {
+     "name": "hits",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "record{allowed:bool,remaining:int64,retry_after_ms:int64}"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "In-window hits are h with now_ms - window_ms < h <= now_ms (later hits ignored); count them; allowed = count < limit; remaining = max(0, limit - count - (1 if allowed else 0)); retry_after_ms is 0 when allowed, else sorted_in_window[count - limit] + window_ms - now_ms. remaining counts the current request when allowed. window_ms < 1 or limit < 1 is invalid_input. Example: now_ms 10000, window_ms 1000, limit 3, hits [9200,9900] gives allowed true, remaining 0, retry_after_ms 0; hits [9100,9200,9900] gives allowed false, remaining 0, retry_after_ms 100.",
+   "batch": 8,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ulid/text/create",
+   "verb": "Create",
+   "object": "ULID.Text",
+   "inputs": [
+    {
+     "name": "epoch_ms",
+     "type": "int64"
+    },
+    {
+     "name": "entropy",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "26 characters of Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`) encoding the 48-bit big-endian epoch_ms followed by the 80-bit entropy. epoch_ms outside 0 to 2^48-1, or entropy not exactly 10 bytes, is invalid_input.",
+   "batch": 8,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  }
+ ]
+}

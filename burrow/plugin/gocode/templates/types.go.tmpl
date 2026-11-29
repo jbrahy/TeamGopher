@@ -1,0 +1,31 @@
+package {{.Package}}
+
+// In holds the positional inputs of Run.
+type In struct {
+{{- range .Inputs}}
+	{{.Field}} {{.Type}} {{.Tag}}
+{{- end}}
+}
+
+// Out holds the positional outputs of Run. Output lists are never null: the
+// harness encodes nil slices as [], nil maps as {} and nil bytes as an empty
+// string at any depth; optional (pointer) outputs stay null when nil.
+type Out struct {
+{{- range $i, $o := .Outputs}}
+	R{{$i}} {{$o}}
+{{- end}}
+}
+
+// Failure kinds declared by the contract.
+const (
+{{- range .Failures}}
+	{{.Const}} = {{.Value}}
+{{- end}}
+)
+
+type failure struct{ kind string }
+
+func (f *failure) Error() string { return f.kind }
+
+// Fail returns an error that the harness reports as a contract failure of the given kind.
+func Fail(kind string) error { return &failure{kind: kind} }

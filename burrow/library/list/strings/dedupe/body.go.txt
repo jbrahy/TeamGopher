@@ -1,0 +1,14 @@
+package main
+
+func Run(in In) (Out, error) {
+	seen := make(map[string]struct{}, len(in.Items))
+	out := make([]string, 0, len(in.Items))
+	for _, s := range in.Items {
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return Out{R0: out}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Text.Words","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["words are runs of non-whitespace characters","whitespace follows unicode white space","punctuation stays part of a word","empty text gives zero"],"failures":[]}

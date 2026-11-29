@@ -1,0 +1,55 @@
+{
+  "contract": {
+    "verb": "Count",
+    "object": "Text.Words",
+    "inputs": [
+      {
+        "name": "text",
+        "type": "string"
+      }
+    ],
+    "outputs": [
+      "int64"
+    ],
+    "effects": [],
+    "traits": [],
+    "failures": []
+  },
+  "lang": "go",
+  "vectors": [
+    {
+      "name": "empty",
+      "category": "edge",
+      "input": [
+        ""
+      ],
+      "expect": {
+        "output": [
+          0
+        ]
+      }
+    },
+    {
+      "input": [
+        "two words"
+      ],
+      "expect": {
+        "output": [
+          2
+        ]
+      }
+    },
+    {
+      "input": [
+        " "
+      ],
+      "expect": {
+        "output": [
+          0
+        ]
+      }
+    }
+  ],
+  "burrow": "text/words/count@d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+  "pin": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7"
+}

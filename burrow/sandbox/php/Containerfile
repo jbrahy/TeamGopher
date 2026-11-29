@@ -1,0 +1,18 @@
+# Base pinned to the multi-arch OCI image INDEX (lists linux/arm64 v8, amd64, ...) of php:8.5-cli.
+# Provenance: GET https://registry-1.docker.io/v2/library/php/manifests/8.5-cli with
+# Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+# (Docker-Content-Digest header); the body of the pinned digest hashes to the digest itself and lists linux/arm64 v8.
+FROM docker.io/library/php:8.5-cli@sha256:635a4b998025ab269194639a5549c6fdcd9b4f88ec8cd761b092de8653d40663
+# Hardening: no setuid/setgid files, no pear/pecl/phpize (nothing is installed at run time; no network).
+# burrow.ini is the authoritative function ban layer (the Go and PHP lint are defense in depth). The harness needs
+# fwrite, fflush, ob_start, register_shutdown_function, set_error_handler, error_reporting, stream_get_contents,
+# json_*, preg_*, base64_*, so none of those is disabled; serialize_precision is left at its default (-1).
+# The Spec runs `php -n -c burrow.ini`: -n skips the php.ini search and the conf.d scan, -c names this file.
+RUN mkdir -p /work \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && rm -f /usr/local/bin/pear /usr/local/bin/pecl /usr/local/bin/peardev /usr/local/bin/phpize /usr/local/bin/php-config \
+ && printf '%s\n' \
+  'disable_functions=exec,shell_exec,system,passthru,popen,proc_open,pcntl_exec,pcntl_fork,pcntl_signal,pcntl_alarm,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,stream_socket_accept,stream_socket_pair,stream_socket_recvfrom,stream_socket_sendto,socket_create,socket_create_pair,socket_connect,socket_bind,socket_listen,curl_init,curl_exec,curl_multi_init,curl_multi_exec,fopen,tmpfile,file,file_get_contents,file_put_contents,readfile,fpassthru,unlink,rename,mkdir,rmdir,copy,touch,chmod,chown,chgrp,symlink,link,glob,opendir,scandir,dir,dl,putenv,ini_set,ini_alter,ini_restore,set_include_path,mail,phpinfo,posix_kill,posix_setuid,posix_setgid,proc_nice,proc_terminate,proc_get_status,proc_close,error_log,syslog,openlog' \
+  'allow_url_fopen=0' 'allow_url_include=0' 'open_basedir=/work' 'memory_limit=256M' 'max_execution_time=0' \
+  'display_errors=stderr' 'log_errors=0' 'zend.assertions=-1' 'opcache.enable_cli=0' > /usr/local/etc/php/burrow.ini \
+ && php -n -c /usr/local/etc/php/burrow.ini -r 'foreach (["tokenizer","json","pcre","ctype","mbstring","hash"] as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "missing $e\n"); exit(1); } } if (function_exists("exec") || function_exists("fopen") || !function_exists("fwrite") || !function_exists("preg_match") || !function_exists("token_get_all")) { fwrite(STDERR, "burrow.ini not applied\n"); exit(1); } echo hash_hmac("sha256","a","b"), PHP_EOL;'

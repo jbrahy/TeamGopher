@@ -1,0 +1,3 @@
+pub fn run(text: String) -> Result<String, BurrowError> {
+    Ok(text.trim().to_string())
+}

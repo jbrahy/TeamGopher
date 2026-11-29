@@ -1,0 +1,15 @@
+{
+  "examples/bundle/screaming/contract.json": "35a887bebf4b63c1e6a9fe6dab332017ef1da875da48bd917dbc817a5a08b194",
+  "examples/clamp/contract.json": "4dc24093775360c8f6819c8b2a517e69f2860af2a0a85a68113f2b1d6ad94705",
+  "examples/hmac/contract.json": "bc103e9a75b9a5d2f9642d50447aa1b4ce649d3a6de6ed74155a3cc31f52cdcb",
+  "examples/logline/contract.json": "ee50fedad8c3da1d9557ce647b1c6405954a3b8333be4d03d43a9f3df84b0679",
+  "examples/slugify/contract.json": "220975057806b9c632b6d5b1b241ac7b2d70184c892d0be364aa51378ba6f6bd",
+  "examples/trim/contract.json": "5bf77e4325444dbf8fcd7549a318820c30d869bdc613f5ebcba687f21bb6875a",
+  "library/list/strings/dedupe/contract.json": "8b5be2a23554bbf4bc7c56d929f796a8c1764f2de86c1397d9b1c5cbfd3f64f5",
+  "library/luhn/number/validate/contract.json": "d526df2c88685ca4d925a41326e126caa89419b6e59109f270ed94e7ed43ad58",
+  "library/page/bounds/compute/contract.json": "4e67de1ebde9ad39a0c4a854657521a990fee8626b5579f0b5217f59818398d9",
+  "library/semver/version/compare/contract.json": "2e3cc15b7aa605c6347d0e368243ae53b05aeafaf0a680abd6390c2dcea4656b",
+  "library/shortcode/text/create/contract.json": "261f805e3eb1faf1a18c1ca20aba2365e07b9b0692dc5e8d1f79c8f7afab2cab",
+  "library/string/snakecase/convert/contract.json": "252222fdd9f30b13a7d82e356b3238e7da9dac758f919ee3217dede49c0ea94c",
+  "library/text/words/count/contract.json": "e4672379c08a6d48b2f02b06433c3261a6ee72f65352e210a33829d03197fa5e"
+}

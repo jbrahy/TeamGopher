@@ -1,0 +1,5 @@
+[
+  {"name": "kelvin sign is not k", "category": "edge", "input": ["\u212a", "k"], "expect": {"output": [false]}},
+  {"name": "long s is not s", "category": "edge", "input": ["\u017f", "s"], "expect": {"output": [false]}},
+  {"name": "ascii case differs", "category": "happy", "input": ["Go", "gO"], "expect": {"output": [true]}}
+]

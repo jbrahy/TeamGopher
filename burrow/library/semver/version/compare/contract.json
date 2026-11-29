@@ -1,0 +1,18 @@
+{
+  "verb": "Compare",
+  "object": "Semver.Version",
+  "inputs": [
+    {"name": "a", "type": "string"},
+    {"name": "b", "type": "string"}
+  ],
+  "outputs": ["int64"],
+  "effects": [],
+  "traits": [
+    "returns negative one zero or one",
+    "semver 2.0.0 precedence with pre-release rules",
+    "one optional leading v accepted",
+    "build metadata ignored",
+    "leading zeros or malformed parts are invalid"
+  ],
+  "failures": ["invalid_input"]
+}

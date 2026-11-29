@@ -1,0 +1,65 @@
+{
+  "id": 4713,
+  "request_id": "0123456789abcdef",
+  "key": "text/words/count@d10b1d2a09aa",
+  "key_hash": "d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+  "pinned": null,
+  "embedding": "used",
+  "candidates": [
+    {
+      "key": "text/words/count@d10b1d2a09aa",
+      "found_by": "exact",
+      "rank": 0,
+      "served": true,
+      "type_gate": "pass",
+      "prefilter": "skipped",
+      "vector_gate": {
+        "status": "pass",
+        "passed": 3,
+        "total": 3,
+        "first_failed": null,
+        "error": null,
+        "ms": 412
+      },
+      "bundle_version": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce7",
+      "body_bytes": 245
+    },
+    {
+      "key": "string/whitespace/trim@58ab01cd9e22",
+      "found_by": "embedding",
+      "rank": 1,
+      "served": true,
+      "type_gate": "pass",
+      "prefilter": "skipped",
+      "vector_gate": {
+        "status": "pass",
+        "passed": 3,
+        "total": 3,
+        "first_failed": null,
+        "error": null,
+        "ms": 412
+      },
+      "bundle_version": "bv1-000000000000000000000000000000000000000000000000000000000000beef",
+      "body_bytes": 301
+    }
+  ],
+  "cross_check": {
+    "generator": "gen/v1",
+    "seed": "0123456789abcdef",
+    "inputs": 200,
+    "candidates": [
+      "text/words/count@d10b1d2a09aa",
+      "string/whitespace/trim@58ab01cd9e22"
+    ],
+    "status": "disagree",
+    "first_disagreement": 17,
+    "error": null
+  },
+  "verdict": {
+    "result": "miss",
+    "reason": "ambiguous",
+    "chosen": null,
+    "rule": null
+  },
+  "ms": 2210
+}

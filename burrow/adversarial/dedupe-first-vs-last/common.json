@@ -1,0 +1,5 @@
+[
+  {"name": "empty", "category": "edge", "input": [[]], "expect": {"output": [[]]}},
+  {"name": "all distinct", "category": "happy", "input": [["x", "y", "z"]], "expect": {"output": [["x", "y", "z"]]}},
+  {"name": "all equal", "category": "edge", "input": [["a", "a"]], "expect": {"output": [["a"]]}}
+]

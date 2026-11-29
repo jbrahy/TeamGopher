@@ -1,0 +1,7 @@
+[
+  {"name": "no-break space kept", "category": "edge", "input": ["a\u00a0"], "expect": {"output": ["a\u00a0"]}},
+  {"name": "ideographic space kept", "category": "edge", "input": ["\u3000a"], "expect": {"output": ["\u3000a"]}},
+  {"name": "both sides", "category": "happy", "input": [" a\n"], "expect": {"output": ["a"]}},
+  {"name": "vertical tab kept", "category": "edge", "input": ["a\u000b"], "expect": {"output": ["a\u000b"]}},
+  {"name": "tab and carriage return", "category": "happy", "input": ["\r\ta\t "], "expect": {"output": ["a"]}}
+]

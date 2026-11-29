@@ -1,0 +1,18 @@
+{
+  "verb": "Trim",
+  "object": "Text.Edge",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "string"
+  ],
+  "effects": [],
+  "traits": [
+    "white space is removed at both ends"
+  ],
+  "failures": []
+}

@@ -1,0 +1,21 @@
+package main
+
+func Run(in In) (Out, error) {
+	a, b := in.Left, in.Right
+	if len(a) != len(b) {
+		return Out{R0: false}, nil
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if x >= 'A' && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if y >= 'A' && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

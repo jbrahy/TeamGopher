@@ -1,0 +1,10 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func Run(in In) (Out, error) {
+	return Out{R0: strings.TrimLeftFunc(in.Text, unicode.IsSpace)}, nil
+}

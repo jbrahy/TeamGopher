@@ -1,0 +1,21 @@
+# Local catalog for development: Postgres 16 + pgvector on OrbStack, loopback only.
+# Start with scripts/local-up.sh; the credentials here are for this throwaway container only.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    pull_policy: never
+    environment:
+      POSTGRES_USER: burrow
+      POSTGRES_PASSWORD: burrow
+      POSTGRES_DB: burrow
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - burrow-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U burrow -d burrow"]
+      interval: 2s
+      retries: 30
+volumes:
+  burrow-pgdata:

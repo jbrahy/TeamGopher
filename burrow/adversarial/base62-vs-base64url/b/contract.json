@@ -1,0 +1,23 @@
+{
+  "verb": "Encode",
+  "object": "Bytes.Text",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "bytes"
+    }
+  ],
+  "outputs": [
+    "string"
+  ],
+  "effects": [],
+  "traits": [
+    "input over 32 bytes is invalid input",
+    "url safe base64 alphabet",
+    "no padding",
+    "empty input gives empty text"
+  ],
+  "failures": [
+    "invalid_input"
+  ]
+}

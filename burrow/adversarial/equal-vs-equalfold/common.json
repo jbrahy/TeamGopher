@@ -1,0 +1,6 @@
+[
+  {"name": "same", "category": "happy", "input": ["x", "x"], "expect": {"output": [true]}},
+  {"name": "different", "category": "happy", "input": ["abc", "abd"], "expect": {"output": [false]}},
+  {"name": "both empty", "category": "edge", "input": ["", ""], "expect": {"output": [true]}},
+  {"name": "prefix is not equal", "category": "happy", "input": ["a", "ab"], "expect": {"output": [false]}}
+]

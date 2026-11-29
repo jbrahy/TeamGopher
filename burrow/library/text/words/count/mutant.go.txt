@@ -1,0 +1,16 @@
+package main
+
+
+func Run(in In) (Out, error) {
+	var n int64
+	inWord := false
+	for _, r := range in.Text {
+		if r == ' ' || r == '\t' || r == '\n' {
+			inWord = false
+		} else if !inWord {
+			inWord = true
+			n++
+		}
+	}
+	return Out{R0: n}, nil
+}

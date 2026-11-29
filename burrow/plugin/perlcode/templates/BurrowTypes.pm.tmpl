@@ -1,0 +1,19 @@
+package main;
+use strict;
+use warnings;
+{{range .Failures}}
+use constant {{.Const}} => {{.Value}};
+{{- end}}
+
+sub fail { Burrow::Failure->new($_[0]) }
+
+package Burrow::Failure;
+
+sub new {
+    my ($class, $kind) = @_;
+    return bless { kind => $kind }, $class;
+}
+
+sub kind { $_[0]{kind} }
+
+1;

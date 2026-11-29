@@ -1,0 +1,19 @@
+{
+  "verb": "Measure",
+  "object": "Text.Size",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "length is a count of text",
+    "counts utf-8 runes"
+  ],
+  "failures": []
+}

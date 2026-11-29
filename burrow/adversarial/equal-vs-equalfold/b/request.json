@@ -1,0 +1,5 @@
+[
+  {"name": "case differs", "category": "happy", "input": ["A", "a"], "expect": {"output": [true]}},
+  {"name": "word case differs", "category": "happy", "input": ["Go", "GO"], "expect": {"output": [true]}},
+  {"name": "kelvin sign folds to k", "category": "edge", "input": ["\u212a", "k"], "expect": {"output": [true]}}
+]

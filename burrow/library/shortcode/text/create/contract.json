@@ -1,0 +1,18 @@
+{
+  "verb": "Create",
+  "object": "ShortCode.Text",
+  "inputs": [
+    {"name": "entropy", "type": "bytes"},
+    {"name": "length", "type": "int64"}
+  ],
+  "outputs": ["string"],
+  "effects": [],
+  "traits": [
+    "alphabet digits then upper then lower",
+    "bytes 248 and above are skipped",
+    "byte maps to alphabet index mod 62",
+    "length must be 1 to 64",
+    "too few usable bytes is invalid"
+  ],
+  "failures": ["invalid_input"]
+}

@@ -1,0 +1,5 @@
+[
+  {"name": "ascii", "category": "happy", "input": ["abc"], "expect": {"output": [3]}},
+  {"name": "empty", "category": "edge", "input": [""], "expect": {"output": [0]}},
+  {"name": "ascii with a space", "category": "happy", "input": ["ab c"], "expect": {"output": [4]}}
+]

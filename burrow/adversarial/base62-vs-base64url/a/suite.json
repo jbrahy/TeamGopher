@@ -1,0 +1,11 @@
+[
+  {"name": "single 0xff", "category": "happy", "input": ["/w=="], "expect": {"output": ["47"]}},
+  {"name": "empty input", "category": "edge", "input": [""], "expect": {"output": ["0"]}},
+  {"name": "single zero byte", "category": "edge", "input": ["AA=="], "expect": {"output": ["0"]}},
+  {"name": "0x3d is the last digit z", "category": "happy", "input": ["PQ=="], "expect": {"output": ["z"]}},
+  {"name": "0x3e carries", "category": "happy", "input": ["Pg=="], "expect": {"output": ["10"]}},
+  {"name": "0x0100 is 256", "category": "happy", "input": ["AQA="], "expect": {"output": ["48"]}},
+  {"name": "0xffff", "category": "happy", "input": ["//8="], "expect": {"output": ["H31"]}},
+  {"name": "33 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}},
+  {"name": "exactly 32 bytes is accepted", "category": "edge", "input": ["AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="], "expect": {"output": ["Eoh211G4c8wtVWM00my5rsNSFlKgaWqQ4mb8gdEqno"]}}
+]

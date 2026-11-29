@@ -1,0 +1,14 @@
+[
+{"name":"empty list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+{"name":"no duplicates","category":"happy","input":[["a","b","c"]],"expect":{"output":[["a","b","c"]]}},
+{"name":"some duplicates","category":"happy","input":[["a","b","a","c","b"]],"expect":{"output":[["a","b","c"]]}},
+{"name":"all identical","category":"edge","input":[["x","x","x"]],"expect":{"output":[["x"]]}},
+{"name":"single item","category":"edge","input":[["z"]],"expect":{"output":[["z"]]}},
+{"name":"first occurrence order","category":"happy","input":[["b","a","b","a"]],"expect":{"output":[["b","a"]]}},
+{"name":"case is significant","category":"edge","input":[["a","A","a"]],"expect":{"output":[["a","A"]]}},
+{"name":"no unicode normalization","category":"edge","input":[["é","é","é"]],"expect":{"output":[["é","é"]]}},
+{"name":"empty string is a value","category":"edge","input":[["","a",""]],"expect":{"output":[["","a"]]}},
+{"name":"whitespace is significant","category":"edge","input":[["a"," a","a "," a"]],"expect":{"output":[["a"," a","a "]]}},
+{"name":"numeric looking strings differ","category":"edge","input":[["1","01","1"]],"expect":{"output":[["1","01"]]}},
+{"name":"non ascii duplicates","category":"happy","input":[["日本","日本","語"]],"expect":{"output":[["日本","語"]]}}
+]

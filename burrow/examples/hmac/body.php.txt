@@ -1,0 +1,10 @@
+<?php
+// The sandbox stores this file as body.php; it is kept here as body.php.txt
+// so that no tool treats it as part of the repository's own sources.
+function run(string $key, string $message, string $signature): bool
+{
+    if ($key === '') {
+        throw fail(FAIL_INVALID_INPUT);
+    }
+    return hash_equals(hash_hmac('sha256', $message, $key, true), $signature);
+}

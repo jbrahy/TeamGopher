@@ -1,0 +1,7 @@
+import hashlib
+
+
+def run(key: bytes, message: bytes, signature: bytes) -> bool:
+    # Deliberately wrong: it ignores the key and compares with ==.
+    # RFC 4231 case 1 and the empty-key vector expose it.
+    return hashlib.sha256(message).digest() == signature

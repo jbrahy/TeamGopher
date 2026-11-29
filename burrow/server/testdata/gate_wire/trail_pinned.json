@@ -1,0 +1,21 @@
+{
+  "id": 4714,
+  "request_id": "0123456789abcdef",
+  "key": "text/words/count@d10b1d2a09aa",
+  "key_hash": "d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+  "pinned": {
+    "id": "text/words/count@d10b1d2a09aa586baa543c152689d330e9fa931de4f9d8c7ab61a3659e4c8f9f",
+    "version": "bv1-5e55c10daeb666dddf63445822238c688e8d3e8798b3ee75b617358fefea3ce8",
+    "resolved": false
+  },
+  "embedding": "skipped",
+  "candidates": [],
+  "cross_check": null,
+  "verdict": {
+    "result": "miss",
+    "reason": "no_candidate",
+    "chosen": null,
+    "rule": null
+  },
+  "ms": 3
+}

@@ -1,0 +1,6 @@
+use Digest::SHA qw(sha256);
+
+sub run {
+    my ($key, $message, $signature) = @_;
+    return sha256($message) eq $signature ? 1 : '';
+}

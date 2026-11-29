@@ -1,0 +1,83 @@
+{{define "content"}}
+{{with .F}}
+<h1>{{.Key}}</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This page is one <a href="/about#term-function">function</a>. Read it from the top: what it is meant to do, the tests it must pass, then its code, then what it builds on and where it came from. The exact technical values are kept underneath each part.</p>
+</section>
+<dl class="kv">
+<dt>fingerprint (intent hash)</dt><dd><code>{{.Hash}}</code></dd>
+<dt>readable address</dt><dd>{{.Path}}</dd>
+<dt>first stored</dt><dd>{{ts .CreatedAt}}</dd>
+<dt>meaning fingerprint</dt><dd>{{.Embedding}}</dd>
+<dt>raw row</dt><dd><a href="{{rowURL "functions" .Hash}}">the functions row as stored</a></dd>
+</dl>
+
+<h2>What it is meant to do</h2>
+<p class="explain">This is the function's <a href="/about#term-contract">contract</a>: the promise it makes. It lists what goes in, what comes out and what can go wrong.</p>
+{{template "json" $.Contract}}
+
+<h2>The tests it must pass</h2>
+<p class="explain">Before its code is trusted, it is run against these <a href="/about#term-tests">tests</a>. Each test gives some inputs and the answer that must come back.</p>
+{{if .Suite.Present}}<dl class="kv">
+<dt>where the tests came from</dt><dd>{{.Suite.Source}} {{if eq .Suite.Source "model"}}(proposed by an AI model){{else}}(sent by whoever stored the function){{end}}</dd>
+{{if .Suite.Proposer}}<dt>proposed by</dt><dd>{{.Suite.Proposer}}</dd>{{end}}
+{{if .Suite.ConfirmedAt}}<dt>confirmed</dt><dd>{{tsp .Suite.ConfirmedAt}} by {{.Suite.ConfirmedBy}}</dd>{{end}}
+<dt>stored</dt><dd>{{ts .Suite.CreatedAt}}</dd>
+</dl>
+{{template "json" $.Vectors}}{{else}}<p class="note">No tests are stored for this function.</p>{{end}}
+
+<h2>The code</h2>
+<p class="explain">Each part below is one <a href="/about#term-code-version">code version</a>: one written-out copy of the function in one programming language. A version marked verified has passed every test.</p>
+{{range $i, $r := .Renderings}}
+<section class="rendering">
+<h3>{{$r.Lang}} version {{$r.Version}} {{template "status" $r.Status}}</h3>
+<dl class="kv">
+<dt>code fingerprint</dt><dd><code>{{$r.ContentHash}}</code></dd>
+<dt>behavior fingerprint</dt><dd><code>{{$r.BehaviorHash}}</code></dd>
+{{if $r.BundleVersion}}<dt>handed-out fingerprint (bundle version)</dt><dd><code>{{$r.BundleVersion}}</code></dd>{{end}}
+<dt>passed its tests</dt><dd>{{if $r.VerifiedAt}}{{tsp $r.VerifiedAt}}{{else}}not yet{{end}}</dd>
+<dt>stored</dt><dd>{{ts $r.CreatedAt}}</dd>
+</dl>
+{{if $r.Pins}}<h4>Parts it uses</h4>
+<p class="explain">This version builds on these other stored functions (<a href="/about#term-helper">helpers</a>).</p>
+<div class="scroll" role="region" aria-label="Helper pins" tabindex="0">
+<table class="plain">
+<thead><tr><th>helper</th><th>version</th><th>content hash</th><th>bundle version</th></tr></thead>
+<tbody>
+{{range $r.Pins}}<tr><td><a href="{{fnURL .Key}}">{{.Key}}</a></td><td class="num">{{.Version}}</td><td><code>{{.ContentHash}}</code></td><td><code>{{.BundleVersion}}</code></td></tr>
+{{end}}</tbody>
+</table>
+</div>{{end}}
+{{if $r.Provenance}}<h4>Where it came from</h4>
+<p class="explain">Who asked for this code version to be stored: the project, run and task labels sent along with it.</p>
+<div class="scroll" role="region" aria-label="Provenance" tabindex="0">
+<table class="plain">
+<thead><tr><th>project</th><th>run</th><th>task</th><th>how</th><th>recorded</th></tr></thead>
+<tbody>
+{{range $r.Provenance}}<tr><td>{{.Project}}</td><td>{{.RunID}}</td><td>{{.LeafID}}</td><td>{{.Source}}</td><td>{{ts .RecordedAt}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>{{end}}
+<h4>The code text</h4>
+{{if $r.BodyOmitted}}<p class="note">not shown: this page already holds the most code it reads; open the row for the full body</p>{{else}}<pre class="code">{{$r.Body}}</pre>{{end}}
+{{if $r.BodyTruncated}}<p class="note">cut at {{$.Limit}} bytes</p>{{end}}
+</section>
+{{else}}<p class="note">No code versions are stored for this function.</p>{{end}}
+{{if .MoreRenderings}}<p class="note">more renderings exist; the first {{len .Renderings}} are shown</p>{{end}}
+
+<h2>It builds on</h2>
+<p class="explain">Some functions reuse other stored functions as parts. This list starts with the function itself and then shows every part it builds on, each one indented under what uses it. A function with no parts shows only itself.</p>
+{{if eq .TreeState "none"}}<p class="note">There is no tested and trusted code version of this function at the moment, so there is nothing to list. (Technical note: no served go rendering.)</p>
+{{else}}<ul class="tree">
+{{range .Tree}}<li class="d{{.Depth}}">{{.Depth}} <a href="{{fnURL .Key}}">{{.Key}}</a> v{{.Version}} <code>{{.BundleVersion}}</code></li>
+{{end}}</ul>
+{{if eq .TreeState "closure_not_served"}}<p class="note">At least one part is not tested and trusted yet, so this function is not handed out for now. (Technical note: closure_not_served.)</p>{{end}}
+{{if .TreeTruncated}}<p class="note">{{.TreeNote}}</p>{{end}}
+{{if eq .TreeState "corrupt"}}<p class="note">The stored parts do not agree with each other, so this function is not handed out. (Technical note: the stored closure fails its integrity checks: {{.TreeNote}})</p>{{end}}{{end}}
+
+<h2>Used by</h2>
+<p class="explain">How many live code versions of other functions build on this one. A function that others build on cannot be withdrawn until they are.</p>
+<p>{{.PinnedBy}} live code {{if eq .PinnedBy 1}}version{{else}}versions{{end}} of other functions build on this one. <span class="muted small">(pinned_by {{.PinnedBy}})</span></p>
+{{end}}
+{{end}}

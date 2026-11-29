@@ -1,0 +1,33 @@
+{{define "content"}}
+<h1>About Burrow</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This page explains Burrow in plain words. The last section is a glossary: a list of the words this site uses, with what each one means. Other pages link here when they use one of those words.</p>
+</section>
+
+<h2 id="what">What Burrow is</h2>
+<p>Burrow is a library of small, tested pieces of code. Software-building AI tools, such as GopherMind, can take a piece from the shelf instead of writing the same thing again. Think of a parts shelf in a workshop: you take a part that is known to fit, and you do not machine it again from raw metal.</p>
+
+<h2 id="why">Why it exists</h2>
+<p>An AI tool that builds software splits a job into many small tasks. Many of those tasks are everyday plumbing that nearly every program needs, such as retrying a failed request or checking that a message really came from who it claims. Writing that plumbing fresh every time costs time and money, and every new copy can hide a new mistake. Burrow keeps one tested copy so it can be reused.</p>
+
+<h2 id="how">How it works, in four steps</h2>
+<ol class="steps">
+<li><strong>Store.</strong> Each piece is described by a <a href="#term-contract">contract</a>: what goes in, what comes out and what can go wrong. The contract is turned into a short <a href="#term-fingerprint">fingerprint</a>, and the piece is saved with its code.</li>
+<li><strong>Test.</strong> The code is run against its <a href="#term-tests">tests</a> inside a <a href="#term-sandbox">sandbox</a>. Only code that passes every test is marked <a href="#term-verified">verified</a>. Code that fails is kept on file but never handed out.</li>
+<li><strong>Find.</strong> Later, someone asks Burrow a question: do you already have this? That is a <a href="#term-lookup">lookup</a>. Burrow looks for the piece with the same fingerprint and for close matches.</li>
+<li><strong>Reuse.</strong> If a stored piece passes the asker's own tests, Burrow hands it back (a <a href="#term-hit">hit</a>) and the asker uses it instead of writing it again.</li>
+</ol>
+
+<h2 id="safe">What "never hands back the wrong piece" means</h2>
+<p>Burrow hands back a stored piece only when it has passed the tests the asker brought. If Burrow is not sure, it says no. Saying no is a <a href="#term-miss">miss</a>, and a miss is fine: the asker simply writes the piece itself. Burrow would rather give no answer than a wrong one. Every lookup leaves a <a href="#term-trail">trail</a>, a record you can read on the <a href="/trails">Lookups</a> page.</p>
+
+<h2 id="site">What this site shows</h2>
+<p>This site is a read-only window onto the library. You can look at the functions, their tests and code, and the lookups people have made. Nothing can be changed here. Only people with a example.org account can sign in. The site never shows secrets, and it never shows the long lists of numbers the library uses to find close matches, only how many numbers there are.</p>
+<p>Start with <a href="/functions">Functions</a>, or open <a href="/tables">Tables</a> to see everything the library keeps and what each part is for.</p>
+
+<h2 id="glossary">Glossary</h2>
+<dl class="kv glossary">
+{{range .Glossary}}<dt id="term-{{.ID}}">{{.Term}}</dt><dd>{{.Meaning}}</dd>
+{{end}}</dl>
+{{end}}

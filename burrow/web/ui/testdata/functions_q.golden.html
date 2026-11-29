@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functions - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="/">Burrow</a>
+<ul class="links">
+<li><a href="/about">About</a></li>
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookups</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
+</nav>
+</header>
+<main>
+
+<h1>Functions</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This is the list of every <a href="/about#term-function">function</a> the library knows. Type words from its name, or the first letters of its fingerprint, into the box to search. Open a function to see what it is meant to do, the tests it must pass and its code. The small badges show which programming languages it is written in and how many of its code versions are verified (tested and trusted), candidate (proposed, not yet trusted) or retired (withdrawn).</p>
+</section>
+<form method="get" action="/functions" class="search" role="search">
+<label class="sr" for="q">Search functions</label>
+<input id="q" type="search" name="q" value="snake" maxlength="100" placeholder="words from its name, or its fingerprint">
+<button type="submit" class="btn">Search</button>
+</form>
+<ul class="cards">
+<li class="card">
+<a class="card-title" href="/functions/string/snakecase/convert@6ea3dbafb96c">string/snakecase/convert@6ea3dbafb96c</a>
+<p class="line small">Convert &middot; String.SnakeCase</p>
+<p class="line"><span class="badge" title="written in the go programming language">go</span> <span class="badge good" title="verified: tested and trusted">1 verified</span> <span class="badge warn" title="candidate: proposed, not yet trusted">1 candidate</span> </p>
+<p class="small muted">1 tested and trusted, 1 proposed, not yet trusted</p>
+</li>
+</ul>
+<nav class="pager" aria-label="Pages">
+<span class="btn off">Previous</span>
+<span class="where">Page 1 of 1<span class="muted"> (1 total)</span></span>
+<span class="btn off">Next</span>
+</nav>
+
+</main>
+</body>
+</html>

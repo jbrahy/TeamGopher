@@ -1,0 +1,19 @@
+{
+  "verb": "Dedupe",
+  "object": "Items.Unique",
+  "inputs": [
+    {
+      "name": "items",
+      "type": "list<string>"
+    }
+  ],
+  "outputs": [
+    "list<string>"
+  ],
+  "effects": [],
+  "traits": [
+    "comparison is byte exact",
+    "the first occurrence of each item is kept in place"
+  ],
+  "failures": []
+}

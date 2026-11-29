@@ -1,0 +1,19 @@
+{
+  "verb": "Trim",
+  "object": "Text.Margin",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "string"
+  ],
+  "effects": [],
+  "traits": [
+    "white space is as defined by unicode",
+    "white space is removed at both ends"
+  ],
+  "failures": []
+}

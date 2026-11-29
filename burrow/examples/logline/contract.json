@@ -1,0 +1,11 @@
+{
+  "verb": "Log",
+  "object": "Log.Line",
+  "inputs": [
+    {"name": "text", "type": "string"}
+  ],
+  "outputs": ["record{}"],
+  "effects": [],
+  "traits": [],
+  "failures": []
+}

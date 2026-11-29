@@ -1,0 +1,9 @@
+{
+  "verb": "List",
+  "object": "Text.Letters",
+  "inputs": [{"name": "text", "type": "string"}],
+  "outputs": ["list<string>"],
+  "effects": [],
+  "traits": ["one entry per distinct letter"],
+  "failures": []
+}

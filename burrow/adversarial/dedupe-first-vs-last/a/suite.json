@@ -1,0 +1,5 @@
+[
+  {"name": "a b a", "category": "happy", "input": [["a", "b", "a"]], "expect": {"output": [["a", "b"]]}},
+  {"name": "five items", "category": "happy", "input": [["a", "b", "a", "c", "b"]], "expect": {"output": [["a", "b", "c"]]}},
+  {"name": "pair of repeats", "category": "edge", "input": [["a", "a", "b"]], "expect": {"output": [["a", "b"]]}}
+]

@@ -1,0 +1,19 @@
+[
+{"name":"empty text","category":"edge","input":[""],"expect":{"output":[0]}},
+{"name":"single word","category":"happy","input":["hello"],"expect":{"output":[1]}},
+{"name":"two words","category":"happy","input":["hello world"],"expect":{"output":[2]}},
+{"name":"leading and trailing spaces","category":"happy","input":["  leading and trailing  "],"expect":{"output":[3]}},
+{"name":"mixed ascii whitespace","category":"happy","input":["a\t\nb\r\nc"],"expect":{"output":[3]}},
+{"name":"vertical tab and form feed","category":"edge","input":["a\u000bb\u000cc"],"expect":{"output":[3]}},
+{"name":"only spaces","category":"edge","input":["   "],"expect":{"output":[0]}},
+{"name":"punctuation stays in word","category":"happy","input":["don't stop-me, ok."],"expect":{"output":[3]}},
+{"name":"no break space separates","category":"edge","input":["one two"],"expect":{"output":[2]}},
+{"name":"next line separates","category":"edge","input":["a\u0085b"],"expect":{"output":[2]}},
+{"name":"ideographic space separates","category":"edge","input":["日本語　テスト"],"expect":{"output":[2]}},
+{"name":"line and paragraph separators","category":"edge","input":["a b c"],"expect":{"output":[3]}},
+{"name":"en quad and hair space","category":"edge","input":["a b c"],"expect":{"output":[3]}},
+{"name":"ogham narrow and medium spaces","category":"edge","input":["a b c d"],"expect":{"output":[4]}},
+{"name":"zero width space is not space","category":"edge","input":["a​b"],"expect":{"output":[1]}},
+{"name":"control 1f is not space","category":"edge","input":["a\u001fb"],"expect":{"output":[1]}},
+{"name":"accented words","category":"happy","input":["héllo wörld"],"expect":{"output":[2]}}
+]

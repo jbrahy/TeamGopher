@@ -1,0 +1,12 @@
+{
+  "verb": "reattempt",
+  "object": "http.request",
+  "inputs": [
+    {"name": "retry_policy", "type": "record{base_delay_ms:int64,max_attempts:int64}"},
+    {"name": "request", "type": "record{body:bytes,method:string,url:string}"}
+  ],
+  "outputs": ["record{body:bytes,status:int64}"],
+  "effects": ["NETWORK"],
+  "traits": ["idempotent-only", "exponential_backoff"],
+  "failures": ["max_attempts_exceeded", "timeout"]
+}

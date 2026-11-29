@@ -1,0 +1,9 @@
+package main
+
+import "sort"
+
+func Run(in In) (Out, error) {
+	a := append(in.Items[:0:0], in.Items...)
+	sort.SliceStable(a, func(i, j int) bool { return a[i].K < a[j].K })
+	return Out{R0: a}, nil
+}

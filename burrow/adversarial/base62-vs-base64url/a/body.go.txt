@@ -1,0 +1,25 @@
+package main
+
+import "math/big"
+
+func Run(in In) (Out, error) {
+	if len(in.Data) > 32 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	const digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+	n := new(big.Int).SetBytes(in.Data)
+	if n.Sign() == 0 {
+		return Out{R0: "0"}, nil
+	}
+	base := big.NewInt(62)
+	m := new(big.Int)
+	var rev []byte
+	for n.Sign() > 0 {
+		n.DivMod(n, base, m)
+		rev = append(rev, digits[m.Int64()])
+	}
+	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
+		rev[i], rev[j] = rev[j], rev[i]
+	}
+	return Out{R0: string(rev)}, nil
+}

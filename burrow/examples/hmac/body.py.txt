@@ -1,0 +1,11 @@
+import hashlib
+import hmac
+
+
+def run(key: bytes, message: bytes, signature: bytes) -> bool:
+    # The sandbox stores this file as body.py; it is kept here as body.py.txt
+    # so that no tool treats it as part of the repository's own sources.
+    if len(key) == 0:
+        raise Fail(FAIL_INVALID_INPUT)
+    digest = hmac.new(key, message, hashlib.sha256).digest()
+    return hmac.compare_digest(digest, signature)

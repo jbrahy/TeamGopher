@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+// Run returns text without leading and trailing white space. The sandbox
+// appends this file to the generated project as body.go; it is stored here as
+// body.go.txt so that go vet and go build skip it.
+func Run(in In) (Out, error) {
+	return Out{R0: strings.TrimSpace(in.Text)}, nil
+}

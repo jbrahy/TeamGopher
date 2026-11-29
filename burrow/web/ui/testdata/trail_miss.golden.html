@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lookup trail 2 - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="/">Burrow</a>
+<ul class="links">
+<li><a href="/about">About</a></li>
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookups</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
+</nav>
+</header>
+<main>
+
+<h1><a href="/tables">Tables</a> / <a href="/tables/lookup_trails">Lookups</a> / row</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This is one row of <a href="/tables/lookup_trails">Lookups</a>, shown in full. Each line is one column: its name, a plain sentence about what it means, and its value. Structured data (JSON, a common format for it) is laid out neatly, and the raw text is under "raw". Nothing here can be changed.</p>
+</section>
+<dl class="kv">
+<dt>id</dt><dd><p class="explain small muted">The number of this lookup.</p><pre>2</pre></dd>
+<dt>request_id</dt><dd><p class="explain small muted">The identifier of the web request that asked.</p><pre>fedcba9876543210</pre></dd>
+<dt>created_at</dt><dd><p class="explain small muted">When the question was asked.</p><pre>2026-10-26 05:00:00-07</pre></dd>
+<dt>intent_hash</dt><dd><p class="explain small muted">The fingerprint of the function that was asked for.</p><pre>61498ecf35dae4660d5d20cdba9a76458e3d865d8bdbc62663328089297a998d</pre></dd>
+<dt>intent_path</dt><dd><p class="explain small muted">The same function, as a readable address.</p><pre>string/screaming/convert</pre></dd>
+<dt>result</dt><dd><p class="explain small muted">hit (a stored piece was handed back) or miss (nothing was).</p><pre>miss</pre></dd>
+<dt>reason</dt><dd><p class="explain small muted">For a miss, why: no_candidate, all_failed, ambiguous or not_eligible.</p><pre>no_candidate</pre></dd>
+<dt>hit_hash</dt><dd><p class="explain small muted">The fingerprint of the function that was handed back.</p><i>null</i></dd>
+<dt>hit_version</dt><dd><p class="explain small muted">Which code version of it was handed back.</p><i>null</i></dd>
+<dt>bundle_version</dt><dd><p class="explain small muted">A fingerprint of exactly what was handed back, including anything it builds on.</p><i>null</i></dd>
+<dt>pinned</dt><dd><p class="explain small muted">Whether the asker named one exact version to use.</p><pre>false</pre></dd>
+<dt>candidates</dt><dd><p class="explain small muted">How many stored functions were tried.</p><pre>0</pre></dd>
+<dt>sandbox_runs</dt><dd><p class="explain small muted">How many times test code was run in the sandbox, a sealed test box, for this question.</p><pre>0</pre></dd>
+<dt>duration_ms</dt><dd><p class="explain small muted">How long answering took, in milliseconds.</p><pre>3</pre></dd>
+<dt>trail</dt><dd><p class="explain small muted">The full step-by-step record of the lookup, as stored.</p><pre>{
+  &#34;verdict&#34;: &#34;miss&#34;
+}</pre>
+<details><summary>raw</summary><pre>{&#34;verdict&#34;: &#34;miss&#34;}</pre></details></dd>
+<dt>request_contract</dt><dd><p class="explain small muted">For a miss, the contract that was asked about, kept for review.</p><pre>{
+  &#34;verb&#34;: &#34;Convert&#34;,
+  &#34;object&#34;: &#34;String.Screaming&#34;
+}</pre>
+<details><summary>raw</summary><pre>{&#34;verb&#34;: &#34;Convert&#34;, &#34;object&#34;: &#34;String.Screaming&#34;}</pre></details></dd>
+<dt>request_vectors</dt><dd><p class="explain small muted">For a miss, the asker&#39;s own tests, kept for review.</p><pre>[
+  {
+    &#34;input&#34;: [
+      &#34;abc&#34;
+    ]
+  }
+]</pre>
+<details><summary>raw</summary><pre>[{&#34;input&#34;: [&#34;abc&#34;]}]</pre></details></dd>
+</dl>
+
+</main>
+</body>
+</html>

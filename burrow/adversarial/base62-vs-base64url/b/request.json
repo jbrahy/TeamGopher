@@ -1,0 +1,6 @@
+[
+  {"name": "single 0xff", "category": "happy", "input": ["/w=="], "expect": {"output": ["_w"]}},
+  {"name": "0x0100", "category": "happy", "input": ["AQA="], "expect": {"output": ["AQA"]}},
+  {"name": "0xfb uses the url safe dash", "category": "happy", "input": ["+w=="], "expect": {"output": ["-w"]}},
+  {"name": "33 bytes is too long", "category": "failure", "input": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "expect": {"failure": "invalid_input"}}
+]

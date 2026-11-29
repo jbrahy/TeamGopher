@@ -1,0 +1,312 @@
+import base64
+import binascii
+import json
+import math
+import os
+import sys
+import traceback
+
+IN_TYPES = {{.InTypes}}
+OUT_TYPES = {{.OutTypes}}
+{{range .Failures}}
+{{.Const}} = {{.Value}}
+{{- end}}
+
+INT_MIN = -(2 ** 63)
+INT_MAX = 2 ** 63 - 1
+
+
+class Failure(Exception):
+    def __init__(self, kind):
+        Exception.__init__(self, kind)
+        self.kind = kind
+
+
+def Fail(kind) -> Failure:
+    return Failure(kind)
+
+
+class CodecError(Exception):
+    pass
+
+
+def kind_of(v):
+    if v is None:
+        return "null"
+    if v is True or v is False:
+        return "boolean"
+    if isinstance(v, (int, float)):
+        return "number"
+    if isinstance(v, str):
+        return "string"
+    if isinstance(v, list):
+        return "array"
+    if isinstance(v, dict):
+        return "object"
+    return type(v).__name__
+
+
+def want(what, v):
+    raise CodecError("expected %s, got %s" % (what, kind_of(v)))
+
+
+def decode(t, v):
+    if isinstance(t, str):
+        if t == "string":
+            if type(v) is not str:
+                want("string", v)
+            return v
+        if t == "int64":
+            if type(v) is not int:
+                want("int64", v)
+            if v < INT_MIN or v > INT_MAX:
+                raise CodecError("int64 out of range")
+            return v
+        if t == "float64":
+            if type(v) is not int and type(v) is not float:
+                want("float64", v)
+            f = float(v)
+            if not math.isfinite(f):
+                raise CodecError("float64 out of range")
+            return f
+        if t == "bool":
+            if v is not True and v is not False:
+                want("bool", v)
+            return v
+        if t == "bytes":
+            if type(v) is not str:
+                want("base64 string", v)
+            try:
+                return base64.b64decode(v.encode("ascii"), validate=True)
+            except (binascii.Error, ValueError) as e:
+                raise CodecError("invalid base64: %s" % e)
+        raise CodecError("unknown type " + t)
+    tag = t[0]
+    if tag == "optional":
+        return None if v is None else decode(t[1], v)
+    if tag == "list":
+        if type(v) is not list:
+            want("array", v)
+        return [decode(t[1], e) for e in v]
+    if tag == "map":
+        if type(v) is not dict:
+            want("object", v)
+        return {k: decode(t[1], e) for k, e in v.items()}
+    if tag == "record":
+        if type(v) is not dict:
+            want("object", v)
+        out = {}
+        for name, ft in t[1]:
+            if name in v:
+                out[name] = decode(ft, v[name])
+            elif isinstance(ft, tuple) and ft[0] == "optional":
+                out[name] = None
+            else:
+                raise CodecError("missing field " + name)
+        return out
+    raise CodecError("unknown type " + tag)
+
+
+def encode(t, v):
+    if isinstance(t, str):
+        if t == "string":
+            if type(v) is not str:
+                raise CodecError("expected str, got " + type(v).__name__)
+            return v
+        if t == "int64":
+            if type(v) is not int:
+                raise CodecError("expected int, got " + type(v).__name__)
+            if v < INT_MIN or v > INT_MAX:
+                raise CodecError("int64 out of range")
+            return v
+        if t == "float64":
+            if type(v) is not int and type(v) is not float:
+                raise CodecError("expected float, got " + type(v).__name__)
+            f = float(v)
+            if not math.isfinite(f):
+                raise CodecError("float64 is not finite")
+            return f
+        if t == "bool":
+            if v is not True and v is not False:
+                raise CodecError("expected bool, got " + type(v).__name__)
+            return v
+        if t == "bytes":
+            if v is None:
+                return ""
+            if type(v) is not bytes and type(v) is not bytearray:
+                raise CodecError("expected bytes, got " + type(v).__name__)
+            return base64.b64encode(bytes(v)).decode("ascii")
+        raise CodecError("unknown type " + t)
+    tag = t[0]
+    if tag == "optional":
+        return None if v is None else encode(t[1], v)
+    if tag == "list":
+        if v is None:
+            return []
+        if type(v) is not list and type(v) is not tuple:
+            raise CodecError("expected list, got " + type(v).__name__)
+        return [encode(t[1], e) for e in v]
+    if tag == "map":
+        if v is None:
+            return {}
+        if type(v) is not dict:
+            raise CodecError("expected dict, got " + type(v).__name__)
+        out = {}
+        for k, e in v.items():
+            if type(k) is not str:
+                raise CodecError("map key must be str, got " + type(k).__name__)
+            out[k] = encode(t[1], e)
+        return out
+    if tag == "record":
+        if type(v) is not dict:
+            raise CodecError("expected dict, got " + type(v).__name__)
+        out = {}
+        for name, ft in t[1]:
+            if name in v:
+                out[name] = encode(ft, v[name])
+            elif isinstance(ft, tuple) and ft[0] == "optional":
+                out[name] = None
+            else:
+                raise CodecError("missing field " + name)
+        for k in v:
+            if k not in out:
+                raise CodecError("unexpected field " + str(k))
+        return out
+    raise CodecError("unknown type " + tag)
+
+
+def decode_inputs(raw):
+    if type(raw) is not list or len(raw) != len(IN_TYPES):
+        n = len(raw) if type(raw) is list else 0
+        raise CodecError("decode input: want %d values, got %d" % (len(IN_TYPES), n))
+    args = []
+    for i, t in enumerate(IN_TYPES):
+        v = raw[i]
+        if v is None and not (isinstance(t, tuple) and t[0] == "optional"):
+            raise CodecError("decode input %d: null for non-optional parameter" % i)
+        try:
+            args.append(decode(t, v))
+        except Exception as e:
+            raise CodecError("decode input %d: %s" % (i, e))
+    return args
+
+
+def encode_outputs(ret):
+    n = len(OUT_TYPES)
+    if n == 0:
+        return []
+    if n == 1:
+        values = [ret]
+    else:
+        if type(ret) is not tuple and type(ret) is not list or len(ret) != n:
+            raise CodecError("run must return a tuple of %d values" % n)
+        values = list(ret)
+    return [encode(t, v) for t, v in zip(OUT_TYPES, values)]
+
+
+def panic_text(e):
+    try:
+        text = "%s: %s" % (type(e).__name__, e)
+    except BaseException:
+        text = type(e).__name__
+    return "panic: " + text[:500]
+
+
+def result(run, raw):
+    try:
+        args = decode_inputs(raw)
+    except Exception as e:
+        return {"error": str(e)}
+    try:
+        ret = run(*args)
+    except Failure as f:
+        try:
+            kind = f.kind
+        except BaseException:
+            kind = None
+        if type(kind) is not str:
+            return {"error": "invalid failure kind"}
+        return {"failure": kind}
+    except BaseException as e:
+        return {"error": panic_text(e)}
+    try:
+        return {"output": encode_outputs(ret)}
+    except Exception as e:
+        return {"error": "encode output: %s" % e}
+
+
+def dumps(v):
+    return json.dumps(v, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
+
+
+def serialize(res):
+    try:
+        text = dumps(res)
+        text.encode("utf-8")
+        return text
+    except Exception as e:
+        return dumps({"error": "encode result: %s" % e})
+
+
+def reject_constant(name):
+    raise ValueError("invalid number " + name)
+
+
+def fatal(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def main():
+    # Keep the real stdout private so output printed by run does not pollute the document.
+    # The swap and the stdin read both happen before the body is executed. This does not stop
+    # a hostile body: frame introspection can reach this function's locals, including the saved
+    # real stdout handle and the nonce, and forge a document. The body lint rules make that
+    # hard; the container is the boundary, not this.
+    out = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    try:
+        req = json.loads(sys.stdin.buffer.read(), parse_constant=reject_constant)
+    except Exception as e:
+        fatal("decode request: %s" % e)
+    if type(req) is not dict:
+        fatal("decode request: not an object")
+    nonce = req.get("nonce")
+    if type(nonce) is not str or nonce == "":
+        fatal("missing nonce")
+    vectors = req.get("vectors")
+    if type(vectors) is not list:
+        fatal("decode request: vectors is not a list")
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "body.py")
+    try:
+        with open(path, "rb") as f:
+            code = compile(f.read(), "body.py", "exec")
+    except (SyntaxError, ValueError, MemoryError, RecursionError) as e:
+        print("body.py:%s: %s" % (getattr(e, "lineno", 1), getattr(e, "msg", "parse error")), file=sys.stderr)
+        sys.exit(97)
+    ns = {"__name__": "body", "Fail": Fail, "Failure": Failure}
+{{- range .Failures}}
+    ns["{{.Const}}"] = {{.Const}}
+{{- end}}
+    try:
+        exec(code, ns)
+    except BaseException:
+        traceback.print_exc()
+        fatal("body failed to load")
+    run = ns.get("run")
+    if not callable(run):
+        fatal("body does not define run")
+    results = []
+    for v in vectors:
+        raw = v.get("input") if type(v) is dict else None
+        results.append(serialize(result(run, raw)))
+    doc = '{"nonce":%s,"results":[%s]}\n' % (dumps(nonce), ",".join(results))
+    try:
+        out.write(doc)
+        out.flush()
+    except Exception:
+        sys.exit(2)
+
+
+main()

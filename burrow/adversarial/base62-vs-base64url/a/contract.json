@@ -1,0 +1,23 @@
+{
+  "verb": "Encode",
+  "object": "Bytes.Text",
+  "inputs": [
+    {
+      "name": "data",
+      "type": "bytes"
+    }
+  ],
+  "outputs": [
+    "string"
+  ],
+  "effects": [],
+  "traits": [
+    "input over 32 bytes is invalid input",
+    "bytes are one big-endian integer",
+    "digits then upper then lower case letters",
+    "zero and empty input give the digit 0"
+  ],
+  "failures": [
+    "invalid_input"
+  ]
+}

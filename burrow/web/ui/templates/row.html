@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1><a href="/tables">Tables</a> / <a href="{{tableURL .Table}}">{{label .Table}}</a> / row</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>This is one row of <a href="{{tableURL .Table}}">{{label .Table}}</a>, shown in full. Each line is one column: its name, a plain sentence about what it means, and its value. Structured data (JSON, a common format for it) is laid out neatly, and the raw text is under "raw". Nothing here can be changed.</p>
+</section>
+<dl class="kv">
+{{range .Fields}}<dt>{{.Name}}</dt><dd>{{if .Desc}}<p class="explain small muted">{{.Desc}}</p>{{end}}{{if .Null}}<i>null</i>{{else if .JSON}}{{template "json" .Block}}{{else}}<pre>{{.Value}}</pre>{{if .Truncated}}<p class="note">cut at {{$.Limit}} bytes</p>{{end}}{{end}}</dd>
+{{end}}</dl>
+{{end}}

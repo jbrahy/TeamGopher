@@ -1,0 +1,18 @@
+{
+  "verb": "Count",
+  "object": "String.TrimmedRunes",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    "int64"
+  ],
+  "effects": [],
+  "traits": [
+    "counts the runes that remain after trimming"
+  ],
+  "failures": []
+}

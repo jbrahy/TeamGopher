@@ -1,0 +1,7 @@
+[
+  {"name": "kelvin sign is not k", "category": "edge", "input": ["\u212a", "k"], "expect": {"output": [false]}},
+  {"name": "long s is not s", "category": "edge", "input": ["\u017f", "s"], "expect": {"output": [false]}},
+  {"name": "ascii case differs", "category": "happy", "input": ["Go", "gO"], "expect": {"output": [true]}},
+  {"name": "e acute capital is not e acute", "category": "edge", "input": ["\u00c9", "\u00e9"], "expect": {"output": [false]}},
+  {"name": "different", "category": "happy", "input": ["x", "y"], "expect": {"output": [false]}}
+]

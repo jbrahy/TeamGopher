@@ -1,0 +1,1 @@
+{"verb":"Dedupe","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["first occurrence is kept","input order is preserved","comparison is byte-exact","no case folding","no unicode normalization"],"failures":[]}

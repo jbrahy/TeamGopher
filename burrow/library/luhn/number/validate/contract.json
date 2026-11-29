@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Luhn.Number","inputs":[{"name":"digits","type":"string"}],"outputs":["bool"],"effects":[],"traits":["ascii digits only","at least 2 digits required","luhn mod 10 check","spaces and signs are rejected"],"failures":[]}

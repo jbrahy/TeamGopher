@@ -1,0 +1,22 @@
+[
+{"name":"classic valid number","category":"happy","input":["79927398713"],"expect":{"output":[true]}},
+{"name":"classic number wrong check digit","category":"happy","input":["79927398710"],"expect":{"output":[false]}},
+{"name":"valid card sixteen digits","category":"happy","input":["4111111111111111"],"expect":{"output":[true]}},
+{"name":"card with wrong last digit","category":"happy","input":["4111111111111112"],"expect":{"output":[false]}},
+{"name":"empty string","category":"edge","input":[""],"expect":{"output":[false]}},
+{"name":"single zero too short","category":"edge","input":["0"],"expect":{"output":[false]}},
+{"name":"two zeros valid","category":"edge","input":["00"],"expect":{"output":[true]}},
+{"name":"two digits valid","category":"edge","input":["18"],"expect":{"output":[true]}},
+{"name":"two digits swapped invalid","category":"edge","input":["81"],"expect":{"output":[false]}},
+{"name":"doubled digit above nine is reduced","category":"edge","input":["59"],"expect":{"output":[true]}},
+{"name":"doubled four is eight","category":"edge","input":["42"],"expect":{"output":[true]}},
+{"name":"odd length valid","category":"edge","input":["059"],"expect":{"output":[true]}},
+{"name":"odd length invalid","category":"edge","input":["095"],"expect":{"output":[false]}},
+{"name":"spaces rejected","category":"edge","input":["4111 1111 1111 1111"],"expect":{"output":[false]}},
+{"name":"minus sign rejected","category":"edge","input":["-18"],"expect":{"output":[false]}},
+{"name":"plus sign rejected","category":"edge","input":["+18"],"expect":{"output":[false]}},
+{"name":"letter rejected","category":"edge","input":["1a"],"expect":{"output":[false]}},
+{"name":"trailing newline rejected","category":"edge","input":["18\n"],"expect":{"output":[false]}},
+{"name":"arabic indic digits rejected","category":"edge","input":["١٨"],"expect":{"output":[false]}},
+{"name":"fullwidth digits rejected","category":"edge","input":["１８"],"expect":{"output":[false]}}
+]

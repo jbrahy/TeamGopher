@@ -1,0 +1,160 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+)
+
+type harnessRequest struct {
+	Nonce   string `json:"nonce"`
+	Vectors []struct {
+		Input []json.RawMessage `json:"input"`
+	} `json:"vectors"`
+}
+
+func harnessNull(raw json.RawMessage) bool {
+	return strings.TrimSpace(string(raw)) == "null"
+}
+
+func harnessDecode(raw []json.RawMessage) (In, error) {
+	var in In
+	if len(raw) != {{len .Inputs}} {
+		return in, fmt.Errorf("decode input: want {{len .Inputs}} values, got %d", len(raw))
+	}
+{{- range $i, $f := .Inputs}}
+{{- if not $f.Optional}}
+	if harnessNull(raw[{{$i}}]) {
+		return in, errors.New("decode input {{$i}}: null for non-optional parameter")
+	}
+{{- end}}
+	if err := json.Unmarshal(raw[{{$i}}], &in.{{$f.Field}}); err != nil {
+		return in, fmt.Errorf("decode input {{$i}}: %w", err)
+	}
+{{- end}}
+	return in, nil
+}
+
+// harnessResult decodes one vector, calls Run and classifies the outcome. A
+// panic anywhere in it, including in an error's Error method, becomes an error result.
+func harnessResult(raw []json.RawMessage) (res json.RawMessage) {
+	defer func() {
+		if r := recover(); r != nil {
+			res = harnessEncode(map[string]any{"error": fmt.Sprintf("panic: %v", r)})
+		}
+	}()
+	in, err := harnessDecode(raw)
+	if err != nil {
+		return harnessEncode(map[string]any{"error": err.Error()})
+	}
+	out, err := Run(in)
+	_ = out
+	if err != nil {
+		var f *failure
+		if errors.As(err, &f) {
+			return harnessEncode(map[string]any{"failure": f.kind})
+		}
+		return harnessEncode(map[string]any{"error": err.Error()})
+	}
+	ov := reflect.New(reflect.TypeOf(out)).Elem()
+	ov.Set(reflect.ValueOf(out))
+	harnessNorm(ov)
+	out = ov.Interface().(Out)
+	b, err := json.Marshal(map[string]any{"output": []any{
+{{- range $i, $o := .Outputs}}
+		out.R{{$i}},
+{{- end}}
+	}})
+	if err != nil {
+		return harnessEncode(map[string]any{"error": "encode output: " + err.Error()})
+	}
+	return b
+}
+
+// harnessNorm replaces nil slices and maps with empty ones at any depth so
+// they encode as [] and {}. Nil pointers stay nil.
+func harnessNorm(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Slice:
+		if v.IsNil() {
+			v.Set(reflect.MakeSlice(v.Type(), 0, 0))
+			return
+		}
+		if v.Type().Elem().Kind() == reflect.Uint8 {
+			return
+		}
+		for i := 0; i < v.Len(); i++ {
+			harnessNorm(v.Index(i))
+		}
+	case reflect.Map:
+		if v.IsNil() {
+			v.Set(reflect.MakeMap(v.Type()))
+			return
+		}
+		m := reflect.MakeMapWithSize(v.Type(), v.Len())
+		it := v.MapRange()
+		for it.Next() {
+			e := reflect.New(v.Type().Elem()).Elem()
+			e.Set(it.Value())
+			harnessNorm(e)
+			m.SetMapIndex(it.Key(), e)
+		}
+		v.Set(m)
+	case reflect.Pointer:
+		if !v.IsNil() {
+			harnessNorm(v.Elem())
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if f := v.Field(i); f.CanSet() {
+				harnessNorm(f)
+			}
+		}
+	}
+}
+
+func harnessEncode(v map[string]any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		b, _ = json.Marshal(map[string]any{"error": "encode result: " + err.Error()})
+	}
+	return b
+}
+
+func harnessFatal(msg string, err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, msg+":", err)
+	} else {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	os.Exit(2)
+}
+
+func main() {
+	// Keep the real stdout private so output printed by Run does not pollute the document.
+	// This does not stop a hostile body: init-time code can read the request and write to the
+	// real stdout before this swap. The container is the boundary, not this.
+	out := os.Stdout
+	os.Stdout = os.Stderr
+	var req harnessRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+		harnessFatal("decode request", err)
+	}
+	if req.Nonce == "" {
+		harnessFatal("missing nonce", nil)
+	}
+	results := make([]json.RawMessage, 0, len(req.Vectors))
+	for _, v := range req.Vectors {
+		results = append(results, harnessResult(v.Input))
+	}
+	b, err := json.Marshal(map[string]any{"nonce": req.Nonce, "results": results})
+	if err != nil {
+		harnessFatal("encode results", err)
+	}
+	if _, err := out.Write(append(b, '\n')); err != nil {
+		os.Exit(2)
+	}
+}

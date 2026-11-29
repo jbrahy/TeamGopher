@@ -1,0 +1,435 @@
+use strict;
+use warnings;
+use Scalar::Util ();
+use MIME::Base64 ();
+use Encode ();
+# The modules whose qualified names the lint lets a body call. Loaded here with
+# an empty import list (no names enter any package), before the body is loaded,
+# so Digest::SHA::hmac_sha256(...) works without a use line in the body.
+use Digest::SHA ();
+use List::Util ();
+use Unicode::Normalize ();
+use Math::BigInt ();
+use Math::BigFloat ();
+
+# Everything the harness keeps private (the real stdout, the nonce, the parsed
+# request, the helpers) lives in file scoped lexicals of this file. The body is
+# loaded with require from the sub load_body, which closes over none of them:
+# a required file never sees the lexicals of the file that requires it, and
+# the lint keeps the body away from caller, symbol table walks and globs.
+# No package variable of the harness holds the handle or the nonce.
+package Burrow::Harness;
+
+my $REAL;
+my $DONE = 0;
+my @IN_TYPES = @{ {{.InTypes}} };
+my @OUT_TYPES = @{ {{.OutTypes}} };
+my %ESC = ('"' => '"', '\\' => '\\', '/' => '/', 'b' => "\b", 'f' => "\f", 'n' => "\n", 'r' => "\r", 't' => "\t");
+
+END {
+    if (!$DONE) {
+        print STDERR "harness: terminated before the results were written\n";
+        $? = 2;
+    }
+}
+
+sub quit {
+    my ($code, $msg) = @_;
+    print STDERR "$msg\n";
+    $DONE = 1;
+    exit $code;
+}
+
+sub bad { die $_[0] . "\n" }
+
+# ---- request parsing -------------------------------------------------------
+# Nodes are [kind, value]: n null, b boolean, i integer text, f float text,
+# s string, a array of nodes, o hash of nodes. Keeping the number text makes
+# integers exact and tells 1 from 1.0 without relying on Perl's scalar flags.
+
+sub parse_string {
+    my $sr = shift;
+    my $out = '';
+    while (1) {
+        if ($$sr =~ /\G([^"\\\x00-\x1f]+)/gc) {
+            $out .= $1;
+        } elsif ($$sr =~ /\G"/gc) {
+            return $out;
+        } elsif ($$sr =~ /\G\\(["\\\/bfnrt])/gc) {
+            $out .= $ESC{$1};
+        } elsif ($$sr =~ /\G\\u([0-9a-fA-F]{4})/gc) {
+            my $u = hex($1);
+            if ($u >= 0xD800 && $u <= 0xDBFF) {
+                if ($$sr =~ /\G\\u([dD][c-fC-F][0-9a-fA-F]{2})/gc) {
+                    $out .= chr(0x10000 + (($u - 0xD800) << 10) + (hex($1) - 0xDC00));
+                } else {
+                    $out .= "\x{FFFD}";
+                }
+            } elsif ($u >= 0xDC00 && $u <= 0xDFFF) {
+                $out .= "\x{FFFD}";
+            } else {
+                $out .= chr($u);
+            }
+        } else {
+            bad('invalid string');
+        }
+    }
+}
+
+sub parse_value {
+    my ($sr, $depth) = @_;
+    bad('nesting too deep') if $depth > 500;
+    $$sr =~ /\G[ \t\r\n]*/gc;
+    if ($$sr =~ /\G"/gc) {
+        return ['s', parse_string($sr)];
+    } elsif ($$sr =~ /\G\[/gc) {
+        my @items;
+        $$sr =~ /\G[ \t\r\n]*/gc;
+        if ($$sr =~ /\G\]/gc) { return ['a', \@items] }
+        while (1) {
+            push @items, parse_value($sr, $depth + 1);
+            $$sr =~ /\G[ \t\r\n]*/gc;
+            next if $$sr =~ /\G,/gc;
+            return ['a', \@items] if $$sr =~ /\G\]/gc;
+            bad('invalid array');
+        }
+    } elsif ($$sr =~ /\G\{/gc) {
+        my %h;
+        $$sr =~ /\G[ \t\r\n]*/gc;
+        if ($$sr =~ /\G\}/gc) { return ['o', \%h] }
+        while (1) {
+            $$sr =~ /\G[ \t\r\n]*/gc;
+            $$sr =~ /\G"/gc or bad('invalid object key');
+            my $k = parse_string($sr);
+            $$sr =~ /\G[ \t\r\n]*:/gc or bad('invalid object');
+            $h{$k} = parse_value($sr, $depth + 1);
+            $$sr =~ /\G[ \t\r\n]*/gc;
+            next if $$sr =~ /\G,/gc;
+            return ['o', \%h] if $$sr =~ /\G\}/gc;
+            bad('invalid object');
+        }
+    } elsif ($$sr =~ /\G(-?(?:0|[1-9][0-9]*))((?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/gc) {
+        return [$2 eq '' ? 'i' : 'f', $1 . $2];
+    } elsif ($$sr =~ /\Gtrue/gc) {
+        return ['b', 1];
+    } elsif ($$sr =~ /\Gfalse/gc) {
+        return ['b', 0];
+    } elsif ($$sr =~ /\Gnull/gc) {
+        return ['n', undef];
+    }
+    bad('invalid JSON value');
+}
+
+sub parse_document {
+    my $text = shift;
+    pos($text) = 0;
+    my $v = parse_value(\$text, 0);
+    $text =~ /\G[ \t\r\n]*/gc;
+    bad('trailing data') if pos($text) != length($text);
+    return $v;
+}
+
+# ---- typed decode ------------------------------------------------------------
+
+sub kind_of {
+    my $k = $_[0][0];
+    return $k eq 'n' ? 'null' : $k eq 'b' ? 'boolean' : ($k eq 'i' || $k eq 'f') ? 'number'
+        : $k eq 's' ? 'string' : $k eq 'a' ? 'array' : 'object';
+}
+
+sub want { bad('expected ' . $_[0] . ', got ' . kind_of($_[1])) }
+
+sub from_base64 {
+    my $s = shift;
+    bad('invalid base64') if length($s) % 4 != 0 || $s !~ /\A[A-Za-z0-9+\/]*={0,2}\z/;
+    my $b = MIME::Base64::decode_base64($s);
+    bad('invalid base64') if MIME::Base64::encode_base64($b, '') ne $s;
+    return $b;
+}
+
+my $INT_MAX = '9223372036854775807';
+my $INT_MIN = '9223372036854775808';
+
+sub int_in_range {
+    my $t = shift;
+    my $neg = $t =~ s/\A-//;
+    return 0 if length($t) > 19;
+    return 1 if length($t) < 19;
+    return $t le ($neg ? $INT_MIN : $INT_MAX);
+}
+
+sub decode {
+    my ($t, $n) = @_;
+    my $k = $n->[0];
+    if (!ref $t) {
+        if ($t eq 'string') {
+            want('string', $n) if $k ne 's';
+            return $n->[1];
+        } elsif ($t eq 'int64') {
+            want('int64', $n) if $k ne 'i';
+            bad('int64 out of range') if !int_in_range($n->[1]);
+            return 0 + $n->[1];
+        } elsif ($t eq 'float64') {
+            want('float64', $n) if $k ne 'i' && $k ne 'f';
+            my $x = unpack('d', pack('d', $n->[1]));
+            bad('float64 out of range') if $x != $x || $x == 9**9**9 || $x == -9**9**9;
+            return $x;
+        } elsif ($t eq 'bool') {
+            want('bool', $n) if $k ne 'b';
+            return $n->[1] ? !!1 : !!0;
+        } elsif ($t eq 'bytes') {
+            want('base64 string', $n) if $k ne 's';
+            return from_base64($n->[1]);
+        }
+        bad("unknown type $t");
+    }
+    my $tag = $t->[0];
+    if ($tag eq 'optional') {
+        return $k eq 'n' ? undef : decode($t->[1], $n);
+    } elsif ($tag eq 'list') {
+        want('array', $n) if $k ne 'a';
+        return [map { decode($t->[1], $_) } @{ $n->[1] }];
+    } elsif ($tag eq 'map') {
+        want('object', $n) if $k ne 'o';
+        my %out;
+        $out{$_} = decode($t->[1], $n->[1]{$_}) for keys %{ $n->[1] };
+        return \%out;
+    } elsif ($tag eq 'record') {
+        want('object', $n) if $k ne 'o';
+        my %out;
+        for my $f (@{ $t->[1] }) {
+            my ($name, $ft) = @$f;
+            if (exists $n->[1]{$name}) {
+                $out{$name} = decode($ft, $n->[1]{$name});
+            } elsif (ref $ft && $ft->[0] eq 'optional') {
+                $out{$name} = undef;
+            } else {
+                bad("missing field $name");
+            }
+        }
+        return \%out;
+    }
+    bad("unknown type $tag");
+}
+
+sub decode_inputs {
+    my $raw = shift;
+    my $want = scalar @IN_TYPES;
+    if (!$raw || $raw->[0] ne 'a' || @{ $raw->[1] } != $want) {
+        my $got = $raw && $raw->[0] eq 'a' ? scalar @{ $raw->[1] } : 0;
+        bad("decode input: want $want values, got $got");
+    }
+    my @args;
+    for my $i (0 .. $#IN_TYPES) {
+        my ($t, $n) = ($IN_TYPES[$i], $raw->[1][$i]);
+        if ($n->[0] eq 'n' && !(ref $t && $t->[0] eq 'optional')) {
+            bad("decode input $i: null for non-optional parameter");
+        }
+        my @v = eval { decode($t, $n) };
+        if ($@) {
+            my $e = $@;
+            chomp $e;
+            bad("decode input $i: $e");
+        }
+        push @args, $v[0];
+    }
+    return \@args;
+}
+
+# ---- typed encode ------------------------------------------------------------
+# Encoding yields UTF-8 bytes of JSON text.
+
+sub jstr {
+    my ($s, $strict) = @_;
+    my $b = $strict ? eval { Encode::encode('UTF-8', $s, Encode::FB_CROAK() | Encode::LEAVE_SRC()) } : Encode::encode('UTF-8', $s);
+    bad('string is not valid Unicode') if !defined $b;
+    $b =~ s/(["\\])/\\$1/g;
+    $b =~ s/([\x00-\x1f])/sprintf('\\u%04x', ord($1))/ge;
+    return '"' . $b . '"';
+}
+
+sub describe {
+    my $v = shift;
+    return 'undef' if !defined $v;
+    return ref($v) if ref $v;
+    return 'scalar';
+}
+
+sub scalar_of {
+    my ($what, $v) = @_;
+    bad("expected $what, got " . describe($v)) if !defined $v || ref $v;
+    return "$v";
+}
+
+sub encode {
+    my ($t, $v) = @_;
+    if (!ref $t) {
+        if ($t eq 'string') {
+            return jstr(scalar_of('string', $v), 1);
+        } elsif ($t eq 'int64') {
+            my $s = scalar_of('int64', $v);
+            bad('expected int64, got ' . describe($v)) if $s !~ /\A-?(?:0|[1-9][0-9]*)\z/;
+            bad('int64 out of range') if !int_in_range($s);
+            return $s eq '-0' ? '0' : $s;
+        } elsif ($t eq 'float64') {
+            my $text = scalar_of('float64', $v);
+            bad('expected float64, got ' . describe($v))
+                if $text !~ /\A[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/ && $text !~ /\A[+-]?(?:inf(?:inity)?|nan)\z/i;
+            my $x = $v + 0;
+            bad('float64 is not finite') if $x != $x || $x == 9**9**9 || $x == -9**9**9;
+            my $out;
+            for my $p (15, 16, 17) {
+                $out = sprintf("%.${p}g", $x);
+                last if $out + 0 == $x;
+            }
+            return $out;
+        } elsif ($t eq 'bool') {
+            if (ref $v && Scalar::Util::blessed($v) && ref($v) eq 'JSON::PP::Boolean') {
+                return $$v ? 'true' : 'false';
+            }
+            my $s = scalar_of('bool', $v);
+            return 'true' if $s eq '1';
+            return 'false' if $s eq '0' || $s eq '';
+            bad('expected bool, got ' . describe($v));
+        } elsif ($t eq 'bytes') {
+            return '""' if !defined $v;
+            my $s = scalar_of('bytes', $v);
+            bad('bytes: character above 255') if $s =~ /[^\x00-\xff]/;
+            return '"' . MIME::Base64::encode_base64($s, '') . '"';
+        }
+        bad("unknown type $t");
+    }
+    my $tag = $t->[0];
+    if ($tag eq 'optional') {
+        return defined $v ? encode($t->[1], $v) : 'null';
+    } elsif ($tag eq 'list') {
+        return '[]' if !defined $v;
+        bad('expected list, got ' . describe($v)) if ref $v ne 'ARRAY';
+        return '[' . join(',', map { encode($t->[1], $_) } @$v) . ']';
+    } elsif ($tag eq 'map') {
+        return '{}' if !defined $v;
+        bad('expected map, got ' . describe($v)) if ref $v ne 'HASH';
+        return '{' . join(',', map { jstr($_, 1) . ':' . encode($t->[1], $v->{$_}) } sort keys %$v) . '}';
+    } elsif ($tag eq 'record') {
+        bad('expected record, got ' . describe($v)) if ref $v ne 'HASH';
+        my %declared;
+        my @parts;
+        for my $f (@{ $t->[1] }) {
+            my ($name, $ft) = @$f;
+            $declared{$name} = 1;
+            if (exists $v->{$name}) {
+                push @parts, jstr($name, 1) . ':' . encode($ft, $v->{$name});
+            } elsif (ref $ft && $ft->[0] eq 'optional') {
+                push @parts, jstr($name, 1) . ':null';
+            } else {
+                bad("missing field $name");
+            }
+        }
+        for my $k (sort keys %$v) {
+            bad("unexpected field $k") if !$declared{$k};
+        }
+        return '{' . join(',', @parts) . '}';
+    }
+    bad("unknown type $tag");
+}
+
+sub encode_outputs {
+    my $ret = shift;
+    my $n = scalar @OUT_TYPES;
+    return () if $n == 0;
+    bad("run must return $n value" . ($n == 1 ? '' : 's') . ', got ' . scalar(@$ret)) if @$ret != $n;
+    return map { encode($OUT_TYPES[$_], $ret->[$_]) } 0 .. $n - 1;
+}
+
+# ---- one vector ----------------------------------------------------------------
+
+sub panic_text {
+    my $e = shift;
+    my $t = eval { defined $e ? "$e" : '' };
+    $t = 'unprintable error' if !defined $t;
+    $t =~ s/\s+\z//;
+    $t = 'unknown error' if $t eq '';
+    $t =~ s/[\x00-\x1f\x7f]/ /g;
+    $t = substr($t, 0, 500);
+    return 'panic: ' . $t;
+}
+
+sub error_result { return '{"error":' . jstr($_[0]) . '}' }
+
+sub result_for {
+    my $raw = shift;
+    my $args = eval { decode_inputs($raw) };
+    if (!$args) {
+        my $e = $@;
+        chomp $e;
+        return error_result($e);
+    }
+    my @ret;
+    my $ok = eval { @ret = main::run(@$args); 1 };
+    my $err = $@;
+    if (!$ok) {
+        if (Scalar::Util::blessed($err) && eval { $err->isa('Burrow::Failure') }) {
+            my $kind = eval { $err->kind };
+            return error_result('invalid failure kind') if !defined $kind || ref $kind;
+            return '{"failure":' . jstr($kind) . '}';
+        }
+        return error_result(panic_text($err));
+    }
+    my @out = eval { encode_outputs(\@ret) };
+    if ($@) {
+        my $e = $@;
+        chomp $e;
+        return error_result('encode output: ' . $e);
+    }
+    return '{"output":[' . join(',', @out) . ']}';
+}
+
+# ---- loading the body ----------------------------------------------------------
+
+sub load_body {
+    my $ok = eval { require './body.pl'; 1 };
+    return $ok ? '' : ($@ || 'unknown error');
+}
+
+# ---- main ------------------------------------------------------------------------
+
+sub main {
+    open($REAL, '>&', \*STDOUT) or quit(2, 'cannot save stdout');
+    binmode($REAL);
+    open(STDOUT, '>&', \*STDERR) or quit(2, 'cannot redirect stdout');
+    binmode(STDIN);
+    my $raw = do { local $/; <STDIN> };
+    $raw = '' if !defined $raw;
+    close(STDIN);
+    open(STDIN, '<', '/dev/null') or quit(2, 'cannot close stdin');
+    my $text = eval { Encode::decode('UTF-8', $raw, Encode::FB_CROAK() | Encode::LEAVE_SRC()) };
+    quit(2, 'decode request: invalid UTF-8') if !defined $text;
+    my $req = eval { parse_document($text) };
+    if (!$req) {
+        my $e = $@;
+        chomp $e;
+        quit(2, "decode request: $e");
+    }
+    quit(2, 'decode request: not an object') if $req->[0] ne 'o';
+    my $nonce = $req->[1]{nonce};
+    quit(2, 'missing nonce') if !$nonce || $nonce->[0] ne 's' || $nonce->[1] eq '';
+    my $vectors = $req->[1]{vectors};
+    quit(2, 'decode request: vectors is not a list') if !$vectors || $vectors->[0] ne 'a';
+    my $err = load_body();
+    if ($err ne '') {
+        $err =~ s/\s+\z//;
+        quit(2, 'body failed to load: ' . substr($err, 0, 1000));
+    }
+    quit(2, 'body does not define run') if !defined &main::run;
+    my @results;
+    for my $v (@{ $vectors->[1] }) {
+        my $in = $v->[0] eq 'o' ? $v->[1]{input} : undef;
+        push @results, result_for($in);
+    }
+    my $doc = '{"nonce":' . jstr($nonce->[1]) . ',"results":[' . join(',', @results) . "]}\n";
+    print {$REAL} $doc or quit(2, 'cannot write the results');
+    close($REAL) or quit(2, 'cannot write the results');
+    $DONE = 1;
+}
+
+eval { main(); 1 } or quit(2, 'harness: ' . ($@ || 'unknown error'));

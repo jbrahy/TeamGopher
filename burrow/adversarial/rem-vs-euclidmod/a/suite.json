@@ -1,0 +1,6 @@
+[
+  {"name": "-7 by 2", "category": "happy", "input": [-7, 2], "expect": {"output": [-1]}},
+  {"name": "-7 by -2", "category": "happy", "input": [-7, -2], "expect": {"output": [-1]}},
+  {"name": "-1 by 3", "category": "edge", "input": [-1, 3], "expect": {"output": [-1]}},
+  {"name": "zero divisor", "category": "failure", "input": [5, 0], "expect": {"failure": "invalid_input"}}
+]

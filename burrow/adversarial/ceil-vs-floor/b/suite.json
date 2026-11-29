@@ -1,0 +1,7 @@
+[
+  {"name": "1.5 down", "category": "happy", "input": [1.5], "expect": {"output": [1]}},
+  {"name": "-1.5 down", "category": "happy", "input": [-1.5], "expect": {"output": [-2]}},
+  {"name": "0.2 down", "category": "happy", "input": [0.2], "expect": {"output": [0]}},
+  {"name": "-0.2 down", "category": "edge", "input": [-0.2], "expect": {"output": [-1]}},
+  {"name": "whole number", "category": "happy", "input": [2.0], "expect": {"output": [2]}}
+]

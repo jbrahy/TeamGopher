@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lookup trails - Burrow</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="/">Burrow</a>
+<ul class="links">
+<li><a href="/about">About</a></li>
+<li><a href="/functions">Functions</a></li>
+<li><a href="/tables">Tables</a></li>
+<li><a href="/trails">Lookups</a></li>
+</ul>
+<div class="user">
+<span class="who" title="john@example.org">john@example.org</span>
+<form method="post" action="/auth/logout"><button type="submit" class="btn small">Sign out</button></form>
+</div>
+</nav>
+</header>
+<main>
+
+<h1>Lookups</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>A lookup is a question someone asked Burrow: "do you already have this?" This page lists them, newest first. Each card says whether Burrow handed a piece back (a hit) or not (a miss), and why, in plain words. Open one to see the whole record of how Burrow answered, called its <a href="/about#term-trail">trail</a>.</p>
+</section>
+<details class="legend" open><summary>How to read a lookup</summary>
+<dl class="kv">
+<dt>Lookup number</dt><dd>The number of the question, counting up. Newer is higher.</dd>
+<dt>hit</dt><dd>Burrow found a piece: a stored piece passed all of the asker&#39;s tests and was handed back.</dd>
+<dt>miss</dt><dd>Burrow did not hand anything back. The reason is written beside it:
+<ul>
+<li><strong>no_candidate:</strong> nothing suitable to try: no stored piece was found, or none had the right shape of inputs and outputs.</li>
+<li><strong>all_failed:</strong> stored pieces were tried, but none passed all of the asker&#39;s tests.</li>
+<li><strong>ambiguous:</strong> more than one stored piece looked right and Burrow could not show they agree, so it refused to guess.</li>
+<li><strong>not_eligible:</strong> the request needs the outside world (network, files, a database, the clock, randomness, settings or other programs), so Burrow does not look anything up for it.</li>
+</ul></dd>
+<dt>pinned</dt><dd>The asker named one exact version to use instead of letting Burrow search.</dd>
+<dt>Asked for</dt><dd>The function the asker described, as a readable address.</dd>
+<dt>Handed back</dt><dd>For a hit, which code version of the function was handed back, and a fingerprint of exactly what was handed back.</dd>
+<dt>stored pieces tried</dt><dd>How many stored functions Burrow tried against the asker's tests.</dd>
+<dt>ms</dt><dd>How long answering took, in milliseconds (a millisecond is a thousandth of a second).</dd>
+</dl>
+</details>
+<ul class="cards">
+<li class="card">
+<a class="card-title" href="/trails/2">Lookup 2</a>
+<p class="line"><span class="badge bad" title="miss, no_candidate: nothing suitable to try: no stored piece was found, or none had the right shape of inputs and outputs">miss: no_candidate</span> <span class="explain small muted">nothing suitable to try: no stored piece was found, or none had the right shape of inputs and outputs</span></p>
+<p class="path">Asked for: string/screaming/convert</p>
+
+<p class="small muted">2026-10-26 12:00:00Z &middot; 0 stored pieces tried &middot; 3 ms</p>
+</li>
+<li class="card">
+<a class="card-title" href="/trails/1">Lookup 1</a>
+<p class="line"><span class="badge good" title="hit: a stored piece passed all of the asker&#39;s tests and was handed back">hit</span> <span class="explain small muted">a stored piece passed all of the asker&#39;s tests and was handed back</span></p>
+<p class="path">Asked for: string/screaming/convert</p>
+<p class="small muted">Handed back code version 1, fingerprint <code>bv1-81f8b4b7cae3eea4e879b73e90b1289d6b501be214ef807f28d8628426c22348</code></p>
+<p class="small muted">2026-10-26 12:00:00Z &middot; 1 stored piece tried &middot; 12 ms</p>
+</li>
+</ul>
+<nav class="pager" aria-label="Pages">
+<span class="btn off">Previous</span>
+<span class="where">Page 1 of 1<span class="muted"> (2 total)</span></span>
+<span class="btn off">Next</span>
+</nav>
+
+</main>
+</body>
+</html>

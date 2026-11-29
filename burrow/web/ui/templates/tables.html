@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Tables</h1>
+<section class="about-page" aria-label="About this page">
+<h2 class="about-title">About this page</h2>
+<p>The library keeps its information in these tables. Each card says what one table holds and why. Open a card to see its raw rows exactly as they are stored. This is a read-only view: nothing here can be changed. If a word is new to you, the <a href="/about#glossary">glossary</a> explains it.</p>
+</section>
+<ul class="cards">
+{{range .}}<li class="card">
+<a class="card-title" href="{{tableURL .Name}}">{{label .Name}}</a>
+<p class="line"><span class="badge">{{.Rows}}{{if .Capped}}+{{end}} {{rowWord .Rows .Capped}}</span> <span class="small muted">table name: {{.Name}}</span></p>
+<p class="small">{{blurb .Name}}</p>
+<p class="cols small muted">Columns: {{range $i, $c := .Columns}}{{if $i}}, {{end}}{{$c}}{{end}}</p>
+</li>
+{{end}}</ul>
+<p class="note">Rows are shown as stored. The numbers used to find close matches are never shown, only how many there are.</p>
+{{end}}

@@ -1,0 +1,19 @@
+{
+  "verb": "Sort",
+  "object": "Records.Order",
+  "inputs": [
+    {
+      "name": "items",
+      "type": "list<record{k:int64,v:string}>"
+    }
+  ],
+  "outputs": [
+    "list<record{k:int64,v:string}>"
+  ],
+  "effects": [],
+  "traits": [
+    "ascending by k",
+    "records with equal k keep their input order"
+  ],
+  "failures": []
+}

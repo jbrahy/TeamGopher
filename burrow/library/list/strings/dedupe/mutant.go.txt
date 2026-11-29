@@ -1,0 +1,16 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	seen := make(map[string]struct{}, len(in.Items))
+	out := make([]string, 0, len(in.Items))
+	for _, s := range in.Items {
+		if _, ok := seen[strings.ToLower(s)]; ok {
+			continue
+		}
+		seen[strings.ToLower(s)] = struct{}{}
+		out = append(out, s)
+	}
+	return Out{R0: out}, nil
+}
