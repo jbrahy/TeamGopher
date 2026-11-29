@@ -21,7 +21,7 @@ scripts/install.sh --check
 scripts/install.sh
 ```
 
-Then open <http://127.0.0.1:8090/>. The example brief is
-[`gophermind/examples/briefs/14-hello.md`](gophermind/examples/briefs/14-hello.md).
+Then open <http://127.0.0.1:8090/>. Example briefs, from hello world to a seven-feature system:
+[`gophermind/examples/briefs/`](gophermind/examples/briefs/README.md).
 
 Full details, ports, logs and removal: [docs/LOCAL-SETUP.md](docs/LOCAL-SETUP.md).

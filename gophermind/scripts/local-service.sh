@@ -33,6 +33,25 @@ die() { echo "error: $*" >&2; exit 1; }
 
 healthy() { curl -fsS -m 3 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; }
 
+# The secrets the example briefs declare (examples/briefs/06-hookrelay.md,
+# 07-ledger-sync.md, 08-taskboard.md). A brief that declares secrets cannot load
+# unless each one is in the vault, so a name not stored yet gets a placeholder.
+# A stored value is never overwritten. The passphrase is read from its file with
+# a read loop and handed to each gophermind command through that command's own
+# environment, never on argv and never printed.
+EXAMPLE_SECRETS="WEBHOOK_SIGNING_KEY SLACK_WEBHOOK_URL LEDGER_API_TOKEN JWT_SIGNING_KEY SMTP_PASSWORD ADMIN_BOOTSTRAP_TOKEN"
+
+seed_placeholder_secrets() {
+  [ -s "$BASE/vault-passphrase" ] || return 0
+  local pass name stored
+  IFS= read -r pass < "$BASE/vault-passphrase"
+  stored="$(GOPHERMIND_VAULT_PASSPHRASE="$pass" "$BASE/bin/gophermind" brief vault list)" || die "could not open the vault with $BASE/vault-passphrase; nothing was changed but the binaries; to reuse an existing vault, put its passphrase in $BASE/vault-passphrase, one line, mode 600"
+  for name in $EXAMPLE_SECRETS; do
+    if printf '%s\n' "$stored" | grep -qx -- "$name"; then continue; fi
+    printf '%s\n' "placeholder-$name-not-a-real-secret" | GOPHERMIND_VAULT_PASSPHRASE="$pass" "$BASE/bin/gophermind" brief vault set "$name" >/dev/null || die "could not store a placeholder for $name"
+  done
+}
+
 install() {
   command -v go >/dev/null || die "go is not on PATH"
   [ -d "$repo/gophermind-server" ] || die "run this from a gophermind checkout (no gophermind-server in $repo)"
@@ -104,6 +123,9 @@ export GOPHERMIND_BURROW_TOKEN_FILE=\"$BURROW_TOKEN_FILE\""
     (umask 077; openssl rand -hex 32 > "$BASE/vault-passphrase")
   fi
   chmod 600 "$BASE/vault-passphrase"
+  # Before run-server.sh and the plist are rewritten, so a vault that cannot be
+  # opened stops the install with the running service untouched.
+  seed_placeholder_secrets
 
   # The wrapper reads the token with a read loop, not `source`, so a literal $
   # in a secret is not expanded.
