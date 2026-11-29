@@ -79,5 +79,7 @@ named `local`, so any other checkout of Burrow on the same Mac shares that datab
 
 ## Limits
 
+- `go build ./...` in `gophermind/` fails on the desktop app until its frontend is built (`npm install && npm run build`
+  in `gophermind/desktop/frontend`). The installer does not build the desktop app.
 - Burrow's sandboxed builds need Podman, which the Burrow container does not include. Lookup and browsing run in the
   container; building and verifying new functions there is not supported.
