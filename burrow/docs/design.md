@@ -132,7 +132,7 @@ deps. Ranked list drives what gets optimized first.
    verify step).
 3. **Go plug-in + sandbox**: type map, failure map, harness, container; store and verify a first
    hand-written function end to end.
-4a. **Real lookup and service** (plan `docs/plans/2026-10-24-phase-4a-embedder-lookup-service.md`): an embedder and an
+4a. **Real lookup and service**: an embedder and an
    LLM verifier on the Mac mini behind the existing lookup (exact key, embedding top 3, verify), embeddings written at
    store time with a backfill, and a loopback-only HTTP service for gophermind (`docs/api.md`).
 4b. **On-demand build**: `build(lang)` flow with lock, reference selection, translate, test, retry;

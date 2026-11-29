@@ -446,7 +446,7 @@ func TestPodmanLangImagesExist(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := exec.Command("podman", "image", "exists", l.Spec().Image).Run(); err != nil {
-			t.Errorf("language %s: image %s missing (run provision-sandbox.sh): %v", name, l.Spec().Image, err)
+			t.Errorf("language %s: image %s missing (build it from sandbox/<language>/Containerfile): %v", name, l.Spec().Image, err)
 		}
 	}
 }

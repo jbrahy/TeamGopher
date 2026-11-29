@@ -547,7 +547,7 @@ A pinned lookup whose pin does not resolve:
 What is stored: every gate answer becomes one `lookup_trails` row. A miss also keeps the requester's contract and
 prepared vectors (the miss log, view `miss_log`); a hit keeps neither. Two cases store nothing: a request refused with
 400 (it is not a lookup) and a request cancelled while the engine runs (the client went away; no answer, no trail).
-Retention is manual: `burrow prune --trails --older-than <days>` (30 days minimum, see `docs/deploy.md`).
+Retention is manual: `burrow prune --trails --older-than <days>` (30 days minimum).
 
 ### Response 200, legacy mode (no `vectors`)
 
@@ -1232,7 +1232,7 @@ In plain words. Burrow never serves code that was checked only by tests nobody t
   ms=<n>` (or `gate id=<request id> trail_failed`). No contract, vector, provenance, key or body text. Gate failures
   use the request log classes `busy` (429), `gate_trail_failed` (500) and `upstream:<class>` (502).
 - `burrow lookup`, `burrow lookup --stats`, `burrow adversarial` and `burrow prune --trails` are the operator commands
-  for the gate; see `docs/deploy.md` "Operator commands".
+  for the gate; see `burrow` with no arguments for the operator commands.
 - Manual maintenance on the box (nothing schedules these; run them by hand or add a timer):
   `burrow prune [<key>] [--keep N]` deletes old candidate renderings, `burrow sweep-test-schemas` drops leftover
   `burrow_test_*` schemas, `burrow verdicts [--clear] [--verifier NAME]` lists or clears the cached verifier
@@ -1397,11 +1397,11 @@ its results in the stored `res.Contract.Outputs` order, not the order you asked 
   With the proof root stored a read-only run adds 5 trail rows to the 7 of the Phase 4g checks.
 - Deploy order stays server first, then clients.
 
-### Conformance suite and `scripts/run-conformance.sh`
+### Conformance suite
 
 `go test github.com/TeamGopher/burrow/client/conformance` checks a live service against this document through the real
-client. The service listens on loopback on its own host, so run it on the box (a laptop tunnel is not a supported
-target). Variables, read once and never printed:
+client. The service listens on loopback on its own host, so run it on the same host as the service (a tunnel is not a
+supported target). Variables, read once and never printed:
 
 | Variable | Meaning |
 |---|---|
@@ -1437,10 +1437,5 @@ target). Variables, read once and never printed:
 
 Burrow has no delete route, so the two probe functions stay in the catalog once stored.
 
-On the box, as `ubuntu`: `/srv/burrow/scripts/run-conformance.sh [--mutate] [--qwen]` builds the test binary from the
-checkout at `/srv/burrow` in the pinned golang image, runs it as `gophermind` against `http://127.0.0.1:8085` with
-`/etc/burrow-token/token`, and removes it on exit. It refuses to start a mutation or qwen run while the one-minute
-load is above 1.5, and `--qwen` without `--mutate`. `/srv/burrow/scripts/run-conformance.sh --example
-/absolute/path/contract.json` builds and runs `examples/goclient` once the same way, with `-no-generate`.
 `examples/goclient/main.go` is a worked example: lookup, origin, and on a miss `Generate`, `Wait` and the
 `unconfirmed` hand-off (exit 3, it never confirms a suite itself).

@@ -853,7 +853,7 @@ func proofRootPath(getenv func(string) string) string {
 }
 
 // proofRootRequired reports whether an unreadable proof root must fail the run rather than skip it: the live run
-// (a token file is set) with BURROW_CONFORMANCE_REQUIRE_BUNDLE=1, which scripts/run-conformance.sh sets. The local
+// (a token file is set) with BURROW_CONFORMANCE_REQUIRE_BUNDLE=1, which a host run sets. The local
 // fake-server tests have no token file, so they skip as before.
 func proofRootRequired(getenv func(string) string) bool {
 	return getenv("BURROW_TOKEN_FILE") != "" && getenv("BURROW_CONFORMANCE_REQUIRE_BUNDLE") == "1"

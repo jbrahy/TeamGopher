@@ -322,7 +322,7 @@ type Options struct {
 	BurrowTokenFile string
 	// BriefCommand builds the process for one gophermind invocation (args
 	// exclude the program name). Nil runs `gophermind` directly; a deployment
-	// that runs briefs as another user wraps it (see docs/SERVER-SETUP.md).
+	// that runs briefs as another user wraps it.
 	BriefCommand func(args []string) *exec.Cmd
 	// BriefSignal stops a run's process group (force means SIGKILL). Nil
 	// signals the group directly.

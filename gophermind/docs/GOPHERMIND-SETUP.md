@@ -86,11 +86,10 @@ Quick navigation reference:
 
 ## Registering with gophermind Server
 
-See **docs/SERVER-SETUP.md** for complete server setup including:
-- Repository cloned to `/home/gophermind/workspace/gophermind.com/`
-- SSH config for `gophermind-server` shorthand
-- Service registration via HTTP API or CLI
-- Keeping server copy in sync
+Server setup needs:
+- The repository cloned on the server
+- The service registered through the HTTP API or the CLI
+- The server copy kept in sync
 
 **Quick registration** (once repo is cloned):
 ```bash

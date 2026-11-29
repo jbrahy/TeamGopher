@@ -2,12 +2,11 @@
 // tests; the package has no importable code.
 //
 // The suite runs against a real Burrow service named by environment variables. The service listens on loopback on
-// its own host, so the supported place to run it is that host: a laptop with a tunnel is NOT a supported target. On
-// the box, scripts/run-conformance.sh builds the test binary and runs it as gophermind; GopherMind runs
+// its own host, so the supported place to run it is that host: a tunnel is not a supported target. Run
 //
 //	go test github.com/TeamGopher/burrow/client/conformance
 //
-// on the box as gophermind with the variables below set.
+// on that host with the variables below set.
 //
 // Variables (read once; the token is never printed and is read from a file, never from argv):
 //
@@ -20,7 +19,7 @@
 //	BURROW_EXAMPLES_DIR        the examples directory of a checkout, where the proof root examples/bundle/screaming is
 //	                           read from when the binary runs from another directory (default: ../../examples)
 //	BURROW_CONFORMANCE_REQUIRE_BUNDLE  1: with a token file set, an unreadable proof root fails the bundle checks
-//	                           instead of skipping them (scripts/run-conformance.sh sets it)
+//	                           instead of skipping them
 //
 // Default mode is read-only on functions: nothing is stored and no model call is made. Lookups without vectors are
 // the legacy mode (exact key only, no embedder). The gate checks make gate lookups (with vectors): each stores one

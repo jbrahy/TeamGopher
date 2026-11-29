@@ -2,8 +2,8 @@
 
 A read-only view of the catalog in a browser, for John and anyone else with a `example.org` Google account. It shows
 what is stored in the form it is stored in: raw rows, the stored JSON (pretty-printed, with the raw text one click
-away) and the stored Go text. It has no write path: no editing, no delete, no retire, no store. Deployment is in
-`docs/deploy.md` ("burrow.example.org (web browser)"); the plan is `docs/plans/2026-10-26-burrow-web-browser.md`.
+away) and the stored Go text. It has no write path: no editing, no delete, no retire, no store. Putting it behind a reverse proxy
+is not covered here.
 
 The code is three packages inside the Burrow service, mounted on the same loopback listener as the API:
 `web/auth` (Google sign-in and sessions), `web/browse` (the read-only catalog queries) and `web/ui` (the pages).
@@ -139,4 +139,4 @@ never a web page; a test covers it. Public nginx 404s every path outside its web
 ## Public path
 
 nginx proxies only `/`, `/about`, `/functions`, `/tables`, `/trails`, `/static/` and `/auth/` to the service; every other path,
-`/v1/` and `/healthz` included, is a 404 from nginx. See `deploy/nginx/burrow.example.org.conf` and `docs/deploy.md`.
+`/v1/` and `/healthz` included, is a 404 from nginx.
