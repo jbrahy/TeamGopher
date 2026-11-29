@@ -23,6 +23,6 @@ open menubar/TeamGopherMenu.app
 
 The build records the path of this checkout. Rebuild if you move it.
 
-The app does not install the services. Run the install scripts in the table first. Stopping Postgres while the
+`scripts/install.sh` builds this app, starts it at login and installs the services. Stopping Postgres while the
 Burrow server is running leaves Burrow without its database.
 For Burrow and Postgres logs, run `docker compose -f burrow/deploy/local/compose.yaml logs`.
