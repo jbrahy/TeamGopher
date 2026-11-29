@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'">
+<title>Runs - GopherMind</title>
+<style>
+/*GM_CSS*/
+</style>
+</head>
+<body class="gm-briefs">
+<div class="shell">
+<!--GM_RAIL-->
+<main class="main">
+<div class="head"><h1>Runs</h1><div class="actions"><a class="btn" href="/app/library">Library</a><a class="btn primary" href="/app/briefs/new">Upload brief</a></div></div>
+<div class="filters" id="filters" hidden>
+  <input type="text" id="q" placeholder="Filter by run or title" aria-label="Filter by run or title" autocomplete="off">
+  <label for="launch">Launch</label>
+  <select id="launch" aria-label="Launch filter">
+    <option value="live">All but failed</option>
+    <option value="all">All</option>
+  </select>
+  <span class="meta" id="count"></span>
+</div>
+<div id="empty"></div>
+<div class="tablewrap" id="wrap" hidden>
+<table id="tbl">
+  <thead><tr><th>Run</th><th>Title</th><th>Launch</th><th>State</th><th>Started</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+</div>
+</main>
+</div>
+<script>
+'use strict';
+function pill(text){
+  const s = document.createElement('span');
+  s.className = 'pill';
+  s.textContent = text || '-';
+  if (['planning','running','building','waiting'].includes(text)) s.className += ' live';
+  if (['done','verified'].includes(text)) s.className += ' good';
+  if (['failed','stopped','interrupted','escalated','harness_fault'].includes(text)) s.className += ' bad';
+  return s;
+}
+function cell(tr, child){
+  const td = document.createElement('td');
+  td.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+  tr.appendChild(td);
+}
+function when(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+// The launch filter: "live" hides failed runs (the default), "all" shows
+// every run, any other value is one phase. The text box matches the run id
+// or the title.
+function keep(r, launch, q){
+  if (launch === 'live' && r.phase === 'failed') return false;
+  if (launch !== 'live' && launch !== 'all' && r.phase !== launch) return false;
+  if (q && !((r.id || '').toLowerCase().includes(q) || (r.title || '').toLowerCase().includes(q))) return false;
+  return true;
+}
+function render(runs){
+  const rows = document.getElementById('rows');
+  const launch = document.getElementById('launch').value;
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  rows.replaceChildren();
+  let shown = 0;
+  for (const r of runs) {
+    if (!keep(r, launch, q)) continue;
+    shown++;
+    const tr = document.createElement('tr');
+    const a = document.createElement('a');
+    a.href = '/app/briefs/' + encodeURIComponent(r.id);
+    a.textContent = r.id;
+    cell(tr, a);
+    cell(tr, r.title || '');
+    cell(tr, pill(r.phase));
+    cell(tr, pill(r.status));
+    cell(tr, when(r.started_at));
+    rows.appendChild(tr);
+  }
+  document.getElementById('count').textContent = shown === runs.length ? runs.length + ' runs' : shown + ' of ' + runs.length + ' runs';
+  document.getElementById('wrap').hidden = shown === 0;
+  document.getElementById('empty').textContent = shown === 0 ? 'No runs match the filter.' : '';
+}
+fetch('/app/api/briefs', { credentials: 'same-origin' })
+  .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+  .then(j => {
+    if (!j.runs.length) { document.getElementById('empty').textContent = 'No runs yet. Upload a brief to start one.'; return; }
+    const launch = document.getElementById('launch');
+    for (const phase of [...new Set(j.runs.map(r => r.phase).filter(Boolean))].sort()) {
+      const o = document.createElement('option');
+      o.value = phase;
+      o.textContent = phase;
+      launch.appendChild(o);
+    }
+    document.getElementById('filters').hidden = false;
+    launch.addEventListener('change', () => render(j.runs));
+    document.getElementById('q').addEventListener('input', () => render(j.runs));
+    render(j.runs);
+  })
+  .catch(e => { document.getElementById('empty').textContent = 'Could not load runs: ' + e.message; });
+</script>
+</body>
+</html>

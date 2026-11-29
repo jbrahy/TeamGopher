@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'">
+<title>Upload brief - GopherMind</title>
+<style>
+/*GM_CSS*/
+</style>
+</head>
+<body class="gm-brief-new">
+<div class="shell">
+<!--GM_RAIL-->
+<main class="main">
+<div class="head"><h1>Upload a brief</h1></div>
+<p class="lede">A brief is a Markdown file with YAML frontmatter, checked the same way as <code>gophermind brief validate</code> (256 KiB at most). Planning and the run start at once. One run can be active at a time. Writing briefs with another tool? <a href="/app/brief-spec.md">Download the brief specification</a> and give it to that tool. The next version is proposed in the <a href="/app/brief-spec-v3.md">v3 draft specification</a>; uploads still need v2.</p>
+<form id="form">
+  <label class="drop" for="file">Choose the brief file
+    <input id="file" type="file" accept=".md,text/markdown,text/plain" required>
+    <span class="picked" id="picked"></span>
+  </label>
+  <label class="opt"><input id="ask" type="checkbox"><span>Ask me the clarify questions here. The run pauses until you answer them.</span></label>
+  <label class="opt"><input id="verbose" type="checkbox"><span>Verbose LLM log. Save every prompt and reply so the run page can show them. Off by default.</span></label>
+  <button id="go" type="submit">Upload and start</button>
+</form>
+<div id="msg" role="status"></div>
+</main>
+</div>
+<script>
+'use strict';
+const msg = document.getElementById('msg');
+const go = document.getElementById('go');
+document.getElementById('file').addEventListener('change', ev => {
+  const f = ev.target.files[0];
+  document.getElementById('picked').textContent = f ? f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KiB)' : '';
+});
+function show(text, isErr, href){
+  msg.textContent = '';
+  const s = document.createElement('span');
+  s.className = isErr ? 'err' : '';
+  s.textContent = text;
+  msg.appendChild(s);
+  if (href) {
+    msg.appendChild(document.createTextNode(' '));
+    const a = document.createElement('a');
+    a.href = href;
+    a.textContent = 'Open the run';
+    msg.appendChild(a);
+  }
+}
+// Syntax classes for one line of a brief, by what it is.
+function lineKinds(lines){
+  const k = []; let state = 'start';
+  lines.forEach((l, i) => {
+    if (i === 0 && l === '---') { k.push('delim'); state = 'fm'; return; }
+    if (state === 'fm') { if (l === '---') { k.push('delim'); state = 'body'; } else k.push('fm'); return; }
+    if (/^\s*(```|~~~)/.test(l)) { k.push('fence'); state = state === 'fence' ? 'body' : 'fence'; return; }
+    k.push(state === 'fence' ? 'code' : 'body');
+  });
+  return k;
+}
+function span(parent, text, cls){
+  if (!text) return;
+  const s = document.createElement('span');
+  if (cls) s.className = cls;
+  s.textContent = text;
+  parent.appendChild(s);
+}
+function inlineCode(parent, text, plain){
+  text.split(/(`[^`]*`)/).forEach(p => span(parent, p, p.length > 1 && p[0] === '`' ? 'hl-code' : plain));
+}
+function yamlValue(parent, v){
+  const m = v.match(/^(\s*)(.*?)(\s+#.*)?$/);
+  span(parent, m[1]);
+  const x = m[2];
+  span(parent, x, /^(".*"|'.*')$/.test(x) ? 'hl-str' : /^(-?\d+(\.\d+)?|true|false|null)$/.test(x) ? 'hl-num' : '');
+  span(parent, m[3], 'hl-cmt');
+}
+// Fill el with line, coloured by kind.
+function highlight(el, line, kind){
+  if (kind === 'delim' || kind === 'fence') { span(el, line, 'hl-fence'); return; }
+  if (kind === 'code') { span(el, line, 'hl-code'); return; }
+  if (kind === 'fm') {
+    const m = line.match(/^(\s*)(- )?([A-Za-z_][\w-]*)(:)(.*)$/);
+    if (m) { span(el, m[1]); span(el, m[2], 'hl-punct'); span(el, m[3], 'hl-key'); span(el, m[4], 'hl-punct'); yamlValue(el, m[5]); return; }
+    const d = line.match(/^(\s*)(- )(.*)$/);
+    if (d) { span(el, d[1]); span(el, d[2], 'hl-punct'); yamlValue(el, d[3]); return; }
+    span(el, line, line.trim()[0] === '#' ? 'hl-cmt' : '');
+    return;
+  }
+  if (/^#{1,6}\s/.test(line)) { span(el, line, 'hl-h'); return; }
+  if (/^\s*<!--/.test(line)) { span(el, line, 'hl-cmt'); return; }
+  const b = line.match(/^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/);
+  if (b) { span(el, b[1]); span(el, b[2], 'hl-bullet'); span(el, b[3]); inlineCode(el, b[4], ''); return; }
+  inlineCode(el, line, '');
+}
+// A problem message with every quoted name picked out.
+function messageEl(text){
+  const el = document.createElement('span');
+  el.className = 'pmsg';
+  text.split(/("[^"]*"|'[^']*')/).forEach(p => span(el, p, p.length > 1 && (p[0] === '"' || p[0] === "'") ? 'hl-ref' : ''));
+  return el;
+}
+function showProblems(problems, name, text, warn, href){
+  msg.textContent = '';
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const kinds = lineKinds(lines);
+  const box = document.createElement('div');
+  box.className = 'problems';
+  const h = document.createElement('p');
+  h.className = (warn ? 'warn' : 'err') + ' ptitle';
+  const noun = warn ? 'warning' : 'problem';
+  h.textContent = (problems.length === 1 ? '1 ' + noun : problems.length + ' ' + noun + 's') + ' in ' + name + (warn ? '. The run has started; these are advice, not errors.' : '');
+  box.appendChild(h);
+  if (href) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.className = 'btn primary';
+    a.textContent = 'Open the run';
+    box.appendChild(a);
+  }
+  problems.forEach(p => {
+    const item = document.createElement('div');
+    item.className = warn ? 'problem warn' : 'problem';
+    const head = document.createElement('div');
+    head.className = 'phead';
+    span(head, p.line > 0 ? 'line ' + p.line : 'whole file', 'where');
+    head.appendChild(messageEl(p.message));
+    item.appendChild(head);
+    if (p.line > 0 && p.line <= lines.length) {
+      const src = document.createElement('div');
+      src.className = 'src';
+      for (let n = Math.max(1, p.line - 2); n <= Math.min(lines.length, p.line + 2); n++) {
+        const row = document.createElement('div');
+        row.className = n === p.line ? 'row hit' : 'row';
+        span(row, String(n), 'ln');
+        const code = document.createElement('span');
+        highlight(code, lines[n - 1], kinds[n - 1]);
+        row.appendChild(code);
+        src.appendChild(row);
+      }
+      item.appendChild(src);
+    }
+    box.appendChild(item);
+  });
+  msg.appendChild(box);
+}
+document.getElementById('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = document.getElementById('file').files[0];
+  if (!f) { show('Choose a file first.', true); return; }
+  if (f.size > 256 * 1024) { show('The file is larger than 256 KiB.', true); return; }
+  go.disabled = true;
+  show('Uploading...', false);
+  try {
+    const text = await f.text();
+    const fd = new FormData();
+    fd.append('brief', f, f.name);
+    const qs = [document.getElementById('ask').checked ? 'ask=1' : '', document.getElementById('verbose').checked ? 'verbose=1' : ''].filter(Boolean).join('&');
+    const r = await fetch('/app/briefs' + (qs ? '?' + qs : ''), { method: 'POST', body: fd, credentials: 'same-origin' });
+    let j = {};
+    try { j = await r.json(); } catch (e) {}
+    if (r.status === 202 && j.url) {
+      if (Array.isArray(j.warnings) && j.warnings.length) { showProblems(j.warnings, f.name, text, true, j.url); return; }
+      window.location.assign(j.url);
+      return;
+    }
+    if (r.status === 409 && j.active_run_id) {
+      show(j.error + ': ' + j.active_run_id + '.', true, '/app/briefs/' + encodeURIComponent(j.active_run_id));
+    } else if (r.status === 400 && Array.isArray(j.problems) && j.problems.length) {
+      showProblems(j.problems, f.name, text, false, '');
+    } else {
+      show(j.error || ('Upload failed (' + r.status + ').'), true);
+    }
+  } catch (e) {
+    show('Upload failed: ' + e.message, true);
+  }
+  go.disabled = false;
+});
+</script>
+</body>
+</html>
