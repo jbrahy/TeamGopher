@@ -36,7 +36,7 @@ For a laptop with no network, where Google sign-in cannot work: `BURROW_WEB_LOCA
 no sign-in. It starts only with a loopback listener and refuses to start with `BURROW_ALLOW_NONLOOPBACK=1` or with the
 Google settings set. Every web request must carry a loopback `Host` header (`localhost`, `127.0.0.1` or `[::1]`, any
 port), else 403, so another site cannot read the catalog by DNS rebinding. The nav bar shows no user and no sign-out
-button, and `/auth/*` does not exist. The API token rules are unchanged. `scripts/local-service.sh` and
+button, and `/auth/*` does not exist. The API token rules are unchanged. `deploy/local/compose.yaml` and
 `scripts/local-up.sh` turn it on; the production unit never sets it. Open `http://localhost:8085/` (not the LAN address).
 
 ## Pages

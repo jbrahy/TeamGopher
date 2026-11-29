@@ -1,20 +1,51 @@
-# Local catalog for development: Postgres 16 + pgvector on OrbStack, loopback only.
-# Start with scripts/local-up.sh; the credentials here are for this throwaway container only.
+# Burrow for local use on OrbStack: Postgres 16 + pgvector and the Burrow server, loopback only.
+# The LLM (127.0.0.1:8081) and the embedder (127.0.0.1:8083) run natively on the Mac, not here.
+# Start with scripts/local-service.sh install. The database credentials are for this local container only.
 services:
   db:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
-    pull_policy: never
+    pull_policy: missing
     environment:
       POSTGRES_USER: burrow
       POSTGRES_PASSWORD: burrow
       POSTGRES_DB: burrow
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${BURROW_DB_PORT:-5433}:5432"
     volumes:
       - burrow-pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U burrow -d burrow"]
+      interval: 2s
+      retries: 30
+  burrow:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    restart: unless-stopped
+    # Host networking keeps the server on a loopback address (required for the no-login web interface) and lets it
+    # reach the native LLM and embedder on 127.0.0.1.
+    network_mode: host
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      BURROW_DSN: "postgres://burrow:burrow@127.0.0.1:${BURROW_DB_PORT:-5433}/burrow?sslmode=disable"
+      BURROW_ADDR: "127.0.0.1:${BURROW_LOCAL_PORT:-8085}"
+      BURROW_WEB_LOCAL: "1"
+      BURROW_TOKEN_FILE: /run/burrow/token
+      BURROW_EMBED_URL: "${BURROW_EMBED_URL:-http://127.0.0.1:8083}"
+      BURROW_LLM_URL: "${BURROW_LLM_URL:-http://127.0.0.1:8081}"
+      BURROW_LLM_MODEL: "${BURROW_LLM_MODEL:-gemma-4-26b-a4b}"
+    volumes:
+      - type: bind
+        source: ../../.local/token
+        target: /run/burrow/token
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:${BURROW_LOCAL_PORT:-8085}/healthz"]
       interval: 2s
       retries: 30
 volumes:

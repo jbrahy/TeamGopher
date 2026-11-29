@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Run Burrow and its embedder on this laptop as launchd user agents: they start at login, restart
-# if they die, and wait for OrbStack and the Postgres container on their own.
+# Run Burrow on this Mac: Postgres and the Burrow server as OrbStack containers (deploy/local/compose.yaml),
+# the embedder natively as a launchd user agent.
 #
-#   scripts/local-service.sh install     build, install, (re)load both agents
-#   scripts/local-service.sh status      are they loaded, running, answering
-#   scripts/local-service.sh restart     restart both
-#   scripts/local-service.sh uninstall   unload and remove both agents (state and token stay)
+#   scripts/local-service.sh install     install the embedder agent, build and start the containers
+#   scripts/local-service.sh status      are they running and answering
+#   scripts/local-service.sh restart     restart the embedder and the Burrow container
+#   scripts/local-service.sh uninstall   remove the embedder agent and stop the containers (data and token stay)
 #
-# Agents (same pattern as gophermind.com/scripts/local-service.sh):
 #   com.gophermind.local.embedder   llama-server, nomic-embed-text v1.5 f16, 127.0.0.1:8083
-#   com.gophermind.local.burrow     OrbStack, Postgres container, migrate, burrow serve, 127.0.0.1:8085
+#   burrow, db                      containers, 127.0.0.1:8085 and 127.0.0.1:5433
 # scripts/local-up.sh stays as the foreground dev option; do not run both at once.
 set -euo pipefail
 
 PREFIX="com.gophermind.local"
-BURROW_PORT="${BURROW_LOCAL_PORT:-8085}"
+export BURROW_LOCAL_PORT="${BURROW_LOCAL_PORT:-8085}"
+BURROW_PORT="$BURROW_LOCAL_PORT"
 EMBED_PORT=8083
 MODEL_FILE="$HOME/.cache/burrow-models/nomic/nomic-embed-text-v1.5.f16.gguf"
 BASE="${BURROW_LOCAL_HOME:-$HOME/.burrow/local}"
@@ -23,6 +23,7 @@ AGENTS="$HOME/Library/LaunchAgents"
 DOMAIN="gui/$(id -u)"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
+compose() { docker compose -f "$repo/deploy/local/compose.yaml" "$@"; }
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -59,26 +60,21 @@ load() {
 }
 
 install() {
-  command -v go >/dev/null || die "go is not on PATH"
+  command -v docker >/dev/null || die "docker is not on PATH (install OrbStack)"
   [ -x /opt/homebrew/bin/llama-server ] || die "llama-server missing (brew install llama.cpp)"
   [ -s "$MODEL_FILE" ] || die "embedding model missing: $MODEL_FILE"
-  [ -d /Applications/OrbStack.app ] || die "OrbStack is not installed"
+  docker info >/dev/null 2>&1 || die "the container engine is not running (start OrbStack)"
 
-  # A process on a port that launchd does not own would make an agent crash-loop. Say so instead of killing it.
-  if burrow_healthy && ! loaded burrow; then die "port $BURROW_PORT already answers and is not this agent; stop that process first"; fi
+  # A process on a port that is not ours would make the service crash-loop. Say so instead of killing it.
   if embed_healthy && ! loaded embedder; then die "port $EMBED_PORT already answers and is not this agent; stop that process first"; fi
+  if burrow_healthy && ! loaded burrow && [ -z "$(compose ps -q --status running burrow)" ]; then
+    die "port $BURROW_PORT already answers and is not this service; stop that process first"
+  fi
 
-  mkdir -p "$BASE/bin" "$LOGDIR" "$AGENTS" "$repo/.local"
+  mkdir -p "$BASE" "$LOGDIR" "$AGENTS" "$repo/.local"
   chmod 700 "$BASE"
   if [ ! -f "$repo/.local/token" ]; then (umask 077; openssl rand -hex 32 > "$repo/.local/token"); fi
   chmod 600 "$repo/.local/token"
-
-  sha="$(git -C "$repo" rev-parse --short HEAD)"
-  if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]; then sha="$sha+dirty"; fi
-  echo "building $sha"
-  (cd "$repo" && go build -trimpath -buildvcs=false -o "$BASE/bin/burrow.new" ./cmd/burrow)
-  mv -f "$BASE/bin/burrow.new" "$BASE/bin/burrow"
-  echo "$sha" > "$BASE/INSTALLED_COMMIT"
 
   cat > "$BASE/run-embedder.sh" <<W
 #!/bin/bash
@@ -87,65 +83,44 @@ exec /opt/homebrew/bin/llama-server --model "$MODEL_FILE" --alias nomic-embed-te
   --embedding --pooling mean --ctx-size 2048 --batch-size 2048 --ubatch-size 2048 --parallel 1 \\
   --host 127.0.0.1 --port $EMBED_PORT
 W
-
-  # The wrapper starts OrbStack and the Postgres container itself (both idempotent) and exits non-zero if
-  # anything is not ready, so launchd retries every ThrottleInterval until the whole chain answers.
-  # The token is read with a read loop, not sourced.
-  cat > "$BASE/run-burrow.sh" <<W
-#!/bin/bash
-set -eu
-export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-IFS= read -r _token < "$repo/.local/token"
-[ -n "\$_token" ] || { echo "token file is empty" >&2; exit 1; }
-unset _token
-/usr/local/bin/orb start >/dev/null 2>&1 || true
-docker compose -f "$repo/deploy/local/compose.yaml" up -d --wait
-export BURROW_DSN="postgres://burrow:burrow@127.0.0.1:5433/burrow?sslmode=disable"
-"$BASE/bin/burrow" migrate
-export BURROW_ADDR=127.0.0.1:$BURROW_PORT
-export BURROW_WEB_LOCAL=1
-export BURROW_TOKEN_FILE="$repo/.local/token"
-export BURROW_EMBED_URL=http://127.0.0.1:$EMBED_PORT
-export BURROW_LLM_URL=http://127.0.0.1:8081
-export BURROW_LLM_MODEL=gemma-4-26b-a4b
-exec "$BASE/bin/burrow" serve
-W
-  chmod 700 "$BASE/run-embedder.sh" "$BASE/run-burrow.sh"
-
+  chmod 700 "$BASE/run-embedder.sh"
   plist embedder "$BASE/run-embedder.sh"
-  plist burrow "$BASE/run-burrow.sh"
   load embedder
-  load burrow
+
+  # Build first, so a failed build leaves a running older service untouched.
+  compose build burrow
+  # Earlier versions ran Burrow as a launchd agent. It holds the port, so remove it.
+  launchctl bootout "$DOMAIN/$PREFIX.burrow" 2>/dev/null || true
+  for _ in $(seq 1 30); do loaded burrow || break; sleep 1; done
+  rm -f -- "${AGENTS:?}/$PREFIX.burrow.plist"
+  compose up -d --wait
 
   for _ in $(seq 1 60); do embed_healthy && burrow_healthy && break; sleep 1; done
   embed_healthy || die "embedder did not answer on port $EMBED_PORT in 60s; see $LOGDIR/embedder.log"
-  burrow_healthy || die "burrow did not answer on port $BURROW_PORT in 60s; see $LOGDIR/burrow.log"
-  echo "running: burrow http://127.0.0.1:$BURROW_PORT/ (commit $sha), embedder :$EMBED_PORT, logs in $LOGDIR"
+  burrow_healthy || die "burrow did not answer on port $BURROW_PORT in 60s; see: docker compose -f $repo/deploy/local/compose.yaml logs burrow"
+  echo "running: burrow http://127.0.0.1:$BURROW_PORT/, embedder :$EMBED_PORT"
 }
 
 status() {
-  for n in embedder burrow; do
-    if loaded "$n"; then
-      echo "$n: loaded ($PREFIX.$n)"
-      launchctl print "$DOMAIN/$PREFIX.$n" | grep -E "^\s+(state|pid|last exit code) =" || true
-    else
-      echo "$n: not loaded"
-    fi
-  done
+  if loaded embedder; then
+    echo "embedder: loaded ($PREFIX.embedder)"
+    launchctl print "$DOMAIN/$PREFIX.embedder" | grep -E "^\s+(state|pid|last exit code) =" || true
+  else
+    echo "embedder: not loaded"
+  fi
+  compose ps
   if embed_healthy; then echo "embedder http: answering on $EMBED_PORT"; else echo "embedder http: not answering on $EMBED_PORT"; fi
   if burrow_healthy; then echo "burrow http: answering on $BURROW_PORT"; else echo "burrow http: not answering on $BURROW_PORT"; fi
-  [ -f "$BASE/INSTALLED_COMMIT" ] && echo "commit: $(cat "$BASE/INSTALLED_COMMIT")"
   return 0
 }
 
-restart() { launchctl kickstart -k "$DOMAIN/$PREFIX.embedder"; launchctl kickstart -k "$DOMAIN/$PREFIX.burrow"; }
+restart() { launchctl kickstart -k "$DOMAIN/$PREFIX.embedder"; compose restart burrow; }
 
 uninstall() {
-  for n in burrow embedder; do
-    launchctl bootout "$DOMAIN/$PREFIX.$n" 2>/dev/null || true
-    rm -f -- "${AGENTS:?}/$PREFIX.$n.plist"
-  done
-  echo "agents removed; state in $BASE and the token in $repo/.local stay"
+  launchctl bootout "$DOMAIN/$PREFIX.embedder" 2>/dev/null || true
+  rm -f -- "${AGENTS:?}/$PREFIX.embedder.plist"
+  compose stop
+  echo "embedder agent removed and containers stopped; the database volume and the token in $repo/.local stay"
 }
 
 case "${1:-install}" in

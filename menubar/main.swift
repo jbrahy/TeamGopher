@@ -1,8 +1,8 @@
 import AppKit
 
 // Menu bar controller for the local system: Postgres, the LLM (Gemma), the embedder, the Burrow server and the
-// local GopherMind site. Postgres is a container (burrow/deploy/local/compose.yaml). The rest are launchd agents,
-// installed by gophermind/scripts/local-llm.sh, burrow/scripts/local-service.sh (embedder and Burrow) and
+// local GopherMind site. Postgres and Burrow are containers (burrow/deploy/local/compose.yaml). The rest are launchd
+// agents, installed by gophermind/scripts/local-llm.sh, burrow/scripts/local-service.sh (embedder) and
 // gophermind/scripts/local-service.sh. Each service is one port to probe plus shell commands to start and stop it.
 
 let home = NSHomeDirectory()
@@ -11,8 +11,6 @@ let llmLabel = "com.gophermind.local.llm"
 let llmPlist = "\(home)/Library/LaunchAgents/\(llmLabel).plist"
 let embLabel = "com.gophermind.local.embedder"
 let embPlist = "\(home)/Library/LaunchAgents/\(embLabel).plist"
-let burrowLabel = "com.gophermind.local.burrow"
-let burrowPlist = "\(home)/Library/LaunchAgents/\(burrowLabel).plist"
 let localLogs = "\(home)/Library/Logs/gophermind-local"
 let gmLabel = "com.gophermind.local.server"
 let gmPlist = "\(home)/Library/LaunchAgents/\(gmLabel).plist"
@@ -20,6 +18,7 @@ let gmPlist = "\(home)/Library/LaunchAgents/\(gmLabel).plist"
 let repoRoot = Bundle.main.object(forInfoDictionaryKey: "TeamGopherRoot") as? String ?? "\(home)/Projects/TeamGopher"
 func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 let compose = "docker compose -f " + shellQuote("\(repoRoot)/burrow/deploy/local/compose.yaml")
+let engineUp = "open -ga OrbStack; for i in {1..60}; do docker info >/dev/null 2>&1 && break; sleep 1; done; "
 
 struct Service {
     let name: String
@@ -40,7 +39,7 @@ func agentStop(_ label: String) -> String { "launchctl bootout gui/\(uid)/\(labe
 let services: [Service] = [
     Service(
         name: "Postgres (Burrow catalog)", port: 5433, path: nil,
-        start: "open -ga OrbStack; for i in {1..60}; do docker info >/dev/null 2>&1 && break; sleep 1; done; \(compose) up -d --wait db",
+        start: engineUp + "\(compose) up -d --wait db",
         stop: "\(compose) stop db",
         log: nil, openURL: nil),
     Service(
@@ -51,12 +50,12 @@ let services: [Service] = [
         name: "Embedder (nomic)", port: 8083, path: "/health",
         start: agentStart(embLabel, embPlist), stop: agentStop(embLabel),
         log: "\(localLogs)/embedder.log", openURL: nil),
-    // Burrow's agent also starts OrbStack and the Postgres container if they are down.
+    // Starting Burrow also starts Postgres if it is down.
     Service(
         name: "Burrow server", port: 8085, path: "/healthz",
-        start: agentStart(burrowLabel, burrowPlist),
-        stop: agentStop(burrowLabel),
-        log: "\(localLogs)/burrow.log", openURL: "http://localhost:8085/"),
+        start: engineUp + "\(compose) up -d --wait burrow",
+        stop: "\(compose) stop burrow",
+        log: nil, openURL: "http://localhost:8085/"),
     Service(
         name: "Gophermind (local site)", port: 8090, path: "/",
         start: agentStart(gmLabel, gmPlist), stop: agentStop(gmLabel),

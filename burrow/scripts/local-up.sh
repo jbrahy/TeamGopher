@@ -13,7 +13,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-docker compose -f deploy/local/compose.yaml up -d --wait
+docker compose -f deploy/local/compose.yaml up -d --wait db
 
 mkdir -p .local
 if [ ! -f .local/token ]; then
