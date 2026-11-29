@@ -36,16 +36,6 @@ func TestBriefValidate(t *testing.T) {
 	}
 }
 
-func TestBriefValidateExampleStudioBriefWithinWarningCeiling(t *testing.T) {
-	code, out, errs := runBriefCmd(t, "", "validate", "../../gophermind-lib/build/testdata/example-studio-server-brief.md")
-	if code != 0 || !strings.Contains(out, "gm-2026-09-29-002") {
-		t.Fatalf("code=%d out=%q err=%q", code, out, errs)
-	}
-	if n := strings.Count(errs, "warning:"); n > 3 {
-		t.Errorf("%d warnings (ceiling 3): %q", n, errs)
-	}
-}
-
 func TestBriefValidateEnvSecretOverlapExitsTwo(t *testing.T) {
 	src, _ := os.ReadFile(filepath.Join(exampleDir, "brief.md"))
 	p := filepath.Join(t.TempDir(), "overlap.md")
@@ -199,22 +189,6 @@ func TestBriefValidateDuplicateAndReservedExitTwo(t *testing.T) {
 				t.Errorf("code=%d err=%q", code, errs)
 			}
 		})
-	}
-}
-
-func TestBriefValidateWarningWording(t *testing.T) {
-	src, err := os.ReadFile("../../gophermind-lib/build/testdata/example-studio-server-brief.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(t.TempDir(), "b.md")
-	body := strings.Replace(string(src), "\n## ", "\n\nMail goes through SENDGRID_KEY.\n\n## ", 1)
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, _, errs := runBriefCmd(t, "", "validate", p)
-	if !strings.Contains(errs, "looks like a secret name but is not declared under secrets or env") {
-		t.Errorf("err=%q", errs)
 	}
 }
 

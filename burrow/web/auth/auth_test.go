@@ -754,7 +754,7 @@ func TestLocalOnlyHostCheck(t *testing.T) {
 		"evil.example.com:8085": 403,
 		"localhost.evil.com":    403,
 		"127.0.0.1.evil.com":    403,
-		"192.168.1.200:8085":     403,
+		"192.168.1.200:8085":    403,
 		"":                      403,
 	} {
 		req := httptest.NewRequest("GET", "/functions", nil)
