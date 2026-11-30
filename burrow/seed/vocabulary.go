@@ -3,13 +3,14 @@ package seed
 // Verbs is the controlled verb list. Every verb is already canonical in the
 // contract package, so the key path shows the verb as written.
 var Verbs = []string{"Allocate", "Chunk", "Compare", "Compute", "Convert", "Count", "Create", "Dedupe", "Difference",
-	"Escape", "Format", "Hash", "Intersect", "Parse", "Round", "Shift", "Sign", "Sort", "Split", "Truncate", "Union",
-	"Validate", "Window", "Wrap"}
+	"Escape", "Find", "Format", "Hash", "Intersect", "Join", "Pad", "Parse", "Repeat", "Replace", "Reverse",
+	"Round", "Shift", "Sign", "Sort", "Split", "Trim", "Truncate", "Union", "Validate", "Window", "Wrap"}
 
 // Domains is the controlled list of first object segments.
-var Domains = []string{"Backoff", "Base64URL", "Bytes", "CSV", "Date", "Duration", "Email", "HMAC", "HTML", "Hex",
-	"ISBN", "KeyValue", "List", "Luhn", "Markdown", "Money", "Number", "Page", "Query", "RateLimit", "SHA256", "Semver",
-	"Set", "ShortCode", "String", "Text", "ULID", "URL", "UUID"}
+var Domains = []string{"Backoff", "Base64", "Base64URL", "Bytes", "CRC32", "CSV", "Date", "Duration", "Email", "FNV", "HMAC",
+	"HTML", "Hex", "ISBN", "JSON", "KeyValue", "List", "Luhn", "MD5", "Markdown", "Money", "Number", "Page",
+	"Query", "RateLimit", "SHA1", "SHA256", "SHA512", "Semver", "Set", "ShortCode", "String", "Text",
+	"ULID", "URL", "UUID"}
 
 // Events are the ledger events.
 var Events = []string{"authored", "implemented", "local_pass", "local_fail", "adjudicated", "mutant_killed",

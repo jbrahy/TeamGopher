@@ -387,7 +387,7 @@ func TestRealLibraryIncomplete(t *testing.T) {
 		}
 		n++
 	}
-	if n != 58 {
-		t.Fatalf("%d lines, want 58", n)
+	if n != 114 {
+		t.Fatalf("%d lines, want 114", n)
 	}
 }

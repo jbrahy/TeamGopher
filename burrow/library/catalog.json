@@ -1388,6 +1388,1268 @@
    "tier": "sonnet",
    "calibration": false,
    "dropped": ""
+  },
+  {
+   "path": "string/prefix/trim",
+   "verb": "Trim",
+   "object": "String.Prefix",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "prefix",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Removes `prefix` from the start of `text` once when `text` starts with it, else returns `text` unchanged; an empty prefix changes nothing; comparison is byte-exact.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/suffix/trim",
+   "verb": "Trim",
+   "object": "String.Suffix",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "suffix",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Removes `suffix` from the end of `text` once when `text` ends with it, else returns `text` unchanged; an empty suffix changes nothing; comparison is byte-exact.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/substrings/count",
+   "verb": "Count",
+   "object": "String.Substrings",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "part",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of non-overlapping occurrences of `part` in `text`, scanning left to right; an empty `part` is invalid_input; an empty `text` gives 0; comparison is byte-exact.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/substring/find",
+   "verb": "Find",
+   "object": "String.Substring",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "part",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Zero-based index, counted in Unicode code points, of the first occurrence of `part` in `text`; -1 when absent; an empty `part` gives 0.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/runes/reverse",
+   "verb": "Reverse",
+   "object": "String.Runes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The Unicode code points of `text` in reverse order (combining marks are separate code points and move too); empty gives empty.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/runes/count",
+   "verb": "Count",
+   "object": "String.Runes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of Unicode code points in `text` (not bytes, not grapheme clusters); empty gives 0.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/text/repeat",
+   "verb": "Repeat",
+   "object": "String.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "count",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`text` written `count` times; count 0 or empty text gives empty; count below 0 or above 1000, or a result longer than 10000 bytes, is invalid_input.",
+   "batch": 9,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/substrings/replace",
+   "verb": "Replace",
+   "object": "String.Substrings",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "old",
+     "type": "string"
+    },
+    {
+     "name": "replacement",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Replaces every non-overlapping occurrence of `old`, scanning left to right, with `replacement`; replaced text is not rescanned; an empty `old` is invalid_input.",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/fields/split",
+   "verb": "Split",
+   "object": "String.Fields",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Splits `text` on runs of Unicode white space (`unicode.IsSpace`), dropping leading and trailing runs; empty or all white space gives an empty list.",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/separator/split",
+   "verb": "Split",
+   "object": "String.Separator",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "separator",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Splits `text` at every occurrence of `separator`, keeping empty pieces; empty `text` gives a list holding one empty string; an empty `separator` is invalid_input.",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/join",
+   "verb": "Join",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    },
+    {
+     "name": "separator",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The items in order with `separator` between neighbours; an empty list gives empty; one item gives that item.",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/left/pad",
+   "verb": "Pad",
+   "object": "String.Left",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    },
+    {
+     "name": "pad",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Adds copies of `pad` before `text` until it is `width` Unicode code points long; text already that long or longer is unchanged; `pad` must be exactly one code point and width between 0 and 10000, else invalid_input (checked even when no padding is needed).",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/right/pad",
+   "verb": "Pad",
+   "object": "String.Right",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    },
+    {
+     "name": "pad",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Adds copies of `pad` after `text` until it is `width` Unicode code points long; text already that long or longer is unchanged; `pad` must be exactly one code point and width between 0 and 10000, else invalid_input (checked even when no padding is needed).",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/ascii/validate",
+   "verb": "Validate",
+   "object": "String.ASCII",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when every byte of `text` is below 128, including control characters; empty gives true.",
+   "batch": 10,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/integer/parse",
+   "verb": "Parse",
+   "object": "Number.Integer",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decimal integer: optional single `+` or `-`, then one or more ASCII digits (leading zeros allowed), nothing else; no spaces or underscores; a magnitude above 9007199254740991 is invalid_input; `-0` gives 0.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/integer/format",
+   "verb": "Format",
+   "object": "Number.Integer",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "base",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`value` in `base` with lowercase letters for digits above 9, no prefix, a leading `-` when negative; zero gives `0`; base below 2 or above 36, or a magnitude of `value` above 9007199254740991, is invalid_input.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/radix/parse",
+   "verb": "Parse",
+   "object": "Number.Radix",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "base",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Integer written in `base`: optional single `+` or `-`, then one or more digits valid in that base, letters in either case; no prefix, spaces or underscores; base below 2 or above 36, or a magnitude above 9007199254740991, is invalid_input.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/boolean/parse",
+   "verb": "Parse",
+   "object": "Number.Boolean",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exactly `1`, `t`, `T`, `TRUE`, `true` or `True` gives true; exactly `0`, `f`, `F`, `FALSE`, `false` or `False` gives false; anything else, including surrounding spaces, is invalid_input.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/boolean/format",
+   "verb": "Format",
+   "object": "Number.Boolean",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "bool"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "`true` for true and `false` for false.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/thousands/format",
+   "verb": "Format",
+   "object": "Number.Thousands",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "separator",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decimal digits of `value` grouped in threes from the right with `separator` between groups, a leading `-` when negative; `separator` may be empty; a magnitude of `value` above 9007199254740991, or a separator longer than one Unicode code point, is invalid_input.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/ordinal/format",
+   "verb": "Format",
+   "object": "Number.Ordinal",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "English ordinal: digits then `st`, `nd`, `rd` or `th`; numbers ending 11, 12 or 13 take `th`, otherwise final digit 1, 2, 3 take `st`, `nd`, `rd` and all others `th`; 0 gives `0th`; below 0 or above 9007199254740991 is invalid_input.",
+   "batch": 11,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/absolute/compute",
+   "verb": "Compute",
+   "object": "Number.Absolute",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Absolute value; a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/gcd/compute",
+   "verb": "Compute",
+   "object": "Number.GCD",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "int64"
+    },
+    {
+     "name": "b",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Greatest common divisor, never negative; gcd(x,0) is the absolute value of x and gcd(0,0) is 0; either magnitude above 9007199254740991 is invalid_input.",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/lcm/compute",
+   "verb": "Compute",
+   "object": "Number.LCM",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "int64"
+    },
+    {
+     "name": "b",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Least common multiple, never negative; 0 when either input is 0; either magnitude above 9007199254740991, or a result above 9007199254740991, is invalid_input; no intermediate overflow.",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/prime/validate",
+   "verb": "Validate",
+   "object": "Number.Prime",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `value` is a prime number; every value below 2 is false; exact for every int64 value (no probabilistic false positives).",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/squareroot/compute",
+   "verb": "Compute",
+   "object": "Number.SquareRoot",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Largest integer whose square is at most `value`, exact; below 0 or above 9007199254740991 is invalid_input.",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/modulo/compute",
+   "verb": "Compute",
+   "object": "Number.Modulo",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "divisor",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Euclidean remainder: the result r satisfies 0 <= r < absolute divisor and value minus r is a multiple of divisor; divisor 0, or either magnitude above 9007199254740991, is invalid_input.",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bits/count",
+   "verb": "Count",
+   "object": "Number.Bits",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of one bits in the 64-bit two's complement form of `value`; 0 gives 0 and -1 gives 64.",
+   "batch": 12,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/reverse",
+   "verb": "Reverse",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "The items in reverse order; empty gives empty.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/sum/compute",
+   "verb": "Compute",
+   "object": "List.Sum",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact sum, computed without overflow at any intermediate step; empty gives 0; a final sum with magnitude above 9007199254740991 is invalid_input.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/minimum/compute",
+   "verb": "Compute",
+   "object": "List.Minimum",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Smallest item; an empty list is invalid_input.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/maximum/compute",
+   "verb": "Compute",
+   "object": "List.Maximum",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Largest item; an empty list is invalid_input.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/median/compute",
+   "verb": "Compute",
+   "object": "List.Median",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "float64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Middle value of the items sorted ascending, or the mean of the two middle values when the count is even, as a float64; the input list may be unsorted; an empty list, or any item with magnitude above 9007199254740991, is invalid_input.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/dedupe",
+   "verb": "Dedupe",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "Keeps the first occurrence of each value in input order; empty gives empty.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/sort",
+   "verb": "Sort",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "descending",
+     "type": "bool"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "The items in ascending numeric order, or descending when `descending` is true; duplicates are kept.",
+   "batch": 13,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/reverse",
+   "verb": "Reverse",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "The items in reverse order; each item itself is unchanged; empty gives empty.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/sort",
+   "verb": "Sort",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "The items in ascending byte order of their UTF-8 encoding (uppercase ASCII before lowercase); duplicates are kept; empty gives empty.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/find",
+   "verb": "Find",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    },
+    {
+     "name": "value",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Zero-based index of the first item byte-equal to `value`; -1 when absent or the list is empty.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/adjacent/dedupe",
+   "verb": "Dedupe",
+   "object": "List.Adjacent",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Collapses each run of equal neighbouring items to one item; equal items that are not neighbours are all kept; comparison is byte-exact.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/strings/truncate",
+   "verb": "Truncate",
+   "object": "List.Strings",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    },
+    {
+     "name": "count",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The first `count` items; a count at or above the length gives the whole list; count 0 gives empty; a count below 0 is invalid_input.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/shift",
+   "verb": "Shift",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "offset",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "Rotates left by `offset` positions: the item at index offset modulo length comes first; a negative offset rotates right; an empty list gives empty; any int64 offset is accepted.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/longest/find",
+   "verb": "Find",
+   "object": "List.Longest",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The item with the most Unicode code points; ties go to the earliest; an empty list is invalid_input.",
+   "batch": 14,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "md5/text/hash",
+   "verb": "Hash",
+   "object": "MD5.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "MD5 of the UTF-8 bytes of `text` as 32 lowercase hex characters.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "sha1/text/hash",
+   "verb": "Hash",
+   "object": "SHA1.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "SHA-1 of the UTF-8 bytes of `text` as 40 lowercase hex characters.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "sha512/text/hash",
+   "verb": "Hash",
+   "object": "SHA512.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "SHA-512 of the UTF-8 bytes of `text` as 128 lowercase hex characters.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "crc32/bytes/hash",
+   "verb": "Hash",
+   "object": "CRC32.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "CRC-32 with the IEEE polynomial (as in zip) of `data`, as an unsigned value from 0 to 4294967295; empty gives 0.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "fnv/text/hash",
+   "verb": "Hash",
+   "object": "FNV.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "32-bit FNV-1a hash of the UTF-8 bytes of `text`, as an unsigned value from 0 to 4294967295; empty gives 2166136261.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "base64/bytes/format",
+   "verb": "Format",
+   "object": "Base64.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "RFC 4648 section 4 standard alphabet (`+` and `/`) with `=` padding, no line breaks; empty gives empty.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "base64/text/parse",
+   "verb": "Parse",
+   "object": "Base64.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Standard alphabet base64 with required correct `=` padding, so the length is a multiple of 4; `-`, `_`, white space (including newlines), misplaced padding or non-zero unused trailing bits are invalid_input; empty gives empty bytes.",
+   "batch": 15,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/uppercase/convert",
+   "verb": "Convert",
+   "object": "String.Uppercase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Each code point mapped alone with `unicode.ToUpper`, no special casing, so `ß` stays `ß`; other characters unchanged.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/lowercase/convert",
+   "verb": "Convert",
+   "object": "String.Lowercase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Each code point mapped alone with `unicode.ToLower`, no special casing, so a capital sigma always gives the non-final small sigma; other characters unchanged.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "json/text/validate",
+   "verb": "Validate",
+   "object": "JSON.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is exactly one RFC 8259 JSON value, with optional space, tab, line feed or carriage return around it and between tokens; empty text, trailing commas, comments, leading zeros, NaN, unescaped control characters in strings and a leading byte order mark give false.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "json/compact/convert",
+   "verb": "Convert",
+   "object": "JSON.Compact",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "For one valid RFC 8259 JSON value, removes all white space outside strings and changes nothing else (member order, duplicate keys, number spelling and escapes are kept); text that is not exactly one valid value is invalid_input.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "json/string/escape",
+   "verb": "Escape",
+   "object": "JSON.String",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "`text` as a JSON string including the surrounding double quotes: `\"` and backslash are escaped with a backslash; backspace, form feed, line feed, carriage return and tab become \\b, \\f, \\n, \\r, \\t; other characters below U+0020 become \\u00xx with lowercase hex; everything else, including `<`, `>`, `&`, DEL, U+2028 and U+2029, is unchanged.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/words/reverse",
+   "verb": "Reverse",
+   "object": "String.Words",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Words are runs of characters that are not Unicode white space; returns them in reverse order joined by one ASCII space, each word unchanged; empty or all white space gives empty.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/palindrome/validate",
+   "verb": "Validate",
+   "object": "String.Palindrome",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "Keeps only letters (`unicode.IsLetter`) and decimal digits (`unicode.IsDigit`), maps each with `unicode.ToLower`, and is true when that code point sequence reads the same both ways; an empty sequence gives true.",
+   "batch": 16,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
   }
  ]
 }
