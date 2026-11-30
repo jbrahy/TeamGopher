@@ -1,0 +1,1 @@
+{"verb":"Union","object":"Set.Strings","inputs":[{"name":"a","type":"list<string>"},{"name":"b","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["result values are distinct","values of a come first","new values of b follow","each group keeps first appearance order"],"failures":[]}

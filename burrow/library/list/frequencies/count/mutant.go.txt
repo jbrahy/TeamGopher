@@ -1,0 +1,9 @@
+package main
+
+func Run(in In) (Out, error) {
+	counts := map[string]int64{}
+	for _, item := range in.Items {
+		counts[item] = 1
+	}
+	return Out{R0: counts}, nil
+}

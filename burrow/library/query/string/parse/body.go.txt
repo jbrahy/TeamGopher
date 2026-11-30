@@ -1,0 +1,67 @@
+package main
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+func hexVal(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
+}
+
+func decodePart(s string) (string, bool) {
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch c {
+		case '+':
+			b = append(b, ' ')
+		case '%':
+			if i+2 >= len(s) {
+				return "", false
+			}
+			hi := hexVal(s[i+1])
+			lo := hexVal(s[i+2])
+			if hi < 0 || lo < 0 {
+				return "", false
+			}
+			b = append(b, byte(hi<<4|lo))
+			i += 2
+		default:
+			b = append(b, c)
+		}
+	}
+	if !utf8.Valid(b) {
+		return "", false
+	}
+	return string(b), true
+}
+
+func Run(in In) (Out, error) {
+	m := map[string][]string{}
+	q := strings.TrimPrefix(in.Query, "?")
+	for _, seg := range strings.Split(q, "&") {
+		if seg == "" {
+			continue
+		}
+		k, v, _ := strings.Cut(seg, "=")
+		key, ok := decodePart(k)
+		if !ok {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		val, ok := decodePart(v)
+		if !ok {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		m[key] = append(m[key], val)
+	}
+	return Out{R0: m}, nil
+}

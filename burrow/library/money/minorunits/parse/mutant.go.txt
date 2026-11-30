@@ -1,0 +1,63 @@
+package main
+
+const minorUnitsLimit = 9007199254740990
+
+func Run(in In) (Out, error) {
+	if in.Exponent < 0 || in.Exponent > 4 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	s := in.Amount
+	i := 0
+	neg := false
+	if i < len(s) && s[i] == '-' {
+		neg = true
+		i++
+	}
+	var v int64
+	intDigits := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		v = v*10 + int64(s[i]-'0')
+		if v > minorUnitsLimit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		intDigits++
+		i++
+	}
+	if intDigits == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var fracDigits int64
+	if i < len(s) && s[i] == '.' {
+		if in.Exponent == 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		i++
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			fracDigits++
+			if fracDigits > in.Exponent {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			v = v*10 + int64(s[i]-'0')
+			if v > minorUnitsLimit {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			i++
+		}
+		if fracDigits == 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	if i != len(s) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for ; fracDigits < in.Exponent; fracDigits++ {
+		v *= 10
+		if v > minorUnitsLimit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	if neg {
+		v = -v
+	}
+	return Out{R0: v}, nil
+}

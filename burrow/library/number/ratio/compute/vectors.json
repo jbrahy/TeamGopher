@@ -1,0 +1,19 @@
+[
+ {"name":"seven halves","category":"happy","input":[7,2,-1],"expect":{"output":[3.5]}},
+ {"name":"negative numerator","category":"happy","input":[-9,4,0],"expect":{"output":[-2.25]}},
+ {"name":"negative denominator","category":"happy","input":[3,-8,42.5],"expect":{"output":[-0.375]}},
+ {"name":"fractional denominator","category":"happy","input":[1,0.25,-1],"expect":{"output":[4]}},
+ {"name":"three tenths is a single division","category":"edge","input":[3,10,-1],"expect":{"output":[0.3]}},
+ {"name":"forty nine over itself is exactly one","category":"edge","input":[49,49,-1],"expect":{"output":[1]}},
+ {"name":"repeating quotient keeps full precision","category":"edge","input":[1,3,-1],"expect":{"output":[0.3333333333333333]}},
+ {"name":"zero denominator returns fallback","category":"edge","input":[5,0,42.5],"expect":{"output":[42.5]}},
+ {"name":"negative zero denominator returns fallback","category":"edge","input":[5,-0.0,-7.25],"expect":{"output":[-7.25]}},
+ {"name":"zero over zero returns fallback","category":"edge","input":[0,0,-1],"expect":{"output":[-1]}},
+ {"name":"zero numerator gives zero","category":"edge","input":[0,5,42.5],"expect":{"output":[0]}},
+ {"name":"smallest subnormal denominator is not zero","category":"edge","input":[5e-324,5e-324,-1],"expect":{"output":[1]}},
+ {"name":"huge finite quotient is returned","category":"edge","input":[1e308,1,-1],"expect":{"output":[1e308]}},
+ {"name":"positive overflow returns fallback","category":"edge","input":[1e308,0.5,42.5],"expect":{"output":[42.5]}},
+ {"name":"negative overflow returns fallback","category":"edge","input":[-1e308,0.5,42.5],"expect":{"output":[42.5]}},
+ {"name":"tiny denominator overflow returns fallback","category":"edge","input":[1,5e-324,0],"expect":{"output":[0]}},
+ {"name":"underflow to zero is not fallback","category":"edge","input":[1e-300,1e300,42.5],"expect":{"output":[0]}}
+]

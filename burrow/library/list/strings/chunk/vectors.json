@@ -1,0 +1,15 @@
+[
+ {"name": "even split into pairs", "category": "happy", "input": [["a", "b", "c", "d"], 2], "expect": {"output": [[["a", "b"], ["c", "d"]]]}},
+ {"name": "remainder forms shorter last chunk", "category": "happy", "input": [["a", "b", "c", "d", "e"], 2], "expect": {"output": [[["a", "b"], ["c", "d"], ["e"]]]}},
+ {"name": "size one gives singletons", "category": "edge", "input": [["a", "b", "c"], 1], "expect": {"output": [[["a"], ["b"], ["c"]]]}},
+ {"name": "length equal to size", "category": "edge", "input": [["a", "b", "c"], 3], "expect": {"output": [[["a", "b", "c"]]]}},
+ {"name": "length one more than size", "category": "edge", "input": [["a", "b", "c", "d"], 3], "expect": {"output": [[["a", "b", "c"], ["d"]]]}},
+ {"name": "length one less than size", "category": "edge", "input": [["a", "b"], 3], "expect": {"output": [[["a", "b"]]]}},
+ {"name": "very large size gives one chunk", "category": "edge", "input": [["a", "b"], 9007199254740991], "expect": {"output": [[["a", "b"]]]}},
+ {"name": "empty list", "category": "edge", "input": [[], 3], "expect": {"output": [[]]}},
+ {"name": "empty list with size one", "category": "edge", "input": [[], 1], "expect": {"output": [[]]}},
+ {"name": "non ascii empty and duplicate strings", "category": "edge", "input": [["caf\u00e9", "", "\u65e5\u672c", "", "caf\u00e9"], 2], "expect": {"output": [[["caf\u00e9", ""], ["\u65e5\u672c", ""], ["caf\u00e9"]]]}},
+ {"name": "size zero", "category": "failure", "input": [["a", "b"], 0], "expect": {"failure": "invalid_input"}},
+ {"name": "size negative one", "category": "failure", "input": [["a", "b"], -1], "expect": {"failure": "invalid_input"}},
+ {"name": "size large negative", "category": "failure", "input": [["a"], -9007199254740991], "expect": {"failure": "invalid_input"}}
+]

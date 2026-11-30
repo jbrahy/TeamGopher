@@ -1,0 +1,21 @@
+[
+ {"name": "three equal weights leftover to first", "category": "happy", "input": [100, [1, 1, 1]], "expect": {"output": [[34, 33, 33]]}},
+ {"name": "weights one two three", "category": "happy", "input": [10, [1, 2, 3]], "expect": {"output": [[2, 3, 5]]}},
+ {"name": "even split no leftover", "category": "happy", "input": [100, [50, 50]], "expect": {"output": [[50, 50]]}},
+ {"name": "largest remainder at last index", "category": "happy", "input": [7, [4, 3, 2]], "expect": {"output": [[3, 2, 2]]}},
+ {"name": "largest remainder at first index", "category": "happy", "input": [7, [2, 3, 4]], "expect": {"output": [[2, 2, 3]]}},
+ {"name": "three leftovers to lowest tied indexes", "category": "edge", "input": [10, [1, 1, 1, 1, 1, 1, 1]], "expect": {"output": [[2, 2, 2, 1, 1, 1, 1]]}},
+ {"name": "single unit tie goes to lower index", "category": "edge", "input": [1, [1, 1]], "expect": {"output": [[1, 0]]}},
+ {"name": "two units over three equal weights", "category": "edge", "input": [2, [1, 1, 1]], "expect": {"output": [[1, 1, 0]]}},
+ {"name": "zero total", "category": "edge", "input": [0, [1, 2]], "expect": {"output": [[0, 0]]}},
+ {"name": "single weight takes all", "category": "edge", "input": [5, [3]], "expect": {"output": [[5]]}},
+ {"name": "zero weight gets nothing", "category": "edge", "input": [7, [0, 1]], "expect": {"output": [[0, 7]]}},
+ {"name": "zero weights before a positive one", "category": "edge", "input": [3, [0, 0, 5]], "expect": {"output": [[0, 0, 3]]}},
+ {"name": "max total with large weights no overflow", "category": "edge", "input": [9007199254740991, [9007199254740991, 1]], "expect": {"output": [[9007199254740990, 1]]}},
+ {"name": "weight sum above 2^53 tie to lower index", "category": "edge", "input": [3, [9007199254740991, 9007199254740991]], "expect": {"output": [[2, 1]]}},
+ {"name": "negative total is invalid", "category": "failure", "input": [-1, [1]], "expect": {"failure": "invalid_input"}},
+ {"name": "empty weights is invalid", "category": "failure", "input": [5, []], "expect": {"failure": "invalid_input"}},
+ {"name": "negative weight is invalid", "category": "failure", "input": [5, [3, -1]], "expect": {"failure": "invalid_input"}},
+ {"name": "all zero weights is invalid", "category": "failure", "input": [5, [0, 0]], "expect": {"failure": "invalid_input"}},
+ {"name": "all zero weights with zero total is invalid", "category": "failure", "input": [0, [0, 0]], "expect": {"failure": "invalid_input"}}
+]

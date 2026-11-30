@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Date.ISO8601","inputs":[{"name":"epoch_ms","type":"int64"}],"outputs":["string"],"effects":[],"traits":["always utc with uppercase z suffix","always three millisecond fraction digits","proleptic gregorian calendar with zero padded fields","negative epochs format dates before 1970","years outside 0000 to 9999 are invalid"],"failures":["invalid_input"]}

@@ -1,0 +1,11 @@
+[
+ {"name": "repeated values", "category": "happy", "input": [["a", "b", "a", "c", "a", "b"]], "expect": {"output": [{"a": 3, "b": 2, "c": 1}]}},
+ {"name": "all distinct", "category": "happy", "input": [["x", "y", "z"]], "expect": {"output": [{"x": 1, "y": 1, "z": 1}]}},
+ {"name": "empty list", "category": "edge", "input": [[]], "expect": {"output": [{}]}},
+ {"name": "single item", "category": "edge", "input": [["only"]], "expect": {"output": [{"only": 1}]}},
+ {"name": "case differs", "category": "edge", "input": [["a", "A", "a"]], "expect": {"output": [{"a": 2, "A": 1}]}},
+ {"name": "surrounding whitespace is significant", "category": "edge", "input": [["a", " a", "a ", "a"]], "expect": {"output": [{"a": 2, " a": 1, "a ": 1}]}},
+ {"name": "empty string is counted", "category": "edge", "input": [["", "", " "]], "expect": {"output": [{"": 2, " ": 1}]}},
+ {"name": "composed and decomposed accents stay separate", "category": "edge", "input": [["\u00e9", "e\u0301", "\u00e9"]], "expect": {"output": [{"\u00e9": 2, "e\u0301": 1}]}},
+ {"name": "non ascii repeated values", "category": "happy", "input": [["\u65e5\u672c", "\u00fcber", "\u65e5\u672c"]], "expect": {"output": [{"\u65e5\u672c": 2, "\u00fcber": 1}]}}
+]

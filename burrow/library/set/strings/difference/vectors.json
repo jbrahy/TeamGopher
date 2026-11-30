@@ -1,0 +1,13 @@
+[
+ {"name": "some values removed", "category": "happy", "input": [["a", "b", "c", "d"], ["b", "d", "e"]], "expect": {"output": [["a", "c"]]}},
+ {"name": "order of a is preserved", "category": "happy", "input": [["z", "x", "m", "a"], ["x"]], "expect": {"output": [["z", "m", "a"]]}},
+ {"name": "duplicates in a collapse", "category": "edge", "input": [["c", "a", "c", "b", "a"], ["b"]], "expect": {"output": [["c", "a"]]}},
+ {"name": "removal drops every occurrence", "category": "edge", "input": [["a", "b", "a", "c", "a"], ["a"]], "expect": {"output": [["b", "c"]]}},
+ {"name": "duplicates in b", "category": "edge", "input": [["a", "b"], ["a", "a"]], "expect": {"output": [["b"]]}},
+ {"name": "all values removed", "category": "edge", "input": [["a", "b"], ["b", "a"]], "expect": {"output": [[]]}},
+ {"name": "empty a", "category": "edge", "input": [[], ["a"]], "expect": {"output": [[]]}},
+ {"name": "empty b dedupes a", "category": "edge", "input": [["b", "a", "b"], []], "expect": {"output": [["b", "a"]]}},
+ {"name": "both empty", "category": "edge", "input": [[], []], "expect": {"output": [[]]}},
+ {"name": "empty string is removed", "category": "edge", "input": [["", "a"], [""]], "expect": {"output": [["a"]]}},
+ {"name": "non ascii values", "category": "happy", "input": [["\u65e5\u672c", "caf\u00e9", "\u00fcber"], ["caf\u00e9"]], "expect": {"output": [["\u65e5\u672c", "\u00fcber"]]}}
+]

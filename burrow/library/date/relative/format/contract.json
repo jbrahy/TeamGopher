@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Date.Relative","inputs":[{"name":"then_ms","type":"int64"},{"name":"now_ms","type":"int64"}],"outputs":["string"],"effects":[],"traits":["under 60 seconds gives just now","units minutes hours days months years floored","months are 30 days and years 365","singular unit when count is one","past ends with ago future starts with in"],"failures":[]}

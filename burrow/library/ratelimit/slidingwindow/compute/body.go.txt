@@ -1,0 +1,32 @@
+package main
+
+import "sort"
+
+func Run(in In) (Out, error) {
+	if in.WindowMs < 1 || in.Limit < 1 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	start := in.NowMs - in.WindowMs
+	inWin := []int64{}
+	for _, h := range in.Hits {
+		if h > start && h <= in.NowMs {
+			inWin = append(inWin, h)
+		}
+	}
+	sort.Slice(inWin, func(a, b int) bool { return inWin[a] < inWin[b] })
+	count := int64(len(inWin))
+	var out Out
+	out.R0.Allowed = count < in.Limit
+	rem := in.Limit - count
+	if out.R0.Allowed {
+		rem--
+	}
+	if rem < 0 {
+		rem = 0
+	}
+	out.R0.Remaining = rem
+	if !out.R0.Allowed {
+		out.R0.RetryAfterMs = inWin[count-in.Limit] + in.WindowMs - in.NowMs
+	}
+	return out, nil
+}

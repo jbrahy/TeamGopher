@@ -1,0 +1,21 @@
+[
+ {"name":"zero time and zero entropy","category":"edge","input":[0,"AAAAAAAAAAAAAA=="],"expect":{"output":["00000000000000000000000000"]}},
+ {"name":"maximum time and entropy","category":"edge","input":[281474976710655,"/////////////w=="],"expect":{"output":["7ZZZZZZZZZZZZZZZZZZZZZZZZZ"]}},
+ {"name":"time one","category":"happy","input":[1,"AAAAAAAAAAAAAA=="],"expect":{"output":["00000000010000000000000000"]}},
+ {"name":"time eighteen skips letter i","category":"edge","input":[18,"AAAAAAAAAAAAAA=="],"expect":{"output":["000000000J0000000000000000"]}},
+ {"name":"time thirty one is last symbol","category":"edge","input":[31,"AAAAAAAAAAAAAA=="],"expect":{"output":["000000000Z0000000000000000"]}},
+ {"name":"time thirty two carries","category":"edge","input":[32,"AAAAAAAAAAAAAA=="],"expect":{"output":["00000000100000000000000000"]}},
+ {"name":"time two to the fortieth","category":"happy","input":[1099511627776,"AAAAAAAAAAAAAA=="],"expect":{"output":["01000000000000000000000000"]}},
+ {"name":"time highest bit only","category":"edge","input":[140737488355328,"AAAAAAAAAAAAAA=="],"expect":{"output":["40000000000000000000000000"]}},
+ {"name":"known timestamp with counting entropy","category":"happy","input":[1469918176385,"AAECAwQFBgcICQ=="],"expect":{"output":["01ARYZ6S41000G40R40M30E209"]}},
+ {"name":"recent timestamp with full entropy","category":"happy","input":[1700000000000,"/////////////w=="],"expect":{"output":["01HF7YAT00ZZZZZZZZZZZZZZZZ"]}},
+ {"name":"entropy highest bit only","category":"edge","input":[0,"gAAAAAAAAAAAAA=="],"expect":{"output":["0000000000G000000000000000"]}},
+ {"name":"entropy lowest bit only","category":"edge","input":[0,"AAAAAAAAAAAAAQ=="],"expect":{"output":["00000000000000000000000001"]}},
+ {"name":"entropy first byte full","category":"happy","input":[0,"/wAAAAAAAAAAAA=="],"expect":{"output":["0000000000ZW00000000000000"]}},
+ {"name":"negative time","category":"failure","input":[-1,"AAAAAAAAAAAAAA=="],"expect":{"failure":"invalid_input"}},
+ {"name":"time two to the forty eighth","category":"failure","input":[281474976710656,"AAAAAAAAAAAAAA=="],"expect":{"failure":"invalid_input"}},
+ {"name":"empty entropy","category":"failure","input":[0,""],"expect":{"failure":"invalid_input"}},
+ {"name":"nine bytes of entropy","category":"failure","input":[0,"AAAAAAAAAAAA"],"expect":{"failure":"invalid_input"}},
+ {"name":"eleven bytes of entropy","category":"failure","input":[0,"AAAAAAAAAAAAAAA="],"expect":{"failure":"invalid_input"}},
+ {"name":"sixteen bytes of entropy","category":"failure","input":[0,"AAAAAAAAAAAAAAAAAAAAAA=="],"expect":{"failure":"invalid_input"}}
+]

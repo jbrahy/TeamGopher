@@ -1,0 +1,20 @@
+[
+ {"name":"two decimals","category":"happy","input":[12345,2],"expect":{"output":["123.45"]}},
+ {"name":"exponent zero has no point","category":"edge","input":[12345,0],"expect":{"output":["12345"]}},
+ {"name":"exponent one","category":"happy","input":[12345,1],"expect":{"output":["1234.5"]}},
+ {"name":"exponent three negative","category":"happy","input":[-12345,3],"expect":{"output":["-12.345"]}},
+ {"name":"exponent four","category":"edge","input":[12345,4],"expect":{"output":["1.2345"]}},
+ {"name":"padded fraction with zero integer part","category":"edge","input":[5,2],"expect":{"output":["0.05"]}},
+ {"name":"negative below one unit","category":"edge","input":[-5,2],"expect":{"output":["-0.05"]}},
+ {"name":"smallest value at exponent four","category":"edge","input":[1,4],"expect":{"output":["0.0001"]}},
+ {"name":"zero with two decimals","category":"edge","input":[0,2],"expect":{"output":["0.00"]}},
+ {"name":"zero with exponent zero","category":"edge","input":[0,0],"expect":{"output":["0"]}},
+ {"name":"negative one with exponent zero","category":"edge","input":[-1,0],"expect":{"output":["-1"]}},
+ {"name":"trailing zeros are kept","category":"edge","input":[100,2],"expect":{"output":["1.00"]}},
+ {"name":"large value has no grouping","category":"happy","input":[123456789,2],"expect":{"output":["1234567.89"]}},
+ {"name":"largest safe integer at exponent four","category":"edge","input":[9007199254740992,4],"expect":{"output":["900719925474.0992"]}},
+ {"name":"most negative safe integer at exponent zero","category":"edge","input":[-9007199254740992,0],"expect":{"output":["-9007199254740992"]}},
+ {"name":"exponent negative one is invalid","category":"failure","input":[100,-1],"expect":{"failure":"invalid_input"}},
+ {"name":"exponent five is invalid","category":"failure","input":[100,5],"expect":{"failure":"invalid_input"}},
+ {"name":"zero amount with large exponent is invalid","category":"failure","input":[0,100],"expect":{"failure":"invalid_input"}}
+]

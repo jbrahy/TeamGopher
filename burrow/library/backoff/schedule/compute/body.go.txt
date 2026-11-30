@@ -1,0 +1,33 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.BaseMs < 0 || in.MaxMs < in.BaseMs {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if in.GrowthPercent < 100 || in.GrowthPercent > 1000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if in.Attempts < 0 || in.Attempts > 100 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	delays := make([]int64, 0, in.Attempts)
+	delay := in.BaseMs
+	for i := int64(0); i < in.Attempts; i++ {
+		delays = append(delays, delay)
+		delay = grow(delay, in.GrowthPercent, in.MaxMs)
+	}
+	return Out{R0: delays}, nil
+}
+
+func grow(delay, percent, limit int64) int64 {
+	hundreds := delay / 100
+	if hundreds > limit/percent {
+		return limit
+	}
+	whole := hundreds * percent
+	part := delay % 100 * percent / 100
+	if part > limit-whole {
+		return limit
+	}
+	return whole + part
+}

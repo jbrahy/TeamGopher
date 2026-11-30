@@ -1,0 +1,108 @@
+package main
+
+func Run(in In) (Out, error) {
+	s := in.Text
+	if len(s) < 10 || s[4] != '-' || s[7] != '-' {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	y, ok1 := digits(s, 0, 4)
+	mo, ok2 := digits(s, 5, 2)
+	d, ok3 := digits(s, 8, 2)
+	if !ok1 || !ok2 || !ok3 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	days := daysFromCivil(y, mo, d)
+	if len(s) == 10 {
+		return Out{R0: days * 86400000}, nil
+	}
+	if len(s) < 20 || s[10] != 'T' || s[13] != ':' || s[16] != ':' {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	hh, ok1 := digits(s, 11, 2)
+	mi, ok2 := digits(s, 14, 2)
+	ss, ok3 := digits(s, 17, 2)
+	if !ok1 || !ok2 || !ok3 || hh > 23 || mi > 59 || ss > 59 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	i := 19
+	var frac int64
+	if s[i] == '.' {
+		i++
+		start := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			if i-start < 3 {
+				frac = frac*10 + int64(s[i]-'0')
+			}
+			i++
+		}
+		n := i - start
+		if n < 1 || n > 9 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		for k := n; k < 3; k++ {
+			frac *= 10
+		}
+	}
+	rest := s[i:]
+	var off int64
+	if rest == "Z" {
+		off = 0
+	} else if len(rest) == 6 && (rest[0] == '+' || rest[0] == '-') && rest[3] == ':' {
+		oh, okh := digits(rest, 1, 2)
+		om, okm := digits(rest, 4, 2)
+		if !okh || !okm || om > 59 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		off = oh*60 + om
+		if off >= 18*60 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if rest[0] == '-' {
+			off = -off
+		}
+	} else {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	t := days*86400000 + hh*3600000 + mi*60000 + ss*1000 + frac - off*60000
+	return Out{R0: t}, nil
+}
+
+func digits(s string, at, n int) (int64, bool) {
+	var v int64
+	for i := at; i < at+n; i++ {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		v = v*10 + int64(c-'0')
+	}
+	return v, true
+}
+
+func daysInMonth(y, m int64) int64 {
+	switch m {
+	case 2:
+		if y%4 == 0 && (y%100 != 0 || y%400 == 0) {
+			return 29
+		}
+		return 28
+	case 4, 6, 9, 11:
+		return 30
+	}
+	return 31
+}
+
+func daysFromCivil(y, m, d int64) int64 {
+	if m <= 2 {
+		y--
+	}
+	era := y / 400
+	if y < 0 && y%400 != 0 {
+		era--
+	}
+	yoe := y - era*400
+	mp := (m + 9) % 12
+	doy := (153*mp+2)/5 + d - 1
+	doe := yoe*365 + yoe/4 - yoe/100 + doy
+	return era*146097 + doe - 719468
+}

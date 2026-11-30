@@ -1,0 +1,46 @@
+package main
+
+import "strings"
+
+func validKey(k string) bool {
+	if k == "" {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		c := k[i]
+		if c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
+			continue
+		}
+		if i > 0 && c >= '0' && c <= '9' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func Run(in In) (Out, error) {
+	m := map[string]string{}
+	for _, raw := range strings.Split(in.Text, "\n") {
+		line := strings.TrimSuffix(raw, "\r")
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		t = strings.TrimPrefix(t, "export ")
+		eq := strings.Index(t, "=")
+		if eq < 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		key := strings.TrimSpace(t[:eq])
+		if !validKey(key) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		val := strings.TrimSpace(t[eq+1:])
+		if len(val) >= 2 && (val[0] == '"' || val[0] == '\'') && val[len(val)-1] == val[0] {
+			val = val[1 : len(val)-1]
+		}
+		m[key] = val
+	}
+	return Out{R0: m}, nil
+}

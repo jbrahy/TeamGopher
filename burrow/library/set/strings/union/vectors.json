@@ -1,0 +1,12 @@
+[
+ {"name": "overlapping lists", "category": "happy", "input": [["a", "b", "c"], ["c", "d", "b", "e"]], "expect": {"output": [["a", "b", "c", "d", "e"]]}},
+ {"name": "unsorted order is preserved", "category": "happy", "input": [["z", "m"], ["y", "a"]], "expect": {"output": [["z", "m", "y", "a"]]}},
+ {"name": "duplicates in a collapse", "category": "edge", "input": [["b", "a", "b", "a"], ["c"]], "expect": {"output": [["b", "a", "c"]]}},
+ {"name": "duplicates in b collapse", "category": "edge", "input": [["a"], ["c", "b", "c", "b"]], "expect": {"output": [["a", "c", "b"]]}},
+ {"name": "b entirely within a", "category": "edge", "input": [["a", "b", "c"], ["c", "a"]], "expect": {"output": [["a", "b", "c"]]}},
+ {"name": "empty a dedupes b", "category": "edge", "input": [[], ["b", "a", "b"]], "expect": {"output": [["b", "a"]]}},
+ {"name": "empty b dedupes a", "category": "edge", "input": [["b", "a", "b"], []], "expect": {"output": [["b", "a"]]}},
+ {"name": "both empty", "category": "edge", "input": [[], []], "expect": {"output": [[]]}},
+ {"name": "empty string is a value", "category": "edge", "input": [["a", ""], ["", "b"]], "expect": {"output": [["a", "", "b"]]}},
+ {"name": "non ascii values", "category": "happy", "input": [["\u65e5\u672c", "caf\u00e9"], ["caf\u00e9", "\u00fcber", "\u65e5\u672c"]], "expect": {"output": [["\u65e5\u672c", "caf\u00e9", "\u00fcber"]]}}
+]

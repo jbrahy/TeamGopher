@@ -1,0 +1,20 @@
+package main
+
+import "math/big"
+
+func Run(in In) (Out, error) {
+	num := new(big.Int).Mul(big.NewInt(in.Amount), big.NewInt(in.BasisPoints))
+	neg := num.Sign() < 0
+	num.Abs(num)
+	den := big.NewInt(10000)
+	q, rem := new(big.Int).QuoRem(num, den, new(big.Int))
+	rem.Lsh(rem, 1)
+	c := rem.Cmp(den)
+	if c > 0 || (c == 0 && q.Bit(0) == 1) {
+		q.Add(q, big.NewInt(1))
+	}
+	if neg {
+		q.Neg(q)
+	}
+	return Out{R0: q.Int64()}, nil
+}

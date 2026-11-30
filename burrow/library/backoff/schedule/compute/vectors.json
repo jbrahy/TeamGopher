@@ -1,0 +1,20 @@
+[
+ {"name": "doubling reaches the cap", "category": "happy", "input": [100, 200, 1000, 6], "expect": {"output": [[100, 200, 400, 800, 1000, 1000]]}},
+ {"name": "floor applies to each previous delay", "category": "happy", "input": [3, 150, 100, 5], "expect": {"output": [[3, 4, 6, 9, 13]]}},
+ {"name": "cap clips a step that overshoots", "category": "happy", "input": [100, 300, 1000, 4], "expect": {"output": [[100, 300, 900, 1000]]}},
+ {"name": "floor keeps one from growing", "category": "edge", "input": [1, 150, 100, 4], "expect": {"output": [[1, 1, 1, 1]]}},
+ {"name": "minimum growth stays constant", "category": "edge", "input": [250, 100, 1000, 4], "expect": {"output": [[250, 250, 250, 250]]}},
+ {"name": "maximum growth multiplies by ten", "category": "edge", "input": [1, 1000, 1000000, 4], "expect": {"output": [[1, 10, 100, 1000]]}},
+ {"name": "zero base stays zero", "category": "edge", "input": [0, 200, 1000, 3], "expect": {"output": [[0, 0, 0]]}},
+ {"name": "zero base and zero max", "category": "edge", "input": [0, 100, 0, 2], "expect": {"output": [[0, 0]]}},
+ {"name": "max equal to base", "category": "edge", "input": [500, 200, 500, 3], "expect": {"output": [[500, 500, 500]]}},
+ {"name": "zero attempts gives empty list", "category": "edge", "input": [100, 200, 1000, 0], "expect": {"output": [[]]}},
+ {"name": "single attempt gives base only", "category": "edge", "input": [100, 200, 1000, 1], "expect": {"output": [[100]]}},
+ {"name": "maximum attempts", "category": "edge", "input": [5, 200, 5, 100], "expect": {"output": [[5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]]}},
+ {"name": "negative base", "category": "failure", "input": [-1, 200, 1000, 3], "expect": {"failure": "invalid_input"}},
+ {"name": "growth below minimum", "category": "failure", "input": [100, 99, 1000, 3], "expect": {"failure": "invalid_input"}},
+ {"name": "growth above maximum", "category": "failure", "input": [100, 1001, 1000, 3], "expect": {"failure": "invalid_input"}},
+ {"name": "max one below base", "category": "failure", "input": [100, 200, 99, 3], "expect": {"failure": "invalid_input"}},
+ {"name": "negative attempts", "category": "failure", "input": [100, 200, 1000, -1], "expect": {"failure": "invalid_input"}},
+ {"name": "attempts above maximum", "category": "failure", "input": [100, 200, 1000, 101], "expect": {"failure": "invalid_input"}}
+]

@@ -1,0 +1,1 @@
+{"verb":"Shift","object":"Date.Months","inputs":[{"name":"epoch_ms","type":"int64"},{"name":"months","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["calendar months in utc","day clamped to last day of target month","time of day kept","negative months shift backward","result outside years 0000 to 9999 is invalid"],"failures":["invalid_input"]}

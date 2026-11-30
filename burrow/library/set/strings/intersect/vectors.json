@@ -1,0 +1,13 @@
+[
+ {"name": "some shared values", "category": "happy", "input": [["a", "b", "c", "d"], ["b", "d", "e"]], "expect": {"output": [["b", "d"]]}},
+ {"name": "order follows a not b", "category": "happy", "input": [["c", "a", "b"], ["a", "b", "c"]], "expect": {"output": [["c", "a", "b"]]}},
+ {"name": "duplicates in a collapse", "category": "edge", "input": [["b", "a", "b", "a", "b"], ["a", "b"]], "expect": {"output": [["b", "a"]]}},
+ {"name": "duplicates in b do not repeat", "category": "edge", "input": [["a", "b"], ["b", "b", "b"]], "expect": {"output": [["b"]]}},
+ {"name": "first appearance decides position", "category": "edge", "input": [["x", "y", "x", "z"], ["z", "x"]], "expect": {"output": [["x", "z"]]}},
+ {"name": "no shared values", "category": "edge", "input": [["a", "b"], ["c", "d"]], "expect": {"output": [[]]}},
+ {"name": "empty a", "category": "edge", "input": [[], ["a"]], "expect": {"output": [[]]}},
+ {"name": "empty b", "category": "edge", "input": [["a"], []], "expect": {"output": [[]]}},
+ {"name": "both empty", "category": "edge", "input": [[], []], "expect": {"output": [[]]}},
+ {"name": "empty string is a value", "category": "edge", "input": [["a", ""], [""]], "expect": {"output": [[""]]}},
+ {"name": "non ascii shared values", "category": "happy", "input": [["\u65e5\u672c", "caf\u00e9", "\u00fcber"], ["\u00fcber", "\u65e5\u672c"]], "expect": {"output": [["\u65e5\u672c", "\u00fcber"]]}}
+]

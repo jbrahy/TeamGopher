@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Money.BasisPoints","inputs":[{"name":"amount","type":"int64"},{"name":"basis_points","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["one basis point is one ten thousandth","rounds half to even","exact with no intermediate overflow","negative inputs round the same way"],"failures":[]}

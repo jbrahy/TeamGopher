@@ -1,0 +1,39 @@
+package main
+
+import (
+	"math"
+	"math/big"
+	"strconv"
+)
+
+func Run(in In) (Out, error) {
+	if in.Places < 0 || in.Places > 15 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if math.IsNaN(in.Value) || math.IsInf(in.Value, 0) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	s := strconv.FormatFloat(in.Value, 'f', -1, 64)
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	neg := r.Sign() < 0
+	r.Abs(r)
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(in.Places), nil)
+	num := new(big.Int).Mul(r.Num(), scale)
+	den := r.Denom()
+	q, rem := new(big.Int).QuoRem(num, den, new(big.Int))
+	rem.Lsh(rem, 1)
+	if rem.Cmp(den) >= 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	if q.Sign() == 0 {
+		return Out{R0: 0}, nil
+	}
+	if neg {
+		q.Neg(q)
+	}
+	f, _ := new(big.Rat).SetFrac(q, scale).Float64()
+	return Out{R0: f}, nil
+}

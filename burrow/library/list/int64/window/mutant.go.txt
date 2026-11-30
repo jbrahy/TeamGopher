@@ -1,0 +1,20 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Size < 1 || in.Step < 1 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	windows := [][]int64{}
+	n := int64(len(in.Items))
+	if in.Size > n {
+		return Out{R0: windows}, nil
+	}
+	last := n - in.Size
+	for start := int64(0); start < last; start += in.Step {
+		windows = append(windows, append([]int64{}, in.Items[start:start+in.Size]...))
+		if in.Step > last-start {
+			break
+		}
+	}
+	return Out{R0: windows}, nil
+}

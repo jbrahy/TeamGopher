@@ -1,0 +1,19 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	if in.EpochMs < 0 || in.EpochMs > 1<<48-1 || len(in.Entropy) != 10 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	hi := uint64(in.EpochMs)<<16 | uint64(binary.BigEndian.Uint16(in.Entropy[:2]))
+	lo := binary.BigEndian.Uint64(in.Entropy[2:])
+	var text [26]byte
+	for i := len(text) - 1; i >= 0; i-- {
+		text[i] = alphabet[lo&31]
+		lo = lo>>5 | hi<<58
+		hi >>= 5
+	}
+	return Out{R0: string(text[:])}, nil
+}

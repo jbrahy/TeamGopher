@@ -1,0 +1,19 @@
+[
+ {"name": "sliding by one", "category": "happy", "input": [[1, 2, 3, 4], 2, 1], "expect": {"output": [[[1, 2], [2, 3], [3, 4]]]}},
+ {"name": "step equal to size", "category": "happy", "input": [[1, 2, 3, 4], 2, 2], "expect": {"output": [[[1, 2], [3, 4]]]}},
+ {"name": "overlapping with dropped tail", "category": "happy", "input": [[1, 2, 3, 4, 5, 6], 3, 2], "expect": {"output": [[[1, 2, 3], [3, 4, 5]]]}},
+ {"name": "step larger than size skips items", "category": "edge", "input": [[1, 2, 3, 4, 5, 6, 7], 2, 3], "expect": {"output": [[[1, 2], [4, 5]]]}},
+ {"name": "last window ends exactly at end", "category": "edge", "input": [[1, 2, 3, 4, 5, 6, 7], 1, 3], "expect": {"output": [[[1], [4], [7]]]}},
+ {"name": "size one step one", "category": "edge", "input": [[-1, 0, -1], 1, 1], "expect": {"output": [[[-1], [0], [-1]]]}},
+ {"name": "length equal to size", "category": "edge", "input": [[5, 6, 7], 3, 1], "expect": {"output": [[[5, 6, 7]]]}},
+ {"name": "length one less than size", "category": "edge", "input": [[5, 6], 3, 1], "expect": {"output": [[]]}},
+ {"name": "empty list", "category": "edge", "input": [[], 1, 1], "expect": {"output": [[]]}},
+ {"name": "very large step gives one window", "category": "edge", "input": [[1, 2, 3], 2, 9007199254740991], "expect": {"output": [[[1, 2]]]}},
+ {"name": "very large size gives none", "category": "edge", "input": [[1, 2, 3], 9007199254740991, 1], "expect": {"output": [[]]}},
+ {"name": "safe integer extremes preserved", "category": "edge", "input": [[-9007199254740991, 9007199254740991], 2, 1], "expect": {"output": [[[-9007199254740991, 9007199254740991]]]}},
+ {"name": "size zero", "category": "failure", "input": [[1, 2, 3], 0, 1], "expect": {"failure": "invalid_input"}},
+ {"name": "size negative", "category": "failure", "input": [[1, 2, 3], -1, 1], "expect": {"failure": "invalid_input"}},
+ {"name": "step zero", "category": "failure", "input": [[1, 2, 3], 2, 0], "expect": {"failure": "invalid_input"}},
+ {"name": "step negative", "category": "failure", "input": [[1, 2, 3], 2, -1], "expect": {"failure": "invalid_input"}},
+ {"name": "size and step both zero", "category": "failure", "input": [[1, 2, 3], 0, 0], "expect": {"failure": "invalid_input"}}
+]

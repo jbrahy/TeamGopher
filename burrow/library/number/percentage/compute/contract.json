@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Percentage","inputs":[{"name":"part","type":"int64"},{"name":"whole","type":"int64"}],"outputs":["float64"],"effects":[],"traits":["result is part times 100 over whole","rounds to 2 decimals half away from zero","exact with no intermediate overflow","zero whole is invalid"],"failures":["invalid_input"]}

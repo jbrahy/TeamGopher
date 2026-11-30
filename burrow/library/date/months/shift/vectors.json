@@ -1,0 +1,20 @@
+[
+ {"name": "zero months keeps the instant", "category": "edge", "input": [0, 0], "expect": {"output": [0]}},
+ {"name": "epoch plus one month", "category": "happy", "input": [0, 1], "expect": {"output": [2678400000]}},
+ {"name": "epoch plus twelve months is next year", "category": "happy", "input": [0, 12], "expect": {"output": [31536000000]}},
+ {"name": "epoch minus one month", "category": "happy", "input": [0, -1], "expect": {"output": [-2678400000]}},
+ {"name": "epoch minus thirteen months", "category": "happy", "input": [0, -13], "expect": {"output": [-34214400000]}},
+ {"name": "jan 31 2000 plus one clamps to feb 29", "category": "edge", "input": [949276800000, 1], "expect": {"output": [951782400000]}},
+ {"name": "jan 31 2001 plus one clamps to feb 28", "category": "edge", "input": [980899200000, 1], "expect": {"output": [983318400000]}},
+ {"name": "clamp keeps time of day", "category": "edge", "input": [980944496789, 1], "expect": {"output": [983363696789]}},
+ {"name": "mar 31 2000 minus one clamps to feb 29", "category": "edge", "input": [954460800000, -1], "expect": {"output": [951782400000]}},
+ {"name": "leap day plus twelve clamps to feb 28", "category": "edge", "input": [951782400000, 12], "expect": {"output": [983318400000]}},
+ {"name": "leap day plus forty eight stays feb 29", "category": "happy", "input": [951782400000, 48], "expect": {"output": [1078012800000]}},
+ {"name": "negative epoch keeps time and clamps", "category": "edge", "input": [-1, 2], "expect": {"output": [5097599999]}},
+ {"name": "last instant of 9999 unshifted", "category": "edge", "input": [253402300799999, 0], "expect": {"output": [253402300799999]}},
+ {"name": "last instant of 9999 back one month", "category": "edge", "input": [253402300799999, -1], "expect": {"output": [253399622399999]}},
+ {"name": "last instant of 9999 forward one month", "category": "failure", "input": [253402300799999, 1], "expect": {"failure": "invalid_input"}},
+ {"name": "feb year zero back to jan year zero", "category": "edge", "input": [-62164540800000, -1], "expect": {"output": [-62167219200000]}},
+ {"name": "jan year zero back one month", "category": "failure", "input": [-62167219200000, -1], "expect": {"failure": "invalid_input"}},
+ {"name": "huge month count past year 9999", "category": "failure", "input": [0, 120000], "expect": {"failure": "invalid_input"}}
+]

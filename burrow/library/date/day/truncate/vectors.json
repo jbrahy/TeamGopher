@@ -1,0 +1,20 @@
+[
+ {"name": "epoch zero at utc", "category": "happy", "input": [0, 0], "expect": {"output": [0]}},
+ {"name": "recent instant at utc", "category": "happy", "input": [1700000000000, 0], "expect": {"output": [1699920000000]}},
+ {"name": "positive half hour offset moves to next day", "category": "happy", "input": [1700000000000, 330], "expect": {"output": [1699986600000]}},
+ {"name": "negative offset on recent instant", "category": "happy", "input": [1700000000000, -300], "expect": {"output": [1699938000000]}},
+ {"name": "last millisecond of first day", "category": "edge", "input": [86399999, 0], "expect": {"output": [0]}},
+ {"name": "exact midnight of second day", "category": "edge", "input": [86400000, 0], "expect": {"output": [86400000]}},
+ {"name": "one millisecond before epoch floors down", "category": "edge", "input": [-1, 0], "expect": {"output": [-86400000]}},
+ {"name": "exact midnight before epoch", "category": "edge", "input": [-86400000, 0], "expect": {"output": [-86400000]}},
+ {"name": "one millisecond before earlier midnight", "category": "edge", "input": [-86400001, 0], "expect": {"output": [-172800000]}},
+ {"name": "positive offset at epoch", "category": "edge", "input": [0, 60], "expect": {"output": [-3600000]}},
+ {"name": "negative offset at epoch", "category": "edge", "input": [0, -60], "expect": {"output": [-82800000]}},
+ {"name": "one millisecond before local midnight", "category": "edge", "input": [82799999, 60], "expect": {"output": [-3600000]}},
+ {"name": "exactly at local midnight", "category": "edge", "input": [82800000, 60], "expect": {"output": [82800000]}},
+ {"name": "offset one minute", "category": "edge", "input": [0, 1], "expect": {"output": [-60000]}},
+ {"name": "maximum positive offset", "category": "edge", "input": [0, 1080], "expect": {"output": [-64800000]}},
+ {"name": "maximum negative offset", "category": "edge", "input": [0, -1080], "expect": {"output": [-21600000]}},
+ {"name": "offset above maximum", "category": "failure", "input": [0, 1081], "expect": {"failure": "invalid_input"}},
+ {"name": "offset below minimum", "category": "failure", "input": [0, -1081], "expect": {"failure": "invalid_input"}}
+]

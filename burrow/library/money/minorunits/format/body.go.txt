@@ -1,0 +1,27 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	if in.Exponent < 0 || in.Exponent > 4 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	exp := int(in.Exponent)
+	sign := ""
+	digits := strconv.FormatInt(in.Minor, 10)
+	if in.Minor < 0 {
+		sign = "-"
+		digits = digits[1:]
+	}
+	if len(digits) <= exp {
+		digits = strings.Repeat("0", exp+1-len(digits)) + digits
+	}
+	if exp > 0 {
+		point := len(digits) - exp
+		digits = digits[:point] + "." + digits[point:]
+	}
+	return Out{R0: sign + digits}, nil
+}

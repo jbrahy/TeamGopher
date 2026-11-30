@@ -1,0 +1,19 @@
+[
+ {"name": "unix epoch zero", "category": "happy", "input": [0], "expect": {"output": ["1970-01-01T00:00:00.000Z"]}},
+ {"name": "one millisecond after epoch", "category": "edge", "input": [1], "expect": {"output": ["1970-01-01T00:00:00.001Z"]}},
+ {"name": "one millisecond before epoch", "category": "edge", "input": [-1], "expect": {"output": ["1969-12-31T23:59:59.999Z"]}},
+ {"name": "one day before epoch", "category": "happy", "input": [-86400000], "expect": {"output": ["1969-12-31T00:00:00.000Z"]}},
+ {"name": "start of year 2000", "category": "happy", "input": [946684800000], "expect": {"output": ["2000-01-01T00:00:00.000Z"]}},
+ {"name": "leap day 2000 with time and millis", "category": "happy", "input": [951827696789], "expect": {"output": ["2000-02-29T12:34:56.789Z"]}},
+ {"name": "billion seconds", "category": "happy", "input": [1000000000000], "expect": {"output": ["2001-09-09T01:46:40.000Z"]}},
+ {"name": "unix time 1234567890", "category": "happy", "input": [1234567890000], "expect": {"output": ["2009-02-13T23:31:30.000Z"]}},
+ {"name": "1900 is not a leap year so march 1 follows feb 28", "category": "edge", "input": [-2203891200000], "expect": {"output": ["1900-03-01T00:00:00.000Z"]}},
+ {"name": "start of 1900", "category": "edge", "input": [-2208988800000], "expect": {"output": ["1900-01-01T00:00:00.000Z"]}},
+ {"name": "year one padded to four digits", "category": "edge", "input": [-62135596800000], "expect": {"output": ["0001-01-01T00:00:00.000Z"]}},
+ {"name": "year zero is a leap year", "category": "edge", "input": [-62162121600000], "expect": {"output": ["0000-02-29T00:00:00.000Z"]}},
+ {"name": "lowest valid instant", "category": "edge", "input": [-62167219200000], "expect": {"output": ["0000-01-01T00:00:00.000Z"]}},
+ {"name": "highest valid instant", "category": "edge", "input": [253402300799999], "expect": {"output": ["9999-12-31T23:59:59.999Z"]}},
+ {"name": "one millisecond below year zero", "category": "failure", "input": [-62167219200001], "expect": {"failure": "invalid_input"}},
+ {"name": "one millisecond past year 9999", "category": "failure", "input": [253402300800000], "expect": {"failure": "invalid_input"}},
+ {"name": "far past is invalid", "category": "failure", "input": [-9007199254740992], "expect": {"failure": "invalid_input"}}
+]

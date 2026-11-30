@@ -1,0 +1,17 @@
+package main
+
+func Run(in In) (Out, error) {
+	other := map[string]bool{}
+	for _, value := range in.B {
+		other[value] = true
+	}
+	seen := map[string]bool{}
+	result := []string{}
+	for _, value := range in.A {
+		if other[value] && !seen[value] {
+			seen[value] = false
+			result = append(result, value)
+		}
+	}
+	return Out{R0: result}, nil
+}

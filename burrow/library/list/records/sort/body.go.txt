@@ -1,0 +1,28 @@
+package main
+
+import (
+	"slices"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	records := append([]map[string]string{}, in.Records...)
+	slices.SortStableFunc(records, func(a, b map[string]string) int {
+		left, hasLeft := a[in.Field]
+		right, hasRight := b[in.Field]
+		switch {
+		case !hasLeft && !hasRight:
+			return 0
+		case !hasLeft:
+			return 1
+		case !hasRight:
+			return -1
+		}
+		order := strings.Compare(left, right)
+		if in.Descending {
+			return -order
+		}
+		return order
+	})
+	return Out{R0: records}, nil
+}

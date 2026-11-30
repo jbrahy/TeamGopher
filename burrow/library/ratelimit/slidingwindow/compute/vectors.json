@@ -1,0 +1,21 @@
+[
+ {"name": "spec example allowed with last slot", "category": "happy", "input": [10000, 1000, 3, [9200, 9900]], "expect": {"output": [{"allowed": true, "remaining": 0, "retry_after_ms": 0}]}},
+ {"name": "spec example denied at limit", "category": "happy", "input": [10000, 1000, 3, [9100, 9200, 9900]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 100}]}},
+ {"name": "no hits leaves limit minus one", "category": "happy", "input": [10000, 1000, 3, []], "expect": {"output": [{"allowed": true, "remaining": 2, "retry_after_ms": 0}]}},
+ {"name": "allowed with several remaining", "category": "happy", "input": [10000, 1000, 5, [9500, 9600]], "expect": {"output": [{"allowed": true, "remaining": 2, "retry_after_ms": 0}]}},
+ {"name": "large epoch timestamps", "category": "happy", "input": [1700000000000, 60000, 100, [1699999950000]], "expect": {"output": [{"allowed": true, "remaining": 98, "retry_after_ms": 0}]}},
+ {"name": "hit exactly at window start is excluded", "category": "edge", "input": [10000, 1000, 2, [9000, 9500]], "expect": {"output": [{"allowed": true, "remaining": 0, "retry_after_ms": 0}]}},
+ {"name": "hit one ms after window start is included", "category": "edge", "input": [10000, 1000, 2, [9001, 9500]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 1}]}},
+ {"name": "hit exactly at now is included", "category": "edge", "input": [10000, 1000, 1, [10000]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 1000}]}},
+ {"name": "hit after now is ignored", "category": "edge", "input": [10000, 1000, 1, [10001]], "expect": {"output": [{"allowed": true, "remaining": 0, "retry_after_ms": 0}]}},
+ {"name": "limit one with no hits", "category": "edge", "input": [10000, 1000, 1, []], "expect": {"output": [{"allowed": true, "remaining": 0, "retry_after_ms": 0}]}},
+ {"name": "unsorted hits over limit use sorted order", "category": "edge", "input": [10000, 1000, 2, [9900, 9100, 9500, 9200]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 500}]}},
+ {"name": "old hits do not count toward retry", "category": "edge", "input": [10000, 1000, 1, [8000, 9999]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 999}]}},
+ {"name": "duplicate timestamps over limit", "category": "edge", "input": [10000, 1000, 2, [9500, 9500, 9500]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 500}]}},
+ {"name": "window of one ms", "category": "edge", "input": [100, 1, 1, [99, 100]], "expect": {"output": [{"allowed": false, "remaining": 0, "retry_after_ms": 1}]}},
+ {"name": "window of one ms with only older hit", "category": "edge", "input": [100, 1, 1, [99]], "expect": {"output": [{"allowed": true, "remaining": 0, "retry_after_ms": 0}]}},
+ {"name": "zero window", "category": "failure", "input": [10000, 0, 3, []], "expect": {"failure": "invalid_input"}},
+ {"name": "negative window", "category": "failure", "input": [10000, -1000, 3, []], "expect": {"failure": "invalid_input"}},
+ {"name": "zero limit", "category": "failure", "input": [10000, 1000, 0, []], "expect": {"failure": "invalid_input"}},
+ {"name": "negative limit", "category": "failure", "input": [10000, 1000, -1, [9500]], "expect": {"failure": "invalid_input"}}
+]

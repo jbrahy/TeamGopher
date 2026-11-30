@@ -1,0 +1,1 @@
+{"verb":"Chunk","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"},{"name":"size","type":"int64"}],"outputs":["list<list<string>>"],"effects":[],"traits":["chunks are consecutive and keep item order","last chunk may be shorter than size","empty list gives no chunks","size below one is invalid input"],"failures":["invalid_input"]}

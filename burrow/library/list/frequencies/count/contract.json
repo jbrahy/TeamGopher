@@ -1,0 +1,1 @@
+{"verb":"Count","object":"List.Frequencies","inputs":[{"name":"items","type":"list<string>"}],"outputs":["map<string,int64>"],"effects":[],"traits":["counts occurrences of each distinct value","keys are byte exact without normalization","empty list gives empty map"],"failures":[]}

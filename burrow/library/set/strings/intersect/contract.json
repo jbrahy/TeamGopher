@@ -1,0 +1,1 @@
+{"verb":"Intersect","object":"Set.Strings","inputs":[{"name":"a","type":"list<string>"},{"name":"b","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["keeps values of a also in b","result values are distinct","order follows first appearance in a"],"failures":[]}

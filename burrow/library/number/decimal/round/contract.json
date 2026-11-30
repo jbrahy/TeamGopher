@@ -1,0 +1,1 @@
+{"verb":"Round","object":"Number.Decimal","inputs":[{"name":"value","type":"float64"},{"name":"places","type":"int64"}],"outputs":["float64"],"effects":[],"traits":["rounds the shortest decimal form of value","ties round half away from zero","places must be 0 to 15","nan or infinite value is invalid","negative zero result is returned as zero"],"failures":["invalid_input"]}

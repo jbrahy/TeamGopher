@@ -1,0 +1,50 @@
+package main
+
+import (
+	"math/big"
+	"sort"
+)
+
+func Run(in In) (Out, error) {
+	if in.Total < 0 || len(in.Weights) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	sum := new(big.Int)
+	for _, w := range in.Weights {
+		if w < 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		sum.Add(sum, big.NewInt(w))
+	}
+	if sum.Sign() == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	n := len(in.Weights)
+	shares := make([]int64, n)
+	rems := make([]*big.Int, n)
+	total := big.NewInt(in.Total)
+	var given int64
+	for i, w := range in.Weights {
+		num := new(big.Int).Mul(total, big.NewInt(w))
+		q, r := new(big.Int).QuoRem(num, sum, new(big.Int))
+		shares[i] = q.Int64()
+		rems[i] = r
+		given += shares[i]
+	}
+	order := make([]int, n)
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(a, b int) bool {
+		c := rems[order[a]].Cmp(rems[order[b]])
+		if c != 0 {
+			return c > 0
+		}
+		return order[a] > order[b]
+	})
+	left := in.Total - given
+	for k := int64(0); k < left; k++ {
+		shares[order[k]]++
+	}
+	return Out{R0: shares}, nil
+}

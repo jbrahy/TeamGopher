@@ -1,0 +1,34 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.WindowMs < 1 || in.Limit < 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	current := windowIndex(in.NowMs, in.WindowMs)
+	var count int64
+	for _, hit := range in.Hits {
+		if windowIndex(hit, in.WindowMs) == current {
+			count++
+		}
+	}
+	var out Out
+	out.R0.Allowed = count <= in.Limit
+	remaining := in.Limit - count
+	if out.R0.Allowed {
+		remaining--
+	}
+	if remaining < 0 {
+		remaining = 0
+	}
+	out.R0.Remaining = remaining
+	out.R0.ResetMs = current*in.WindowMs + in.WindowMs
+	return out, nil
+}
+
+func windowIndex(at, width int64) int64 {
+	index := at / width
+	if at%width < 0 {
+		index--
+	}
+	return index
+}

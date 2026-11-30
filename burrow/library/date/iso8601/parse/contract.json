@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Date.ISO8601","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["bare date means midnight utc epoch milliseconds","1 to 9 fraction digits truncated to milliseconds","required zone z or offset up to 18:00","t and z must be uppercase","real calendar days and 24 hour clock"],"failures":["invalid_input"]}

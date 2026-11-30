@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Query.String","inputs":[{"name":"query","type":"string"}],"outputs":["map<string,list<string>>"],"effects":[],"traits":["one leading question mark dropped","split on ampersand and skip empty segments","key without equals gets empty string value","plus is space and percent hex any case","repeated keys append values in order"],"failures":["invalid_input"]}

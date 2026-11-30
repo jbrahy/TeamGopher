@@ -1,0 +1,14 @@
+package main
+
+import "math"
+
+func Run(in In) (Out, error) {
+	if in.Denominator == 0 {
+		return Out{R0: in.Fallback}, nil
+	}
+	q := in.Numerator / in.Denominator
+	if math.IsNaN(q) || math.IsInf(q, 0) {
+		return Out{R0: in.Fallback}, nil
+	}
+	return Out{R0: q}, nil
+}

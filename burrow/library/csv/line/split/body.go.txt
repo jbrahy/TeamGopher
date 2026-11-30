@@ -1,0 +1,66 @@
+package main
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	d := in.Delimiter
+	r, size := utf8.DecodeRuneInString(d)
+	if size == 0 || size != len(d) || r == utf8.RuneError || r == '"' || r == '\r' || r == '\n' {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	line := in.Line
+	n := len(line)
+	fields := []string{}
+	i := 0
+	for {
+		if i < n && line[i] == '"' {
+			i++
+			var b strings.Builder
+			closed := false
+			for i < n {
+				c := line[i]
+				if c == '"' {
+					if i+1 < n && line[i+1] == '"' {
+						b.WriteByte('"')
+						i += 2
+						continue
+					}
+					i++
+					closed = true
+					break
+				}
+				b.WriteByte(c)
+				i++
+			}
+			if !closed {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			fields = append(fields, b.String())
+			if i == n {
+				break
+			}
+			if !strings.HasPrefix(line[i:], d) {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			i += len(d)
+			continue
+		}
+		j := strings.Index(line[i:], d)
+		seg := line[i:]
+		if j >= 0 {
+			seg = line[i : i+j]
+		}
+		if strings.Contains(seg, "\"") {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		fields = append(fields, seg)
+		if j < 0 {
+			break
+		}
+		i += j + len(d)
+	}
+	return Out{R0: fields}, nil
+}

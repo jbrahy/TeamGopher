@@ -1,0 +1,19 @@
+package main
+
+import "math"
+
+func Run(in In) (Out, error) {
+	const dayMs int64 = 86400000
+	if in.OffsetMinutes < -1080 || in.OffsetMinutes > 1080 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	off := in.OffsetMinutes * 60000
+	rem := (in.EpochMs%dayMs + off) % dayMs
+	if rem < 0 && in.EpochMs >= 0 {
+		rem += dayMs
+	}
+	if in.EpochMs < 0 && in.EpochMs-math.MinInt64 < rem {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: in.EpochMs - rem}, nil
+}

@@ -1,0 +1,37 @@
+package main
+
+import (
+	"maps"
+	"slices"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	var pairs []string
+	for _, key := range slices.Sorted(maps.Keys(in.Params)) {
+		name := escape(key)
+		for _, value := range in.Params[key] {
+			pairs = append(pairs, name+"="+escape(value))
+		}
+	}
+	return Out{R0: strings.Join(pairs, "&")}, nil
+}
+
+func escape(s string) string {
+	const digits = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+			b.WriteByte(c)
+		case c == ' ':
+			b.WriteByte('+')
+		default:
+			b.WriteByte('%')
+			b.WriteByte(digits[c>>4])
+			b.WriteByte(digits[c&15])
+		}
+	}
+	return b.String()
+}

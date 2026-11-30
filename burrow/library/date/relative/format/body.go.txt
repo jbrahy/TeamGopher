@@ -1,0 +1,40 @@
+package main
+
+import "strconv"
+
+func Run(in In) (Out, error) {
+	var diff uint64
+	past := in.ThenMs < in.NowMs
+	if past {
+		diff = uint64(in.NowMs) - uint64(in.ThenMs)
+	} else {
+		diff = uint64(in.ThenMs) - uint64(in.NowMs)
+	}
+	s := diff / 1000
+	days := s / 86400
+	if s < 60 {
+		return Out{R0: "just now"}, nil
+	}
+	var n uint64
+	var unit string
+	switch {
+	case s < 3600:
+		n, unit = s/60, "minute"
+	case s < 86400:
+		n, unit = s/3600, "hour"
+	case days < 30:
+		n, unit = days, "day"
+	case days < 365:
+		n, unit = days/30, "month"
+	default:
+		n, unit = days/365, "year"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	text := strconv.FormatUint(n, 10) + " " + unit
+	if past {
+		return Out{R0: text + " ago"}, nil
+	}
+	return Out{R0: "in " + text}, nil
+}

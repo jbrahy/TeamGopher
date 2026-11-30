@@ -1,0 +1,23 @@
+[
+ {"name":"two hits under limit","category":"happy","input":[1500,1000,5,[1000,1200]],"expect":{"output":[{"allowed":true,"remaining":2,"reset_ms":2000}]}},
+ {"name":"no hits","category":"happy","input":[0,1000,3,[]],"expect":{"output":[{"allowed":true,"remaining":2,"reset_ms":1000}]}},
+ {"name":"hits on both window boundaries","category":"edge","input":[1500,1000,10,[999,1000,1999,2000]],"expect":{"output":[{"allowed":true,"remaining":7,"reset_ms":2000}]}},
+ {"name":"now at window start","category":"edge","input":[2000,1000,5,[1999,2000]],"expect":{"output":[{"allowed":true,"remaining":3,"reset_ms":3000}]}},
+ {"name":"now at last millisecond of window","category":"edge","input":[1999,1000,5,[1000,2000]],"expect":{"output":[{"allowed":true,"remaining":3,"reset_ms":2000}]}},
+ {"name":"count one below limit","category":"edge","input":[500,1000,3,[1,2]],"expect":{"output":[{"allowed":true,"remaining":0,"reset_ms":1000}]}},
+ {"name":"count equal to limit","category":"edge","input":[500,1000,3,[1,2,3]],"expect":{"output":[{"allowed":false,"remaining":0,"reset_ms":1000}]}},
+ {"name":"count above limit clamps remaining","category":"edge","input":[500,1000,2,[1,2,3,4]],"expect":{"output":[{"allowed":false,"remaining":0,"reset_ms":1000}]}},
+ {"name":"limit zero denies","category":"edge","input":[5,10,0,[]],"expect":{"output":[{"allowed":false,"remaining":0,"reset_ms":10}]}},
+ {"name":"limit one allows first request","category":"edge","input":[5,10,1,[]],"expect":{"output":[{"allowed":true,"remaining":0,"reset_ms":10}]}},
+ {"name":"hit later than now in same window","category":"edge","input":[100,1000,3,[900]],"expect":{"output":[{"allowed":true,"remaining":1,"reset_ms":1000}]}},
+ {"name":"unordered hits with duplicates","category":"happy","input":[50,100,10,[99,100,0,50,-1,50]],"expect":{"output":[{"allowed":true,"remaining":5,"reset_ms":100}]}},
+ {"name":"negative now floors downward","category":"edge","input":[-1,1000,5,[-1001,-1000,-1,0]],"expect":{"output":[{"allowed":true,"remaining":2,"reset_ms":0}]}},
+ {"name":"negative now on exact multiple","category":"edge","input":[-2000,1000,5,[-2001,-2000,-1001,-1000]],"expect":{"output":[{"allowed":true,"remaining":2,"reset_ms":-1000}]}},
+ {"name":"negative now just below multiple","category":"edge","input":[-1001,1000,2,[-2000,-1000]],"expect":{"output":[{"allowed":true,"remaining":0,"reset_ms":-1000}]}},
+ {"name":"window of one millisecond","category":"edge","input":[7,1,2,[6,7,8]],"expect":{"output":[{"allowed":true,"remaining":0,"reset_ms":8}]}},
+ {"name":"large timestamp","category":"happy","input":[1700000000123,60000,100,[1699999979999,1699999980000,1700000039999,1700000040000]],"expect":{"output":[{"allowed":true,"remaining":97,"reset_ms":1700000040000}]}},
+ {"name":"zero window","category":"failure","input":[1000,0,5,[]],"expect":{"failure":"invalid_input"}},
+ {"name":"negative window","category":"failure","input":[1000,-5,5,[1000]],"expect":{"failure":"invalid_input"}},
+ {"name":"negative limit","category":"failure","input":[1000,1000,-1,[]],"expect":{"failure":"invalid_input"}},
+ {"name":"zero window and negative limit","category":"failure","input":[0,0,-1,[]],"expect":{"failure":"invalid_input"}}
+]
