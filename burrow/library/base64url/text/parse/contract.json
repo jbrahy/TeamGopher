@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Base64URL.Text","inputs":[{"name":"text","type":"string"}],"outputs":["bytes"],"effects":[],"traits":["accepts the url alphabet with - and _","plus slash and white space are rejected","padding is optional but must be exact","length of 1 mod 4 is rejected","nonzero unused trailing bits are rejected"],"failures":["invalid_input"]}

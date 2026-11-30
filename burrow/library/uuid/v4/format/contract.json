@@ -1,0 +1,1 @@
+{"verb":"Format","object":"UUID.V4","inputs":[{"name":"entropy","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["entropy must be exactly 16 bytes","version nibble is forced to 4","variant top bits are forced to 10","all other bits come from entropy unchanged","lowercase 8-4-4-4-12 output with hyphens"],"failures":["invalid_input"]}

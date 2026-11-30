@@ -1,0 +1,184 @@
+[
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty and one zero byte",
+  "category": "edge",
+  "input": [
+   "",
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one zero byte and empty",
+  "category": "edge",
+  "input": [
+   "AA==",
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "equal text bytes",
+  "category": "happy",
+  "input": [
+   "YWJj",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "first byte differs",
+  "category": "happy",
+  "input": [
+   "YWJj",
+   "eGJj"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "middle byte differs",
+  "category": "happy",
+  "input": [
+   "YWJj",
+   "YXhj"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "last byte differs",
+  "category": "happy",
+  "input": [
+   "YWJj",
+   "YWJk"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "first is a strict prefix",
+  "category": "edge",
+  "input": [
+   "YWI=",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "second is a strict prefix",
+  "category": "edge",
+  "input": [
+   "YWJj",
+   "YWI="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "extra trailing zero byte",
+  "category": "edge",
+  "input": [
+   "AA==",
+   "AAA="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "only the high bit differs",
+  "category": "edge",
+  "input": [
+   "AA==",
+   "gA=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "same bytes in another order",
+  "category": "happy",
+  "input": [
+   "AQI=",
+   "AgE="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "equal 32 zero bytes",
+  "category": "happy",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "32 bytes differing in last bit",
+  "category": "edge",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

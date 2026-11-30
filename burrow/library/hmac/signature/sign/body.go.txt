@@ -1,0 +1,15 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+)
+
+func Run(in In) (Out, error) {
+	if len(in.Key) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	mac := hmac.New(sha256.New, in.Key)
+	mac.Write(in.Message)
+	return Out{R0: mac.Sum(nil)}, nil
+}

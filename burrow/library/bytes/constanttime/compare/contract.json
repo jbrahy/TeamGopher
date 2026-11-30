@@ -1,0 +1,1 @@
+{"verb":"Compare","object":"Bytes.ConstantTime","inputs":[{"name":"a","type":"bytes"},{"name":"b","type":"bytes"}],"outputs":["bool"],"effects":[],"traits":["true only for equal length and bytes","unequal lengths give false","two empty inputs are equal","comparison time does not depend on content"],"failures":[]}

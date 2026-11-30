@@ -1,0 +1,7 @@
+package main
+
+import "encoding/hex"
+
+func Run(in In) (Out, error) {
+	return Out{R0: hex.EncodeToString(in.Data)}, nil
+}

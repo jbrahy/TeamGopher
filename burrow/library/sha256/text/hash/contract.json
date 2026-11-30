@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"SHA256.Text","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["sha-256 of the utf-8 bytes","digest is 64 lowercase hex characters"],"failures":[]}

@@ -1,0 +1,89 @@
+[
+ {
+  "name": "rfc 4231 test case 1",
+  "category": "happy",
+  "input": [
+   "CwsLCwsLCwsLCwsLCwsLCwsLCws=",
+   "SGkgVGhlcmU="
+  ],
+  "expect": {
+   "output": [
+    "sDRMYdjbOFNcqK/OrwvxK4gdwgDJgz2nJuk3bC4yz/c="
+   ]
+  }
+ },
+ {
+  "name": "rfc 4231 test case 2 short key",
+  "category": "edge",
+  "input": [
+   "SmVmZQ==",
+   "d2hhdCBkbyB5YSB3YW50IGZvciBub3RoaW5nPw=="
+  ],
+  "expect": {
+   "output": [
+    "W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM="
+   ]
+  }
+ },
+ {
+  "name": "rfc 4231 test case 3",
+  "category": "happy",
+  "input": [
+   "qqqqqqqqqqqqqqqqqqqqqqqqqqo=",
+   "3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d0="
+  ],
+  "expect": {
+   "output": [
+    "dz6pHjaADkaFTbjr0JGBpylZCYs++MEi2WNVFM7VZf4="
+   ]
+  }
+ },
+ {
+  "name": "rfc 4231 test case 4",
+  "category": "happy",
+  "input": [
+   "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGQ==",
+   "zc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc0="
+  ],
+  "expect": {
+   "output": [
+    "glWKOJpEPA6kzIGYmfIIOoXw+qPlePgHei4/9GcpZls="
+   ]
+  }
+ },
+ {
+  "name": "rfc 4231 test case 6 key longer than block",
+  "category": "edge",
+  "input": [
+   "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
+   "VGVzdCBVc2luZyBMYXJnZXIgVGhhbiBCbG9jay1TaXplIEtleSAtIEhhc2ggS2V5IEZpcnN0"
+  ],
+  "expect": {
+   "output": [
+    "YOQxWR7gtn8Niiaqy/W3f44LxiE3KMUUBUYEDw7jf1Q="
+   ]
+  }
+ },
+ {
+  "name": "empty key with a message",
+  "category": "failure",
+  "input": [
+   "",
+   "SGkgVGhlcmU="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty key with empty message",
+  "category": "failure",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

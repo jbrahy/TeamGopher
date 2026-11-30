@@ -1,0 +1,1 @@
+{"verb":"Sign","object":"HMAC.Signature","inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"}],"outputs":["bytes"],"effects":[],"traits":["tag is hmac with sha-256","tag is the full 32 bytes","empty key is invalid input","any non-empty key length is accepted"],"failures":["invalid_input"]}

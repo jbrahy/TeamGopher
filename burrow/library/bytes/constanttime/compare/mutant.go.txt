@@ -1,0 +1,8 @@
+package main
+
+import "crypto/subtle"
+
+func Run(in In) (Out, error) {
+	n := min(len(in.A), len(in.B))
+	return Out{R0: subtle.ConstantTimeCompare(in.A[:n], in.B[:n]) == 1}, nil
+}

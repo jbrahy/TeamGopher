@@ -1,0 +1,114 @@
+[
+ {
+  "name": "all zero entropy",
+  "category": "edge",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAA=="
+  ],
+  "expect": {
+   "output": [
+    "00000000-0000-4000-8000-000000000000"
+   ]
+  }
+ },
+ {
+  "name": "all bits set entropy",
+  "category": "edge",
+  "input": [
+   "/////////////////////w=="
+  ],
+  "expect": {
+   "output": [
+    "ffffffff-ffff-4fff-bfff-ffffffffffff"
+   ]
+  }
+ },
+ {
+  "name": "sequential bytes",
+  "category": "happy",
+  "input": [
+   "AAECAwQFBgcICQoLDA0ODw=="
+  ],
+  "expect": {
+   "output": [
+    "00010203-0405-4607-8809-0a0b0c0d0e0f"
+   ]
+  }
+ },
+ {
+  "name": "repeated nibble bytes",
+  "category": "happy",
+  "input": [
+   "ABEiM0RVZneImaq7zN3u/w=="
+  ],
+  "expect": {
+   "output": [
+    "00112233-4455-4677-8899-aabbccddeeff"
+   ]
+  }
+ },
+ {
+  "name": "high version nibble replaced and variant 7f",
+  "category": "edge",
+  "input": [
+   "AAAAAAAA8AB/AAAAAAAAAA=="
+  ],
+  "expect": {
+   "output": [
+    "00000000-0000-4000-bf00-000000000000"
+   ]
+  }
+ },
+ {
+  "name": "low version nibble kept and variant c0",
+  "category": "edge",
+  "input": [
+   "AAAAAAAADwDAAAAAAAAAAA=="
+  ],
+  "expect": {
+   "output": [
+    "00000000-0000-4f00-8000-000000000000"
+   ]
+  }
+ },
+ {
+  "name": "empty entropy",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fifteen bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAA"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "seventeen bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAAA="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "thirty two bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

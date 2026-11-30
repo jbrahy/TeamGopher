@@ -1,0 +1,11 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+)
+
+func Run(in In) (Out, error) {
+	sum := sha256.Sum256([]byte(in.Text))
+	return Out{R0: hex.EncodeToString(sum[:])}, nil
+}

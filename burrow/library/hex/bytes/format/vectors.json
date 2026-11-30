@@ -1,0 +1,134 @@
+[
+ {
+  "name": "empty data",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single zero byte keeps both digits",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    "00"
+   ]
+  }
+ },
+ {
+  "name": "single byte with low nibble only",
+  "category": "edge",
+  "input": [
+   "Dw=="
+  ],
+  "expect": {
+   "output": [
+    "0f"
+   ]
+  }
+ },
+ {
+  "name": "single byte with high nibble only",
+  "category": "edge",
+  "input": [
+   "8A=="
+  ],
+  "expect": {
+   "output": [
+    "f0"
+   ]
+  }
+ },
+ {
+  "name": "single byte all bits set",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    "ff"
+   ]
+  }
+ },
+ {
+  "name": "nine and ten straddle digits and letters",
+  "category": "edge",
+  "input": [
+   "CQo="
+  ],
+  "expect": {
+   "output": [
+    "090a"
+   ]
+  }
+ },
+ {
+  "name": "leading zero bytes are kept",
+  "category": "edge",
+  "input": [
+   "AAAB"
+  ],
+  "expect": {
+   "output": [
+    "000001"
+   ]
+  }
+ },
+ {
+  "name": "high bit boundary bytes",
+  "category": "edge",
+  "input": [
+   "gH8="
+  ],
+  "expect": {
+   "output": [
+    "807f"
+   ]
+  }
+ },
+ {
+  "name": "deadbeef is lowercase",
+  "category": "happy",
+  "input": [
+   "3q2+7w=="
+  ],
+  "expect": {
+   "output": [
+    "deadbeef"
+   ]
+  }
+ },
+ {
+  "name": "all sixteen digits in order",
+  "category": "happy",
+  "input": [
+   "ASNFZ4mrze8="
+  ],
+  "expect": {
+   "output": [
+    "0123456789abcdef"
+   ]
+  }
+ },
+ {
+  "name": "utf-8 bytes of e acute",
+  "category": "happy",
+  "input": [
+   "w6k="
+  ],
+  "expect": {
+   "output": [
+    "c3a9"
+   ]
+  }
+ }
+]

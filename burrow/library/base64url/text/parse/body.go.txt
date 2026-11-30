@@ -1,0 +1,31 @@
+package main
+
+import (
+	"encoding/base64"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	for _, r := range in.Text {
+		if !allowed(r) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	encoding := base64.RawURLEncoding
+	if strings.Contains(in.Text, "=") {
+		encoding = base64.URLEncoding
+	}
+	data, err := encoding.Strict().DecodeString(in.Text)
+	if err != nil {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: data}, nil
+}
+
+func allowed(r rune) bool {
+	switch {
+	case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+		return true
+	}
+	return r == '-' || r == '_' || r == '='
+}

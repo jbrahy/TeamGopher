@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Hex.Text","inputs":[{"name":"text","type":"string"}],"outputs":["bytes"],"effects":[],"traits":["accepts upper and lower case digits","prefixes and white space are rejected","empty text gives empty bytes","odd length is invalid input","any non-hex character is invalid input"],"failures":["invalid_input"]}

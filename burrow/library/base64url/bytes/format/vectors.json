@@ -1,0 +1,146 @@
+[
+ {
+  "name": "rfc 4648 section 10 empty",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "rfc 4648 section 10 f without padding",
+  "category": "edge",
+  "input": [
+   "Zg=="
+  ],
+  "expect": {
+   "output": [
+    "Zg"
+   ]
+  }
+ },
+ {
+  "name": "rfc 4648 section 10 fo without padding",
+  "category": "edge",
+  "input": [
+   "Zm8="
+  ],
+  "expect": {
+   "output": [
+    "Zm8"
+   ]
+  }
+ },
+ {
+  "name": "rfc 4648 section 10 foo",
+  "category": "happy",
+  "input": [
+   "Zm9v"
+  ],
+  "expect": {
+   "output": [
+    "Zm9v"
+   ]
+  }
+ },
+ {
+  "name": "rfc 4648 section 10 foob without padding",
+  "category": "happy",
+  "input": [
+   "Zm9vYg=="
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYg"
+   ]
+  }
+ },
+ {
+  "name": "rfc 4648 section 10 fooba without padding",
+  "category": "happy",
+  "input": [
+   "Zm9vYmE="
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYmE"
+   ]
+  }
+ },
+ {
+  "name": "rfc 4648 section 10 foobar",
+  "category": "happy",
+  "input": [
+   "Zm9vYmFy"
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYmFy"
+   ]
+  }
+ },
+ {
+  "name": "both url characters",
+  "category": "happy",
+  "input": [
+   "+/8="
+  ],
+  "expect": {
+   "output": [
+    "-_8"
+   ]
+  }
+ },
+ {
+  "name": "every position is value 62",
+  "category": "edge",
+  "input": [
+   "++++"
+  ],
+  "expect": {
+   "output": [
+    "----"
+   ]
+  }
+ },
+ {
+  "name": "every position is value 63",
+  "category": "edge",
+  "input": [
+   "////"
+  ],
+  "expect": {
+   "output": [
+    "____"
+   ]
+  }
+ },
+ {
+  "name": "single byte all bits set",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    "_w"
+   ]
+  }
+ },
+ {
+  "name": "single zero byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    "AA"
+   ]
+  }
+ }
+]

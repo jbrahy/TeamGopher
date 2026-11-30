@@ -1,0 +1,290 @@
+[
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "two characters without padding",
+  "category": "edge",
+  "input": [
+   "Zg"
+  ],
+  "expect": {
+   "output": [
+    "Zg=="
+   ]
+  }
+ },
+ {
+  "name": "two characters with exact padding",
+  "category": "edge",
+  "input": [
+   "Zg=="
+  ],
+  "expect": {
+   "output": [
+    "Zg=="
+   ]
+  }
+ },
+ {
+  "name": "three characters without padding",
+  "category": "edge",
+  "input": [
+   "Zm8"
+  ],
+  "expect": {
+   "output": [
+    "Zm8="
+   ]
+  }
+ },
+ {
+  "name": "three characters with exact padding",
+  "category": "edge",
+  "input": [
+   "Zm8="
+  ],
+  "expect": {
+   "output": [
+    "Zm8="
+   ]
+  }
+ },
+ {
+  "name": "full group",
+  "category": "happy",
+  "input": [
+   "Zm9vYmFy"
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYmFy"
+   ]
+  }
+ },
+ {
+  "name": "url characters",
+  "category": "happy",
+  "input": [
+   "-_8"
+  ],
+  "expect": {
+   "output": [
+    "+/8="
+   ]
+  }
+ },
+ {
+  "name": "url characters with padding",
+  "category": "happy",
+  "input": [
+   "-_8="
+  ],
+  "expect": {
+   "output": [
+    "+/8="
+   ]
+  }
+ },
+ {
+  "name": "all underscores",
+  "category": "happy",
+  "input": [
+   "____"
+  ],
+  "expect": {
+   "output": [
+    "////"
+   ]
+  }
+ },
+ {
+  "name": "plus sign",
+  "category": "failure",
+  "input": [
+   "+_8"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "slash",
+  "category": "failure",
+  "input": [
+   "-/8"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "length one",
+  "category": "failure",
+  "input": [
+   "Z"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "length five",
+  "category": "failure",
+  "input": [
+   "Zm9vY"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "too little padding",
+  "category": "failure",
+  "input": [
+   "Zg="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "too much padding",
+  "category": "failure",
+  "input": [
+   "Zm8=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "padding after a full group",
+  "category": "failure",
+  "input": [
+   "Zm9v="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "extra padding group",
+  "category": "failure",
+  "input": [
+   "Zm9v===="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "padding only",
+  "category": "failure",
+  "input": [
+   "===="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "data after padding",
+  "category": "failure",
+  "input": [
+   "Zg==Zg"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nonzero trailing bits in two characters",
+  "category": "failure",
+  "input": [
+   "Zh"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nonzero trailing bits with padding",
+  "category": "failure",
+  "input": [
+   "Zh=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nonzero trailing bits in three characters",
+  "category": "failure",
+  "input": [
+   "Zm9"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "interior newline",
+  "category": "failure",
+  "input": [
+   "Zm9v\nYg"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing line break",
+  "category": "failure",
+  "input": [
+   "Zm9vYg\r\n"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "failure",
+  "input": [
+   " Zg"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "dot is outside the alphabet",
+  "category": "failure",
+  "input": [
+   "Zm.v"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non-ascii letter",
+  "category": "failure",
+  "input": [
+   "Zmé"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

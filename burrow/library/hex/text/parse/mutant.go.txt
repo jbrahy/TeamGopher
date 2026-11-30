@@ -1,0 +1,11 @@
+package main
+
+import "encoding/hex"
+
+func Run(in In) (Out, error) {
+	data, err := hex.DecodeString(in.Text[:len(in.Text)/2*2])
+	if err != nil {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: data}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Hex.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["hex digits are lowercase","two characters for every byte","empty data gives empty text"],"failures":[]}

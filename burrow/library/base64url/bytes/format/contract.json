@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Base64URL.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["rfc 4648 section 5 url safe alphabet","values 62 and 63 are - and _","output has no padding","empty data gives empty text"],"failures":[]}

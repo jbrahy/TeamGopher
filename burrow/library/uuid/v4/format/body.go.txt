@@ -1,0 +1,15 @@
+package main
+
+import "encoding/hex"
+
+func Run(in In) (Out, error) {
+	if len(in.Entropy) != 16 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var b [16]byte
+	copy(b[:], in.Entropy)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	text := hex.EncodeToString(b[:])
+	return Out{R0: text[0:8] + "-" + text[8:12] + "-" + text[12:16] + "-" + text[16:20] + "-" + text[20:32]}, nil
+}
