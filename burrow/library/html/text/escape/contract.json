@@ -1,0 +1,1 @@
+{"verb":"Escape","object":"HTML.Text","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["ampersand and angle brackets become named entities","double and single quotes become numeric entities","existing entities are escaped again","all other characters stay unchanged"],"failures":[]}

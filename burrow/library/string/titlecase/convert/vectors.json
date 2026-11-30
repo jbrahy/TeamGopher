@@ -1,0 +1,170 @@
+[
+ {
+  "name": "two lowercase words",
+  "category": "happy",
+  "input": [
+   "hello world"
+  ],
+  "expect": {
+   "output": [
+    "Hello World"
+   ]
+  }
+ },
+ {
+  "name": "apostrophe stays inside word",
+  "category": "happy",
+  "input": [
+   "don't"
+  ],
+  "expect": {
+   "output": [
+    "Don't"
+   ]
+  }
+ },
+ {
+  "name": "uppercase rest is lowercased",
+  "category": "happy",
+  "input": [
+   "hELLO WORLD"
+  ],
+  "expect": {
+   "output": [
+    "Hello World"
+   ]
+  }
+ },
+ {
+  "name": "small words are capitalized",
+  "category": "happy",
+  "input": [
+   "the lord of the rings"
+  ],
+  "expect": {
+   "output": [
+    "The Lord Of The Rings"
+   ]
+  }
+ },
+ {
+  "name": "hyphen does not start a word",
+  "category": "edge",
+  "input": [
+   "hello-WORLD"
+  ],
+  "expect": {
+   "output": [
+    "Hello-world"
+   ]
+  }
+ },
+ {
+  "name": "leading digit leaves rest lowercase",
+  "category": "edge",
+  "input": [
+   "123ABC"
+  ],
+  "expect": {
+   "output": [
+    "123abc"
+   ]
+  }
+ },
+ {
+  "name": "leading punctuation leaves rest lowercase",
+  "category": "edge",
+  "input": [
+   "(HELLO)"
+  ],
+  "expect": {
+   "output": [
+    "(hello)"
+   ]
+  }
+ },
+ {
+  "name": "mixed white space kept exactly",
+  "category": "edge",
+  "input": [
+   "  a\t\tb\r\nC  "
+  ],
+  "expect": {
+   "output": [
+    "  A\t\tB\r\nC  "
+   ]
+  }
+ },
+ {
+  "name": "only white space unchanged",
+  "category": "edge",
+  "input": [
+   " \t\n "
+  ],
+  "expect": {
+   "output": [
+    " \t\n "
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single letter",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    "A"
+   ]
+  }
+ },
+ {
+  "name": "non ascii first runes uppercased",
+  "category": "happy",
+  "input": [
+   "\u00fcber \u00e9COLE"
+  ],
+  "expect": {
+   "output": [
+    "\u00dcber \u00c9cole"
+   ]
+  }
+ },
+ {
+  "name": "non ascii rest lowercased",
+  "category": "edge",
+  "input": [
+   "\u00c9COL\u00c9"
+  ],
+  "expect": {
+   "output": [
+    "\u00c9col\u00e9"
+   ]
+  }
+ },
+ {
+  "name": "sharp s inside word unchanged",
+  "category": "edge",
+  "input": [
+   "stra\u00dfe"
+  ],
+  "expect": {
+   "output": [
+    "Stra\u00dfe"
+   ]
+  }
+ }
+]

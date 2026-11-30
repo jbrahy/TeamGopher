@@ -1,0 +1,22 @@
+package main
+
+import "unicode/utf8"
+
+func Run(in In) (Out, error) {
+	suffixLen := int64(utf8.RuneCountInString(in.Suffix))
+	if in.Limit < 0 || suffixLen >= in.Limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if int64(utf8.RuneCountInString(in.Text)) <= in.Limit {
+		return Out{R0: in.Text}, nil
+	}
+	keep := in.Limit - suffixLen
+	var seen int64
+	for i := range in.Text {
+		if seen == keep {
+			return Out{R0: in.Text[:i] + in.Suffix}, nil
+		}
+		seen++
+	}
+	return Out{R0: in.Text}, nil
+}

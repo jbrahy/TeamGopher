@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"URL.HTTP","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["absolute http or https in any case","hostname labels without edge hyphens or ipv4","port 1 to 65535 without leading zeros","userinfo ipv6 and empty host rejected","no spaces or ascii control characters"],"failures":[]}

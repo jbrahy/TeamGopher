@@ -1,0 +1,33 @@
+package main
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	if in.Width < 1 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	lines := []string{}
+	cur := ""
+	var curLen int64
+	for _, w := range strings.Fields(in.Text) {
+		wl := int64(utf8.RuneCountInString(w))
+		if cur == "" {
+			cur = w
+			curLen = wl
+		} else if curLen+1+wl <= in.Width {
+			cur += " " + w
+			curLen += 1 + wl
+		} else {
+			lines = append(lines, cur)
+			cur = w
+			curLen = wl
+		}
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return Out{R0: lines}, nil
+}

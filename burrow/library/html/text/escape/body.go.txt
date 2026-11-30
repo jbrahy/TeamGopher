@@ -1,0 +1,14 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	replacer := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+		"\"", "&#34;",
+		"'", "&#39;",
+	)
+	return Out{R0: replacer.Replace(in.Text)}, nil
+}

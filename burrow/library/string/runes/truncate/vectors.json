@@ -1,0 +1,286 @@
+[
+ {
+  "name": "long text gets suffix",
+  "category": "happy",
+  "input": [
+   "hello world",
+   8,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "hello..."
+   ]
+  }
+ },
+ {
+  "name": "empty suffix cuts at limit",
+  "category": "happy",
+  "input": [
+   "abcdef",
+   3,
+   ""
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "text below limit unchanged",
+  "category": "happy",
+  "input": [
+   "hi",
+   10,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "hi"
+   ]
+  }
+ },
+ {
+  "name": "text equal to limit unchanged",
+  "category": "edge",
+  "input": [
+   "hello",
+   5,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "text one over limit truncated",
+  "category": "edge",
+  "input": [
+   "hello!",
+   5,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "he..."
+   ]
+  }
+ },
+ {
+  "name": "suffix length equals limit",
+  "category": "edge",
+  "input": [
+   "hello",
+   3,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "..."
+   ]
+  }
+ },
+ {
+  "name": "fitting text with suffix equal to limit",
+  "category": "edge",
+  "input": [
+   "abc",
+   3,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "zero limit empty text",
+  "category": "edge",
+  "input": [
+   "",
+   0,
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "zero limit nonempty text",
+  "category": "edge",
+  "input": [
+   "abc",
+   0,
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "largest safe limit",
+  "category": "edge",
+  "input": [
+   "abc",
+   9007199254740992,
+   "..."
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "multibyte text cut by code points",
+  "category": "happy",
+  "input": [
+   "h\u00e9llo w\u00f6rld",
+   5,
+   "\u2026"
+  ],
+  "expect": {
+   "output": [
+    "h\u00e9ll\u2026"
+   ]
+  }
+ },
+ {
+  "name": "multibyte text at limit unchanged",
+  "category": "edge",
+  "input": [
+   "\u65e5\u672c\u8a9e",
+   3,
+   ""
+  ],
+  "expect": {
+   "output": [
+    "\u65e5\u672c\u8a9e"
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane runes count once",
+  "category": "edge",
+  "input": [
+   "\ud83d\ude00\ud83d\ude01\ud83d\ude02\ud83e\udd23",
+   3,
+   "\u2026"
+  ],
+  "expect": {
+   "output": [
+    "\ud83d\ude00\ud83d\ude01\u2026"
+   ]
+  }
+ },
+ {
+  "name": "multibyte suffix counted by code points",
+  "category": "edge",
+  "input": [
+   "abcd",
+   2,
+   "\u2026\u2026"
+  ],
+  "expect": {
+   "output": [
+    "\u2026\u2026"
+   ]
+  }
+ },
+ {
+  "name": "combining mark counts as code point",
+  "category": "edge",
+  "input": [
+   "e\u0301x",
+   2,
+   ""
+  ],
+  "expect": {
+   "output": [
+    "e\u0301"
+   ]
+  }
+ },
+ {
+  "name": "cut between letter and combining mark",
+  "category": "edge",
+  "input": [
+   "e\u0301x",
+   1,
+   ""
+  ],
+  "expect": {
+   "output": [
+    "e"
+   ]
+  }
+ },
+ {
+  "name": "negative limit",
+  "category": "failure",
+  "input": [
+   "hello",
+   -1,
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative limit with empty text",
+  "category": "failure",
+  "input": [
+   "",
+   -1,
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "suffix one over limit with long text",
+  "category": "failure",
+  "input": [
+   "hello",
+   2,
+   "..."
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "suffix over limit with fitting text",
+  "category": "failure",
+  "input": [
+   "hi",
+   2,
+   "..."
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "zero limit with one rune suffix",
+  "category": "failure",
+  "input": [
+   "",
+   0,
+   "."
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

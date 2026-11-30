@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.CamelCase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["runes other than letters or digits separate words","words split at case changes and acronym ends","first word lowercase and later words capitalized","simple per rune case mapping only","no words gives empty string"],"failures":[]}

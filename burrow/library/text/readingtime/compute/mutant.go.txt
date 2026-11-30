@@ -1,0 +1,24 @@
+package main
+
+import "unicode"
+
+func Run(in In) (Out, error) {
+	if in.WordsPerMinute < 1 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var words int64
+	inWord := false
+	for _, r := range in.Text {
+		if unicode.IsSpace(r) {
+			inWord = false
+		} else if !inWord {
+			inWord = true
+			words++
+		}
+	}
+	minutes := words / in.WordsPerMinute
+	if words%in.WordsPerMinute > 1 {
+		minutes++
+	}
+	return Out{R0: minutes}, nil
+}

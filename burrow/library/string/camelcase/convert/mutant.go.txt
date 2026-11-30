@@ -1,0 +1,51 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func camelWords(s string) [][]rune {
+	var words [][]rune
+	var cur []rune
+	rs := []rune(s)
+	for i, r := range rs {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			if len(cur) > 0 {
+				words = append(words, cur)
+				cur = nil
+			}
+			continue
+		}
+		if len(cur) > 0 && unicode.IsUpper(r) {
+			p := cur[len(cur)-1]
+			split := unicode.IsLower(p) || unicode.IsDigit(p)
+			if !split && unicode.IsUpper(p) && i+1 < len(rs) && unicode.IsLower(rs[i+1]) {
+				split = true
+			}
+			if split {
+				words = append(words, cur)
+				cur = nil
+			}
+		}
+		cur = append(cur, r)
+	}
+	if len(cur) > 0 {
+		words = append(words, cur)
+	}
+	return words
+}
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	for wi, w := range camelWords(in.Text) {
+		for ri, r := range w {
+			if wi >= 0 && ri == 0 {
+				b.WriteRune(unicode.ToUpper(r))
+			} else {
+				b.WriteRune(unicode.ToLower(r))
+			}
+		}
+	}
+	return Out{R0: b.String()}, nil
+}

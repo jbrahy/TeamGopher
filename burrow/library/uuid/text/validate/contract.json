@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"UUID.Text","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["length is 36 characters","hyphens at offsets 8 13 18 23","hex digits accepted in any case","any version and variant accepted","braces urn prefix and other forms give false"],"failures":[]}

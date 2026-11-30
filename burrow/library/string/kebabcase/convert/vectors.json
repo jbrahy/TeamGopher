@@ -1,0 +1,326 @@
+[
+ {
+  "name": "two plain words",
+  "category": "happy",
+  "input": [
+   "Hello World"
+  ],
+  "expect": {
+   "output": [
+    "hello-world"
+   ]
+  }
+ },
+ {
+  "name": "camel case",
+  "category": "happy",
+  "input": [
+   "helloWorld"
+  ],
+  "expect": {
+   "output": [
+    "hello-world"
+   ]
+  }
+ },
+ {
+  "name": "acronym before word",
+  "category": "happy",
+  "input": [
+   "HTTPServer"
+  ],
+  "expect": {
+   "output": [
+    "http-server"
+   ]
+  }
+ },
+ {
+  "name": "digit then uppercase splits",
+  "category": "happy",
+  "input": [
+   "version2Beta"
+  ],
+  "expect": {
+   "output": [
+    "version2-beta"
+   ]
+  }
+ },
+ {
+  "name": "acronym with digit before word",
+  "category": "edge",
+  "input": [
+   "HTTP2Server"
+  ],
+  "expect": {
+   "output": [
+    "http2-server"
+   ]
+  }
+ },
+ {
+  "name": "mixed case ipv6",
+  "category": "edge",
+  "input": [
+   "IPv6"
+  ],
+  "expect": {
+   "output": [
+    "i-pv6"
+   ]
+  }
+ },
+ {
+  "name": "digit to lowercase does not split",
+  "category": "edge",
+  "input": [
+   "v2beta"
+  ],
+  "expect": {
+   "output": [
+    "v2beta"
+   ]
+  }
+ },
+ {
+  "name": "uppercase to digit does not split",
+  "category": "edge",
+  "input": [
+   "A1"
+  ],
+  "expect": {
+   "output": [
+    "a1"
+   ]
+  }
+ },
+ {
+  "name": "two lowercase letters stay joined",
+  "category": "edge",
+  "input": [
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    "ab"
+   ]
+  }
+ },
+ {
+  "name": "lowercase then uppercase splits",
+  "category": "edge",
+  "input": [
+   "aB"
+  ],
+  "expect": {
+   "output": [
+    "a-b"
+   ]
+  }
+ },
+ {
+  "name": "all uppercase stays one word",
+  "category": "edge",
+  "input": [
+   "ABC"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "last uppercase before lowercase starts word",
+  "category": "edge",
+  "input": [
+   "ABc"
+  ],
+  "expect": {
+   "output": [
+    "a-bc"
+   ]
+  }
+ },
+ {
+  "name": "separator runs collapse and trim",
+  "category": "edge",
+  "input": [
+   "__foo -- bar!!"
+  ],
+  "expect": {
+   "output": [
+    "foo-bar"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "only separators",
+  "category": "edge",
+  "input": [
+   " -_ ."
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "precomposed accents lowercased",
+  "category": "happy",
+  "input": [
+   "Cr\u00e8me Br\u00fbl\u00e9e"
+  ],
+  "expect": {
+   "output": [
+    "cr\u00e8me-br\u00fbl\u00e9e"
+   ]
+  }
+ },
+ {
+  "name": "non ascii lowercase then uppercase",
+  "category": "edge",
+  "input": [
+   "\u00e9C"
+  ],
+  "expect": {
+   "output": [
+    "\u00e9-c"
+   ]
+  }
+ },
+ {
+  "name": "combining marks separate",
+  "category": "edge",
+  "input": [
+   "re\u0301sume\u0301"
+  ],
+  "expect": {
+   "output": [
+    "re-sume"
+   ]
+  }
+ },
+ {
+  "name": "superscript two separates",
+  "category": "edge",
+  "input": [
+   "x\u00b2y"
+  ],
+  "expect": {
+   "output": [
+    "x-y"
+   ]
+  }
+ },
+ {
+  "name": "roman numeral letter number separates",
+  "category": "edge",
+  "input": [
+   "a\u216bb"
+  ],
+  "expect": {
+   "output": [
+    "a-b"
+   ]
+  }
+ },
+ {
+  "name": "capital sigma has no final form",
+  "category": "edge",
+  "input": [
+   "\u039f\u0394\u039f\u03a3"
+  ],
+  "expect": {
+   "output": [
+    "\u03bf\u03b4\u03bf\u03c3"
+   ]
+  }
+ },
+ {
+  "name": "dotted capital i lowercases to i",
+  "category": "edge",
+  "input": [
+   "\u0130stanbul"
+  ],
+  "expect": {
+   "output": [
+    "istanbul"
+   ]
+  }
+ },
+ {
+  "name": "caseless letter before uppercase joins",
+  "category": "edge",
+  "input": [
+   "\u6771A"
+  ],
+  "expect": {
+   "output": [
+    "\u6771a"
+   ]
+  }
+ },
+ {
+  "name": "caseless letter after lowercase joins",
+  "category": "edge",
+  "input": [
+   "a\u6771B"
+  ],
+  "expect": {
+   "output": [
+    "a\u6771b"
+   ]
+  }
+ },
+ {
+  "name": "titlecase letter does not split",
+  "category": "edge",
+  "input": [
+   "a\u01c5"
+  ],
+  "expect": {
+   "output": [
+    "a\u01c6"
+   ]
+  }
+ },
+ {
+  "name": "non ascii decimal digit splits like digit",
+  "category": "edge",
+  "input": [
+   "a\u0663B"
+  ],
+  "expect": {
+   "output": [
+    "a\u0663-b"
+   ]
+  }
+ },
+ {
+  "name": "emoji separates words",
+  "category": "edge",
+  "input": [
+   "go\ud83d\ude00fast"
+  ],
+  "expect": {
+   "output": [
+    "go-fast"
+   ]
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Duration.Text","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["whole ms truncated toward zero up to 2^53-1","units ms s m h and 24-hour d","one optional leading sign for whole value","decimals need digits on both sides","unit required except bare zero"],"failures":["invalid_input"]}

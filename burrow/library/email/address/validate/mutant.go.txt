@@ -1,0 +1,82 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	return Out{R0: validEmail(in.Address)}, nil
+}
+
+func validEmail(s string) bool {
+	if len(s) > 254 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	if strings.Count(s, "@") != 1 {
+		return false
+	}
+	at := strings.IndexByte(s, '@')
+	local, domain := s[:at], s[at+1:]
+	return validLocal(local) && validDomain(domain)
+}
+
+func validLocal(l string) bool {
+	if len(l) < 1 || len(l) > 63 {
+		return false
+	}
+	if l[0] == '.' || l[len(l)-1] == '.' || strings.Contains(l, "..") {
+		return false
+	}
+	for i := 0; i < len(l); i++ {
+		c := l[i]
+		if isAlnum(c) || c == '.' || strings.IndexByte("!#$%&'*+/=?^_`{|}~-", c) >= 0 {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validDomain(d string) bool {
+	if len(d) < 1 || len(d) > 253 {
+		return false
+	}
+	labels := strings.Split(d, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, lb := range labels {
+		if len(lb) < 1 || len(lb) > 63 {
+			return false
+		}
+		if lb[0] == '-' || lb[len(lb)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(lb); i++ {
+			if !isAlnum(lb[i]) && lb[i] != '-' {
+				return false
+			}
+		}
+	}
+	last := labels[len(labels)-1]
+	if len(last) < 2 {
+		return false
+	}
+	for i := 0; i < len(last); i++ {
+		if !isLetter(last[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isLetter(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+func isAlnum(c byte) bool {
+	return isLetter(c) || (c >= '0' && c <= '9')
+}

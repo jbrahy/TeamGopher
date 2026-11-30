@@ -1,0 +1,25 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.Digits) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var sum int64
+	double := true
+	for i := len(in.Digits) - 1; i >= 0; i-- {
+		c := in.Digits[i]
+		if c < '0' || c > '9' {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		d := int64(c - '0')
+		if double {
+			d *= 2
+			if d > 9 {
+				d -= 9
+			}
+		}
+		sum += d
+		double = !double
+	}
+	return Out{R0: (10 - sum%10) % 10}, nil
+}

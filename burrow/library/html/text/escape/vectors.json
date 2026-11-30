@@ -1,0 +1,182 @@
+[
+ {
+  "name": "tag with attribute",
+  "category": "happy",
+  "input": [
+   "<a href=\"x\">"
+  ],
+  "expect": {
+   "output": [
+    "&lt;a href=&#34;x&#34;&gt;"
+   ]
+  }
+ },
+ {
+  "name": "ampersand between words",
+  "category": "happy",
+  "input": [
+   "fish & chips"
+  ],
+  "expect": {
+   "output": [
+    "fish &amp; chips"
+   ]
+  }
+ },
+ {
+  "name": "single quote",
+  "category": "happy",
+  "input": [
+   "it's"
+  ],
+  "expect": {
+   "output": [
+    "it&#39;s"
+   ]
+  }
+ },
+ {
+  "name": "all five in order",
+  "category": "edge",
+  "input": [
+   "&<>\"'"
+  ],
+  "expect": {
+   "output": [
+    "&amp;&lt;&gt;&#34;&#39;"
+   ]
+  }
+ },
+ {
+  "name": "repeated specials all replaced",
+  "category": "edge",
+  "input": [
+   "<<&&>>"
+  ],
+  "expect": {
+   "output": [
+    "&lt;&lt;&amp;&amp;&gt;&gt;"
+   ]
+  }
+ },
+ {
+  "name": "named entity escaped again",
+  "category": "edge",
+  "input": [
+   "&amp;"
+  ],
+  "expect": {
+   "output": [
+    "&amp;amp;"
+   ]
+  }
+ },
+ {
+  "name": "numeric entity escaped again",
+  "category": "edge",
+  "input": [
+   "&#34;"
+  ],
+  "expect": {
+   "output": [
+    "&amp;#34;"
+   ]
+  }
+ },
+ {
+  "name": "plain text unchanged",
+  "category": "happy",
+  "input": [
+   "hello world"
+  ],
+  "expect": {
+   "output": [
+    "hello world"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "other punctuation unchanged",
+  "category": "edge",
+  "input": [
+   "`=/\\;#+%"
+  ],
+  "expect": {
+   "output": [
+    "`=/\\;#+%"
+   ]
+  }
+ },
+ {
+  "name": "white space controls unchanged",
+  "category": "edge",
+  "input": [
+   "a\t\r\nb"
+  ],
+  "expect": {
+   "output": [
+    "a\t\r\nb"
+   ]
+  }
+ },
+ {
+  "name": "nul character unchanged",
+  "category": "edge",
+  "input": [
+   "a\u0000b"
+  ],
+  "expect": {
+   "output": [
+    "a\u0000b"
+   ]
+  }
+ },
+ {
+  "name": "non ascii unchanged",
+  "category": "edge",
+  "input": [
+   "caf\u00e9 \u00a9 \u00a0\ud83d\ude00"
+  ],
+  "expect": {
+   "output": [
+    "caf\u00e9 \u00a9 \u00a0\ud83d\ude00"
+   ]
+  }
+ },
+ {
+  "name": "look alike characters unchanged",
+  "category": "edge",
+  "input": [
+   "\uff1c\uff06\uff1e\u2019\u201d"
+  ],
+  "expect": {
+   "output": [
+    "\uff1c\uff06\uff1e\u2019\u201d"
+   ]
+  }
+ },
+ {
+  "name": "non ascii beside specials",
+  "category": "edge",
+  "input": [
+   "<\u00e9>"
+  ],
+  "expect": {
+   "output": [
+    "&lt;\u00e9&gt;"
+   ]
+  }
+ }
+]

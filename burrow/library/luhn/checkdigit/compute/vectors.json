@@ -1,0 +1,19 @@
+[
+ {"name":"classic ten digit example","category":"happy","input":["7992739871"],"expect":{"output":[3]}},
+ {"name":"fifteen digit card payload","category":"happy","input":["411111111111111"],"expect":{"output":[1]}},
+ {"name":"single zero gives zero","category":"edge","input":["0"],"expect":{"output":[0]}},
+ {"name":"single five gives nine","category":"edge","input":["5"],"expect":{"output":[9]}},
+ {"name":"single nine gives one","category":"edge","input":["9"],"expect":{"output":[1]}},
+ {"name":"single one gives eight","category":"happy","input":["1"],"expect":{"output":[8]}},
+ {"name":"leading zero keeps result","category":"edge","input":["01"],"expect":{"output":[8]}},
+ {"name":"longer than int64 with leading zeros","category":"edge","input":["0000000000000000000000007992739871"],"expect":{"output":[3]}},
+ {"name":"empty is invalid","category":"failure","input":[""],"expect":{"failure":"invalid_input"}},
+ {"name":"slash below zero is invalid","category":"failure","input":["12/4"],"expect":{"failure":"invalid_input"}},
+ {"name":"colon above nine is invalid","category":"failure","input":["12:4"],"expect":{"failure":"invalid_input"}},
+ {"name":"letter is invalid","category":"failure","input":["12a4"],"expect":{"failure":"invalid_input"}},
+ {"name":"inner space is invalid","category":"failure","input":["7992 739871"],"expect":{"failure":"invalid_input"}},
+ {"name":"hyphen is invalid","category":"failure","input":["7992-739871"],"expect":{"failure":"invalid_input"}},
+ {"name":"leading minus sign is invalid","category":"failure","input":["-1"],"expect":{"failure":"invalid_input"}},
+ {"name":"arabic indic digits are invalid","category":"failure","input":["١٢٣"],"expect":{"failure":"invalid_input"}},
+ {"name":"fullwidth digit after ascii is invalid","category":"failure","input":["12３"],"expect":{"failure":"invalid_input"}}
+]

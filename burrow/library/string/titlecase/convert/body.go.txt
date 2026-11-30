@@ -1,0 +1,24 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	inWord := false
+	for _, r := range in.Text {
+		switch {
+		case unicode.IsSpace(r):
+			inWord = false
+			b.WriteRune(r)
+		case !inWord:
+			inWord = true
+			b.WriteRune(unicode.ToUpper(r))
+		default:
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return Out{R0: b.String()}, nil
+}

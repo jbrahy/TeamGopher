@@ -1,0 +1,245 @@
+[
+ {
+  "name": "exact multiple",
+  "category": "happy",
+  "input": [
+   "one two three four",
+   2
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "remainder rounds up",
+  "category": "happy",
+  "input": [
+   "one two three four five",
+   2
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "one word per minute",
+  "category": "edge",
+  "input": [
+   "one two three",
+   1
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "one word below a full minute",
+  "category": "edge",
+  "input": [
+   "one two three",
+   4
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "exactly one minute",
+  "category": "edge",
+  "input": [
+   "one two three four",
+   4
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "one word over a minute",
+  "category": "edge",
+  "input": [
+   "one two three four five",
+   4
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "two hundred words at two hundred",
+  "category": "edge",
+  "input": [
+   "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   200
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two hundred one words at two hundred",
+  "category": "edge",
+  "input": [
+   "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   200
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   200
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "only white space",
+  "category": "edge",
+  "input": [
+   " \t\r\n ",
+   1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "repeated white space does not add words",
+  "category": "edge",
+  "input": [
+   "  a \t\n  b  ",
+   1
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "standalone punctuation is a word",
+  "category": "edge",
+  "input": [
+   "a - b",
+   1
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "punctuation does not split words",
+  "category": "edge",
+  "input": [
+   "hello,world",
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "largest safe rate",
+  "category": "edge",
+  "input": [
+   "a b",
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "ideographic space separates words",
+  "category": "edge",
+  "input": [
+   "\u65e5\u672c\u3000\u8a9e",
+   1
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "no break space separates words",
+  "category": "edge",
+  "input": [
+   "caf\u00e9\u00a0cr\u00e8me",
+   1
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "zero width space does not separate",
+  "category": "edge",
+  "input": [
+   "a\u200bb",
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero rate",
+  "category": "failure",
+  "input": [
+   "one two",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative rate",
+  "category": "failure",
+  "input": [
+   "one two",
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

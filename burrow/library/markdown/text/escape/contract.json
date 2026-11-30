@@ -1,0 +1,1 @@
+{"verb":"Escape","object":"Markdown.Text","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["backslash prefixes backslash backtick and * _ ~","backslash prefixes brackets braces parentheses and < >","backslash prefixes # + - . ! |","all other characters stay unchanged","existing escapes are escaped again"],"failures":[]}

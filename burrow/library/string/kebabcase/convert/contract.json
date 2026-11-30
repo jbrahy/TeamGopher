@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.KebabCase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["words are letter or decimal digit runs","splits before uppercase after lowercase or digit","splits acronym before uppercase followed by lowercase","simple per rune unicode lowercase mapping","hyphen joined and no words gives empty"],"failures":[]}

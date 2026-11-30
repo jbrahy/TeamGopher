@@ -1,0 +1,16 @@
+[
+ {"name":"plain words unchanged","category":"happy","input":["hello world 123"],"expect":{"output":["hello world 123"]}},
+ {"name":"asterisks escaped","category":"happy","input":["*bold*"],"expect":{"output":["\\*bold\\*"]}},
+ {"name":"link syntax escaped","category":"happy","input":["[a](b.c)"],"expect":{"output":["\\[a\\]\\(b\\.c\\)"]}},
+ {"name":"all listed characters escaped","category":"happy","input":["\\`*_{}[]()#+-.!|<>~"],"expect":{"output":["\\\\\\`\\*\\_\\{\\}\\[\\]\\(\\)\\#\\+\\-\\.\\!\\|\\<\\>\\~"]}},
+ {"name":"single backslash doubled","category":"edge","input":["\\"],"expect":{"output":["\\\\"]}},
+ {"name":"single backtick escaped","category":"edge","input":["`"],"expect":{"output":["\\`"]}},
+ {"name":"existing escape escaped again","category":"edge","input":["\\*"],"expect":{"output":["\\\\\\*"]}},
+ {"name":"repeated characters each escaped","category":"edge","input":["##--"],"expect":{"output":["\\#\\#\\-\\-"]}},
+ {"name":"unlisted punctuation unchanged","category":"edge","input":["\"$%&',/:;=?@^"],"expect":{"output":["\"$%&',/:;=?@^"]}},
+ {"name":"empty text","category":"edge","input":[""],"expect":{"output":[""]}},
+ {"name":"newline and spaces unchanged","category":"edge","input":["  a\nb  "],"expect":{"output":["  a\nb  "]}},
+ {"name":"multiline list markers escaped","category":"happy","input":["- one\n+ two\n1. three"],"expect":{"output":["\\- one\n\\+ two\n1\\. three"]}},
+ {"name":"non ascii letters kept with underscore escaped","category":"edge","input":["naïve_café 日本"],"expect":{"output":["naïve\\_café 日本"]}},
+ {"name":"fullwidth lookalikes unchanged","category":"edge","input":["＊＃＿＼"],"expect":{"output":["＊＃＿＼"]}}
+]

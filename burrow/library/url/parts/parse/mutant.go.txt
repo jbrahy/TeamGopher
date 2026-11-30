@@ -1,0 +1,90 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	var out Out
+	s := in.Text
+	for i := 0; i < len(s); i++ {
+		if s[i] <= 0x20 || s[i] == 0x7f {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	low := strings.ToLower(s)
+	var rest string
+	if strings.HasPrefix(low, "http://") {
+		out.R0.Scheme = "http"
+		rest = s[7:]
+	} else if strings.HasPrefix(low, "https://") {
+		out.R0.Scheme = "https"
+		rest = s[8:]
+	} else {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	auth, tail := rest[:end], rest[end:]
+	if strings.ContainsAny(auth, "@[]") {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	host := auth
+	if c := strings.IndexByte(auth, ':'); c >= 0 {
+		host = auth[:c]
+		p, ok := parsePort(auth[c+1:])
+		if !ok {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		out.R0.Port = p
+	}
+	if !validHost(host) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	out.R0.Host = strings.ToLower(host)
+	if h := strings.IndexByte(tail, '#'); h >= 0 {
+		out.R0.Fragment = tail[h+1:]
+		tail = tail[:h]
+	}
+	if q := strings.IndexByte(tail, '?'); q >= 0 {
+		out.R0.Query = tail[q:]
+		tail = tail[:q]
+	}
+	out.R0.Path = tail
+	return out, nil
+}
+
+func parsePort(p string) (int64, bool) {
+	if len(p) < 1 || len(p) > 5 || p[0] == '0' {
+		return 0, false
+	}
+	var n int64
+	for i := 0; i < len(p); i++ {
+		if p[i] < '0' || p[i] > '9' {
+			return 0, false
+		}
+		n = n*10 + int64(p[i]-'0')
+	}
+	if n < 1 || n > 65535 {
+		return 0, false
+	}
+	return n, true
+}
+
+func validHost(h string) bool {
+	if h == "" {
+		return false
+	}
+	for _, lb := range strings.Split(h, ".") {
+		if lb == "" || lb[0] == '-' || lb[len(lb)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(lb); i++ {
+			c := lb[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}

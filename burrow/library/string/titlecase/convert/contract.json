@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.TitleCase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["words are runs of non-whitespace characters","first rune uppercased and other runes lowercased","all whitespace is kept exactly","no small word exceptions"],"failures":[]}

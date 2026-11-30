@@ -1,0 +1,78 @@
+package main
+
+import (
+	"math/big"
+	"strings"
+)
+
+const maxDurationMs = 9007199254740991
+
+func Run(in In) (Out, error) {
+	s := in.Text
+	if s == "0" {
+		return Out{R0: 0}, nil
+	}
+	neg := false
+	if s != "" && (s[0] == '-' || s[0] == '+') {
+		neg = s[0] == '-'
+		s = s[1:]
+	}
+	if s == "" {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	total := new(big.Rat)
+	for s != "" {
+		i := 0
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if i < len(s) && s[i] == '.' {
+			j := i + 1
+			for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+				j++
+			}
+			if j == i+1 {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			i = j
+		}
+		num, ok := new(big.Rat).SetString(s[:i])
+		if !ok {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		s = s[i:]
+		var mult int64
+		switch {
+		case strings.HasPrefix(s, "ms"):
+			mult = 1
+			s = s[2:]
+		case strings.HasPrefix(s, "s"):
+			mult = 1000
+			s = s[1:]
+		case strings.HasPrefix(s, "m"):
+			mult = 60000
+			s = s[1:]
+		case strings.HasPrefix(s, "h"):
+			mult = 3600000
+			s = s[1:]
+		case strings.HasPrefix(s, "d"):
+			mult = 8640000
+			s = s[1:]
+		default:
+			return Out{}, Fail(FailInvalidInput)
+		}
+		total.Add(total, num.Mul(num, new(big.Rat).SetInt64(mult)))
+		if total.Cmp(new(big.Rat).SetInt64(maxDurationMs)) > 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	whole := new(big.Int).Quo(total.Num(), total.Denom())
+	v := whole.Int64()
+	if neg {
+		v = -v
+	}
+	return Out{R0: v}, nil
+}

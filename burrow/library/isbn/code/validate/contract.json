@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"ISBN.Code","inputs":[{"name":"code","type":"string"}],"outputs":["bool"],"effects":[],"traits":["hyphens and spaces are removed first","isbn10 uses weighted sum mod 11","isbn10 final may be x in either case","isbn13 needs 978 or 979 and mod 10","anything else gives false"],"failures":[]}

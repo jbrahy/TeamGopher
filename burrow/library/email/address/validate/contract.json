@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Email.Address","inputs":[{"name":"address","type":"string"}],"outputs":["bool"],"effects":[],"traits":["ascii only with exactly one at sign","unquoted dot-atom local part 1 to 64 bytes","domain labels 1 to 63 without edge hyphens","last label letters only at least two","no ip literals and at most 254 bytes"],"failures":[]}

@@ -1,0 +1,72 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	return Out{R0: validHTTP(in.Text)}, nil
+}
+
+func validHTTP(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] <= 0x20 || s[i] == 0x7f {
+			return false
+		}
+	}
+	var rest string
+	low := strings.ToLower(s)
+	if strings.HasPrefix(low, "http://") {
+		rest = s[7:]
+	} else if strings.HasPrefix(low, "https://") {
+		rest = s[8:]
+	} else {
+		return false
+	}
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	auth := rest[:end]
+	if strings.ContainsAny(auth, "@[]") {
+		return false
+	}
+	host := auth
+	if c := strings.IndexByte(auth, ':'); c >= 0 {
+		host = auth[:c]
+		if !validPort(auth[c+1:]) {
+			return false
+		}
+	}
+	return validHost(host)
+}
+
+func validPort(p string) bool {
+	if len(p) < 1 || len(p) > 5 || p[0] == '0' {
+		return false
+	}
+	n := 0
+	for i := 0; i < len(p); i++ {
+		if p[i] < '0' || p[i] > '9' {
+			return false
+		}
+		n = n*10 + int(p[i]-'0')
+	}
+	return n >= 1 && n <= 65535
+}
+
+func validHost(h string) bool {
+	if h == "" {
+		return false
+	}
+	for _, lb := range strings.Split(h, ".") {
+		if lb == "" || lb[0] == '-' || lb[len(lb)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(lb); i++ {
+			c := lb[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
