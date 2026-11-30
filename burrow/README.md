@@ -26,6 +26,21 @@ go run ./cmd/burrow key contract/testdata/retry_a.json
 Run `go run ./cmd/burrow` with no arguments for every command. Tests: `go test ./...`. Database tests need
 `BURROW_TEST_DSN`, and sandbox tests need Podman.
 
+## Sandbox
+
+Burrow builds and verifies bodies in Podman containers. Go, Python, PHP, Perl, Rust and TypeScript are supported. On
+macOS:
+
+```
+brew install podman
+podman machine init && podman machine start
+scripts/build-sandbox-images.sh
+BURROW_SANDBOX_TESTS=1 go test -p 1 ./...
+```
+
+Keep `-p 1`: the end-to-end tests check for leftover containers, so packages running in parallel fail each other.
+The Burrow container of the local setup has no Podman, so it cannot build or verify bodies.
+
 ## Library seeds
 
 `library/` holds the seed functions: a contract, test vectors, a Go body and a deliberately wrong body for each
