@@ -1,0 +1,11 @@
+package main
+
+func Run(in In) (Out, error) {
+	result := make([]string, 0, len(in.Items))
+	for i, item := range in.Items {
+		if i == 0 || item != in.Items[0] {
+			result = append(result, item)
+		}
+	}
+	return Out{R0: result}, nil
+}

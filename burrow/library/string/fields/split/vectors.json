@@ -1,0 +1,270 @@
+[
+ {
+  "name": "two words",
+  "category": "happy",
+  "input": [
+   "hello world"
+  ],
+  "expect": {
+   "output": [
+    [
+     "hello",
+     "world"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "runs of spaces",
+  "category": "happy",
+  "input": [
+   "a   b    c"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single field",
+  "category": "happy",
+  "input": [
+   "alone"
+  ],
+  "expect": {
+   "output": [
+    [
+     "alone"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "leading and trailing spaces",
+  "category": "edge",
+  "input": [
+   "  a b  "
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single space",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "all ascii white space",
+  "category": "edge",
+  "input": [
+   " \t\n\u000b\f\r "
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "each ascii white space separates",
+  "category": "edge",
+  "input": [
+   "a\tb\nc\u000bd\fe\rf"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "mixed run is one separator",
+  "category": "edge",
+  "input": [
+   "a \r\n\t b"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "punctuation stays in fields",
+  "category": "happy",
+  "input": [
+   "hi, there! a-b"
+  ],
+  "expect": {
+   "output": [
+    [
+     "hi,",
+     "there!",
+     "a-b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non ascii fields",
+  "category": "happy",
+  "input": [
+   "h\u00e9llo \u4e16\u754c \ud83d\ude42"
+  ],
+  "expect": {
+   "output": [
+    [
+     "h\u00e9llo",
+     "\u4e16\u754c",
+     "\ud83d\ude42"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "next line and no break space",
+  "category": "edge",
+  "input": [
+   "a\u0085b\u00a0c"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "wide unicode spaces",
+  "category": "edge",
+  "input": [
+   "a\u1680b\u2000c\u200ad\u202fe\u205ff\u3000g"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "line and paragraph separators",
+  "category": "edge",
+  "input": [
+   "a\u2028b\u2029c"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "unicode white space only",
+  "category": "edge",
+  "input": [
+   "\u00a0\u2003\u3000"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "zero width space does not separate",
+  "category": "edge",
+  "input": [
+   "a\u200bb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a\u200bb"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "byte order mark does not separate",
+  "category": "edge",
+  "input": [
+   "a\ufeffb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a\ufeffb"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "information separator does not separate",
+  "category": "edge",
+  "input": [
+   "a\u001fb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a\u001fb"
+    ]
+   ]
+  }
+ }
+]

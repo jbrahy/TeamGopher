@@ -1,0 +1,13 @@
+[
+ {"name": "scattered repeats", "category": "happy", "input": [[3, 1, 3, 2, 1]], "expect": {"output": [[3, 1, 2]]}},
+ {"name": "adjacent repeats", "category": "happy", "input": [[1, 1, 2, 2, 3]], "expect": {"output": [[1, 2, 3]]}},
+ {"name": "order is not sorted", "category": "happy", "input": [[9, 2, 5, 2, 9]], "expect": {"output": [[9, 2, 5]]}},
+ {"name": "already unique unchanged", "category": "happy", "input": [[4, 3, 8]], "expect": {"output": [[4, 3, 8]]}},
+ {"name": "empty list", "category": "edge", "input": [[]], "expect": {"output": [[]]}},
+ {"name": "single item", "category": "edge", "input": [[6]], "expect": {"output": [[6]]}},
+ {"name": "all items equal", "category": "edge", "input": [[7, 7, 7, 7]], "expect": {"output": [[7]]}},
+ {"name": "first occurrence not last", "category": "edge", "input": [[1, 2, 1]], "expect": {"output": [[1, 2]]}},
+ {"name": "opposite signs are distinct", "category": "edge", "input": [[-1, 1, -1, 1]], "expect": {"output": [[-1, 1]]}},
+ {"name": "zero repeated", "category": "edge", "input": [[0, 5, 0]], "expect": {"output": [[0, 5]]}},
+ {"name": "large adjacent values are distinct", "category": "edge", "input": [[9007199254740992, 9007199254740991, 9007199254740992, -9007199254740992, 9007199254740991, -9007199254740992]], "expect": {"output": [[9007199254740992, 9007199254740991, -9007199254740992]]}}
+]

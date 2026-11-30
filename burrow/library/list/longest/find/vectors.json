@@ -1,0 +1,15 @@
+[
+ {"name":"longest in middle","category":"happy","input":[["a","abc","ab"]],"expect":{"output":["abc"]}},
+ {"name":"longest first","category":"happy","input":[["abcd","ab","a"]],"expect":{"output":["abcd"]}},
+ {"name":"longest last","category":"happy","input":[["a","ab","abc"]],"expect":{"output":["abc"]}},
+ {"name":"tie goes to earliest","category":"edge","input":[["x","bb","aa","cc"]],"expect":{"output":["bb"]}},
+ {"name":"single item","category":"edge","input":[["solo"]],"expect":{"output":["solo"]}},
+ {"name":"only empty string","category":"edge","input":[[""]],"expect":{"output":[""]}},
+ {"name":"spaces count","category":"edge","input":[["ab","a  "]],"expect":{"output":["a  "]}},
+ {"name":"two byte letter counts once","category":"edge","input":[["é","aa"]],"expect":{"output":["aa"]}},
+ {"name":"emoji counts once","category":"edge","input":[["😀","ab"]],"expect":{"output":["ab"]}},
+ {"name":"combining mark counts separately","category":"edge","input":[["é","é"]],"expect":{"output":["é"]}},
+ {"name":"non ascii tie goes to earliest","category":"edge","input":[["日本","ab"]],"expect":{"output":["日本"]}},
+ {"name":"empty list","category":"failure","input":[[]],"expect":{"failure":"invalid_input"}},
+ {"name":"empty list again","category":"failure","input":[[]],"expect":{"failure":"invalid_input"}}
+]

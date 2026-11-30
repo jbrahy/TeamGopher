@@ -1,0 +1,225 @@
+[
+ {
+  "name": "three items",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "b",
+    "c"
+   ],
+   ","
+  ],
+  "expect": {
+   "output": [
+    "a,b,c"
+   ]
+  }
+ },
+ {
+  "name": "multi character separator",
+  "category": "happy",
+  "input": [
+   [
+    "one",
+    "two"
+   ],
+   " and "
+  ],
+  "expect": {
+   "output": [
+    "one and two"
+   ]
+  }
+ },
+ {
+  "name": "order preserved",
+  "category": "happy",
+  "input": [
+   [
+    "c",
+    "a",
+    "b",
+    "a"
+   ],
+   "-"
+  ],
+  "expect": {
+   "output": [
+    "c-a-b-a"
+   ]
+  }
+ },
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   [],
+   ","
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty list empty separator",
+  "category": "edge",
+  "input": [
+   [],
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "one item",
+  "category": "edge",
+  "input": [
+   [
+    "solo"
+   ],
+   ","
+  ],
+  "expect": {
+   "output": [
+    "solo"
+   ]
+  }
+ },
+ {
+  "name": "one empty item",
+  "category": "edge",
+  "input": [
+   [
+    ""
+   ],
+   ","
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "two empty items",
+  "category": "edge",
+  "input": [
+   [
+    "",
+    ""
+   ],
+   ","
+  ],
+  "expect": {
+   "output": [
+    ","
+   ]
+  }
+ },
+ {
+  "name": "empty item in middle",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "",
+    "b"
+   ],
+   ","
+  ],
+  "expect": {
+   "output": [
+    "a,,b"
+   ]
+  }
+ },
+ {
+  "name": "empty items at ends",
+  "category": "edge",
+  "input": [
+   [
+    "",
+    "a",
+    ""
+   ],
+   "/"
+  ],
+  "expect": {
+   "output": [
+    "/a/"
+   ]
+  }
+ },
+ {
+  "name": "empty separator concatenates",
+  "category": "edge",
+  "input": [
+   [
+    "ab",
+    "cd",
+    "e"
+   ],
+   ""
+  ],
+  "expect": {
+   "output": [
+    "abcde"
+   ]
+  }
+ },
+ {
+  "name": "separator inside items not escaped",
+  "category": "edge",
+  "input": [
+   [
+    "a,b",
+    "c"
+   ],
+   ","
+  ],
+  "expect": {
+   "output": [
+    "a,b,c"
+   ]
+  }
+ },
+ {
+  "name": "white space not trimmed",
+  "category": "edge",
+  "input": [
+   [
+    " a ",
+    "b "
+   ],
+   "|"
+  ],
+  "expect": {
+   "output": [
+    " a |b "
+   ]
+  }
+ },
+ {
+  "name": "non ascii items and separator",
+  "category": "happy",
+  "input": [
+   [
+    "\u03b1",
+    "\u6f22",
+    "\ud83d\ude42"
+   ],
+   " \u2192 "
+  ],
+  "expect": {
+   "output": [
+    "\u03b1 \u2192 \u6f22 \u2192 \ud83d\ude42"
+   ]
+  }
+ }
+]

@@ -1,0 +1,17 @@
+package main
+
+import (
+	"encoding/base64"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	if strings.ContainsAny(in.Text, "\r\n") {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	data, err := base64.StdEncoding.DecodeString(in.Text)
+	if err != nil {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: data}, nil
+}

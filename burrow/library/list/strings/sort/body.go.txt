@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	result := make([]string, len(in.Items))
+	copy(result, in.Items)
+	slices.Sort(result)
+	return Out{R0: result}, nil
+}

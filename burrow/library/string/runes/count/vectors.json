@@ -1,0 +1,12 @@
+[
+ {"name":"counts ascii word","category":"happy","input":["hello"],"expect":{"output":[5]}},
+ {"name":"counts spaces and punctuation","category":"happy","input":["ab, cd!"],"expect":{"output":[7]}},
+ {"name":"counts cjk code points not bytes","category":"happy","input":["日本語"],"expect":{"output":[3]}},
+ {"name":"precomposed accent counts once","category":"edge","input":["é"],"expect":{"output":[1]}},
+ {"name":"combining mark counts separately","category":"edge","input":["é"],"expect":{"output":[2]}},
+ {"name":"supplementary character counts once","category":"edge","input":["𝄞"],"expect":{"output":[1]}},
+ {"name":"joined cjk and ascii","category":"edge","input":["a日𝄞b"],"expect":{"output":[4]}},
+ {"name":"zero width joiner counts","category":"edge","input":["a‍b"],"expect":{"output":[3]}},
+ {"name":"carriage return and line feed count twice","category":"edge","input":["\r\n"],"expect":{"output":[2]}},
+ {"name":"empty gives zero","category":"edge","input":[""],"expect":{"output":[0]}}
+]

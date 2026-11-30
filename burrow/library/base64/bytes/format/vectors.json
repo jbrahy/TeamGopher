@@ -1,0 +1,19 @@
+[
+ {"name": "three bytes need no padding via python base64", "category": "happy", "input": ["Zm9v"], "expect": {"output": ["Zm9v"]}},
+ {"name": "six bytes need no padding via python base64", "category": "happy", "input": ["Zm9vYmFy"], "expect": {"output": ["Zm9vYmFy"]}},
+ {"name": "non-ascii utf-8 bytes via python base64", "category": "happy", "input": ["Y2Fmw6kg4piD"], "expect": {"output": ["Y2Fmw6kg4piD"]}},
+ {"name": "empty data via python base64", "category": "edge", "input": [""], "expect": {"output": [""]}},
+ {"name": "one byte takes two padding signs via python base64", "category": "edge", "input": ["Zg=="], "expect": {"output": ["Zg=="]}},
+ {"name": "two bytes take one padding sign via python base64", "category": "edge", "input": ["Zm8="], "expect": {"output": ["Zm8="]}},
+ {"name": "four bytes take two padding signs via python base64", "category": "edge", "input": ["Zm9vYg=="], "expect": {"output": ["Zm9vYg=="]}},
+ {"name": "five bytes take one padding sign via python base64", "category": "edge", "input": ["Zm9vYmE="], "expect": {"output": ["Zm9vYmE="]}},
+ {"name": "plus characters in output via python base64", "category": "edge", "input": ["++++"], "expect": {"output": ["++++"]}},
+ {"name": "slash characters in output via python base64", "category": "edge", "input": ["////"], "expect": {"output": ["////"]}},
+ {"name": "plus and slash with padding via python base64", "category": "edge", "input": ["+/8="], "expect": {"output": ["+/8="]}},
+ {"name": "zero bytes via python base64", "category": "edge", "input": ["AAAA"], "expect": {"output": ["AAAA"]}},
+ {"name": "48 bytes fill 64 characters via python base64", "category": "edge", "input": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"], "expect": {"output": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"]}},
+ {"name": "49 bytes pass 64 characters unbroken via python base64", "category": "edge", "input": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="], "expect": {"output": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="]}},
+ {"name": "57 bytes fill 76 characters via python base64", "category": "edge", "input": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"], "expect": {"output": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"]}},
+ {"name": "58 bytes pass 76 characters unbroken via python base64", "category": "edge", "input": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="], "expect": {"output": ["YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="]}},
+ {"name": "all 256 byte values via python base64", "category": "edge", "input": ["AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="], "expect": {"output": ["AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="]}}
+]

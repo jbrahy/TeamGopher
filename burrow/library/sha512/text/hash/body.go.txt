@@ -1,0 +1,11 @@
+package main
+
+import (
+	"crypto/sha512"
+	"encoding/hex"
+)
+
+func Run(in In) (Out, error) {
+	sum := sha512.Sum512([]byte(in.Text))
+	return Out{R0: hex.EncodeToString(sum[:])}, nil
+}

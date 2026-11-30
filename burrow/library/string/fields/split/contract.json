@@ -1,0 +1,1 @@
+{"verb":"Split","object":"String.Fields","inputs":[{"name":"text","type":"string"}],"outputs":["list<string>"],"effects":[],"traits":["separators are runs of unicode white space","leading and trailing white space is dropped","empty or blank text gives empty list","fields keep order and all other characters"],"failures":[]}

@@ -1,0 +1,58 @@
+package main
+
+import "math/bits"
+
+func Run(in In) (Out, error) {
+	return Out{R0: isPrime(in.Value)}, nil
+}
+
+func isPrime(v int64) bool {
+	if v < 2 {
+		return false
+	}
+	n := uint64(v)
+	witnesses := [...]uint64{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37}
+	for _, p := range witnesses {
+		if n%p == 0 {
+			return false
+		}
+	}
+	d := n - 1
+	s := 0
+	for d%2 == 0 {
+		d /= 2
+		s++
+	}
+	for _, a := range witnesses {
+		if !passes(a, d, n, s) {
+			return false
+		}
+	}
+	return true
+}
+
+func passes(a, d, n uint64, s int) bool {
+	x := uint64(1)
+	base := a
+	for e := d; e > 0; e >>= 1 {
+		if e&1 == 1 {
+			x = mulMod(x, base, n)
+		}
+		base = mulMod(base, base, n)
+	}
+	if x == 1 || x == n-1 {
+		return true
+	}
+	for i := 1; i < s; i++ {
+		x = mulMod(x, x, n)
+		if x == n-1 {
+			return true
+		}
+	}
+	return false
+}
+
+func mulMod(a, b, n uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	return bits.Rem64(hi, lo, n)
+}

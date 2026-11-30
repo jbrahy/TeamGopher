@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Maximum","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["largest item by signed numeric value","input order does not matter","empty list is invalid input"],"failures":["invalid_input"]}

@@ -1,0 +1,287 @@
+[
+ {
+  "name": "decimal number",
+  "category": "happy",
+  "input": [
+   12345,
+   10
+  ],
+  "expect": {
+   "output": [
+    "12345"
+   ]
+  }
+ },
+ {
+  "name": "negative decimal",
+  "category": "happy",
+  "input": [
+   -12345,
+   10
+  ],
+  "expect": {
+   "output": [
+    "-12345"
+   ]
+  }
+ },
+ {
+  "name": "hex lowercase letters",
+  "category": "happy",
+  "input": [
+   255,
+   16
+  ],
+  "expect": {
+   "output": [
+    "ff"
+   ]
+  }
+ },
+ {
+  "name": "negative hex",
+  "category": "happy",
+  "input": [
+   -255,
+   16
+  ],
+  "expect": {
+   "output": [
+    "-ff"
+   ]
+  }
+ },
+ {
+  "name": "binary lowest base",
+  "category": "edge",
+  "input": [
+   5,
+   2
+  ],
+  "expect": {
+   "output": [
+    "101"
+   ]
+  }
+ },
+ {
+  "name": "octal has no prefix",
+  "category": "happy",
+  "input": [
+   8,
+   8
+  ],
+  "expect": {
+   "output": [
+    "10"
+   ]
+  }
+ },
+ {
+  "name": "first letter digit",
+  "category": "edge",
+  "input": [
+   10,
+   11
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "highest digit in base 36",
+  "category": "edge",
+  "input": [
+   35,
+   36
+  ],
+  "expect": {
+   "output": [
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "highest base rolls over",
+  "category": "edge",
+  "input": [
+   36,
+   36
+  ],
+  "expect": {
+   "output": [
+    "10"
+   ]
+  }
+ },
+ {
+  "name": "zero in decimal",
+  "category": "edge",
+  "input": [
+   0,
+   10
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "zero in binary",
+  "category": "edge",
+  "input": [
+   0,
+   2
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "zero in base 36",
+  "category": "edge",
+  "input": [
+   0,
+   36
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed in decimal",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   10
+  ],
+  "expect": {
+   "output": [
+    "9007199254740991"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed negative in decimal",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   10
+  ],
+  "expect": {
+   "output": [
+    "-9007199254740991"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed in hex",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   16
+  ],
+  "expect": {
+   "output": [
+    "1fffffffffffff"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed in base 32",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   32
+  ],
+  "expect": {
+   "output": [
+    "7vvvvvvvvvv"
+   ]
+  }
+ },
+ {
+  "name": "one above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base one",
+  "category": "failure",
+  "input": [
+   5,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base thirty seven",
+  "category": "failure",
+  "input": [
+   5,
+   37
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base zero",
+  "category": "failure",
+  "input": [
+   5,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative base",
+  "category": "failure",
+  "input": [
+   5,
+   -16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "zero value with invalid base",
+  "category": "failure",
+  "input": [
+   0,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

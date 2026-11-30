@@ -1,0 +1,13 @@
+[
+ {"name": "three ascending items", "category": "happy", "input": [[1, 2, 3]], "expect": {"output": [[3, 2, 1]]}},
+ {"name": "unsorted items are not sorted", "category": "happy", "input": [[3, 1, 4, 2]], "expect": {"output": [[2, 4, 1, 3]]}},
+ {"name": "descending items become ascending", "category": "happy", "input": [[9, 5, 0]], "expect": {"output": [[0, 5, 9]]}},
+ {"name": "mixed signs and zero", "category": "happy", "input": [[-1, 0, 7, -8]], "expect": {"output": [[-8, 7, 0, -1]]}},
+ {"name": "empty list", "category": "edge", "input": [[]], "expect": {"output": [[]]}},
+ {"name": "single item", "category": "edge", "input": [[42]], "expect": {"output": [[42]]}},
+ {"name": "two items swap", "category": "edge", "input": [[1, 2]], "expect": {"output": [[2, 1]]}},
+ {"name": "duplicates are kept", "category": "edge", "input": [[5, 1, 5, 5, 2]], "expect": {"output": [[2, 5, 5, 1, 5]]}},
+ {"name": "all items equal", "category": "edge", "input": [[7, 7, 7]], "expect": {"output": [[7, 7, 7]]}},
+ {"name": "palindrome is unchanged", "category": "edge", "input": [[1, 2, 1]], "expect": {"output": [[1, 2, 1]]}},
+ {"name": "large magnitude values", "category": "edge", "input": [[9007199254740992, -9007199254740992, 9007199254740991, -9007199254740991]], "expect": {"output": [[-9007199254740991, 9007199254740991, -9007199254740992, 9007199254740992]]}}
+]

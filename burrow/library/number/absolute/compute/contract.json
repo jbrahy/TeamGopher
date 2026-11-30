@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Absolute","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["result is the non-negative magnitude of value","zero gives zero","magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

@@ -1,0 +1,334 @@
+[
+ {
+  "name": "binary lowest base",
+  "category": "happy",
+  "input": [
+   "101",
+   2
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "lowercase hex",
+  "category": "happy",
+  "input": [
+   "ff",
+   16
+  ],
+  "expect": {
+   "output": [
+    255
+   ]
+  }
+ },
+ {
+  "name": "uppercase hex",
+  "category": "happy",
+  "input": [
+   "FF",
+   16
+  ],
+  "expect": {
+   "output": [
+    255
+   ]
+  }
+ },
+ {
+  "name": "mixed case highest base",
+  "category": "edge",
+  "input": [
+   "zZ",
+   36
+  ],
+  "expect": {
+   "output": [
+    1295
+   ]
+  }
+ },
+ {
+  "name": "negative octal",
+  "category": "happy",
+  "input": [
+   "-777",
+   8
+  ],
+  "expect": {
+   "output": [
+    -511
+   ]
+  }
+ },
+ {
+  "name": "plus sign with letter",
+  "category": "edge",
+  "input": [
+   "+Z",
+   36
+  ],
+  "expect": {
+   "output": [
+    35
+   ]
+  }
+ },
+ {
+  "name": "leading zeros in decimal",
+  "category": "edge",
+  "input": [
+   "0009",
+   10
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "minus zero gives zero",
+  "category": "edge",
+  "input": [
+   "-0",
+   10
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "b is a hex digit not prefix",
+  "category": "edge",
+  "input": [
+   "0b1",
+   16
+  ],
+  "expect": {
+   "output": [
+    177
+   ]
+  }
+ },
+ {
+  "name": "x is a base 36 digit",
+  "category": "edge",
+  "input": [
+   "0x10",
+   36
+  ],
+  "expect": {
+   "output": [
+    42804
+   ]
+  }
+ },
+ {
+  "name": "largest allowed in hex",
+  "category": "edge",
+  "input": [
+   "1fffffffffffff",
+   16
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "largest allowed negative in decimal",
+  "category": "edge",
+  "input": [
+   "-9007199254740991",
+   10
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "one above limit in hex",
+  "category": "failure",
+  "input": [
+   "20000000000000",
+   16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below negative limit",
+  "category": "failure",
+  "input": [
+   "-9007199254740992",
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "beyond signed 64 bit range",
+  "category": "failure",
+  "input": [
+   "zzzzzzzzzzzzzzzzzzzz",
+   36
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit equal to base",
+  "category": "failure",
+  "input": [
+   "2",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "letter past hex range",
+  "category": "failure",
+  "input": [
+   "1g",
+   16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "hex prefix in base 16",
+  "category": "failure",
+  "input": [
+   "0x1f",
+   16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   "",
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "sign without digits",
+  "category": "failure",
+  "input": [
+   "+",
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two signs",
+  "category": "failure",
+  "input": [
+   "--1",
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "surrounding spaces",
+  "category": "failure",
+  "input": [
+   " 1 ",
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "underscore separator",
+  "category": "failure",
+  "input": [
+   "f_f",
+   16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non ascii letter",
+  "category": "failure",
+  "input": [
+   "1é",
+   16
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base one",
+  "category": "failure",
+  "input": [
+   "0",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base thirty seven",
+  "category": "failure",
+  "input": [
+   "1",
+   37
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base zero with prefixed text",
+  "category": "failure",
+  "input": [
+   "0x10",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative base",
+  "category": "failure",
+  "input": [
+   "1",
+   -2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

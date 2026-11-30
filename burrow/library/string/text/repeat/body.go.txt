@@ -1,0 +1,13 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	if in.Count < 0 || in.Count > 1000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if int64(len(in.Text))*in.Count > 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: strings.Repeat(in.Text, int(in.Count))}, nil
+}

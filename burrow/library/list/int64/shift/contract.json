@@ -1,0 +1,1 @@
+{"verb":"Shift","object":"List.Int64","inputs":[{"name":"items","type":"list<int64>"},{"name":"offset","type":"int64"}],"outputs":["list<int64>"],"effects":[],"traits":["rotates left by offset positions","offset wraps modulo the list length","negative offset rotates right","empty list gives empty list","any int64 offset is accepted"],"failures":[]}

@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	a, b := in.A, in.B
+	if a > limit || a < -limit || b > limit || b < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if b < 0 {
+		b = -b
+	}
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return Out{R0: a}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.Uppercase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["each code point uppercased on its own","simple unicode case mapping without special casing","sharp s stays unchanged","characters without an uppercase form unchanged"],"failures":[]}

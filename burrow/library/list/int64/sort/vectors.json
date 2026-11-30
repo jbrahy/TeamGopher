@@ -1,0 +1,16 @@
+[
+ {"name": "ascending unsorted", "category": "happy", "input": [[3, 1, 2], false], "expect": {"output": [[1, 2, 3]]}},
+ {"name": "descending unsorted", "category": "happy", "input": [[2, 3, 1], true], "expect": {"output": [[3, 2, 1]]}},
+ {"name": "ascending mixed signs", "category": "happy", "input": [[0, -5, 7, -1], false], "expect": {"output": [[-5, -1, 0, 7]]}},
+ {"name": "descending mixed signs", "category": "happy", "input": [[0, -5, 7, -1], true], "expect": {"output": [[7, 0, -1, -5]]}},
+ {"name": "ascending numeric not text order", "category": "edge", "input": [[10, 9, 100, 2], false], "expect": {"output": [[2, 9, 10, 100]]}},
+ {"name": "descending numeric not text order", "category": "edge", "input": [[10, 9, 100, 2], true], "expect": {"output": [[100, 10, 9, 2]]}},
+ {"name": "ascending keeps duplicates", "category": "edge", "input": [[2, 1, 2, 1, 2], false], "expect": {"output": [[1, 1, 2, 2, 2]]}},
+ {"name": "descending keeps duplicates", "category": "edge", "input": [[1, 2, 1, 2, 1], true], "expect": {"output": [[2, 2, 1, 1, 1]]}},
+ {"name": "empty ascending", "category": "edge", "input": [[], false], "expect": {"output": [[]]}},
+ {"name": "empty descending", "category": "edge", "input": [[], true], "expect": {"output": [[]]}},
+ {"name": "single item descending", "category": "edge", "input": [[5], true], "expect": {"output": [[5]]}},
+ {"name": "already ascending sorted descending", "category": "edge", "input": [[1, 2, 3], true], "expect": {"output": [[3, 2, 1]]}},
+ {"name": "already descending sorted ascending", "category": "edge", "input": [[3, 2, 1], false], "expect": {"output": [[1, 2, 3]]}},
+ {"name": "large magnitude values ascending", "category": "edge", "input": [[9007199254740992, -9007199254740991, 9007199254740991, -9007199254740992], false], "expect": {"output": [[-9007199254740992, -9007199254740991, 9007199254740991, 9007199254740992]]}}
+]

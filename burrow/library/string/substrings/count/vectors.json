@@ -1,0 +1,17 @@
+[
+ {"name":"counts separate occurrences","category":"happy","input":["foo bar foo","foo"],"expect":{"output":[2]}},
+ {"name":"counts single character","category":"happy","input":["banana","a"],"expect":{"output":[3]}},
+ {"name":"counts non-ascii occurrences","category":"happy","input":["日本日本","日本"],"expect":{"output":[2]}},
+ {"name":"even run counts without overlap","category":"edge","input":["aaaa","aa"],"expect":{"output":[2]}},
+ {"name":"odd run counts without overlap","category":"edge","input":["aaa","aa"],"expect":{"output":[1]}},
+ {"name":"overlapping pattern counted once","category":"edge","input":["ababa","aba"],"expect":{"output":[1]}},
+ {"name":"scan resumes after each match","category":"edge","input":["abababa","aba"],"expect":{"output":[2]}},
+ {"name":"part equal to text","category":"edge","input":["abc","abc"],"expect":{"output":[1]}},
+ {"name":"part longer than text","category":"edge","input":["ab","abc"],"expect":{"output":[0]}},
+ {"name":"absent part","category":"edge","input":["abc","z"],"expect":{"output":[0]}},
+ {"name":"empty text gives zero","category":"edge","input":["","a"],"expect":{"output":[0]}},
+ {"name":"case difference is not counted","category":"edge","input":["Aa aA AA","aa"],"expect":{"output":[0]}},
+ {"name":"decomposed text does not match precomposed part","category":"edge","input":["café","é"],"expect":{"output":[0]}},
+ {"name":"empty part is invalid","category":"failure","input":["abc",""],"expect":{"failure":"invalid_input"}},
+ {"name":"empty part with non-ascii text is invalid","category":"failure","input":["日本",""],"expect":{"failure":"invalid_input"}}
+]

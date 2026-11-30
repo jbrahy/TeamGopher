@@ -1,0 +1,1 @@
+{"verb":"Truncate","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"},{"name":"count","type":"int64"}],"outputs":["list<string>"],"effects":[],"traits":["keeps the first count items in order","count at or above length keeps all","count zero gives empty list","negative count is invalid input","each item itself is unchanged"],"failures":["invalid_input"]}

@@ -1,0 +1,13 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	result := make([]int64, len(in.Items))
+	copy(result, in.Items)
+	slices.Sort(result)
+	if in.Descending {
+		slices.Reverse(result)
+	}
+	return Out{R0: result}, nil
+}

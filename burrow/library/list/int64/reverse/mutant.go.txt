@@ -1,0 +1,11 @@
+package main
+
+func Run(in In) (Out, error) {
+	n := len(in.Items)
+	result := make([]int64, n)
+	for i := 0; i < n/2; i++ {
+		v := in.Items[i]
+		result[n-1-i] = v
+	}
+	return Out{R0: result}, nil
+}

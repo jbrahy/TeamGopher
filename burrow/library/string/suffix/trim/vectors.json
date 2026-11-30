@@ -1,0 +1,16 @@
+[
+ {"name":"removes trailing suffix","category":"happy","input":["foobar","bar"],"expect":{"output":["foo"]}},
+ {"name":"removes non-ascii suffix","category":"happy","input":["naïve café","fé"],"expect":{"output":["naïve ca"]}},
+ {"name":"repeated suffix removed only once","category":"edge","input":["foobarbar","bar"],"expect":{"output":["foobar"]}},
+ {"name":"suffix only in middle is unchanged","category":"edge","input":["foobarbaz","bar"],"expect":{"output":["foobarbaz"]}},
+ {"name":"suffix only at start is unchanged","category":"edge","input":["barfoo","bar"],"expect":{"output":["barfoo"]}},
+ {"name":"suffix equal to text gives empty","category":"edge","input":["bar","bar"],"expect":{"output":[""]}},
+ {"name":"suffix longer than text is unchanged","category":"edge","input":["ar","bar"],"expect":{"output":["ar"]}},
+ {"name":"partial suffix match is unchanged","category":"edge","input":["fooar","bar"],"expect":{"output":["fooar"]}},
+ {"name":"empty suffix changes nothing","category":"edge","input":["foobar",""],"expect":{"output":["foobar"]}},
+ {"name":"empty text with suffix stays empty","category":"edge","input":["","bar"],"expect":{"output":[""]}},
+ {"name":"both empty gives empty","category":"edge","input":["",""],"expect":{"output":[""]}},
+ {"name":"case difference is not a match","category":"edge","input":["fooBar","bar"],"expect":{"output":["fooBar"]}},
+ {"name":"decomposed text does not match precomposed suffix","category":"edge","input":["café","é"],"expect":{"output":["café"]}},
+ {"name":"trailing space is not skipped","category":"edge","input":["foobar ","bar"],"expect":{"output":["foobar "]}}
+]

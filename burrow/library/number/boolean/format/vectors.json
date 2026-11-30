@@ -1,0 +1,74 @@
+[
+ {
+  "name": "true value",
+  "category": "happy",
+  "input": [
+   true
+  ],
+  "expect": {
+   "output": [
+    "true"
+   ]
+  }
+ },
+ {
+  "name": "false value",
+  "category": "happy",
+  "input": [
+   false
+  ],
+  "expect": {
+   "output": [
+    "false"
+   ]
+  }
+ },
+ {
+  "name": "true is not a digit",
+  "category": "edge",
+  "input": [
+   true
+  ],
+  "expect": {
+   "output": [
+    "true"
+   ]
+  }
+ },
+ {
+  "name": "false is not a digit",
+  "category": "edge",
+  "input": [
+   false
+  ],
+  "expect": {
+   "output": [
+    "false"
+   ]
+  }
+ },
+ {
+  "name": "true is not capitalized",
+  "category": "edge",
+  "input": [
+   true
+  ],
+  "expect": {
+   "output": [
+    "true"
+   ]
+  }
+ },
+ {
+  "name": "false is not empty text",
+  "category": "edge",
+  "input": [
+   false
+  ],
+  "expect": {
+   "output": [
+    "false"
+   ]
+  }
+ }
+]

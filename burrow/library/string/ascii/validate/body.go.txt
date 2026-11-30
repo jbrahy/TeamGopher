@@ -1,0 +1,10 @@
+package main
+
+func Run(in In) (Out, error) {
+	for i := 0; i < len(in.Text); i++ {
+		if in.Text[i] >= 128 {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

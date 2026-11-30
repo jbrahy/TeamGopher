@@ -1,0 +1,12 @@
+[
+ {"name":"reverses ascii word","category":"happy","input":["hello"],"expect":{"output":["olleh"]}},
+ {"name":"reverses spaces and punctuation","category":"happy","input":["ab, cd!"],"expect":{"output":["!dc ,ba"]}},
+ {"name":"reverses precomposed accent","category":"happy","input":["héllo"],"expect":{"output":["olléh"]}},
+ {"name":"reverses cjk characters","category":"happy","input":["日本語"],"expect":{"output":["語本日"]}},
+ {"name":"combining mark moves before its base","category":"edge","input":["é"],"expect":{"output":["́e"]}},
+ {"name":"combining mark moves to following base","category":"edge","input":["aéb"],"expect":{"output":["b́ea"]}},
+ {"name":"supplementary character stays intact","category":"edge","input":["a𝄞b"],"expect":{"output":["b𝄞a"]}},
+ {"name":"carriage return and line feed swap","category":"edge","input":["a\r\nb"],"expect":{"output":["b\n\ra"]}},
+ {"name":"single character unchanged","category":"edge","input":["x"],"expect":{"output":["x"]}},
+ {"name":"empty gives empty","category":"edge","input":[""],"expect":{"output":[""]}}
+]

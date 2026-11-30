@@ -1,0 +1,15 @@
+package main
+
+import "strconv"
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Base < 2 || in.Base > 35 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	v, err := strconv.ParseInt(in.Text, int(in.Base), 64)
+	if err != nil || v > limit || v < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: v}, nil
+}

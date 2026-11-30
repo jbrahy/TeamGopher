@@ -1,0 +1,11 @@
+[
+ {"name":"three items","category":"happy","input":[["a","b","c"]],"expect":{"output":[["c","b","a"]]}},
+ {"name":"even number of items","category":"happy","input":[["one","two","three","four"]],"expect":{"output":[["four","three","two","one"]]}},
+ {"name":"characters within items stay in order","category":"happy","input":[["abc","def"]],"expect":{"output":[["def","abc"]]}},
+ {"name":"unsorted input is not sorted","category":"happy","input":[["b","c","a"]],"expect":{"output":[["a","c","b"]]}},
+ {"name":"empty list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+ {"name":"single item","category":"edge","input":[["solo"]],"expect":{"output":[["solo"]]}},
+ {"name":"duplicates kept","category":"edge","input":[["x","y","x","x"]],"expect":{"output":[["x","x","y","x"]]}},
+ {"name":"empty strings kept","category":"edge","input":[["","a",""," b "]],"expect":{"output":[[" b ","","a",""]]}},
+ {"name":"non ascii items unchanged","category":"edge","input":[["é","é","😀ab","日本"]],"expect":{"output":[["日本","😀ab","é","é"]]}}
+]

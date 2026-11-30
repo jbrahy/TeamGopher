@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.SquareRoot","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["result is the floor of the square root","exact for every accepted value","negative value is invalid input","value above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

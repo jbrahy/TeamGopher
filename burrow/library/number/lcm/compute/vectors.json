@@ -1,0 +1,272 @@
+[
+ {
+  "name": "shared factor",
+  "category": "happy",
+  "input": [
+   4,
+   6
+  ],
+  "expect": {
+   "output": [
+    12
+   ]
+  }
+ },
+ {
+  "name": "coprime inputs",
+  "category": "happy",
+  "input": [
+   7,
+   5
+  ],
+  "expect": {
+   "output": [
+    35
+   ]
+  }
+ },
+ {
+  "name": "one input divides the other",
+  "category": "happy",
+  "input": [
+   3,
+   12
+  ],
+  "expect": {
+   "output": [
+    12
+   ]
+  }
+ },
+ {
+  "name": "negative first input",
+  "category": "edge",
+  "input": [
+   -4,
+   6
+  ],
+  "expect": {
+   "output": [
+    12
+   ]
+  }
+ },
+ {
+  "name": "negative second input",
+  "category": "edge",
+  "input": [
+   4,
+   -6
+  ],
+  "expect": {
+   "output": [
+    12
+   ]
+  }
+ },
+ {
+  "name": "both inputs negative",
+  "category": "edge",
+  "input": [
+   -4,
+   -6
+  ],
+  "expect": {
+   "output": [
+    12
+   ]
+  }
+ },
+ {
+  "name": "first input zero",
+  "category": "edge",
+  "input": [
+   0,
+   5
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "second input zero with limit value",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "both inputs zero",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "limit value with one",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   1
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "both inputs at the limit",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "coprime factors reaching the limit exactly",
+  "category": "edge",
+  "input": [
+   6361,
+   1416003655831
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "large powers of two with huge product",
+  "category": "edge",
+  "input": [
+   4503599627370496,
+   2251799813685248
+  ],
+  "expect": {
+   "output": [
+    4503599627370496
+   ]
+  }
+ },
+ {
+  "name": "consecutive values just under result limit",
+  "category": "edge",
+  "input": [
+   94906266,
+   94906265
+  ],
+  "expect": {
+   "output": [
+    9007199231156490
+   ]
+  }
+ },
+ {
+  "name": "consecutive values just over result limit",
+  "category": "failure",
+  "input": [
+   94906267,
+   94906266
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "result twice the limit",
+  "category": "failure",
+  "input": [
+   9007199254740991,
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative input with result over limit",
+  "category": "failure",
+  "input": [
+   -4503599627370496,
+   3
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "result far beyond int64 range",
+  "category": "failure",
+  "input": [
+   9007199254740991,
+   9007199254740990
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first input above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first input below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second input above limit",
+  "category": "failure",
+  "input": [
+   1,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second input below negative limit",
+  "category": "failure",
+  "input": [
+   1,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Repeat","object":"String.Text","inputs":[{"name":"text","type":"string"},{"name":"count","type":"int64"}],"outputs":["string"],"effects":[],"traits":["count zero or empty text gives empty","count below 0 is invalid input","count above 1000 is invalid input","result over 10000 bytes is invalid input"],"failures":["invalid_input"]}

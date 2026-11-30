@@ -1,0 +1,13 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	v := in.Value
+	if v > limit || v < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if v < 0 {
+		v = -v
+	}
+	return Out{R0: v}, nil
+}

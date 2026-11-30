@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["items come out in reverse order","each item itself is unchanged","duplicates are kept","empty list gives empty list"],"failures":[]}

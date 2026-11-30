@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Base64.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["standard alphabet uses plus and slash","output is padded with equals signs","output has no line breaks","empty data gives empty text"],"failures":[]}

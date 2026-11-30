@@ -1,0 +1,15 @@
+[
+ {"name": "smallest in middle", "category": "happy", "input": [[5, 1, 9]], "expect": {"output": [1]}},
+ {"name": "smallest first", "category": "happy", "input": [[2, 4, 6]], "expect": {"output": [2]}},
+ {"name": "smallest last", "category": "happy", "input": [[6, 4, 2]], "expect": {"output": [2]}},
+ {"name": "negative beats larger magnitude positive", "category": "happy", "input": [[100, -3, 2]], "expect": {"output": [-3]}},
+ {"name": "all negative items", "category": "happy", "input": [[-2, -9, -4]], "expect": {"output": [-9]}},
+ {"name": "single item", "category": "edge", "input": [[7]], "expect": {"output": [7]}},
+ {"name": "single zero", "category": "edge", "input": [[0]], "expect": {"output": [0]}},
+ {"name": "repeated smallest item", "category": "edge", "input": [[3, 1, 1, 2]], "expect": {"output": [1]}},
+ {"name": "numeric not text order", "category": "edge", "input": [[10, 9, 100]], "expect": {"output": [9]}},
+ {"name": "large positive values differ by one", "category": "edge", "input": [[9007199254740992, 9007199254740991]], "expect": {"output": [9007199254740991]}},
+ {"name": "large magnitude extremes", "category": "edge", "input": [[9007199254740992, 0, -9007199254740992]], "expect": {"output": [-9007199254740992]}},
+ {"name": "empty list", "category": "failure", "input": [[]], "expect": {"failure": "invalid_input"}},
+ {"name": "empty list has no default zero", "category": "failure", "input": [[]], "expect": {"failure": "invalid_input"}}
+]

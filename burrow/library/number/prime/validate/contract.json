@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Number.Prime","inputs":[{"name":"value","type":"int64"}],"outputs":["bool"],"effects":[],"traits":["true only for prime numbers","values below two are false","exact answer with no probabilistic false positives"],"failures":[]}

@@ -1,0 +1,16 @@
+[
+ {"name":"removes leading prefix","category":"happy","input":["foobar","foo"],"expect":{"output":["bar"]}},
+ {"name":"removes non-ascii prefix","category":"happy","input":["héllo","hé"],"expect":{"output":["llo"]}},
+ {"name":"repeated prefix removed only once","category":"edge","input":["foofoobar","foo"],"expect":{"output":["foobar"]}},
+ {"name":"prefix only in middle is unchanged","category":"edge","input":["barfoobaz","foo"],"expect":{"output":["barfoobaz"]}},
+ {"name":"prefix only at end is unchanged","category":"edge","input":["barfoo","foo"],"expect":{"output":["barfoo"]}},
+ {"name":"prefix equal to text gives empty","category":"edge","input":["foo","foo"],"expect":{"output":[""]}},
+ {"name":"prefix longer than text is unchanged","category":"edge","input":["fo","foo"],"expect":{"output":["fo"]}},
+ {"name":"partial prefix match is unchanged","category":"edge","input":["fobar","foo"],"expect":{"output":["fobar"]}},
+ {"name":"empty prefix changes nothing","category":"edge","input":["foobar",""],"expect":{"output":["foobar"]}},
+ {"name":"empty text with prefix stays empty","category":"edge","input":["","foo"],"expect":{"output":[""]}},
+ {"name":"both empty gives empty","category":"edge","input":["",""],"expect":{"output":[""]}},
+ {"name":"case difference is not a match","category":"edge","input":["Foobar","foo"],"expect":{"output":["Foobar"]}},
+ {"name":"decomposed text does not match precomposed prefix","category":"edge","input":["étude","é"],"expect":{"output":["étude"]}},
+ {"name":"leading space is not skipped","category":"edge","input":[" foobar","foo"],"expect":{"output":[" foobar"]}}
+]

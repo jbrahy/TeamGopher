@@ -1,0 +1,1 @@
+{"verb":"Trim","object":"String.Prefix","inputs":[{"name":"text","type":"string"},{"name":"prefix","type":"string"}],"outputs":["string"],"effects":[],"traits":["removes the prefix at most once","only a match at the start counts","text without the prefix is returned unchanged","empty prefix changes nothing","comparison is byte-exact"],"failures":[]}

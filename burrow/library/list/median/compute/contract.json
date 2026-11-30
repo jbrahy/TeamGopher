@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Median","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["float64"],"effects":[],"traits":["input order does not matter","duplicates count as separate items","even count mean rounds to nearest ties even","empty list is invalid input","item magnitude above 9007199254740991 is invalid"],"failures":["invalid_input"]}

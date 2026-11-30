@@ -1,0 +1,1 @@
+{"verb":"Sort","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["ascending byte order of utf-8 encoding","uppercase ascii sorts before lowercase","duplicates are kept","empty list gives empty list"],"failures":[]}

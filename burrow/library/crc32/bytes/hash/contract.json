@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"CRC32.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["uses the ieee polynomial as in zip","result is unsigned from 0 to 4294967295","empty data gives zero"],"failures":[]}

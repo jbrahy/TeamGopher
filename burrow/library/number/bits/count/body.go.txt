@@ -1,0 +1,7 @@
+package main
+
+import "math/bits"
+
+func Run(in In) (Out, error) {
+	return Out{R0: int64(bits.OnesCount64(uint64(in.Value)))}, nil
+}

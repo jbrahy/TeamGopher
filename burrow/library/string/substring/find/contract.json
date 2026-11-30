@@ -1,0 +1,1 @@
+{"verb":"Find","object":"String.Substring","inputs":[{"name":"text","type":"string"},{"name":"part","type":"string"}],"outputs":["int64"],"effects":[],"traits":["index is zero-based","index counts unicode code points","first occurrence wins","absent part gives -1","empty part gives zero"],"failures":[]}

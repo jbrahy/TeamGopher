@@ -1,0 +1,38 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	const hexDigits = "0123456789abcdef"
+	var b strings.Builder
+	b.Grow(len(in.Text) + 2)
+	b.WriteByte('"')
+	for _, r := range in.Text {
+		switch r {
+		case '"':
+			b.WriteString("\\\"")
+		case '\\':
+			b.WriteString("\\\\")
+		case '\b':
+			b.WriteString("\\b")
+		case '\f':
+			b.WriteString("\\f")
+		case '\n':
+			b.WriteString("\\n")
+		case '\r':
+			b.WriteString("\\r")
+		case '\t':
+			b.WriteString("\\t")
+		default:
+			if r < 0x20 {
+				b.WriteString("\\u00")
+				b.WriteByte(hexDigits[r>>4])
+				b.WriteByte(hexDigits[r&0xf])
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return Out{R0: b.String()}, nil
+}

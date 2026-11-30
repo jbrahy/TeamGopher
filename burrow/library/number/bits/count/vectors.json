@@ -1,0 +1,158 @@
+[
+ {
+  "name": "one",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "seven",
+  "category": "happy",
+  "input": [
+   7
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "full byte",
+  "category": "happy",
+  "input": [
+   255
+  ],
+  "expect": {
+   "output": [
+    8
+   ]
+  }
+ },
+ {
+  "name": "single high byte bit",
+  "category": "happy",
+  "input": [
+   256
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    64
+   ]
+  }
+ },
+ {
+  "name": "minus two",
+  "category": "edge",
+  "input": [
+   -2
+  ],
+  "expect": {
+   "output": [
+    63
+   ]
+  }
+ },
+ {
+  "name": "minus 256",
+  "category": "edge",
+  "input": [
+   -256
+  ],
+  "expect": {
+   "output": [
+    56
+   ]
+  }
+ },
+ {
+  "name": "alternating bits",
+  "category": "edge",
+  "input": [
+   1501199875790165
+  ],
+  "expect": {
+   "output": [
+    26
+   ]
+  }
+ },
+ {
+  "name": "all low 53 bits set",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    53
+   ]
+  }
+ },
+ {
+  "name": "single bit 53",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative 2 to 53",
+  "category": "edge",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    11
+   ]
+  }
+ },
+ {
+  "name": "negative 2 to 53 plus one",
+  "category": "edge",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    12
+   ]
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Number.Bits","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts one bits across all 64 bits","negative values use twos complement form","zero gives zero","minus one gives 64"],"failures":[]}

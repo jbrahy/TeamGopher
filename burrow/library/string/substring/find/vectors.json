@@ -1,0 +1,18 @@
+[
+ {"name":"finds part in middle","category":"happy","input":["hello world","o w"],"expect":{"output":[4]}},
+ {"name":"index counts code points not bytes","category":"happy","input":["日本語","語"],"expect":{"output":[2]}},
+ {"name":"supplementary character counts as one","category":"edge","input":["𝄞a","a"],"expect":{"output":[1]}},
+ {"name":"combining mark counts as one","category":"edge","input":["éx","x"],"expect":{"output":[2]}},
+ {"name":"finds non-ascii multi character part","category":"happy","input":["naïve café","café"],"expect":{"output":[6]}},
+ {"name":"match at start","category":"edge","input":["abc","a"],"expect":{"output":[0]}},
+ {"name":"match at end","category":"edge","input":["abc","c"],"expect":{"output":[2]}},
+ {"name":"first of several occurrences","category":"edge","input":["abab","b"],"expect":{"output":[1]}},
+ {"name":"overlapping occurrences give first","category":"edge","input":["baaa","aa"],"expect":{"output":[1]}},
+ {"name":"match after partial match","category":"edge","input":["aaab","aab"],"expect":{"output":[1]}},
+ {"name":"part equal to text","category":"edge","input":["abc","abc"],"expect":{"output":[0]}},
+ {"name":"absent part","category":"edge","input":["abc","z"],"expect":{"output":[-1]}},
+ {"name":"part longer than text","category":"edge","input":["ab","abc"],"expect":{"output":[-1]}},
+ {"name":"empty text with part","category":"edge","input":["","a"],"expect":{"output":[-1]}},
+ {"name":"empty part gives zero","category":"edge","input":["abc",""],"expect":{"output":[0]}},
+ {"name":"both empty gives zero","category":"edge","input":["",""],"expect":{"output":[0]}}
+]

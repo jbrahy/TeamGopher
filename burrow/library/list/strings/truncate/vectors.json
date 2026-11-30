@@ -1,0 +1,15 @@
+[
+ {"name":"first two items","category":"happy","input":[["a","b","c","d"],2],"expect":{"output":[["a","b"]]}},
+ {"name":"count one","category":"happy","input":[["a","b","c"],1],"expect":{"output":[["a"]]}},
+ {"name":"count one below length","category":"edge","input":[["a","b","c"],2],"expect":{"output":[["a","b"]]}},
+ {"name":"count equals length","category":"edge","input":[["a","b","c"],3],"expect":{"output":[["a","b","c"]]}},
+ {"name":"count one above length","category":"edge","input":[["a","b","c"],4],"expect":{"output":[["a","b","c"]]}},
+ {"name":"very large count","category":"edge","input":[["a","b"],9007199254740991],"expect":{"output":[["a","b"]]}},
+ {"name":"count zero","category":"edge","input":[["a","b","c"],0],"expect":{"output":[[]]}},
+ {"name":"empty list count zero","category":"edge","input":[[],0],"expect":{"output":[[]]}},
+ {"name":"empty list positive count","category":"edge","input":[[],5],"expect":{"output":[[]]}},
+ {"name":"non ascii items not cut","category":"happy","input":[["日本","é😀","z"],2],"expect":{"output":[["日本","é😀"]]}},
+ {"name":"count minus one","category":"failure","input":[["a","b","c"],-1],"expect":{"failure":"invalid_input"}},
+ {"name":"very negative count","category":"failure","input":[["a"],-9007199254740991],"expect":{"failure":"invalid_input"}},
+ {"name":"empty list negative count","category":"failure","input":[[],-1],"expect":{"failure":"invalid_input"}}
+]

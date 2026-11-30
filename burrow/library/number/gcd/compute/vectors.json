@@ -1,0 +1,254 @@
+[
+ {
+  "name": "shared factor",
+  "category": "happy",
+  "input": [
+   12,
+   18
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "larger first input",
+  "category": "happy",
+  "input": [
+   270,
+   192
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "coprime inputs",
+  "category": "happy",
+  "input": [
+   17,
+   5
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "one input divides the other",
+  "category": "happy",
+  "input": [
+   7,
+   21
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "equal inputs",
+  "category": "edge",
+  "input": [
+   15,
+   15
+  ],
+  "expect": {
+   "output": [
+    15
+   ]
+  }
+ },
+ {
+  "name": "negative first input",
+  "category": "edge",
+  "input": [
+   -12,
+   18
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "negative second input",
+  "category": "edge",
+  "input": [
+   12,
+   -18
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "both inputs negative",
+  "category": "edge",
+  "input": [
+   -12,
+   -18
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "second input zero",
+  "category": "edge",
+  "input": [
+   9,
+   0
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "first input zero with negative second",
+  "category": "edge",
+  "input": [
+   0,
+   -9
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "both inputs zero",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "largest negative magnitude with zero",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   0
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "both inputs at the limit",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "consecutive large values are coprime",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   9007199254740990
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "large value with its prime factor",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   6361
+  ],
+  "expect": {
+   "output": [
+    6361
+   ]
+  }
+ },
+ {
+  "name": "large power of two common factor",
+  "category": "edge",
+  "input": [
+   4503599627370496,
+   6442450944
+  ],
+  "expect": {
+   "output": [
+    2147483648
+   ]
+  }
+ },
+ {
+  "name": "first input above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first input below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second input above limit",
+  "category": "failure",
+  "input": [
+   2,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second input below negative limit",
+  "category": "failure",
+  "input": [
+   2,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Dedupe","object":"List.Int64","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["keeps first occurrence of each value","kept values stay in input order","repeats need not be adjacent","empty list gives empty list"],"failures":[]}

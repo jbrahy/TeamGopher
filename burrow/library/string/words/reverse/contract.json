@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"String.Words","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["words are runs of non-whitespace characters","whitespace follows unicode white space","words joined by one ascii space","each word kept unchanged","empty or blank text gives empty"],"failures":[]}

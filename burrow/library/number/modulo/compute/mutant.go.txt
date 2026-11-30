@@ -1,0 +1,14 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	v, d := in.Value, in.Divisor
+	if d == 0 || v > limit || v < -limit || d > limit || d < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	r := v % d
+	if r < 0 {
+		r += d
+	}
+	return Out{R0: r}, nil
+}

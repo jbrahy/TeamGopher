@@ -250,3 +250,227 @@
 {"time":"2026-11-30T08:56:01Z","path":"ratelimit/fixedwindow/compute","batch":8,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"ac5fb38bc476423b4517208699f78b4759439ddca95f4914e06232225405b3ef"}
 {"time":"2026-11-30T08:56:01Z","path":"ulid/text/create","batch":8,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"4a64bf0ae7a2808a35eef4738ec351f1d162ec7c1dba5d34337548e5b73642fa"}
 {"time":"2026-11-30T08:56:01Z","path":"ulid/text/create","batch":8,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"4a64bf0ae7a2808a35eef4738ec351f1d162ec7c1dba5d34337548e5b73642fa"}
+{"time": "2026-11-30T11:39:07Z", "path": "list/int64/reverse", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/int64/reverse", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/sum/compute", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/sum/compute", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/minimum/compute", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/minimum/compute", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/maximum/compute", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/maximum/compute", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/median/compute", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/median/compute", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/int64/dedupe", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/int64/dedupe", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/int64/sort", "batch": 13, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:07Z", "path": "list/int64/sort", "batch": 13, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:39:07Z","path":"list/int64/reverse","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"b3f0b33d73d3bb63b3b395e54fe1e06573f8b5f643a8c58f0aae9546815e4ab8"}
+{"time":"2026-11-30T11:39:07Z","path":"list/int64/reverse","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"b3f0b33d73d3bb63b3b395e54fe1e06573f8b5f643a8c58f0aae9546815e4ab8"}
+{"time":"2026-11-30T11:39:07Z","path":"list/sum/compute","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"2d0c9d037c9af14c72c256e6f5f2b039462b72aca9fdf06aab7451582a2b951c"}
+{"time":"2026-11-30T11:39:07Z","path":"list/sum/compute","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"2d0c9d037c9af14c72c256e6f5f2b039462b72aca9fdf06aab7451582a2b951c"}
+{"time":"2026-11-30T11:39:07Z","path":"list/minimum/compute","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"6b5bb33015954db811257139160b0a2f3051262d3bce1290e59e3defb13876e2"}
+{"time":"2026-11-30T11:39:07Z","path":"list/minimum/compute","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"6b5bb33015954db811257139160b0a2f3051262d3bce1290e59e3defb13876e2"}
+{"time":"2026-11-30T11:39:07Z","path":"list/maximum/compute","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"3631ca34ecde1d562d0706cf68470a311d893dd8d579c304be5edb95419e8f7d"}
+{"time":"2026-11-30T11:39:07Z","path":"list/maximum/compute","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"3631ca34ecde1d562d0706cf68470a311d893dd8d579c304be5edb95419e8f7d"}
+{"time":"2026-11-30T11:39:07Z","path":"list/median/compute","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"d5213f4bba2d4be664fb6e0b939b3354ddb1a0b0f3c20d83dac4b82e67ae7d74"}
+{"time":"2026-11-30T11:39:07Z","path":"list/median/compute","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"d5213f4bba2d4be664fb6e0b939b3354ddb1a0b0f3c20d83dac4b82e67ae7d74"}
+{"time":"2026-11-30T11:39:07Z","path":"list/int64/dedupe","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"60851f4990c8ed45c5b8b04eec193d6fdfd7a3f824017d393d0fc53448e2c799"}
+{"time":"2026-11-30T11:39:07Z","path":"list/int64/dedupe","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"60851f4990c8ed45c5b8b04eec193d6fdfd7a3f824017d393d0fc53448e2c799"}
+{"time":"2026-11-30T11:39:07Z","path":"list/int64/sort","batch":13,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"1ee75445f68c8dd8d86bf73c14c71be0f0a128b4f1a52026f6256843160d7463"}
+{"time":"2026-11-30T11:39:07Z","path":"list/int64/sort","batch":13,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"1ee75445f68c8dd8d86bf73c14c71be0f0a128b4f1a52026f6256843160d7463"}
+{"time": "2026-11-30T11:39:55Z", "path": "string/substrings/replace", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/substrings/replace", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/fields/split", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/fields/split", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/separator/split", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/separator/split", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "list/strings/join", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "list/strings/join", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/left/pad", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/left/pad", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/right/pad", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/right/pad", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/ascii/validate", "batch": 10, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:39:55Z", "path": "string/ascii/validate", "batch": 10, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:39:56Z","path":"string/substrings/replace","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"f3c1e46f3cab16a348a3dabbf90b3c4f2bd63871686e5c5958440c48cb573bf8"}
+{"time":"2026-11-30T11:39:56Z","path":"string/substrings/replace","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"f3c1e46f3cab16a348a3dabbf90b3c4f2bd63871686e5c5958440c48cb573bf8"}
+{"time":"2026-11-30T11:39:56Z","path":"string/fields/split","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"f87197039af03a1dee05559c6d6de69a2348ca3240c9987c518a89ae5371b850"}
+{"time":"2026-11-30T11:39:56Z","path":"string/fields/split","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"f87197039af03a1dee05559c6d6de69a2348ca3240c9987c518a89ae5371b850"}
+{"time":"2026-11-30T11:39:56Z","path":"string/separator/split","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"97f45cc3421d428c9472ee65c59d0f09ec641cee2132fad2cd509c96ba0f4d84"}
+{"time":"2026-11-30T11:39:56Z","path":"string/separator/split","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"97f45cc3421d428c9472ee65c59d0f09ec641cee2132fad2cd509c96ba0f4d84"}
+{"time":"2026-11-30T11:39:56Z","path":"list/strings/join","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"93c60091a2bd54c0d2685f1ca92405ef1c348b9207d8276c99a63d5fb378b387"}
+{"time":"2026-11-30T11:39:56Z","path":"list/strings/join","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"93c60091a2bd54c0d2685f1ca92405ef1c348b9207d8276c99a63d5fb378b387"}
+{"time":"2026-11-30T11:39:56Z","path":"string/left/pad","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"b9f39083944689a00e3f6a6b40d817786e83d488a008f09c3ec1a0b0920b5727"}
+{"time":"2026-11-30T11:39:56Z","path":"string/left/pad","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"b9f39083944689a00e3f6a6b40d817786e83d488a008f09c3ec1a0b0920b5727"}
+{"time":"2026-11-30T11:39:56Z","path":"string/right/pad","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"fe66c90d444ee59218d5961be40ef8e2ada3d036a3871b3dc386d5acaea3bea8"}
+{"time":"2026-11-30T11:39:56Z","path":"string/right/pad","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"fe66c90d444ee59218d5961be40ef8e2ada3d036a3871b3dc386d5acaea3bea8"}
+{"time":"2026-11-30T11:39:56Z","path":"string/ascii/validate","batch":10,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"c4bd3e67fcb2d68f39bd01d33f3b3686d629ac31b1308454f249d7e10b36a55c"}
+{"time":"2026-11-30T11:39:56Z","path":"string/ascii/validate","batch":10,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"c4bd3e67fcb2d68f39bd01d33f3b3686d629ac31b1308454f249d7e10b36a55c"}
+{"time": "2026-11-30T11:40:17Z", "path": "string/prefix/trim", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/prefix/trim", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/suffix/trim", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/suffix/trim", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/substrings/count", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/substrings/count", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/substring/find", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/substring/find", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/runes/reverse", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/runes/reverse", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/runes/count", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/runes/count", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/text/repeat", "batch": 9, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:40:17Z", "path": "string/text/repeat", "batch": 9, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:40:18Z","path":"string/prefix/trim","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"8055d5cda40a7c29c730482ee4aa38e68fda7905c0d19141d7ef40329b7f2b44"}
+{"time":"2026-11-30T11:40:18Z","path":"string/prefix/trim","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"8055d5cda40a7c29c730482ee4aa38e68fda7905c0d19141d7ef40329b7f2b44"}
+{"time":"2026-11-30T11:40:18Z","path":"string/suffix/trim","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"8bf4f3985378d56c8653b15132399fb0f03f7698771056300e74cf0240b4e0e6"}
+{"time":"2026-11-30T11:40:18Z","path":"string/suffix/trim","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"8bf4f3985378d56c8653b15132399fb0f03f7698771056300e74cf0240b4e0e6"}
+{"time":"2026-11-30T11:40:18Z","path":"string/substrings/count","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"505692e2ebdc67428c0485b5b5ed55a7df06173fa44fd369eddd044d5895fe5a"}
+{"time":"2026-11-30T11:40:18Z","path":"string/substrings/count","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"505692e2ebdc67428c0485b5b5ed55a7df06173fa44fd369eddd044d5895fe5a"}
+{"time":"2026-11-30T11:40:18Z","path":"string/substring/find","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"9bcb5d728938bd1b0bd90ea34d516b452711918d8a675716e1ffd2a0e94cb6fc"}
+{"time":"2026-11-30T11:40:18Z","path":"string/substring/find","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"9bcb5d728938bd1b0bd90ea34d516b452711918d8a675716e1ffd2a0e94cb6fc"}
+{"time":"2026-11-30T11:40:18Z","path":"string/runes/reverse","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"398ca3319854c2bf175069242080170dc44251e9d32d376e22b050e8ff18b6c2"}
+{"time":"2026-11-30T11:40:18Z","path":"string/runes/reverse","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"398ca3319854c2bf175069242080170dc44251e9d32d376e22b050e8ff18b6c2"}
+{"time":"2026-11-30T11:40:18Z","path":"string/runes/count","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"3370154fc744e3862c90b4a88909b879d691a5785d572100b29e69fb858d9d09"}
+{"time":"2026-11-30T11:40:18Z","path":"string/runes/count","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"3370154fc744e3862c90b4a88909b879d691a5785d572100b29e69fb858d9d09"}
+{"time":"2026-11-30T11:40:18Z","path":"string/text/repeat","batch":9,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"74d7661ab80eef8bb9322d8e235d7e481f52ba034076ad61b152ff4b97f54cd3"}
+{"time":"2026-11-30T11:40:18Z","path":"string/text/repeat","batch":9,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"74d7661ab80eef8bb9322d8e235d7e481f52ba034076ad61b152ff4b97f54cd3"}
+{"time": "2026-11-30T11:42:02Z", "path": "number/integer/parse", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/integer/parse", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/integer/format", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/integer/format", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/radix/parse", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/radix/parse", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/boolean/parse", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/boolean/parse", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/boolean/format", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/boolean/format", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/thousands/format", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/thousands/format", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/ordinal/format", "batch": 11, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:02Z", "path": "number/ordinal/format", "batch": 11, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:42:02Z","path":"number/integer/parse","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"077d6fc3024274ddcc93cb0dd9c7b1f56fe6d92d726fe9ce5b58a4b9f555db75"}
+{"time":"2026-11-30T11:42:02Z","path":"number/integer/parse","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"077d6fc3024274ddcc93cb0dd9c7b1f56fe6d92d726fe9ce5b58a4b9f555db75"}
+{"time":"2026-11-30T11:42:02Z","path":"number/integer/format","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"edb7ea70bd57b404c7c51880d6a4ec98ed0fa733a2fd9cf70faf675046708c08"}
+{"time":"2026-11-30T11:42:02Z","path":"number/integer/format","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"edb7ea70bd57b404c7c51880d6a4ec98ed0fa733a2fd9cf70faf675046708c08"}
+{"time":"2026-11-30T11:42:02Z","path":"number/radix/parse","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"7f93a13682e49b5e69ac21465614e7d2b4a3cd219ff22c467856c8e53b0938df"}
+{"time":"2026-11-30T11:42:02Z","path":"number/radix/parse","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"7f93a13682e49b5e69ac21465614e7d2b4a3cd219ff22c467856c8e53b0938df"}
+{"time":"2026-11-30T11:42:02Z","path":"number/boolean/parse","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"f048bb3b984f45d4ae647d1e72572fb1d07ac9b897f9072c0aadd6c51398083c"}
+{"time":"2026-11-30T11:42:02Z","path":"number/boolean/parse","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"f048bb3b984f45d4ae647d1e72572fb1d07ac9b897f9072c0aadd6c51398083c"}
+{"time":"2026-11-30T11:42:02Z","path":"number/boolean/format","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"5422bb9bcb741129c0ed24bd35b5d4b27bee3841d6248dea3767d59a9dbf1488"}
+{"time":"2026-11-30T11:42:02Z","path":"number/boolean/format","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"5422bb9bcb741129c0ed24bd35b5d4b27bee3841d6248dea3767d59a9dbf1488"}
+{"time":"2026-11-30T11:42:02Z","path":"number/thousands/format","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"67ebfaece445bdbec0e1b24991d399fc8e45458bdb9748c201e54cee37eee1dd"}
+{"time":"2026-11-30T11:42:02Z","path":"number/thousands/format","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"67ebfaece445bdbec0e1b24991d399fc8e45458bdb9748c201e54cee37eee1dd"}
+{"time":"2026-11-30T11:42:02Z","path":"number/ordinal/format","batch":11,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"70b2c7b3a134066ed8d533739f8a169486b37849c327c5db26b6da45d6f75804"}
+{"time":"2026-11-30T11:42:02Z","path":"number/ordinal/format","batch":11,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"70b2c7b3a134066ed8d533739f8a169486b37849c327c5db26b6da45d6f75804"}
+{"time": "2026-11-30T11:42:54Z", "path": "string/uppercase/convert", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/uppercase/convert", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/lowercase/convert", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/lowercase/convert", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "json/text/validate", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "json/text/validate", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "json/compact/convert", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "json/compact/convert", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "json/string/escape", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "json/string/escape", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/words/reverse", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/words/reverse", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/palindrome/validate", "batch": 16, "event": "authored", "role": "author", "model": "opus", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:42:54Z", "path": "string/palindrome/validate", "batch": 16, "event": "implemented", "role": "implementer", "model": "opus", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:42:55Z","path":"string/uppercase/convert","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"b35281065844c46fb8bfe538ec92d4c6f498924f409cd52b81fe264e342a6b99"}
+{"time":"2026-11-30T11:42:55Z","path":"string/uppercase/convert","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"b35281065844c46fb8bfe538ec92d4c6f498924f409cd52b81fe264e342a6b99"}
+{"time":"2026-11-30T11:42:55Z","path":"string/lowercase/convert","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"c467c460427a1b5532bcc664f2b58e5d425dcc0fc2f99dcb75c9ea374745ab94"}
+{"time":"2026-11-30T11:42:55Z","path":"string/lowercase/convert","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"c467c460427a1b5532bcc664f2b58e5d425dcc0fc2f99dcb75c9ea374745ab94"}
+{"time":"2026-11-30T11:42:55Z","path":"json/text/validate","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"ddd2a185c72faefafcc92fdc50ac7a753f88a0eec6c9bb7b1ee0599a88991cb2"}
+{"time":"2026-11-30T11:42:55Z","path":"json/text/validate","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"ddd2a185c72faefafcc92fdc50ac7a753f88a0eec6c9bb7b1ee0599a88991cb2"}
+{"time":"2026-11-30T11:42:55Z","path":"json/compact/convert","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"947f96ad9078f059f94623cf9575b43a3636e60c40bcc5dfdf9eb8268835d647"}
+{"time":"2026-11-30T11:42:55Z","path":"json/compact/convert","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"947f96ad9078f059f94623cf9575b43a3636e60c40bcc5dfdf9eb8268835d647"}
+{"time":"2026-11-30T11:42:55Z","path":"json/string/escape","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"750362e3ab4fa40259e54c2664b461efa142cd90a50f738e3bd6b3e87bfdbdfc"}
+{"time":"2026-11-30T11:42:55Z","path":"json/string/escape","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"750362e3ab4fa40259e54c2664b461efa142cd90a50f738e3bd6b3e87bfdbdfc"}
+{"time":"2026-11-30T11:42:55Z","path":"string/words/reverse","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"78aa893da99ab61360c82f20e2d5939042d6eaec0d7da88cdb80c396fc1ef698"}
+{"time":"2026-11-30T11:42:55Z","path":"string/words/reverse","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"78aa893da99ab61360c82f20e2d5939042d6eaec0d7da88cdb80c396fc1ef698"}
+{"time":"2026-11-30T11:42:55Z","path":"string/palindrome/validate","batch":16,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"f17d724410eec08df7603996102687382757849efb79001e29bd423efba03d68"}
+{"time":"2026-11-30T11:42:55Z","path":"string/palindrome/validate","batch":16,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"f17d724410eec08df7603996102687382757849efb79001e29bd423efba03d68"}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/reverse", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/reverse", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/sort", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/sort", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/find", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/find", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/adjacent/dedupe", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/adjacent/dedupe", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/truncate", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/strings/truncate", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/int64/shift", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/int64/shift", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/longest/find", "batch": 14, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:44:39Z", "path": "list/longest/find", "batch": 14, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/reverse","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"ef8bcdd8acd3595082cfe15b98a062cabae77a9b02ea7b7ac501e1cbff71f827"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/reverse","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"ef8bcdd8acd3595082cfe15b98a062cabae77a9b02ea7b7ac501e1cbff71f827"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/sort","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"685e27e45c97ae4d4d92be32f5885006590b67e9d1b939e2aae50aa7294d947c"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/sort","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"685e27e45c97ae4d4d92be32f5885006590b67e9d1b939e2aae50aa7294d947c"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/find","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"220833c7bdd88705fe170e011f9cf0fd72a8d6804a719cc77a80413278558e41"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/find","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"220833c7bdd88705fe170e011f9cf0fd72a8d6804a719cc77a80413278558e41"}
+{"time":"2026-11-30T11:44:39Z","path":"list/adjacent/dedupe","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"b65441cf3a9b7aef6d67321f029b27a5a780fa05cb96f4a923f6a19f7131bbfb"}
+{"time":"2026-11-30T11:44:39Z","path":"list/adjacent/dedupe","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"b65441cf3a9b7aef6d67321f029b27a5a780fa05cb96f4a923f6a19f7131bbfb"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/truncate","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"4f3b063b72d1126f00a192de4e05648c5315b21a7a7735c2976dc10964bd44fb"}
+{"time":"2026-11-30T11:44:39Z","path":"list/strings/truncate","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"4f3b063b72d1126f00a192de4e05648c5315b21a7a7735c2976dc10964bd44fb"}
+{"time":"2026-11-30T11:44:39Z","path":"list/int64/shift","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"a8673e56c643cbad4ad7a964146bb344d9219e2d8d546d10bf679a2d64ae4682"}
+{"time":"2026-11-30T11:44:39Z","path":"list/int64/shift","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"a8673e56c643cbad4ad7a964146bb344d9219e2d8d546d10bf679a2d64ae4682"}
+{"time":"2026-11-30T11:44:39Z","path":"list/longest/find","batch":14,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"0a3e76d78d3b4c4baf5ee2f534352804abee563620e7aa733a7f904559012848"}
+{"time":"2026-11-30T11:44:39Z","path":"list/longest/find","batch":14,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"0a3e76d78d3b4c4baf5ee2f534352804abee563620e7aa733a7f904559012848"}
+{"time": "2026-11-30T11:46:00Z", "path": "number/absolute/compute", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/absolute/compute", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/gcd/compute", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/gcd/compute", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/lcm/compute", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/lcm/compute", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/prime/validate", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/prime/validate", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/squareroot/compute", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/squareroot/compute", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/modulo/compute", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/modulo/compute", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/bits/count", "batch": 12, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T11:46:00Z", "path": "number/bits/count", "batch": 12, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T11:46:00Z","path":"number/absolute/compute","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"728bdab07cdefeb6979b5fb5a540d6b9aba2f13f82b2fdd666ea0de134635a2c"}
+{"time":"2026-11-30T11:46:00Z","path":"number/absolute/compute","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"728bdab07cdefeb6979b5fb5a540d6b9aba2f13f82b2fdd666ea0de134635a2c"}
+{"time":"2026-11-30T11:46:00Z","path":"number/gcd/compute","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"0da030a9a89a4bb8dff29a87e7642e0bb9cf8fa619581a65bddcbf0289fdef79"}
+{"time":"2026-11-30T11:46:00Z","path":"number/gcd/compute","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"0da030a9a89a4bb8dff29a87e7642e0bb9cf8fa619581a65bddcbf0289fdef79"}
+{"time":"2026-11-30T11:46:00Z","path":"number/lcm/compute","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"06e8474954106b407bc1c6da34e21ca6a5d72eddd7cf3af022201cc62e29e877"}
+{"time":"2026-11-30T11:46:00Z","path":"number/lcm/compute","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"06e8474954106b407bc1c6da34e21ca6a5d72eddd7cf3af022201cc62e29e877"}
+{"time":"2026-11-30T11:46:00Z","path":"number/prime/validate","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"66100ef43c6daf5ef7f0a0e158bad2e2bc801fe55dbab75b5ccae9041be31f11"}
+{"time":"2026-11-30T11:46:00Z","path":"number/prime/validate","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"66100ef43c6daf5ef7f0a0e158bad2e2bc801fe55dbab75b5ccae9041be31f11"}
+{"time":"2026-11-30T11:46:00Z","path":"number/squareroot/compute","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"af3501d5b537c195e756c081a743384a191fb19e1a8a480a1ad95745d403ee10"}
+{"time":"2026-11-30T11:46:00Z","path":"number/squareroot/compute","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"af3501d5b537c195e756c081a743384a191fb19e1a8a480a1ad95745d403ee10"}
+{"time":"2026-11-30T11:46:00Z","path":"number/modulo/compute","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"e08aae92f308b7acdbd625860ff43426ca5dd72ea30783d047868f57bd46dfa0"}
+{"time":"2026-11-30T11:46:00Z","path":"number/modulo/compute","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"e08aae92f308b7acdbd625860ff43426ca5dd72ea30783d047868f57bd46dfa0"}
+{"time":"2026-11-30T11:46:00Z","path":"number/bits/count","batch":12,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"f44de45cb90af8ead92786b8e3eb34b06f4829c559052c1ba3c01d6a8eba2c8e"}
+{"time":"2026-11-30T11:46:00Z","path":"number/bits/count","batch":12,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"f44de45cb90af8ead92786b8e3eb34b06f4829c559052c1ba3c01d6a8eba2c8e"}
+{"time": "2026-11-30T22:27:31Z", "path": "md5/text/hash", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "md5/text/hash", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "sha1/text/hash", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "sha1/text/hash", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "sha512/text/hash", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "sha512/text/hash", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "crc32/bytes/hash", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "crc32/bytes/hash", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "fnv/text/hash", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "fnv/text/hash", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "base64/bytes/format", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "base64/bytes/format", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "base64/text/parse", "batch": 15, "event": "authored", "role": "author", "model": "sonnet", "verdict": "", "reason": ""}
+{"time": "2026-11-30T22:27:31Z", "path": "base64/text/parse", "batch": 15, "event": "implemented", "role": "implementer", "model": "sonnet", "verdict": "", "reason": ""}
+{"time":"2026-11-30T22:27:31Z","path":"md5/text/hash","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"41846e19c693546a8fcc5ae6dc190981ec7406d2a70e68209fd261a46f3909e4"}
+{"time":"2026-11-30T22:27:31Z","path":"md5/text/hash","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"41846e19c693546a8fcc5ae6dc190981ec7406d2a70e68209fd261a46f3909e4"}
+{"time":"2026-11-30T22:27:31Z","path":"sha1/text/hash","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"72961045de5eab882327902633482e695ecf74bc7e44fed3c224d93abf2daa70"}
+{"time":"2026-11-30T22:27:31Z","path":"sha1/text/hash","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"72961045de5eab882327902633482e695ecf74bc7e44fed3c224d93abf2daa70"}
+{"time":"2026-11-30T22:27:31Z","path":"sha512/text/hash","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"9d2f08408432f2f96af8d9e39b7aff286080f63faadeb09839e7583de319dc8e"}
+{"time":"2026-11-30T22:27:31Z","path":"sha512/text/hash","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"9d2f08408432f2f96af8d9e39b7aff286080f63faadeb09839e7583de319dc8e"}
+{"time":"2026-11-30T22:27:31Z","path":"crc32/bytes/hash","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"445f5d84442abb7e485a7cd2dffbddb3acfeeae1b6f945f0a65dd750b132b997"}
+{"time":"2026-11-30T22:27:31Z","path":"crc32/bytes/hash","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"445f5d84442abb7e485a7cd2dffbddb3acfeeae1b6f945f0a65dd750b132b997"}
+{"time":"2026-11-30T22:27:31Z","path":"fnv/text/hash","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"b8b14f27d1f6fd50f45f0f10976d13ebc6104418e509fa6504e87f7a63ef61cf"}
+{"time":"2026-11-30T22:27:31Z","path":"fnv/text/hash","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"b8b14f27d1f6fd50f45f0f10976d13ebc6104418e509fa6504e87f7a63ef61cf"}
+{"time":"2026-11-30T22:27:31Z","path":"base64/bytes/format","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"d8ebf9de7b7c7d3b6dc18c3fb923f4ad5bcb46612069dcb7b5df8db586a9fc0e"}
+{"time":"2026-11-30T22:27:31Z","path":"base64/bytes/format","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"d8ebf9de7b7c7d3b6dc18c3fb923f4ad5bcb46612069dcb7b5df8db586a9fc0e"}
+{"time":"2026-11-30T22:27:31Z","path":"base64/text/parse","batch":15,"event":"local_pass","role":"controller","model":"none","verdict":"","reason":"","sha256":"c5d7f78aaca77786af44c90c6b286eb508d98254d3b4ad30d149c5f08a0115f4"}
+{"time":"2026-11-30T22:27:31Z","path":"base64/text/parse","batch":15,"event":"mutant_killed","role":"controller","model":"none","verdict":"","reason":"","sha256":"c5d7f78aaca77786af44c90c6b286eb508d98254d3b4ad30d149c5f08a0115f4"}

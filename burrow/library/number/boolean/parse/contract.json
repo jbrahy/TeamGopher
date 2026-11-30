@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Number.Boolean","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["1 t and true spellings give true","0 f and false spellings give false","words allow lowercase uppercase or capitalized only","surrounding spaces and other text are invalid"],"failures":["invalid_input"]}

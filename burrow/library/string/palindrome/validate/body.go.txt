@@ -1,0 +1,18 @@
+package main
+
+import "unicode"
+
+func Run(in In) (Out, error) {
+	rs := make([]rune, 0, len(in.Text))
+	for _, r := range in.Text {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			rs = append(rs, unicode.ToLower(r))
+		}
+	}
+	for i, j := 0, len(rs)-1; i < j; i, j = i+1, j-1 {
+		if rs[i] != rs[j] {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

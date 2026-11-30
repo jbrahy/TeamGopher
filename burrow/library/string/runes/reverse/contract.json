@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"String.Runes","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["reverses order of unicode code points","combining marks move as separate code points","empty text gives empty"],"failures":[]}

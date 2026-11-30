@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.ASCII","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["true when every byte is below 128","control characters count as ascii","empty text gives true"],"failures":[]}

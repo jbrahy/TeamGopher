@@ -1,0 +1,9 @@
+package main
+
+func Run(in In) (Out, error) {
+	r := []rune(in.Text)
+	for i, j := 1, len(r)-1; i < j; i, j = i+1, j-1 {
+		r[i], r[j] = r[j], r[i]
+	}
+	return Out{R0: string(r)}, nil
+}

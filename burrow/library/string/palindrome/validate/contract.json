@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Palindrome","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["keeps only letters and decimal digits","letters compared after simple lowercase mapping","compares code points not grapheme clusters","empty filtered sequence gives true"],"failures":[]}

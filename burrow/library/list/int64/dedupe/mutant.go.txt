@@ -1,0 +1,13 @@
+package main
+
+func Run(in In) (Out, error) {
+	seen := make(map[int64]bool, len(in.Items))
+	result := make([]int64, 0, len(in.Items))
+	for _, v := range in.Items {
+		if len(result) == 0 || result[len(result)-1] != v {
+			seen[v] = true
+			result = append(result, v)
+		}
+	}
+	return Out{R0: result}, nil
+}

@@ -1,0 +1,27 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Value > limit || in.Value < -limit || utf8.RuneCountInString(in.Separator) > 1 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	digits := strconv.FormatInt(in.Value, 10)
+	var b strings.Builder
+	if in.Value < 0 {
+		b.WriteByte('-')
+		digits = digits[1:]
+	}
+	for i := 0; i < len(digits); i++ {
+		if (len(digits)-i)%3 == 0 {
+			b.WriteString(in.Separator)
+		}
+		b.WriteByte(digits[i])
+	}
+	return Out{R0: b.String()}, nil
+}

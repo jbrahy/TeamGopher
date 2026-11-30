@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.GCD","inputs":[{"name":"a","type":"int64"},{"name":"b","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["result is the greatest common divisor","result is never negative","one zero input gives other absolute value","both inputs zero gives zero","either magnitude above 9007199254740991 is invalid"],"failures":["invalid_input"]}

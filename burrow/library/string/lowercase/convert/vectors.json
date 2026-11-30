@@ -1,0 +1,16 @@
+[
+ {"name": "ascii uppercase words", "category": "happy", "input": ["HELLO WORLD"], "expect": {"output": ["hello world"]}},
+ {"name": "mixed case with digits and punctuation", "category": "happy", "input": ["Hello, World 123!"], "expect": {"output": ["hello, world 123!"]}},
+ {"name": "latin accented capitals", "category": "happy", "input": ["ÀÉÜ"], "expect": {"output": ["àéü"]}},
+ {"name": "cyrillic word", "category": "happy", "input": ["ПРИВЕТ"], "expect": {"output": ["привет"]}},
+ {"name": "empty string", "category": "edge", "input": [""], "expect": {"output": [""]}},
+ {"name": "already lowercase unchanged", "category": "edge", "input": ["abc xyz"], "expect": {"output": ["abc xyz"]}},
+ {"name": "word final capital sigma gives non-final sigma", "category": "edge", "input": ["ΣΟΦΟΣ"], "expect": {"output": ["σοφοσ"]}},
+ {"name": "ascii letter boundaries", "category": "edge", "input": ["@AZ[`az{"], "expect": {"output": ["@az[`az{"]}},
+ {"name": "dotted capital i maps to ascii i", "category": "edge", "input": ["İI"], "expect": {"output": ["ii"]}},
+ {"name": "capital sharp s maps to sharp s", "category": "edge", "input": ["ẞß"], "expect": {"output": ["ßß"]}},
+ {"name": "dz digraph and titlecase map to lowercase", "category": "edge", "input": ["ǄǅǆD"], "expect": {"output": ["ǆǆǆd"]}},
+ {"name": "kelvin sign maps to ascii k", "category": "edge", "input": ["K"], "expect": {"output": ["k"]}},
+ {"name": "ohm sign maps to greek omega", "category": "edge", "input": ["Ω"], "expect": {"output": ["ω"]}},
+ {"name": "cjk and whitespace controls unchanged", "category": "edge", "input": ["日本\tA\nB"], "expect": {"output": ["日本\ta\nb"]}}
+]

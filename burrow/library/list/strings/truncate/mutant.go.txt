@@ -1,0 +1,14 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Count <= 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	n := int64(len(in.Items))
+	if in.Count < n {
+		n = in.Count
+	}
+	result := make([]string, n)
+	copy(result, in.Items)
+	return Out{R0: result}, nil
+}

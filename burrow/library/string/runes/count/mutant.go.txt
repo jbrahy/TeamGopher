@@ -1,0 +1,5 @@
+package main
+
+func Run(in In) (Out, error) {
+	return Out{R0: int64(len(in.Text))}, nil
+}

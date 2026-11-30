@@ -1,0 +1,1 @@
+{"verb":"Count","object":"String.Substrings","inputs":[{"name":"text","type":"string"},{"name":"part","type":"string"}],"outputs":["int64"],"effects":[],"traits":["occurrences do not overlap","scans from left to right","empty part is invalid input","empty text gives zero","comparison is byte-exact"],"failures":["invalid_input"]}

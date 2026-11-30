@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Number.Boolean","inputs":[{"name":"value","type":"bool"}],"outputs":["string"],"effects":[],"traits":["true gives the lowercase word true","false gives the lowercase word false"],"failures":[]}

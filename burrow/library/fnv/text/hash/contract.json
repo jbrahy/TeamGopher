@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"FNV.Text","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["32-bit fnv-1a over the utf-8 bytes","result is unsigned from 0 to 4294967295","empty text gives 2166136261","no unicode normalization or white space trimming"],"failures":[]}

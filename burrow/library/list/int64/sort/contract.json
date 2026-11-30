@@ -1,0 +1,1 @@
+{"verb":"Sort","object":"List.Int64","inputs":[{"name":"items","type":"list<int64>"},{"name":"descending","type":"bool"}],"outputs":["list<int64>"],"effects":[],"traits":["ascending numeric order when descending is false","descending numeric order when descending is true","duplicates are kept","empty list gives empty list"],"failures":[]}

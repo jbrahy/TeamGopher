@@ -1,0 +1,10 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	if len(in.Items) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: slices.Max(in.Items[:max(1, len(in.Items)-1)])}, nil
+}

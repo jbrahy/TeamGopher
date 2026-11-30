@@ -1,0 +1,296 @@
+[
+ {
+  "name": "digit one",
+  "category": "edge",
+  "input": [
+   "1"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "lowercase letter t",
+  "category": "edge",
+  "input": [
+   "t"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "uppercase letter t",
+  "category": "edge",
+  "input": [
+   "T"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "all caps true",
+  "category": "edge",
+  "input": [
+   "TRUE"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "lowercase true",
+  "category": "happy",
+  "input": [
+   "true"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "capitalized true",
+  "category": "edge",
+  "input": [
+   "True"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "digit zero",
+  "category": "edge",
+  "input": [
+   "0"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowercase letter f",
+  "category": "edge",
+  "input": [
+   "f"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "uppercase letter f",
+  "category": "edge",
+  "input": [
+   "F"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "all caps false",
+  "category": "edge",
+  "input": [
+   "FALSE"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowercase false",
+  "category": "happy",
+  "input": [
+   "false"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "capitalized false",
+  "category": "edge",
+  "input": [
+   "False"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "mixed case true",
+  "category": "failure",
+  "input": [
+   "tRue"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "mixed case false",
+  "category": "failure",
+  "input": [
+   "FaLsE"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "yes word",
+  "category": "failure",
+  "input": [
+   "yes"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "on word",
+  "category": "failure",
+  "input": [
+   "on"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "single letter y",
+  "category": "failure",
+  "input": [
+   "y"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit two",
+  "category": "failure",
+  "input": [
+   "2"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "padded digit",
+  "category": "failure",
+  "input": [
+   "01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative zero",
+  "category": "failure",
+  "input": [
+   "-0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "failure",
+  "input": [
+   " true"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "failure",
+  "input": [
+   "false "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "failure",
+  "input": [
+   "1\n"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "truncated word",
+  "category": "failure",
+  "input": [
+   "tru"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth true",
+  "category": "failure",
+  "input": [
+   "ｔｒｕｅ"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "accented false",
+  "category": "failure",
+  "input": [
+   "falsé"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

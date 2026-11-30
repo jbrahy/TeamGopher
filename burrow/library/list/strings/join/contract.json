@@ -1,0 +1,1 @@
+{"verb":"Join","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"},{"name":"separator","type":"string"}],"outputs":["string"],"effects":[],"traits":["items keep their order","separator appears only between neighbouring items","empty list gives empty string","single item is returned unchanged","empty items are kept"],"failures":[]}

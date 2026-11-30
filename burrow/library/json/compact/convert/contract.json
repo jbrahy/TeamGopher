@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"JSON.Compact","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["removes whitespace outside strings only","keeps member order and duplicate keys","keeps number spelling and escapes as written","input must be exactly one rfc 8259 value","anything else is invalid input"],"failures":["invalid_input"]}

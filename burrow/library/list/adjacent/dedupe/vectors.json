@@ -1,0 +1,14 @@
+[
+ {"name":"one run collapses","category":"happy","input":[["a","a","b"]],"expect":{"output":[["a","b"]]}},
+ {"name":"separated repeats kept","category":"happy","input":[["a","a","b","a"]],"expect":{"output":[["a","b","a"]]}},
+ {"name":"several long runs","category":"happy","input":[["c","c","c","a","b","b","b","b","c","c"]],"expect":{"output":[["c","a","b","c"]]}},
+ {"name":"no neighbouring repeats","category":"happy","input":[["b","a","b","a"]],"expect":{"output":[["b","a","b","a"]]}},
+ {"name":"empty list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+ {"name":"single item","category":"edge","input":[["a"]],"expect":{"output":[["a"]]}},
+ {"name":"all equal","category":"edge","input":[["z","z","z","z"]],"expect":{"output":[["z"]]}},
+ {"name":"run of empty strings","category":"edge","input":[["","","a","",""]],"expect":{"output":[["","a",""]]}},
+ {"name":"case differs","category":"edge","input":[["A","a","a","A"]],"expect":{"output":[["A","a","A"]]}},
+ {"name":"trailing space differs","category":"edge","input":[["a","a ","a "]],"expect":{"output":[["a","a "]]}},
+ {"name":"composed and decomposed differ","category":"edge","input":[["é","é","é","é"]],"expect":{"output":[["é","é","é"]]}},
+ {"name":"emoji run collapses","category":"edge","input":[["😀","😀","日"]],"expect":{"output":[["😀","日"]]}}
+]

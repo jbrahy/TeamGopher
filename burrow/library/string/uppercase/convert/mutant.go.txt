@@ -1,0 +1,15 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	b.Grow(len(in.Text))
+	for _, r := range in.Text {
+		b.WriteRune(unicode.ToTitle(r))
+	}
+	return Out{R0: b.String()}, nil
+}

@@ -1,0 +1,27 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	a, b := in.A, in.B
+	if a > limit || a < -limit || b > limit || b < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if a == 0 || b == 0 {
+		return Out{R0: 0}, nil
+	}
+	if a < 0 {
+		a = -a
+	}
+	if b < 0 {
+		b = -b
+	}
+	x, y := a, b
+	for y != 0 {
+		x, y = y, x%y
+	}
+	q := a / x
+	if q > limit/b {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: q * b}, nil
+}

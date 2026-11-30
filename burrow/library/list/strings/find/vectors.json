@@ -1,0 +1,16 @@
+[
+ {"name":"found at first index","category":"happy","input":[["a","b","c"],"a"],"expect":{"output":[0]}},
+ {"name":"found in middle","category":"happy","input":[["a","b","c"],"b"],"expect":{"output":[1]}},
+ {"name":"found at last index","category":"happy","input":[["a","b","c"],"c"],"expect":{"output":[2]}},
+ {"name":"first of duplicates","category":"happy","input":[["x","y","z","y"],"y"],"expect":{"output":[1]}},
+ {"name":"absent value","category":"edge","input":[["a","b","c"],"d"],"expect":{"output":[-1]}},
+ {"name":"empty list","category":"edge","input":[[],"a"],"expect":{"output":[-1]}},
+ {"name":"empty list and empty value","category":"edge","input":[[],""],"expect":{"output":[-1]}},
+ {"name":"empty value matches empty item","category":"edge","input":[["a","",""],""],"expect":{"output":[1]}},
+ {"name":"case differs","category":"edge","input":[["Apple","apple"],"apple"],"expect":{"output":[1]}},
+ {"name":"partial match is not a match","category":"edge","input":[["abc","bc"],"ab"],"expect":{"output":[-1]}},
+ {"name":"surrounding space matters","category":"edge","input":[[" a","a ","a"],"a"],"expect":{"output":[2]}},
+ {"name":"precomposed skips decomposed","category":"edge","input":[["é","é"],"é"],"expect":{"output":[1]}},
+ {"name":"decomposed absent among precomposed","category":"edge","input":[["é"],"é"],"expect":{"output":[-1]}},
+ {"name":"index counts items not bytes","category":"happy","input":[["日本","😀","ok"],"ok"],"expect":{"output":[2]}}
+]

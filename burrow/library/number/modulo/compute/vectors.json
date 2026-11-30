@@ -1,0 +1,237 @@
+[
+ {
+  "name": "positive value and divisor",
+  "category": "happy",
+  "input": [
+   7,
+   3
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative value positive divisor",
+  "category": "happy",
+  "input": [
+   -7,
+   3
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "positive value negative divisor",
+  "category": "edge",
+  "input": [
+   7,
+   -3
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative value and divisor",
+  "category": "edge",
+  "input": [
+   -7,
+   -3
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "exact negative multiple",
+  "category": "edge",
+  "input": [
+   -6,
+   3
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "zero value",
+  "category": "edge",
+  "input": [
+   0,
+   5
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "value smaller than divisor",
+  "category": "edge",
+  "input": [
+   2,
+   5
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "divisor one",
+  "category": "edge",
+  "input": [
+   -9,
+   1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "divisor negative one",
+  "category": "edge",
+  "input": [
+   9,
+   -1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "minus one by limit divisor",
+  "category": "edge",
+  "input": [
+   -1,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    9007199254740990
+   ]
+  }
+ },
+ {
+  "name": "negative value by negative limit divisor",
+  "category": "edge",
+  "input": [
+   -5,
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    9007199254740986
+   ]
+  }
+ },
+ {
+  "name": "negative limit value by limit divisor",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "negative limit value by two",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   2
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero divisor",
+  "category": "failure",
+  "input": [
+   7,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "zero value and zero divisor",
+  "category": "failure",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   3
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   3
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "divisor above limit",
+  "category": "failure",
+  "input": [
+   1,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "divisor below negative limit",
+  "category": "failure",
+  "input": [
+   1,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"List.Int64","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["items come out in reverse order","duplicates are kept","item values are unchanged","empty list gives empty list"],"failures":[]}

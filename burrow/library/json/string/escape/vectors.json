@@ -1,0 +1,21 @@
+[
+ {"name": "plain ascii word", "category": "happy", "input": ["hello"], "expect": {"output": ["\"hello\""]}},
+ {"name": "embedded double quotes", "category": "happy", "input": ["say \"hi\""], "expect": {"output": ["\"say \\\"hi\\\"\""]}},
+ {"name": "backslash", "category": "happy", "input": ["a\\b"], "expect": {"output": ["\"a\\\\b\""]}},
+ {"name": "line break between words", "category": "happy", "input": ["line1\nline2"], "expect": {"output": ["\"line1\\nline2\""]}},
+ {"name": "non ascii kept as is", "category": "happy", "input": ["café 日本"], "expect": {"output": ["\"café 日本\""]}},
+ {"name": "empty string", "category": "edge", "input": [""], "expect": {"output": ["\"\""]}},
+ {"name": "five short escape controls", "category": "edge", "input": ["\b\f\n\r\t"], "expect": {"output": ["\"\\b\\f\\n\\r\\t\""]}},
+ {"name": "nul control", "category": "edge", "input": ["\u0000"], "expect": {"output": ["\"\\u0000\""]}},
+ {"name": "vertical tab control", "category": "edge", "input": ["\u000b"], "expect": {"output": ["\"\\u000b\""]}},
+ {"name": "escape control uses lowercase hex", "category": "edge", "input": ["\u001b"], "expect": {"output": ["\"\\u001b\""]}},
+ {"name": "unit separator below space", "category": "edge", "input": ["\u001f"], "expect": {"output": ["\"\\u001f\""]}},
+ {"name": "space at the threshold unchanged", "category": "edge", "input": [" "], "expect": {"output": ["\" \""]}},
+ {"name": "html characters unchanged", "category": "edge", "input": ["<a>&</a>"], "expect": {"output": ["\"<a>&</a>\""]}},
+ {"name": "del unchanged", "category": "edge", "input": ["\u007f"], "expect": {"output": ["\"\u007f\""]}},
+ {"name": "c1 control unchanged", "category": "edge", "input": ["\u0080"], "expect": {"output": ["\"\u0080\""]}},
+ {"name": "line and paragraph separators unchanged", "category": "edge", "input": ["\u2028\u2029"], "expect": {"output": ["\"\u2028\u2029\""]}},
+ {"name": "slash unchanged", "category": "edge", "input": ["a/b"], "expect": {"output": ["\"a/b\""]}},
+ {"name": "single quote unchanged", "category": "edge", "input": ["it's"], "expect": {"output": ["\"it's\""]}},
+ {"name": "mixed quote backslash and control", "category": "edge", "input": ["\"\\\u0001"], "expect": {"output": ["\"\\\"\\\\\\u0001\""]}}
+]

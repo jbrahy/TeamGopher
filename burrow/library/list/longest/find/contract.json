@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Longest","inputs":[{"name":"items","type":"list<string>"}],"outputs":["string"],"effects":[],"traits":["length counts unicode code points","ties go to the earliest item","the item is returned unchanged","empty list is invalid input"],"failures":["invalid_input"]}

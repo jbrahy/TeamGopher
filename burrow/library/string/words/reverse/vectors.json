@@ -1,0 +1,19 @@
+[
+ {"name": "two words", "category": "happy", "input": ["hello world"], "expect": {"output": ["world hello"]}},
+ {"name": "three words", "category": "happy", "input": ["one two three"], "expect": {"output": ["three two one"]}},
+ {"name": "punctuation stays with its word", "category": "happy", "input": ["Hello, world!"], "expect": {"output": ["world! Hello,"]}},
+ {"name": "non ascii words", "category": "happy", "input": ["café naïve 日本"], "expect": {"output": ["日本 naïve café"]}},
+ {"name": "empty string", "category": "edge", "input": [""], "expect": {"output": [""]}},
+ {"name": "ascii whitespace only", "category": "edge", "input": ["  \t\n\r\u000b\f "], "expect": {"output": [""]}},
+ {"name": "unicode whitespace only", "category": "edge", "input": [" 　 "], "expect": {"output": [""]}},
+ {"name": "single word", "category": "edge", "input": ["solo"], "expect": {"output": ["solo"]}},
+ {"name": "single word with surrounding spaces", "category": "edge", "input": ["  solo  "], "expect": {"output": ["solo"]}},
+ {"name": "leading trailing and repeated spaces collapse", "category": "edge", "input": ["  lead   and  trail  "], "expect": {"output": ["trail and lead"]}},
+ {"name": "tabs and line breaks separate words", "category": "edge", "input": ["a\t\tb\nc\r\nd"], "expect": {"output": ["d c b a"]}},
+ {"name": "no break space separates words", "category": "edge", "input": ["a b"], "expect": {"output": ["b a"]}},
+ {"name": "ideographic space separates words", "category": "edge", "input": ["東京　大阪"], "expect": {"output": ["大阪 東京"]}},
+ {"name": "next line separates words", "category": "edge", "input": ["p\u0085q"], "expect": {"output": ["q p"]}},
+ {"name": "line separator separates words", "category": "edge", "input": ["x y"], "expect": {"output": ["y x"]}},
+ {"name": "zero width space is not white space", "category": "edge", "input": ["a​b c"], "expect": {"output": ["c a​b"]}},
+ {"name": "case kept in each word", "category": "edge", "input": ["ABC def GhI"], "expect": {"output": ["GhI def ABC"]}}
+]

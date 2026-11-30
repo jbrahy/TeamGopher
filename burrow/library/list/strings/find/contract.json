@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Strings","inputs":[{"name":"items","type":"list<string>"},{"name":"value","type":"string"}],"outputs":["int64"],"effects":[],"traits":["index is zero based","first matching item wins","items match only when byte equal","absent value gives minus one","empty list gives minus one"],"failures":[]}

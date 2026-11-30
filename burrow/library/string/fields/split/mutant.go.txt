@@ -1,0 +1,14 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func Run(in In) (Out, error) {
+	fields := strings.FieldsFunc(in.Text, func(r rune) bool { return r <= unicode.MaxASCII && unicode.IsSpace(r) })
+	if len(fields) == 0 {
+		fields = []string{}
+	}
+	return Out{R0: fields}, nil
+}

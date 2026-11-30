@@ -1,0 +1,1 @@
+{"verb":"Escape","object":"JSON.String","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["result includes surrounding double quotes","quote and backslash escaped with backslash","five controls use short escapes","other controls use lowercase hex u00xx escapes","html characters and line separators unchanged"],"failures":[]}

@@ -1,0 +1,14 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	for _, item := range in.Items {
+		if b.Len() > 0 {
+			b.WriteString(in.Separator)
+		}
+		b.WriteString(item)
+	}
+	return Out{R0: b.String()}, nil
+}

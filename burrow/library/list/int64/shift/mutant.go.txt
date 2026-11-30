@@ -1,0 +1,17 @@
+package main
+
+func Run(in In) (Out, error) {
+	n := int64(len(in.Items))
+	result := make([]int64, n)
+	if n == 0 {
+		return Out{R0: result}, nil
+	}
+	start := in.Offset % n
+	if start < 0 {
+		start = -start
+	}
+	for i := int64(0); i < n; i++ {
+		result[i] = in.Items[(start+i)%n]
+	}
+	return Out{R0: result}, nil
+}

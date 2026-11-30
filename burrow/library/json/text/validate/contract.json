@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"JSON.Text","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["true for exactly one rfc 8259 value","only space tab lf cr are whitespace","empty or blank text gives false","bom nan comments and trailing commas rejected","leading zeros and raw control characters rejected"],"failures":[]}

@@ -1,0 +1,170 @@
+[
+ {
+  "name": "plain words",
+  "category": "happy",
+  "input": [
+   "Hello, World! 123"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "null character",
+  "category": "edge",
+  "input": [
+   "\u0000"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "common control characters",
+  "category": "edge",
+  "input": [
+   "a\tb\r\nc\u001b"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "highest ascii byte delete",
+  "category": "edge",
+  "input": [
+   "\u007f"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "first code point above ascii",
+  "category": "edge",
+  "input": [
+   "\u0080"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented letter",
+  "category": "happy",
+  "input": [
+   "caf\u00e9"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii at start",
+  "category": "edge",
+  "input": [
+   "\u00e9abc"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii in middle",
+  "category": "edge",
+  "input": [
+   "ab\u00fccd"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii after long ascii",
+  "category": "edge",
+  "input": [
+   "abcdefghijklmnopqrstuvwxyz0123456789\u00e9"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "no break space",
+  "category": "edge",
+  "input": [
+   "a\u00a0b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fullwidth letter",
+  "category": "edge",
+  "input": [
+   "\uff21"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "emoji",
+  "category": "edge",
+  "input": [
+   "ok \ud83d\ude42"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "byte order mark",
+  "category": "edge",
+  "input": [
+   "\ufeffabc"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

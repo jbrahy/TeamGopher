@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.Lowercase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["each code point lowercased on its own","simple unicode case mapping without special casing","capital sigma always gives non-final sigma","characters without a lowercase form unchanged"],"failures":[]}

@@ -1,0 +1,290 @@
+[
+ {
+  "name": "single occurrence",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "world",
+   "there"
+  ],
+  "expect": {
+   "output": [
+    "hello there"
+   ]
+  }
+ },
+ {
+  "name": "every occurrence",
+  "category": "happy",
+  "input": [
+   "a-b-c-d",
+   "-",
+   "+"
+  ],
+  "expect": {
+   "output": [
+    "a+b+c+d"
+   ]
+  }
+ },
+ {
+  "name": "longer replacement",
+  "category": "happy",
+  "input": [
+   "one two one",
+   "one",
+   "three"
+  ],
+  "expect": {
+   "output": [
+    "three two three"
+   ]
+  }
+ },
+ {
+  "name": "empty replacement deletes",
+  "category": "edge",
+  "input": [
+   "banana",
+   "na",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "ba"
+   ]
+  }
+ },
+ {
+  "name": "overlap takes leftmost match",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "aa",
+   "b"
+  ],
+  "expect": {
+   "output": [
+    "ba"
+   ]
+  }
+ },
+ {
+  "name": "overlap with odd remainder",
+  "category": "edge",
+  "input": [
+   "aaaaa",
+   "aa",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "xxa"
+   ]
+  }
+ },
+ {
+  "name": "overlapping pattern matched once",
+  "category": "edge",
+  "input": [
+   "ababa",
+   "aba",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "xba"
+   ]
+  }
+ },
+ {
+  "name": "replacement containing old not rescanned",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "a",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    "aaaaaa"
+   ]
+  }
+ },
+ {
+  "name": "newly formed match not replaced",
+  "category": "edge",
+  "input": [
+   "aabb",
+   "ab",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "ab"
+   ]
+  }
+ },
+ {
+  "name": "no occurrence unchanged",
+  "category": "edge",
+  "input": [
+   "hello",
+   "xyz",
+   "q"
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "a",
+   "b"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "old longer than text",
+  "category": "edge",
+  "input": [
+   "ab",
+   "abc",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "ab"
+   ]
+  }
+ },
+ {
+  "name": "old equals whole text",
+  "category": "edge",
+  "input": [
+   "abc",
+   "abc",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    "xyz"
+   ]
+  }
+ },
+ {
+  "name": "case sensitive match",
+  "category": "edge",
+  "input": [
+   "Go go GO",
+   "go",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "Go x GO"
+   ]
+  }
+ },
+ {
+  "name": "newline is ordinary text",
+  "category": "edge",
+  "input": [
+   "a\nb\na",
+   "a",
+   "z"
+  ],
+  "expect": {
+   "output": [
+    "z\nb\nz"
+   ]
+  }
+ },
+ {
+  "name": "non ascii old",
+  "category": "happy",
+  "input": [
+   "caf\u00e9 cr\u00e8me caf\u00e9",
+   "\u00e9",
+   "e"
+  ],
+  "expect": {
+   "output": [
+    "cafe cr\u00e8me cafe"
+   ]
+  }
+ },
+ {
+  "name": "non ascii replacement",
+  "category": "happy",
+  "input": [
+   "a b",
+   "b",
+   "\u6f22\ud83d\ude42"
+  ],
+  "expect": {
+   "output": [
+    "a \u6f22\ud83d\ude42"
+   ]
+  }
+ },
+ {
+  "name": "no unicode normalization",
+  "category": "edge",
+  "input": [
+   "cafe\u0301",
+   "\u00e9",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "cafe\u0301"
+   ]
+  }
+ },
+ {
+  "name": "empty old",
+  "category": "failure",
+  "input": [
+   "abc",
+   "",
+   "x"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty old with empty text",
+  "category": "failure",
+  "input": [
+   "",
+   "",
+   "x"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty old with empty replacement",
+  "category": "failure",
+  "input": [
+   "abc",
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

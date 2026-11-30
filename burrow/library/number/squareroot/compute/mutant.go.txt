@@ -1,0 +1,19 @@
+package main
+
+import "math"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	v := in.Value
+	if v <= 0 || v > limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	r := int64(math.Sqrt(float64(v)))
+	for r*r > v {
+		r--
+	}
+	for (r+1)*(r+1) <= v {
+		r++
+	}
+	return Out{R0: r}, nil
+}

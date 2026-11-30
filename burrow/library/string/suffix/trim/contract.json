@@ -1,0 +1,1 @@
+{"verb":"Trim","object":"String.Suffix","inputs":[{"name":"text","type":"string"},{"name":"suffix","type":"string"}],"outputs":["string"],"effects":[],"traits":["removes the suffix at most once","only a match at the end counts","text without the suffix is returned unchanged","empty suffix changes nothing","comparison is byte-exact"],"failures":[]}

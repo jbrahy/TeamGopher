@@ -1,0 +1,12 @@
+package main
+
+import (
+	"crypto/sha1"
+	"encoding/hex"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	sum := sha1.Sum([]byte(in.Text))
+	return Out{R0: strings.ToUpper(hex.EncodeToString(sum[:]))}, nil
+}

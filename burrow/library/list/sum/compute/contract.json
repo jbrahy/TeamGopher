@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Sum","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["intermediate sums never overflow","limit applies to final sum only","final magnitude above 9007199254740991 is invalid","empty list gives zero"],"failures":["invalid_input"]}

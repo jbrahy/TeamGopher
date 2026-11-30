@@ -1,0 +1,11 @@
+package main
+
+func Run(in In) (Out, error) {
+	switch in.Text {
+	case "1", "t", "T", "TRUE", "true", "True":
+		return Out{R0: true}, nil
+	case "0", "f", "F", "FALSE", "false", "False":
+		return Out{R0: false}, nil
+	}
+	return Out{}, Fail(FailInvalidInput)
+}

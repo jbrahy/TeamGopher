@@ -1,0 +1,17 @@
+[
+ {"name": "abc via hashlib", "category": "happy", "input": ["abc"], "expect": {"output": ["a9993e364706816aba3e25717850c26c9cd0d89d"]}},
+ {"name": "pangram via hashlib", "category": "happy", "input": ["The quick brown fox jumps over the lazy dog"], "expect": {"output": ["2fd4e1c67a2d28fced849ee1bb76e7391b93eb12"]}},
+ {"name": "pangram with trailing period via hashlib", "category": "happy", "input": ["The quick brown fox jumps over the lazy dog."], "expect": {"output": ["408d94384216f890ff7a0c3528e8bed1e0b01621"]}},
+ {"name": "uppercase abc differs via hashlib", "category": "edge", "input": ["ABC"], "expect": {"output": ["3c01bdbb26f358bab27f267924aa2c9a03fcfdb8"]}},
+ {"name": "empty text via hashlib", "category": "edge", "input": [""], "expect": {"output": ["da39a3ee5e6b4b0d3255bfef95601890afd80709"]}},
+ {"name": "surrounding white space is kept via hashlib", "category": "edge", "input": [" abc \n"], "expect": {"output": ["d45c742429782b1216f7d1e094ffffb321ba6db2"]}},
+ {"name": "embedded nul character via hashlib", "category": "edge", "input": ["a\u0000b"], "expect": {"output": ["4a3dec2d1f8245280855c42db0ee4239f917fdb8"]}},
+ {"name": "precomposed non-ascii e acute via hashlib", "category": "happy", "input": ["café"], "expect": {"output": ["f424452a9673918c6f09b0cdd35b20be8e6ae7d7"]}},
+ {"name": "decomposed e acute is not normalized via hashlib", "category": "edge", "input": ["café"], "expect": {"output": ["36f5c02b5dca4ecc3b2a5ae7a3355b99f24999d5"]}},
+ {"name": "four byte emoji via hashlib", "category": "edge", "input": ["😀"], "expect": {"output": ["9c533688a979a858cbd6a43c9f91aba624651f18"]}},
+ {"name": "55 bytes last single padding block via hashlib", "category": "edge", "input": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "expect": {"output": ["c1c8bbdc22796e28c0e15163d20899b65621d65a"]}},
+ {"name": "56 bytes needs extra padding block via hashlib", "category": "edge", "input": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "expect": {"output": ["c2db330f6083854c99d4b5bfb6e8f29f201be699"]}},
+ {"name": "63 bytes one under block size via hashlib", "category": "edge", "input": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "expect": {"output": ["03f09f5b158a7a8cdad920bddc29b81c18a551f5"]}},
+ {"name": "64 bytes exact block size via hashlib", "category": "edge", "input": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "expect": {"output": ["0098ba824b5c16427bd7a1122a5a442a25ec644d"]}},
+ {"name": "65 bytes one over block size via hashlib", "category": "edge", "input": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "expect": {"output": ["11655326c708d70319be2610e8a57d9a5b959d3b"]}}
+]

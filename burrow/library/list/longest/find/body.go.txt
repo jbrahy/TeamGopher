@@ -1,0 +1,19 @@
+package main
+
+import "unicode/utf8"
+
+func Run(in In) (Out, error) {
+	if len(in.Items) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	best := in.Items[0]
+	bestCount := utf8.RuneCountInString(best)
+	for _, item := range in.Items[1:] {
+		count := utf8.RuneCountInString(item)
+		if count > bestCount {
+			best = item
+			bestCount = count
+		}
+	}
+	return Out{R0: best}, nil
+}

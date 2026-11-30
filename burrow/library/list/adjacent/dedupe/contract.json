@@ -1,0 +1,1 @@
+{"verb":"Dedupe","object":"List.Adjacent","inputs":[{"name":"items","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["each run of equal neighbours becomes one","non neighbouring equal items are all kept","comparison is byte exact","item order is preserved","empty list gives empty list"],"failures":[]}

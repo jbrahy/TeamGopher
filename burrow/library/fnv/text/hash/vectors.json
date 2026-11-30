@@ -1,0 +1,11 @@
+[
+ {"name": "single letter a computed by hand", "category": "happy", "input": ["a"], "expect": {"output": [3826002220]}},
+ {"name": "word foobar computed by hand", "category": "happy", "input": ["foobar"], "expect": {"output": [3214735720]}},
+ {"name": "word hello below signed 32 bit limit computed by hand", "category": "happy", "input": ["hello"], "expect": {"output": [1335831723]}},
+ {"name": "precomposed non-ascii e acute computed by hand", "category": "happy", "input": ["é"], "expect": {"output": [513665217]}},
+ {"name": "empty text gives offset basis from spec", "category": "edge", "input": [""], "expect": {"output": [2166136261]}},
+ {"name": "uppercase a differs computed by hand", "category": "edge", "input": ["A"], "expect": {"output": [3289118412]}},
+ {"name": "trailing space is kept computed by hand", "category": "edge", "input": ["a "], "expect": {"output": [186949092]}},
+ {"name": "single nul character computed by hand", "category": "edge", "input": ["\u0000"], "expect": {"output": [84696351]}},
+ {"name": "decomposed e acute is not normalized computed by hand", "category": "edge", "input": ["é"], "expect": {"output": [4204513055]}}
+]

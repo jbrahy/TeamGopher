@@ -1,0 +1,282 @@
+[
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "0th"
+   ]
+  }
+ },
+ {
+  "name": "one",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "1st"
+   ]
+  }
+ },
+ {
+  "name": "two",
+  "category": "happy",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    "2nd"
+   ]
+  }
+ },
+ {
+  "name": "three",
+  "category": "happy",
+  "input": [
+   3
+  ],
+  "expect": {
+   "output": [
+    "3rd"
+   ]
+  }
+ },
+ {
+  "name": "four",
+  "category": "happy",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    "4th"
+   ]
+  }
+ },
+ {
+  "name": "ten",
+  "category": "edge",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    "10th"
+   ]
+  }
+ },
+ {
+  "name": "eleven",
+  "category": "edge",
+  "input": [
+   11
+  ],
+  "expect": {
+   "output": [
+    "11th"
+   ]
+  }
+ },
+ {
+  "name": "twelve",
+  "category": "edge",
+  "input": [
+   12
+  ],
+  "expect": {
+   "output": [
+    "12th"
+   ]
+  }
+ },
+ {
+  "name": "thirteen",
+  "category": "edge",
+  "input": [
+   13
+  ],
+  "expect": {
+   "output": [
+    "13th"
+   ]
+  }
+ },
+ {
+  "name": "fourteen",
+  "category": "edge",
+  "input": [
+   14
+  ],
+  "expect": {
+   "output": [
+    "14th"
+   ]
+  }
+ },
+ {
+  "name": "twenty one",
+  "category": "happy",
+  "input": [
+   21
+  ],
+  "expect": {
+   "output": [
+    "21st"
+   ]
+  }
+ },
+ {
+  "name": "twenty two",
+  "category": "edge",
+  "input": [
+   22
+  ],
+  "expect": {
+   "output": [
+    "22nd"
+   ]
+  }
+ },
+ {
+  "name": "twenty three",
+  "category": "edge",
+  "input": [
+   23
+  ],
+  "expect": {
+   "output": [
+    "23rd"
+   ]
+  }
+ },
+ {
+  "name": "one hundred one",
+  "category": "edge",
+  "input": [
+   101
+  ],
+  "expect": {
+   "output": [
+    "101st"
+   ]
+  }
+ },
+ {
+  "name": "one hundred eleven",
+  "category": "edge",
+  "input": [
+   111
+  ],
+  "expect": {
+   "output": [
+    "111th"
+   ]
+  }
+ },
+ {
+  "name": "one hundred twelve",
+  "category": "edge",
+  "input": [
+   112
+  ],
+  "expect": {
+   "output": [
+    "112th"
+   ]
+  }
+ },
+ {
+  "name": "one hundred thirteen",
+  "category": "edge",
+  "input": [
+   113
+  ],
+  "expect": {
+   "output": [
+    "113th"
+   ]
+  }
+ },
+ {
+  "name": "one thousand two",
+  "category": "edge",
+  "input": [
+   1002
+  ],
+  "expect": {
+   "output": [
+    "1002nd"
+   ]
+  }
+ },
+ {
+  "name": "one thousand three has no grouping",
+  "category": "edge",
+  "input": [
+   1003
+  ],
+  "expect": {
+   "output": [
+    "1003rd"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    "9007199254740991st"
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minus eleven",
+  "category": "failure",
+  "input": [
+   -11
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far below zero",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

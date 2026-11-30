@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Number.Ordinal","inputs":[{"name":"value","type":"int64"}],"outputs":["string"],"effects":[],"traits":["final 1 2 3 take st nd rd","numbers ending 11 12 or 13 take th","all other numbers including zero take th","output is plain digits followed by suffix","negative or above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

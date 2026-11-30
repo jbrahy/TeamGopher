@@ -1,0 +1,22 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	n := len(in.Items)
+	if n == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for _, v := range in.Items {
+		if v > limit || v < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	sorted := slices.Clone(in.Items)
+	slices.Sort(sorted)
+	if n%2 == 1 {
+		return Out{R0: float64(sorted[n/2])}, nil
+	}
+	return Out{R0: float64(sorted[n/2-1]+sorted[n/2]) / 2}, nil
+}

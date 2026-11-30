@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"SHA512.Text","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["hashes the utf-8 bytes of text","output is 128 hex characters","hex digits are lowercase","no unicode normalization or white space trimming"],"failures":[]}

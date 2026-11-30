@@ -1,0 +1,1 @@
+{"verb":"Count","object":"String.Runes","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["counts unicode code points","does not count bytes","does not count grapheme clusters","empty text gives zero"],"failures":[]}

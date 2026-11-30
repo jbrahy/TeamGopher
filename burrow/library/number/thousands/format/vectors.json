@@ -1,0 +1,250 @@
+[
+ {
+  "name": "millions with comma",
+  "category": "happy",
+  "input": [
+   1234567,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "1,234,567"
+   ]
+  }
+ },
+ {
+  "name": "negative with period",
+  "category": "happy",
+  "input": [
+   -1234567,
+   "."
+  ],
+  "expect": {
+   "output": [
+    "-1.234.567"
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "three digits stay ungrouped",
+  "category": "edge",
+  "input": [
+   999,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "999"
+   ]
+  }
+ },
+ {
+  "name": "four digits get one separator",
+  "category": "edge",
+  "input": [
+   1000,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "1,000"
+   ]
+  }
+ },
+ {
+  "name": "negative three digits",
+  "category": "edge",
+  "input": [
+   -999,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "-999"
+   ]
+  }
+ },
+ {
+  "name": "negative four digits",
+  "category": "edge",
+  "input": [
+   -1000,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "-1,000"
+   ]
+  }
+ },
+ {
+  "name": "negative six digits",
+  "category": "edge",
+  "input": [
+   -123456,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "-123,456"
+   ]
+  }
+ },
+ {
+  "name": "inner zeros are kept",
+  "category": "edge",
+  "input": [
+   1000005,
+   " "
+  ],
+  "expect": {
+   "output": [
+    "1 000 005"
+   ]
+  }
+ },
+ {
+  "name": "empty separator",
+  "category": "edge",
+  "input": [
+   -1234567,
+   ""
+  ],
+  "expect": {
+   "output": [
+    "-1234567"
+   ]
+  }
+ },
+ {
+  "name": "narrow no break space separator",
+  "category": "happy",
+  "input": [
+   1234567,
+   " "
+  ],
+  "expect": {
+   "output": [
+    "1 234 567"
+   ]
+  }
+ },
+ {
+  "name": "astral code point separator",
+  "category": "edge",
+  "input": [
+   1000000,
+   "𝄞"
+  ],
+  "expect": {
+   "output": [
+    "1𝄞000𝄞000"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   ","
+  ],
+  "expect": {
+   "output": [
+    "9,007,199,254,740,991"
+   ]
+  }
+ },
+ {
+  "name": "largest allowed negative",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   "'"
+  ],
+  "expect": {
+   "output": [
+    "-9'007'199'254'740'991"
+   ]
+  }
+ },
+ {
+  "name": "one above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   ","
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two character separator",
+  "category": "failure",
+  "input": [
+   1000,
+   ", "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "long separator on short number",
+  "category": "failure",
+  "input": [
+   5,
+   ",,"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two non ascii code points",
+  "category": "failure",
+  "input": [
+   1000,
+   "··"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "combining sequence is two code points",
+  "category": "failure",
+  "input": [
+   1000,
+   "é"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,313 @@
+[
+ {
+  "name": "comma separated",
+  "category": "happy",
+  "input": [
+   "a,b,c",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "multi character separator",
+  "category": "happy",
+  "input": [
+   "a::b::c",
+   "::"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "separator absent",
+  "category": "edge",
+  "input": [
+   "abc",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "abc"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "text equals separator",
+  "category": "edge",
+  "input": [
+   ",",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "leading separator",
+  "category": "edge",
+  "input": [
+   ",a",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "trailing separator",
+  "category": "edge",
+  "input": [
+   "a,",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "adjacent separators",
+  "category": "edge",
+  "input": [
+   "a,,b",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "only separators",
+  "category": "edge",
+  "input": [
+   ",,",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     "",
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "overlap takes leftmost match",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "overlapping pattern matched once",
+  "category": "edge",
+  "input": [
+   "ababa",
+   "aba"
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     "ba"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "separator longer than text",
+  "category": "edge",
+  "input": [
+   "ab",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    [
+     "ab"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "partial separator not matched",
+  "category": "edge",
+  "input": [
+   "a:b::c",
+   "::"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a:b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "white space not trimmed",
+  "category": "edge",
+  "input": [
+   " a , b ",
+   ","
+  ],
+  "expect": {
+   "output": [
+    [
+     " a ",
+     " b "
+    ]
+   ]
+  }
+ },
+ {
+  "name": "case sensitive separator",
+  "category": "edge",
+  "input": [
+   "1x2X3",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    [
+     "1",
+     "2X3"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non ascii separator",
+  "category": "happy",
+  "input": [
+   "\u03b1\u2192\u03b2\u2192\u03b3",
+   "\u2192"
+  ],
+  "expect": {
+   "output": [
+    [
+     "\u03b1",
+     "\u03b2",
+     "\u03b3"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "emoji separator",
+  "category": "happy",
+  "input": [
+   "x\ud83d\ude42y",
+   "\ud83d\ude42"
+  ],
+  "expect": {
+   "output": [
+    [
+     "x",
+     "y"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "no unicode normalization",
+  "category": "edge",
+  "input": [
+   "cafe\u0301",
+   "\u00e9"
+  ],
+  "expect": {
+   "output": [
+    [
+     "cafe\u0301"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty separator",
+  "category": "failure",
+  "input": [
+   "abc",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty separator with empty text",
+  "category": "failure",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

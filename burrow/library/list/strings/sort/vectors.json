@@ -1,0 +1,13 @@
+[
+ {"name":"lowercase words","category":"happy","input":[["pear","apple","mango"]],"expect":{"output":[["apple","mango","pear"]]}},
+ {"name":"uppercase before lowercase","category":"happy","input":[["apple","Banana","cherry","Apple"]],"expect":{"output":[["Apple","Banana","apple","cherry"]]}},
+ {"name":"already sorted","category":"happy","input":[["a","b","c"]],"expect":{"output":[["a","b","c"]]}},
+ {"name":"digits compare byte by byte","category":"happy","input":[["9","10","2","1"]],"expect":{"output":[["1","10","2","9"]]}},
+ {"name":"underscore between upper and lower","category":"edge","input":[["a","_","Z"]],"expect":{"output":[["Z","_","a"]]}},
+ {"name":"prefix and empty string first","category":"edge","input":[["ab","a","","abc"]],"expect":{"output":[["","a","ab","abc"]]}},
+ {"name":"duplicates kept","category":"edge","input":[["b","a","b","a","b"]],"expect":{"output":[["a","a","b","b","b"]]}},
+ {"name":"empty list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+ {"name":"single item","category":"edge","input":[["only"]],"expect":{"output":[["only"]]}},
+ {"name":"accented letters sort by bytes","category":"edge","input":[["é","z","f","é","e"]],"expect":{"output":[["e","é","f","z","é"]]}},
+ {"name":"supplementary plane after high bmp","category":"edge","input":[["😀","｡"]],"expect":{"output":[["｡","😀"]]}}
+]

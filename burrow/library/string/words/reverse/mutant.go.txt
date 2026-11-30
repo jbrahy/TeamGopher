@@ -1,0 +1,11 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	words := strings.Split(strings.TrimSpace(in.Text), " ")
+	for i, j := 0, len(words)-1; i < j; i, j = i+1, j-1 {
+		words[i], words[j] = words[j], words[i]
+	}
+	return Out{R0: strings.Join(words, " ")}, nil
+}

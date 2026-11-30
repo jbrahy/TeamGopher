@@ -1,0 +1,22 @@
+package main
+
+import "strconv"
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Value < 0 || in.Value > limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	suffix := "th"
+	if tail := in.Value % 100; tail < 11 || tail > 13 {
+		switch in.Value % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return Out{R0: strconv.FormatInt(in.Value, 10) + suffix}, nil
+}

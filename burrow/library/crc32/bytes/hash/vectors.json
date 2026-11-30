@@ -1,0 +1,13 @@
+[
+ {"name": "check string 123456789 via zlib", "category": "happy", "input": ["MTIzNDU2Nzg5"], "expect": {"output": [3421780262]}},
+ {"name": "ascii hello via zlib", "category": "happy", "input": ["aGVsbG8="], "expect": {"output": [907060870]}},
+ {"name": "pangram via zlib", "category": "happy", "input": ["VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZw=="], "expect": {"output": [1095738169]}},
+ {"name": "utf-8 non-ascii bytes via zlib", "category": "happy", "input": ["Y2Fmw6k="], "expect": {"output": [2561491637]}},
+ {"name": "empty data gives zero via zlib", "category": "edge", "input": [""], "expect": {"output": [0]}},
+ {"name": "single zero byte via zlib", "category": "edge", "input": ["AA=="], "expect": {"output": [3523407757]}},
+ {"name": "four zero bytes via zlib", "category": "edge", "input": ["AAAAAA=="], "expect": {"output": [558161692]}},
+ {"name": "single 0xff byte via zlib", "category": "edge", "input": ["/w=="], "expect": {"output": [4278190080]}},
+ {"name": "four 0xff bytes give maximum value via zlib", "category": "edge", "input": ["/////w=="], "expect": {"output": [4294967295]}},
+ {"name": "single letter a above signed 32 bit range via zlib", "category": "edge", "input": ["YQ=="], "expect": {"output": [3904355907]}},
+ {"name": "all 256 byte values via zlib", "category": "edge", "input": ["AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="], "expect": {"output": [688229491]}}
+]
