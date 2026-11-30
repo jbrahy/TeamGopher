@@ -814,7 +814,7 @@ A Go body may import other stored Burrow functions, each pinned by bundle versio
 
 ## POST /v1/build
 
-Registered languages: `go` (the reference, stored with `POST /v1/store`), `python`, `php`, `perl` and `rust` (built by this endpoint or stored with a body that
+Registered languages: `go` (the reference, stored with `POST /v1/store`), `python`, `php`, `perl`, `rust` and `typescript` (built by this endpoint or stored with a body that
 reproduces the Go behavior). `lang` defaults to `go` on lookup, store and `GET /v1/functions/{key}/{lang}`; `POST /v1/build` requires it. A build for `go`
 returns the served Go rendering (200, `id` null) and never queues. Not every function has every language: a translation can fail (`attempts_exhausted`), and
 only verified renderings are served. Poll as described under `GET /v1/builds/{id}`.

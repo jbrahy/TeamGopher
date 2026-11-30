@@ -108,6 +108,23 @@ func TestRegistryHasPerl(t *testing.T) {
 	}
 }
 
+func TestRegistryHasTypeScript(t *testing.T) {
+	l, err := Get("typescript")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "typescript" || l.BodyFile() != "body.ts" || l.Spec().Image != "localhost/burrow-typescript:1" {
+		t.Fatalf("got %q %q %q", l.Name(), l.BodyFile(), l.Spec().Image)
+	}
+	found := false
+	for _, n := range Names() {
+		found = found || n == "typescript"
+	}
+	if !found {
+		t.Fatalf("Names() = %v", Names())
+	}
+}
+
 func TestRegistryHasRust(t *testing.T) {
 	l, err := Get("rust")
 	if err != nil {

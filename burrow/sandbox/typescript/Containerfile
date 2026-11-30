@@ -1,0 +1,18 @@
+# Base pinned to the multi-arch OCI image INDEX (lists linux/arm64 v8, amd64) of denoland/deno:debian-2.9.8
+# (Deno 2.9.8 with TypeScript 6.0.3 and V8 15.0, newest stable at pin time, 2026-11-30). This is the vendor's official
+# image. Deno type-checks TypeScript itself (no npm, no tsc to install) and also runs plain JavaScript. The debian
+# variant is used because the sandbox runs `sh -c` and the plug-in script needs grep and sed.
+# Provenance: GET https://registry-1.docker.io/v2/denoland/deno/manifests/debian-2.9.8 with
+# Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
+# (Docker-Content-Digest header); the body of the pinned digest hashes to the digest itself and lists linux/arm64.
+FROM docker.io/denoland/deno:debian-2.9.8@sha256:a0d88a7fcbd44f062cba2748e19df67d30290ad12aa203c7c1e0b12462c483f0
+# Hardening: no setuid/setgid files (nothing is installed at run time; no network). The smoke check runs the stages of
+# the plug-in spec (lint, strict type check, run with code generation from strings disabled) on a tiny program offline.
+RUN mkdir -p /work \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && command -v grep >/dev/null && command -v sed >/dev/null \
+ && printf 'export function run(x: string): number {\n  return x.length;\n}\nconsole.log(run("abc"));\n' > /tmp/smoke.ts \
+ && DENO_DIR=/tmp/smoke-deno-dir deno lint /tmp/smoke.ts \
+ && DENO_DIR=/tmp/smoke-deno-dir deno check --no-remote --no-npm /tmp/smoke.ts \
+ && DENO_DIR=/tmp/smoke-deno-dir deno run --no-prompt --no-remote --no-npm --v8-flags=--disallow-code-generation-from-strings /tmp/smoke.ts \
+ && rm -rf /tmp/smoke-deno-dir /tmp/smoke.ts

@@ -1,0 +1,101 @@
+type Parsed = { core: string[]; pre: string[] };
+
+function isNumeric(s: string): boolean {
+  return /^[0-9]+$/.test(s);
+}
+
+function validIdent(s: string): boolean {
+  return /^[0-9A-Za-z-]+$/.test(s);
+}
+
+function parse(s: string): Parsed | null {
+  if (s.startsWith("v")) {
+    s = s.slice(1);
+  }
+  const plus = s.indexOf("+");
+  if (plus >= 0) {
+    for (const id of s.slice(plus + 1).split(".")) {
+      if (!validIdent(id)) {
+        return null;
+      }
+    }
+    s = s.slice(0, plus);
+  }
+  const pre: string[] = [];
+  const dash = s.indexOf("-");
+  if (dash >= 0) {
+    for (const id of s.slice(dash + 1).split(".")) {
+      if (!validIdent(id) || (isNumeric(id) && id.length > 1 && id[0] === "0")) {
+        return null;
+      }
+      pre.push(id);
+    }
+    s = s.slice(0, dash);
+  }
+  const core = s.split(".");
+  if (core.length !== 3) {
+    return null;
+  }
+  for (const part of core) {
+    if (!isNumeric(part) || (part.length > 1 && part[0] === "0")) {
+      return null;
+    }
+  }
+  return { core, pre };
+}
+
+// Wrong on purpose: converts to a float, so numbers beyond 2^53 lose their low digits and compare equal.
+function cmpNum(a: string, b: string): number {
+  return Math.sign(Number(a) - Number(b));
+}
+
+function cmpIdent(a: string, b: string): number {
+  const an = isNumeric(a);
+  const bn = isNumeric(b);
+  if (an && bn) {
+    return cmpNum(a, b);
+  }
+  if (an) {
+    return -1;
+  }
+  if (bn) {
+    return 1;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+export function run(a: string, b: string): number {
+  const pa = parse(a);
+  if (pa === null) {
+    throw Fail(FAIL_INVALID_INPUT);
+  }
+  const pb = parse(b);
+  if (pb === null) {
+    throw Fail(FAIL_INVALID_INPUT);
+  }
+  for (let k = 0; k < 3; k++) {
+    const c = cmpNum(pa.core[k], pb.core[k]);
+    if (c !== 0) {
+      return c;
+    }
+  }
+  if (pa.pre.length === 0 && pb.pre.length === 0) {
+    return 0;
+  }
+  if (pa.pre.length === 0) {
+    return 1;
+  }
+  if (pb.pre.length === 0) {
+    return -1;
+  }
+  for (let k = 0; k < pa.pre.length && k < pb.pre.length; k++) {
+    const c = cmpIdent(pa.pre[k], pb.pre[k]);
+    if (c !== 0) {
+      return c;
+    }
+  }
+  if (pa.pre.length !== pb.pre.length) {
+    return pa.pre.length < pb.pre.length ? -1 : 1;
+  }
+  return 0;
+}

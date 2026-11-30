@@ -1,0 +1,16 @@
+// A word is a run of characters that are not Unicode White_Space (the set Go's unicode.IsSpace uses).
+const SPACE = /\p{White_Space}/u;
+
+export function run(text: string): number {
+  let n = 0;
+  let inWord = false;
+  for (const ch of text) {
+    if (SPACE.test(ch)) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      n++;
+    }
+  }
+  return n;
+}

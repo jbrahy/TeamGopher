@@ -12,6 +12,7 @@ import (
 	"github.com/TeamGopher/burrow/plugin/phpcode"
 	"github.com/TeamGopher/burrow/plugin/pycode"
 	"github.com/TeamGopher/burrow/plugin/rustcode"
+	"github.com/TeamGopher/burrow/plugin/tscode"
 )
 
 // Default is the language used when a request names none.
@@ -22,11 +23,12 @@ var ErrUnknownLanguage = errors.New("unknown language")
 
 // registry must never hold "vectors": it is a URL suffix.
 var registry = map[string]plugin.Language{
-	"go":     gocode.Lang{},
-	"perl":   perlcode.Lang{},
-	"php":    phpcode.Lang{},
-	"python": pycode.Lang{},
-	"rust":   rustcode.Lang{},
+	"go":         gocode.Lang{},
+	"perl":       perlcode.Lang{},
+	"php":        phpcode.Lang{},
+	"python":     pycode.Lang{},
+	"rust":       rustcode.Lang{},
+	"typescript": tscode.Lang{},
 }
 
 // Get returns the language registered under name.
