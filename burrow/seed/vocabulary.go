@@ -8,9 +8,9 @@ var Verbs = []string{"Allocate", "Chunk", "Compare", "Compute", "Convert", "Coun
 
 // Domains is the controlled list of first object segments.
 var Domains = []string{"Backoff", "Base64", "Base64URL", "Bytes", "CRC32", "CSV", "Date", "Duration", "Email", "FNV", "HMAC",
-	"HTML", "Hex", "ISBN", "JSON", "KeyValue", "List", "Luhn", "MD5", "Markdown", "Money", "Number", "Page",
-	"Query", "RateLimit", "SHA1", "SHA256", "SHA512", "Semver", "Set", "ShortCode", "String", "Text",
-	"ULID", "URL", "UUID"}
+	"HTML", "Hex", "ISBN", "JSON", "KeyValue", "List", "Luhn", "MD5", "Map", "Markdown", "Money", "Number",
+	"Page", "Query", "RateLimit", "Regex", "SHA1", "SHA224", "SHA256", "SHA384", "SHA512", "Semver", "Set",
+	"ShortCode", "String", "Text", "ULID", "URL", "UTF16", "UUID"}
 
 // Events are the ledger events.
 var Events = []string{"authored", "implemented", "local_pass", "local_fail", "adjudicated", "mutant_killed",

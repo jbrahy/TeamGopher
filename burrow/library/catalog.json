@@ -2650,6 +2650,1276 @@
    "tier": "opus",
    "calibration": false,
    "dropped": ""
+  },
+  {
+   "path": "string/substring/validate",
+   "verb": "Validate",
+   "object": "String.Substring",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "part",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `part` occurs in `text`, compared byte-exact; an empty `part` gives true, also for empty `text`.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/prefix/validate",
+   "verb": "Validate",
+   "object": "String.Prefix",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "prefix",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` starts with `prefix`, compared byte-exact; an empty prefix gives true.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/suffix/validate",
+   "verb": "Validate",
+   "object": "String.Suffix",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "suffix",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` ends with `suffix`, compared byte-exact; an empty suffix gives true.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/lastsubstring/find",
+   "verb": "Find",
+   "object": "String.LastSubstring",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "part",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Zero-based index, counted in Unicode code points, of the start of the last occurrence of `part` in `text` (occurrences may overlap); -1 when absent; an empty `part` gives the number of code points in `text`.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/cutset/trim",
+   "verb": "Trim",
+   "object": "String.Cutset",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "cutset",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Removes from both ends of `text` every leading and trailing code point that appears anywhere in `cutset` (a set of code points, not a substring), as Go `strings.Trim` does; an empty cutset changes nothing.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/around/split",
+   "verb": "Split",
+   "object": "String.Around",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "separator",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "record{after:string,before:string,found:bool}"
+   ],
+   "failures": [],
+   "spec": "Cuts `text` around the first occurrence of `separator`, as Go `strings.Cut`: `found` true with `before` and `after` the parts on each side; when absent `found` is false, `before` is the whole text and `after` is empty; an empty separator gives found true, empty `before` and the whole text as `after`.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/folded/compare",
+   "verb": "Compare",
+   "object": "String.Folded",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `a` and `b` are equal under Unicode simple case folding, as Go `strings.EqualFold`: no full folding (`ß` does not equal `ss`) and no normalization; the Kelvin sign equals `k`, the two lowercase sigmas are equal.",
+   "batch": 17,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/ordering/compare",
+   "verb": "Compare",
+   "object": "String.Ordering",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "-1 when `a` sorts before `b` by the bytes of their UTF-8 encoding, 0 when identical, 1 when after.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/leading/trim",
+   "verb": "Trim",
+   "object": "String.Leading",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Removes leading Unicode white space (`unicode.IsSpace`) only; trailing white space is kept.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/trailing/trim",
+   "verb": "Trim",
+   "object": "String.Trailing",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Removes trailing Unicode white space (`unicode.IsSpace`) only; leading white space is kept.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/lines/split",
+   "verb": "Split",
+   "object": "String.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Lines are ended by `\\n`; one `\\r` directly before that `\\n` is removed; a final line without `\\n` is kept as written (including a trailing `\\r`); a final `\\n` adds no extra empty line; empty text gives an empty list; a lone `\\r` does not split.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/commonprefix/compute",
+   "verb": "Compute",
+   "object": "String.CommonPrefix",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The longest prefix of whole Unicode code points shared by every item; an empty list gives empty; one item gives that item.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/anyrune/find",
+   "verb": "Find",
+   "object": "String.AnyRune",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "chars",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Zero-based index, counted in Unicode code points, of the first code point of `text` that appears in `chars`; -1 when none does or either input is empty.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "regex/literal/escape",
+   "verb": "Escape",
+   "object": "Regex.Literal",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Puts a backslash before each of these ASCII characters and no other: backslash . + * ? ( ) | [ ] { } ^ $ (the result of Go `regexp.QuoteMeta`); everything else is unchanged.",
+   "batch": 18,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/quoted/format",
+   "verb": "Format",
+   "object": "String.Quoted",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The double-quoted Go string literal produced by `strconv.Quote`: `\"` and backslash are escaped; bell, backspace, form feed, line feed, carriage return, tab and vertical tab become \\a, \\b, \\f, \\n, \\r, \\t, \\v; other code points below U+0020 and U+007F become \\x with two lowercase hex digits; other non-printable code points (`strconv.IsPrint` false) become \\u with four or \\U with eight lowercase hex digits; printable code points, including non-ASCII, are unchanged.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/quoted/parse",
+   "verb": "Parse",
+   "object": "String.Quoted",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The value of one double-quoted Go string literal, as `strconv.Unquote`; the text must start and end with `\"` (backquoted and single-quoted forms are invalid_input); surrounding spaces, raw newlines, unknown escapes, or a decoded value that is not valid UTF-8 are invalid_input.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/float/parse",
+   "verb": "Parse",
+   "object": "Number.Float",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "float64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decimal number: optional single sign, then digits with an optional `.` and optional further digits, or `.` followed by digits, then an optional exponent (`e` or `E`, optional sign, digits); nothing else (no spaces, underscores, hex, inf or nan). Gives the nearest float64; a result of magnitude above 9007199254740991 is invalid_input; a result of zero is positive zero.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/fixed/format",
+   "verb": "Format",
+   "object": "Number.Fixed",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    },
+    {
+     "name": "decimals",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`value` with exactly `decimals` digits after the point (no point when 0), rounded from its exact binary value with exact ties to even, as `strconv.FormatFloat` with format f; a negative non-zero value that rounds to zero keeps its `-`; a zero input of either sign is formatted without `-`; decimals outside 0 to 20, or a magnitude above 9007199254740991, is invalid_input.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "utf16/units/format",
+   "verb": "Format",
+   "object": "UTF16.Units",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "The UTF-16 code units of `text` in order; code points above U+FFFF give a surrogate pair; no byte order mark is added; empty gives empty.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "utf16/units/parse",
+   "verb": "Parse",
+   "object": "UTF16.Units",
+   "inputs": [
+    {
+     "name": "units",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The text encoded by the UTF-16 code units; a unit outside 0 to 65535, or a surrogate that is not part of a high then low pair, is invalid_input; a byte order mark is kept as a code point; empty gives empty.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/varint/format",
+   "verb": "Format",
+   "object": "Bytes.Varint",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Unsigned LEB128 varint of `value`, as Go `binary.AppendUvarint`; 0 is one zero byte; a value below 0 or above 9007199254740991 is invalid_input.",
+   "batch": 19,
+   "tier": "opus",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/utf8/validate",
+   "verb": "Validate",
+   "object": "Bytes.UTF8",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `data` is valid UTF-8 (overlong forms, surrogates and values above U+10FFFF are invalid); empty gives true.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/runes/count",
+   "verb": "Count",
+   "object": "Bytes.Runes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of Unicode code points in the UTF-8 `data`; data that is not valid UTF-8 is invalid_input; empty gives 0.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/ordering/compare",
+   "verb": "Compare",
+   "object": "Bytes.Ordering",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "bytes"
+    },
+    {
+     "name": "b",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "-1 when `a` sorts before `b` comparing unsigned bytes (a proper prefix sorts first), 0 when identical, 1 when after.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/subslice/find",
+   "verb": "Find",
+   "object": "Bytes.Subslice",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    },
+    {
+     "name": "part",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Zero-based byte index of the first occurrence of `part` in `data`; -1 when absent; an empty `part` gives 0.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/xor/compute",
+   "verb": "Compute",
+   "object": "Bytes.XOR",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "bytes"
+    },
+    {
+     "name": "b",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Byte-by-byte exclusive or of `a` and `b`; different lengths are invalid_input; two empty inputs give empty.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/int64/format",
+   "verb": "Format",
+   "object": "Bytes.Int64",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The 8-byte big-endian two's complement form of `value`; a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/int64/parse",
+   "verb": "Parse",
+   "object": "Bytes.Int64",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The signed integer in exactly 8 big-endian two's complement bytes; any other length, or a magnitude above 9007199254740991, is invalid_input.",
+   "batch": 20,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "sha224/text/hash",
+   "verb": "Hash",
+   "object": "SHA224.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "SHA-224 of the UTF-8 bytes of `text` as 56 lowercase hex characters.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "sha384/text/hash",
+   "verb": "Hash",
+   "object": "SHA384.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "SHA-384 of the UTF-8 bytes of `text` as 96 lowercase hex characters.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "crc32/castagnoli/hash",
+   "verb": "Hash",
+   "object": "CRC32.Castagnoli",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "CRC-32 with the Castagnoli polynomial (CRC-32C) of `data`, as an unsigned value from 0 to 4294967295; empty gives 0.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "fnv/wide/hash",
+   "verb": "Hash",
+   "object": "FNV.Wide",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "64-bit FNV-1a hash of the UTF-8 bytes of `text` as 16 lowercase hex characters with leading zeros kept; empty gives cbf29ce484222325.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "hmac/sha1/sign",
+   "verb": "Sign",
+   "object": "HMAC.SHA1",
+   "inputs": [
+    {
+     "name": "key",
+     "type": "bytes"
+    },
+    {
+     "name": "message",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The 20-byte HMAC-SHA1 of `message` under `key`; an empty key is invalid_input; an empty message is allowed.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigsum/compute",
+   "verb": "Compute",
+   "object": "Number.BigSum",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact decimal sum of two integers of any size: each input is an optional `-` then 1 to 1000 ASCII digits (leading zeros allowed, no `+`, spaces or separators), else invalid_input; the result has no leading zeros and zero is `0`, never `-0`.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigproduct/compute",
+   "verb": "Compute",
+   "object": "Number.BigProduct",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact decimal product of two integers of any size: each input is an optional `-` then 1 to 1000 ASCII digits (leading zeros allowed, no `+`, spaces or separators), else invalid_input; the result has no leading zeros and zero is `0`, never `-0`.",
+   "batch": 21,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/power/compute",
+   "verb": "Compute",
+   "object": "Number.Power",
+   "inputs": [
+    {
+     "name": "base",
+     "type": "int64"
+    },
+    {
+     "name": "exponent",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`base` raised to `exponent`, exact; anything to the power 0 is 1, including 0; an exponent below 0, either input of magnitude above 9007199254740991, or a result of magnitude above 9007199254740991 is invalid_input; large exponents with base -1, 0 or 1 must return quickly.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/factorial/compute",
+   "verb": "Compute",
+   "object": "Number.Factorial",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Factorial of `value`; 0 gives 1; a value below 0 or above 18 is invalid_input.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/quotient/compute",
+   "verb": "Compute",
+   "object": "Number.Quotient",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "divisor",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Floor division: the quotient rounded toward negative infinity; divisor 0, or either magnitude above 9007199254740991, is invalid_input.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/signum/compute",
+   "verb": "Compute",
+   "object": "Number.Signum",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "-1 for a negative value, 0 for zero, 1 for a positive value; every int64 is accepted.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/down/round",
+   "verb": "Round",
+   "object": "Number.Down",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Largest integer not above `value` (floor); an input of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/up/round",
+   "verb": "Round",
+   "object": "Number.Up",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Smallest integer not below `value` (ceiling); an input of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/leapyear/validate",
+   "verb": "Validate",
+   "object": "Date.LeapYear",
+   "inputs": [
+    {
+     "name": "year",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `year` is a leap year in the proleptic Gregorian calendar: divisible by 4, except centuries not divisible by 400; the same rule applies to zero and negative years.",
+   "batch": 22,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/find",
+   "verb": "Find",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Zero-based index of the first item equal to `value`; -1 when absent or the list is empty.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/sortedposition/find",
+   "verb": "Find",
+   "object": "List.SortedPosition",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "For items in non-decreasing order, the index of the first item that is at least `value`, or the item count when none is; an input list that is not in non-decreasing order is invalid_input.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/sorted/validate",
+   "verb": "Validate",
+   "object": "List.Sorted",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when every item is at least the one before it; empty and single-item lists give true.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/mean/compute",
+   "verb": "Compute",
+   "object": "List.Mean",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "float64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Arithmetic mean: the exact sum divided by the count, rounded once to the nearest float64 (no intermediate overflow or rounding); an empty list, or any item of magnitude above 9007199254740991, is invalid_input.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/cumulative/compute",
+   "verb": "Compute",
+   "object": "List.Cumulative",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Running totals: item i of the result is the sum of the first i+1 items; if any running total has magnitude above 9007199254740991 the input is invalid_input; empty gives empty.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/nested/convert",
+   "verb": "Convert",
+   "object": "List.Nested",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<list<int64>>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "Concatenates the inner lists in order into one list; empty inner lists add nothing; an empty outer list gives empty.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/int64/chunk",
+   "verb": "Chunk",
+   "object": "List.Int64",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "size",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<list<int64>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Consecutive pieces of `size` items, the last one possibly shorter; an empty list gives an empty list; a size below 1 is invalid_input.",
+   "batch": 23,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/int64/intersect",
+   "verb": "Intersect",
+   "object": "Set.Int64",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "Values present in both lists, each once, in the order of their first occurrence in `a`.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/int64/union",
+   "verb": "Union",
+   "object": "Set.Int64",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "Values present in either list, each once, ordered by first occurrence in `a` followed by `b`.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/int64/difference",
+   "verb": "Difference",
+   "object": "Set.Int64",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "Values of `a` that are not in `b`, each once, in the order of their first occurrence in `a`.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "map/keys/sort",
+   "verb": "Sort",
+   "object": "Map.Keys",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,int64>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "The keys of the map in ascending byte order of their UTF-8 encoding; the map values do not affect the order; an empty map gives an empty list.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "map/strings/union",
+   "verb": "Union",
+   "object": "Map.Strings",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "map<string,string>"
+    },
+    {
+     "name": "b",
+     "type": "map<string,string>"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "failures": [],
+   "spec": "Every key of either map; when a key is in both, the value from `b` is used, also when that value is empty.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "map/inverted/convert",
+   "verb": "Convert",
+   "object": "Map.Inverted",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,string>"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Swaps keys and values; two keys holding the same value are invalid_input; an empty map gives an empty map.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/monthlength/compute",
+   "verb": "Compute",
+   "object": "Date.MonthLength",
+   "inputs": [
+    {
+     "name": "year",
+     "type": "int64"
+    },
+    {
+     "name": "month",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of days in `month` (1 to 12) of `year` in the proleptic Gregorian calendar; any int64 year is accepted; a month outside 1 to 12 is invalid_input.",
+   "batch": 24,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
   }
  ]
 }

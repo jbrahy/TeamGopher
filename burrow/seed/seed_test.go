@@ -109,7 +109,7 @@ func TestCheckCatalogVocabulary(t *testing.T) {
 	mustFail(t, with(func(f *Function) { f.Inputs[0].Name = "camelCase" }), "snake_case")
 	mustFail(t, with(func(f *Function) { f.Failures = []string{"timeout"} }), "failure")
 	mustFail(t, with(func(f *Function) { f.Path = "string/other/convert" }), "path")
-	mustFail(t, with(func(f *Function) { f.Batch = 17 }), "batch")
+	mustFail(t, with(func(f *Function) { f.Batch = 25 }), "batch")
 	mustFail(t, with(func(f *Function) { f.Batch = 0 }), "batch")
 	mustFail(t, with(func(f *Function) { f.Tier = "haiku" }), "tier")
 	mustFail(t, with(func(f *Function) { f.Spec = "" }), "spec")
@@ -565,8 +565,8 @@ func TestRealCatalog(t *testing.T) {
 	for _, e := range CheckCatalog(cat) {
 		t.Error(e)
 	}
-	if len(cat.Functions) != 114 {
-		t.Fatalf("%d rows, want 114", len(cat.Functions))
+	if len(cat.Functions) != 170 {
+		t.Fatalf("%d rows, want 170", len(cat.Functions))
 	}
 	sizes := map[int]int{}
 	var cal []string
@@ -586,7 +586,7 @@ func TestRealCatalog(t *testing.T) {
 			t.Errorf("%s: predicate with failures", f.Path)
 		}
 	}
-	want := []int{7, 8, 7, 8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7}
+	want := []int{7, 8, 7, 8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7}
 	for i, n := range want {
 		if sizes[i+1] != n {
 			t.Errorf("batch %d has %d rows, want %d", i+1, sizes[i+1], n)
