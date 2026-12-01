@@ -1,0 +1,15 @@
+package main
+
+func Run(in In) (Out, error) {
+	skip := make(map[int64]bool, len(in.B))
+	for _, v := range in.B {
+		skip[v] = true
+	}
+	result := []int64{}
+	for _, v := range in.A {
+		if !skip[v] {
+			result = append(result, v)
+		}
+	}
+	return Out{R0: result}, nil
+}

@@ -1,0 +1,218 @@
+[
+ {
+  "name": "empty data",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "check string digits",
+  "category": "happy",
+  "input": [
+   "MTIzNDU2Nzg5"
+  ],
+  "expect": {
+   "output": [
+    3808858755
+   ]
+  }
+ },
+ {
+  "name": "single a",
+  "category": "happy",
+  "input": [
+   "YQ=="
+  ],
+  "expect": {
+   "output": [
+    3251651376
+   ]
+  }
+ },
+ {
+  "name": "abc",
+  "category": "happy",
+  "input": [
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    910901175
+   ]
+  }
+ },
+ {
+  "name": "pangram",
+  "category": "happy",
+  "input": [
+   "VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZw=="
+  ],
+  "expect": {
+   "output": [
+    576848900
+   ]
+  }
+ },
+ {
+  "name": "single zero byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    1383945041
+   ]
+  }
+ },
+ {
+  "name": "two zero bytes",
+  "category": "edge",
+  "input": [
+   "AAA="
+  ],
+  "expect": {
+   "output": [
+    4049696722
+   ]
+  }
+ },
+ {
+  "name": "four zero bytes",
+  "category": "edge",
+  "input": [
+   "AAAAAA=="
+  ],
+  "expect": {
+   "output": [
+    1214729159
+   ]
+  }
+ },
+ {
+  "name": "single ff byte",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    4278190080
+   ]
+  }
+ },
+ {
+  "name": "four ff bytes",
+  "category": "edge",
+  "input": [
+   "/////w=="
+  ],
+  "expect": {
+   "output": [
+    4294967295
+   ]
+  }
+ },
+ {
+  "name": "thirty two zero bytes",
+  "category": "happy",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  ],
+  "expect": {
+   "output": [
+    2324772522
+   ]
+  }
+ },
+ {
+  "name": "thirty two ff bytes",
+  "category": "happy",
+  "input": [
+   "//////////////////////////////////////////8="
+  ],
+  "expect": {
+   "output": [
+    1655221059
+   ]
+  }
+ },
+ {
+  "name": "ascending bytes",
+  "category": "happy",
+  "input": [
+   "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+  ],
+  "expect": {
+   "output": [
+    1188919630
+   ]
+  }
+ },
+ {
+  "name": "descending bytes",
+  "category": "happy",
+  "input": [
+   "Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="
+  ],
+  "expect": {
+   "output": [
+    289397596
+   ]
+  }
+ },
+ {
+  "name": "all byte values",
+  "category": "edge",
+  "input": [
+   "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="
+  ],
+  "expect": {
+   "output": [
+    2621708363
+   ]
+  }
+ },
+ {
+  "name": "non ascii utf-8 bytes",
+  "category": "happy",
+  "input": [
+   "aMOpbGxvIOaXpeacrA=="
+  ],
+  "expect": {
+   "output": [
+    901850632
+   ]
+  }
+ },
+ {
+  "name": "trailing newline counted",
+  "category": "edge",
+  "input": [
+   "YWJjCg=="
+  ],
+  "expect": {
+   "output": [
+    1601578612
+   ]
+  }
+ },
+ {
+  "name": "thousand bytes",
+  "category": "happy",
+  "input": [
+   "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OQ=="
+  ],
+  "expect": {
+   "output": [
+    2597838252
+   ]
+  }
+ }
+]

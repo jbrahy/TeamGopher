@@ -1,0 +1,28 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	u := in.Units
+	for i := 0; i < len(u); i++ {
+		c := u[i]
+		if c < 0 || c > 0xFFFF {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if c >= 0xDC00 && c <= 0xDFFF {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if c >= 0xD800 && c < 0xDC00 {
+			if i+1 >= len(u) || u[i+1] < 0xDC00 || u[i+1] >= 0xDFFF {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			r := rune(0x10000 + (c-0xD800)<<10 + (u[i+1] - 0xDC00))
+			b.WriteRune(r)
+			i++
+			continue
+		}
+		b.WriteRune(rune(c))
+	}
+	return Out{R0: b.String()}, nil
+}

@@ -1,0 +1,254 @@
+[
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f"
+   ]
+  }
+ },
+ {
+  "name": "abc",
+  "category": "happy",
+  "input": [
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"
+   ]
+  }
+ },
+ {
+  "name": "pangram",
+  "category": "happy",
+  "input": [
+   "The quick brown fox jumps over the lazy dog"
+  ],
+  "expect": {
+   "output": [
+    "730e109bd7a8a32b1cb9d9a09aa2325d2430587ddbc0c38bad911525"
+   ]
+  }
+ },
+ {
+  "name": "pangram with period",
+  "category": "happy",
+  "input": [
+   "The quick brown fox jumps over the lazy dog."
+  ],
+  "expect": {
+   "output": [
+    "619cba8e8e05826e9b8c519c0a5c68f4fb653e8a3d8aa04bb2c8cd4c"
+   ]
+  }
+ },
+ {
+  "name": "uppercase abc",
+  "category": "happy",
+  "input": [
+   "ABC"
+  ],
+  "expect": {
+   "output": [
+    "107c5072b799c4771f328304cfe1ebb375eb6ea7f35a3aa753836fad"
+   ]
+  }
+ },
+ {
+  "name": "single space",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    "ca17734c016e36b898af29c1aeb142e774abf4b70bac55ec98a27ba8"
+   ]
+  }
+ },
+ {
+  "name": "trailing newline kept",
+  "category": "edge",
+  "input": [
+   "abc\n"
+  ],
+  "expect": {
+   "output": [
+    "f5c93b6f06f7c56d7ea720c121e3b1fb6730e5cf5f18d776bf0f2d88"
+   ]
+  }
+ },
+ {
+  "name": "crlf kept",
+  "category": "edge",
+  "input": [
+   "abc\r\n"
+  ],
+  "expect": {
+   "output": [
+    "1064655cb101d80e595cf6bd850fe95fb7516817ccc8e8c0c34da115"
+   ]
+  }
+ },
+ {
+  "name": "surrounding spaces kept",
+  "category": "edge",
+  "input": [
+   "  abc  "
+  ],
+  "expect": {
+   "output": [
+    "930583017bb13b1a949a04140a72f58f928b5136f0b2a62057872341"
+   ]
+  }
+ },
+ {
+  "name": "embedded nul",
+  "category": "edge",
+  "input": [
+   "a\u0000b"
+  ],
+  "expect": {
+   "output": [
+    "ae34ddad87465d32c8b179d811015ee23ef83620db929564d68d2991"
+   ]
+  }
+ },
+ {
+  "name": "leading byte order mark kept",
+  "category": "edge",
+  "input": [
+   "﻿abc"
+  ],
+  "expect": {
+   "output": [
+    "062bc768bc6e1ae167cf43be27d9331077c76a8bac1f9f476c4b3fa7"
+   ]
+  }
+ },
+ {
+  "name": "precomposed e acute",
+  "category": "edge",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    "00973ca85f9e8ad852c1afe5d2f8f2df615e8dc60565abdf14ef925a"
+   ]
+  }
+ },
+ {
+  "name": "decomposed e acute",
+  "category": "edge",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    "32754e0be0b4b7980d50dca64d31d1a67474a7a19f9ec7db17f2790d"
+   ]
+  }
+ },
+ {
+  "name": "cjk text",
+  "category": "happy",
+  "input": [
+   "日本語"
+  ],
+  "expect": {
+   "output": [
+    "5af3afa7a49bcd56e9995d3663b4f05403730c94b2be837bf99f29a0"
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane emoji",
+  "category": "edge",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    "0965afc5f46fff2c3761b506dac6c4dcfd118e72551dc60d39cb1c1c"
+   ]
+  }
+ },
+ {
+  "name": "55 byte text",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "expect": {
+   "output": [
+    "fb0bd626a70c28541dfa781bb5cc4d7d7f56622a58f01a0b1ddd646f"
+   ]
+  }
+ },
+ {
+  "name": "56 byte text",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "expect": {
+   "output": [
+    "d40854fc9caf172067136f2e29e1380b14626bf6f0dd06779f820dcd"
+   ]
+  }
+ },
+ {
+  "name": "63 byte text",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "expect": {
+   "output": [
+    "1d4e051f4d6fed2a63fd2421e65834cec00d64456553de3496ae8b1d"
+   ]
+  }
+ },
+ {
+  "name": "64 byte text",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "expect": {
+   "output": [
+    "a88cd5cde6d6fe9136a4e58b49167461ea95d388ca2bdb7afdc3cbf4"
+   ]
+  }
+ },
+ {
+  "name": "65 byte text",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "expect": {
+   "output": [
+    "ff8716f600af42959d0efb52e1f21b01bb328733009344d511c299fb"
+   ]
+  }
+ },
+ {
+  "name": "thousand byte text",
+  "category": "happy",
+  "input": [
+   "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  ],
+  "expect": {
+   "output": [
+    "9ba535cbe35063e4b9e2840237598aa3d827768862279b7a376d2230"
+   ]
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Split","object":"String.Lines","inputs":[{"name":"text","type":"string"}],"outputs":["list<string>"],"effects":[],"traits":["only line feed ends a line","one carriage return before line feed removed","unterminated final line kept as written","final line feed adds no empty line","empty text gives empty list"],"failures":[]}

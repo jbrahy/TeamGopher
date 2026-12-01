@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Substring","inputs":[{"name":"text","type":"string"},{"name":"part","type":"string"}],"outputs":["bool"],"effects":[],"traits":["comparison is byte exact and case sensitive","no unicode normalization","part may occur anywhere in text","empty part gives true even for empty text"],"failures":[]}

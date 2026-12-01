@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Date.LeapYear","inputs":[{"name":"year","type":"int64"}],"outputs":["bool"],"effects":[],"traits":["years divisible by four are leap","centuries are leap only if divisible by 400","proleptic gregorian rule applies to all years","zero and negative years follow same rule"],"failures":[]}

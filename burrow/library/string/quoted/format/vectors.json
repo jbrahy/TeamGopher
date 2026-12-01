@@ -1,0 +1,290 @@
+[
+ {
+  "name": "plain ascii word",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    "\"hello\""
+   ]
+  }
+ },
+ {
+  "name": "sentence with spaces and punctuation",
+  "category": "happy",
+  "input": [
+   "Hi, there! (ok?)"
+  ],
+  "expect": {
+   "output": [
+    "\"Hi, there! (ok?)\""
+   ]
+  }
+ },
+ {
+  "name": "empty text gives two quotes",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    "\"\""
+   ]
+  }
+ },
+ {
+  "name": "double quote is escaped",
+  "category": "edge",
+  "input": [
+   "say \"hi\""
+  ],
+  "expect": {
+   "output": [
+    "\"say \\\"hi\\\"\""
+   ]
+  }
+ },
+ {
+  "name": "backslash is escaped",
+  "category": "edge",
+  "input": [
+   "a\\b"
+  ],
+  "expect": {
+   "output": [
+    "\"a\\\\b\""
+   ]
+  }
+ },
+ {
+  "name": "single quote is unchanged",
+  "category": "edge",
+  "input": [
+   "it's"
+  ],
+  "expect": {
+   "output": [
+    "\"it's\""
+   ]
+  }
+ },
+ {
+  "name": "bell backspace and form feed",
+  "category": "edge",
+  "input": [
+   "\u0007\b\f"
+  ],
+  "expect": {
+   "output": [
+    "\"\\a\\b\\f\""
+   ]
+  }
+ },
+ {
+  "name": "line feed carriage return and tab",
+  "category": "edge",
+  "input": [
+   "a\nb\rc\td"
+  ],
+  "expect": {
+   "output": [
+    "\"a\\nb\\rc\\td\""
+   ]
+  }
+ },
+ {
+  "name": "vertical tab",
+  "category": "edge",
+  "input": [
+   "\u000b"
+  ],
+  "expect": {
+   "output": [
+    "\"\\v\""
+   ]
+  }
+ },
+ {
+  "name": "nul byte becomes hex escape",
+  "category": "edge",
+  "input": [
+   "\u0000"
+  ],
+  "expect": {
+   "output": [
+    "\"\\x00\""
+   ]
+  }
+ },
+ {
+  "name": "unit separator 0x1f becomes hex escape",
+  "category": "edge",
+  "input": [
+   "\u001f"
+  ],
+  "expect": {
+   "output": [
+    "\"\\x1f\""
+   ]
+  }
+ },
+ {
+  "name": "space 0x20 is unchanged",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    "\" \""
+   ]
+  }
+ },
+ {
+  "name": "tilde 0x7e is unchanged",
+  "category": "edge",
+  "input": [
+   "~"
+  ],
+  "expect": {
+   "output": [
+    "\"~\""
+   ]
+  }
+ },
+ {
+  "name": "delete 0x7f becomes hex escape",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    "\"\\x7f\""
+   ]
+  }
+ },
+ {
+  "name": "c1 control u+0080 becomes u escape",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    "\"\\u0080\""
+   ]
+  }
+ },
+ {
+  "name": "non-breaking space becomes u escape",
+  "category": "edge",
+  "input": [
+   "a b"
+  ],
+  "expect": {
+   "output": [
+    "\"a\\u00a0b\""
+   ]
+  }
+ },
+ {
+  "name": "zero width space becomes u escape",
+  "category": "edge",
+  "input": [
+   "​"
+  ],
+  "expect": {
+   "output": [
+    "\"\\u200b\""
+   ]
+  }
+ },
+ {
+  "name": "line separator u+2028 becomes u escape",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    "\"\\u2028\""
+   ]
+  }
+ },
+ {
+  "name": "private use u+e000 becomes u escape",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    "\"\\ue000\""
+   ]
+  }
+ },
+ {
+  "name": "noncharacter u+10ffff becomes long u escape",
+  "category": "edge",
+  "input": [
+   "􏿿"
+  ],
+  "expect": {
+   "output": [
+    "\"\\U0010ffff\""
+   ]
+  }
+ },
+ {
+  "name": "accented latin is unchanged",
+  "category": "happy",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    "\"café\""
+   ]
+  }
+ },
+ {
+  "name": "cjk text is unchanged",
+  "category": "happy",
+  "input": [
+   "世界"
+  ],
+  "expect": {
+   "output": [
+    "\"世界\""
+   ]
+  }
+ },
+ {
+  "name": "emoji outside bmp is unchanged",
+  "category": "happy",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    "\"😀\""
+   ]
+  }
+ },
+ {
+  "name": "mixed escapes and non-ascii",
+  "category": "happy",
+  "input": [
+   "é\t\"x\"\n​"
+  ],
+  "expect": {
+   "output": [
+    "\"é\\t\\\"x\\\"\\n\\u200b\""
+   ]
+  }
+ }
+]

@@ -1,0 +1,315 @@
+[
+ {
+  "name": "january",
+  "category": "happy",
+  "input": [
+   2025,
+   1
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "april",
+  "category": "happy",
+  "input": [
+   2025,
+   4
+  ],
+  "expect": {
+   "output": [
+    30
+   ]
+  }
+ },
+ {
+  "name": "july",
+  "category": "happy",
+  "input": [
+   2025,
+   7
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "august",
+  "category": "happy",
+  "input": [
+   2025,
+   8
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "december upper month bound",
+  "category": "edge",
+  "input": [
+   2025,
+   12
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "february common year",
+  "category": "happy",
+  "input": [
+   2023,
+   2
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "february leap year",
+  "category": "happy",
+  "input": [
+   2024,
+   2
+  ],
+  "expect": {
+   "output": [
+    29
+   ]
+  }
+ },
+ {
+  "name": "february century not leap",
+  "category": "edge",
+  "input": [
+   1900,
+   2
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "february divisible by 400",
+  "category": "edge",
+  "input": [
+   2000,
+   2
+  ],
+  "expect": {
+   "output": [
+    29
+   ]
+  }
+ },
+ {
+  "name": "february before gregorian adoption",
+  "category": "edge",
+  "input": [
+   1500,
+   2
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "september",
+  "category": "happy",
+  "input": [
+   2024,
+   9
+  ],
+  "expect": {
+   "output": [
+    30
+   ]
+  }
+ },
+ {
+  "name": "november",
+  "category": "happy",
+  "input": [
+   2024,
+   11
+  ],
+  "expect": {
+   "output": [
+    30
+   ]
+  }
+ },
+ {
+  "name": "year zero is leap",
+  "category": "edge",
+  "input": [
+   0,
+   2
+  ],
+  "expect": {
+   "output": [
+    29
+   ]
+  }
+ },
+ {
+  "name": "year minus one",
+  "category": "edge",
+  "input": [
+   -1,
+   2
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "year minus four is leap",
+  "category": "edge",
+  "input": [
+   -4,
+   2
+  ],
+  "expect": {
+   "output": [
+    29
+   ]
+  }
+ },
+ {
+  "name": "year minus one hundred",
+  "category": "edge",
+  "input": [
+   -100,
+   2
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "year minus four hundred",
+  "category": "edge",
+  "input": [
+   -400,
+   2
+  ],
+  "expect": {
+   "output": [
+    29
+   ]
+  }
+ },
+ {
+  "name": "large positive year",
+  "category": "edge",
+  "input": [
+   9007199254740992,
+   2
+  ],
+  "expect": {
+   "output": [
+    29
+   ]
+  }
+ },
+ {
+  "name": "large negative century year",
+  "category": "edge",
+  "input": [
+   -9007199254740900,
+   2
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "month zero",
+  "category": "failure",
+  "input": [
+   2024,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "month thirteen",
+  "category": "failure",
+  "input": [
+   2024,
+   13
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative month",
+  "category": "failure",
+  "input": [
+   2024,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "month fourteen",
+  "category": "failure",
+  "input": [
+   2024,
+   14
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative month that wraps to february",
+  "category": "failure",
+  "input": [
+   2024,
+   -10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "very large month",
+  "category": "failure",
+  "input": [
+   2024,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

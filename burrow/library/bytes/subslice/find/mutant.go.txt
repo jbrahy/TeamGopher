@@ -1,0 +1,10 @@
+package main
+
+import "bytes"
+
+func Run(in In) (Out, error) {
+	if len(in.Data) == 0 {
+		return Out{R0: -1}, nil
+	}
+	return Out{R0: int64(bytes.Index(in.Data, in.Part))}, nil
+}

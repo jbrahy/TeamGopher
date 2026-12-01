@@ -1,0 +1,12 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	before, after, found := strings.Cut(in.Text, in.Separator)
+	var out Out
+	out.R0.Before = before
+	out.R0.After = after
+	out.R0.Found = found
+	return out, nil
+}

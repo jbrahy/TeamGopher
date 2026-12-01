@@ -1,0 +1,194 @@
+[
+ {
+  "name": "ascii word",
+  "category": "happy",
+  "input": [
+   "Hi"
+  ],
+  "expect": {
+   "output": [
+    [
+     72,
+     105
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty text gives empty list",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "nul character",
+  "category": "edge",
+  "input": [
+   "\u0000"
+  ],
+  "expect": {
+   "output": [
+    [
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "latin with accent",
+  "category": "happy",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    [
+     99,
+     97,
+     102,
+     233
+    ]
+   ]
+  }
+ },
+ {
+  "name": "cjk text",
+  "category": "happy",
+  "input": [
+   "世界"
+  ],
+  "expect": {
+   "output": [
+    [
+     19990,
+     30028
+    ]
+   ]
+  }
+ },
+ {
+  "name": "emoji gives surrogate pair",
+  "category": "happy",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    [
+     55357,
+     56832
+    ]
+   ]
+  }
+ },
+ {
+  "name": "mixed bmp and astral",
+  "category": "happy",
+  "input": [
+   "a😀b"
+  ],
+  "expect": {
+   "output": [
+    [
+     97,
+     55357,
+     56832,
+     98
+    ]
+   ]
+  }
+ },
+ {
+  "name": "u+ffff stays one unit",
+  "category": "edge",
+  "input": [
+   "￿"
+  ],
+  "expect": {
+   "output": [
+    [
+     65535
+    ]
+   ]
+  }
+ },
+ {
+  "name": "u+10000 is first surrogate pair",
+  "category": "edge",
+  "input": [
+   "𐀀"
+  ],
+  "expect": {
+   "output": [
+    [
+     55296,
+     56320
+    ]
+   ]
+  }
+ },
+ {
+  "name": "u+10ffff is last surrogate pair",
+  "category": "edge",
+  "input": [
+   "􏿿"
+  ],
+  "expect": {
+   "output": [
+    [
+     56319,
+     57343
+    ]
+   ]
+  }
+ },
+ {
+  "name": "u+d7ff below surrogates is one unit",
+  "category": "edge",
+  "input": [
+   "퟿"
+  ],
+  "expect": {
+   "output": [
+    [
+     55295
+    ]
+   ]
+  }
+ },
+ {
+  "name": "u+e000 above surrogates is one unit",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    [
+     57344
+    ]
+   ]
+  }
+ },
+ {
+  "name": "byte order mark in text is kept once",
+  "category": "edge",
+  "input": [
+   "﻿A"
+  ],
+  "expect": {
+   "output": [
+    [
+     65279,
+     65
+    ]
+   ]
+  }
+ }
+]

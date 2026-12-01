@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Bytes.Runes","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["counts code points not bytes or graphemes","invalid utf-8 is rejected never replaced","overlong surrogate and above u+10ffff are rejected","byte order mark counts as one","empty data gives zero"],"failures":["invalid_input"]}

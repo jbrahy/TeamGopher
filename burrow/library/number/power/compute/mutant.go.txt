@@ -1,0 +1,29 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Exponent < 0 || in.Exponent > limit || in.Base > limit || in.Base < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if in.Exponent == 0 {
+		return Out{R0: 1}, nil
+	}
+	negative := in.Base < 0
+	magnitude := in.Base
+	if magnitude < 0 {
+		magnitude = -magnitude
+	}
+	result := magnitude
+	if magnitude > 1 {
+		for i := int64(1); i < in.Exponent; i++ {
+			if result > limit/magnitude {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			result *= magnitude
+		}
+	}
+	if negative {
+		result = -result
+	}
+	return Out{R0: result}, nil
+}

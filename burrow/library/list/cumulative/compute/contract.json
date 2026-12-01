@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Cumulative","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["item i sums the first i+1 items","any running total beyond limit is invalid","limit is magnitude 9007199254740991 inclusive","empty list gives empty list"],"failures":["invalid_input"]}

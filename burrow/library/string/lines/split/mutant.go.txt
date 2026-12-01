@@ -1,0 +1,17 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	lines := []string{}
+	rest := in.Text
+	for rest != "" {
+		line, after, ended := strings.Cut(rest, "\n")
+		if ended || after == "" {
+			line = strings.TrimSuffix(line, "\r")
+		}
+		lines = append(lines, line)
+		rest = after
+	}
+	return Out{R0: lines}, nil
+}

@@ -1,0 +1,148 @@
+[
+ {
+  "name": "five",
+  "category": "happy",
+  "input": [
+   5
+  ],
+  "expect": {
+   "output": [
+    120
+   ]
+  }
+ },
+ {
+  "name": "ten",
+  "category": "happy",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    3628800
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "one",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two",
+  "category": "edge",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "thirteen exceeds 32 bits",
+  "category": "edge",
+  "input": [
+   13
+  ],
+  "expect": {
+   "output": [
+    6227020800
+   ]
+  }
+ },
+ {
+  "name": "seventeen",
+  "category": "edge",
+  "input": [
+   17
+  ],
+  "expect": {
+   "output": [
+    355687428096000
+   ]
+  }
+ },
+ {
+  "name": "eighteen is the largest accepted",
+  "category": "edge",
+  "input": [
+   18
+  ],
+  "expect": {
+   "output": [
+    6402373705728000
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nineteen",
+  "category": "failure",
+  "input": [
+   19
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "twenty one overflows int64",
+  "category": "failure",
+  "input": [
+   21
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "very large value",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "very negative value",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

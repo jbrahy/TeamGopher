@@ -1,0 +1,1 @@
+{"verb":"Trim","object":"String.Cutset","inputs":[{"name":"text","type":"string"},{"name":"cutset","type":"string"}],"outputs":["string"],"effects":[],"traits":["cutset is a set of code points","trims both ends until a code point differs","interior code points are kept","empty cutset changes nothing","matching is case sensitive without normalization"],"failures":[]}

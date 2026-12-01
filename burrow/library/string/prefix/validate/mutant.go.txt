@@ -1,0 +1,7 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	return Out{R0: strings.Contains(in.Text, in.Prefix)}, nil
+}

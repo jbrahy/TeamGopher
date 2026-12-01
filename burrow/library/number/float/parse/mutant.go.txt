@@ -1,0 +1,23 @@
+package main
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+)
+
+const floatPattern = `^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`
+
+func Run(in In) (Out, error) {
+	if !regexp.MustCompile(floatPattern).MatchString(in.Text) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	f, err := strconv.ParseFloat(in.Text, 64)
+	if err != nil || math.IsNaN(f) || math.Abs(f) >= 9007199254740991 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if f == 0 {
+		f = 0
+	}
+	return Out{R0: f}, nil
+}

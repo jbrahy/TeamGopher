@@ -1,0 +1,18 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Month < 1 || in.Month > 12 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var days int64 = 31
+	switch in.Month {
+	case 4, 6, 9, 11:
+		days = 30
+	case 2:
+		days = 28
+		if in.Year%4 == 0 && in.Year%100 != 0 {
+			days = 29
+		}
+	}
+	return Out{R0: days}, nil
+}

@@ -1,0 +1,210 @@
+[
+ {
+  "name": "first sorts before second",
+  "category": "happy",
+  "input": [
+   "apple",
+   "banana"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "first sorts after second",
+  "category": "happy",
+  "input": [
+   "banana",
+   "apple"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "identical words",
+  "category": "happy",
+  "input": [
+   "apple",
+   "apple"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "empty before non empty",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "non empty after empty",
+  "category": "edge",
+  "input": [
+   "a",
+   ""
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "proper prefix sorts first",
+  "category": "edge",
+  "input": [
+   "ab",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "longer string after its prefix",
+  "category": "edge",
+  "input": [
+   "abc",
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "uppercase before lowercase",
+  "category": "edge",
+  "input": [
+   "B",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "large byte gap still gives one",
+  "category": "edge",
+  "input": [
+   "z",
+   "A"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "digits compare as bytes not numbers",
+  "category": "edge",
+  "input": [
+   "10",
+   "9"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "accented letter after ascii z",
+  "category": "edge",
+  "input": [
+   "é",
+   "z"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "identical non ascii text",
+  "category": "edge",
+  "input": [
+   "café 日本",
+   "café 日本"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed forms differ",
+  "category": "edge",
+  "input": [
+   "é",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "supplementary code point after u ffff range",
+  "category": "edge",
+  "input": [
+   "｡",
+   "𐀀"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "trailing space makes it longer",
+  "category": "edge",
+  "input": [
+   "a ",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ }
+]

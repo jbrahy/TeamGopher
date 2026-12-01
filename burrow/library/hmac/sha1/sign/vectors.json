@@ -1,0 +1,232 @@
+[
+ {
+  "name": "rfc2202 case 1",
+  "category": "happy",
+  "input": [
+   "CwsLCwsLCwsLCwsLCwsLCwsLCws=",
+   "SGkgVGhlcmU="
+  ],
+  "expect": {
+   "output": [
+    "thcxhlUFcmTii8C2+zeMjvFGvgA="
+   ]
+  }
+ },
+ {
+  "name": "rfc2202 case 2",
+  "category": "happy",
+  "input": [
+   "SmVmZQ==",
+   "d2hhdCBkbyB5YSB3YW50IGZvciBub3RoaW5nPw=="
+  ],
+  "expect": {
+   "output": [
+    "7/zfauXrL6LSdBbV8YTfnCWafHk="
+   ]
+  }
+ },
+ {
+  "name": "rfc2202 case 3",
+  "category": "happy",
+  "input": [
+   "qqqqqqqqqqqqqqqqqqqqqqqqqqo=",
+   "3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d0="
+  ],
+  "expect": {
+   "output": [
+    "El1zQrmsEc2Ro5r0iqF7T2PxddM="
+   ]
+  }
+ },
+ {
+  "name": "rfc2202 case 4",
+  "category": "happy",
+  "input": [
+   "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGQ==",
+   "zc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc0="
+  ],
+  "expect": {
+   "output": [
+    "TJAH9AJiUMa8hBT5v1DIbC1yNdo="
+   ]
+  }
+ },
+ {
+  "name": "rfc2202 case 6 long key",
+  "category": "edge",
+  "input": [
+   "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
+   "VGVzdCBVc2luZyBMYXJnZXIgVGhhbiBCbG9jay1TaXplIEtleSAtIEhhc2ggS2V5IEZpcnN0"
+  ],
+  "expect": {
+   "output": [
+    "qkrl4VJy0A6VcFY3zoo7Ve1AIRI="
+   ]
+  }
+ },
+ {
+  "name": "rfc2202 case 7 long key and data",
+  "category": "edge",
+  "input": [
+   "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
+   "VGVzdCBVc2luZyBMYXJnZXIgVGhhbiBCbG9jay1TaXplIEtleSBhbmQgTGFyZ2VyIFRoYW4gT25lIEJsb2NrLVNpemUgRGF0YQ=="
+  ],
+  "expect": {
+   "output": [
+    "6OmdD0UjfXhta7qnllx4CLv/GpE="
+   ]
+  }
+ },
+ {
+  "name": "empty message",
+  "category": "edge",
+  "input": [
+   "a2V5",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "9Cuw7rAY671Fl65yE3EexgdghD8="
+   ]
+  }
+ },
+ {
+  "name": "one byte key",
+  "category": "edge",
+  "input": [
+   "aw==",
+   "bWVzc2FnZQ=="
+  ],
+  "expect": {
+   "output": [
+    "LXlaXzE6C7TkIBHL0gY7iiYQ33U="
+   ]
+  }
+ },
+ {
+  "name": "single zero byte key",
+  "category": "edge",
+  "input": [
+   "AA==",
+   "bWVzc2FnZQ=="
+  ],
+  "expect": {
+   "output": [
+    "1dHtBRIUFyR2Fs/IN482CjnafPo="
+   ]
+  }
+ },
+ {
+  "name": "single zero byte key and empty message",
+  "category": "edge",
+  "input": [
+   "AA==",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "+9sdGxiqbAgyS31ktx+3Y3BpDh0="
+   ]
+  }
+ },
+ {
+  "name": "63 byte key",
+  "category": "edge",
+  "input": [
+   "S0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tL",
+   "bWVzc2FnZQ=="
+  ],
+  "expect": {
+   "output": [
+    "oU6F6SXHmu1kF9RA1gduw0SwTvQ="
+   ]
+  }
+ },
+ {
+  "name": "64 byte key",
+  "category": "edge",
+  "input": [
+   "S0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSw==",
+   "bWVzc2FnZQ=="
+  ],
+  "expect": {
+   "output": [
+    "uTUQcW4Ly4bJOILKd3f36p1bY20="
+   ]
+  }
+ },
+ {
+  "name": "65 byte key",
+  "category": "edge",
+  "input": [
+   "S0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0s=",
+   "bWVzc2FnZQ=="
+  ],
+  "expect": {
+   "output": [
+    "TGnrjfHViJ9PmbaEJYUgEKQ6MVw="
+   ]
+  }
+ },
+ {
+  "name": "zero byte message",
+  "category": "edge",
+  "input": [
+   "a2V5",
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    "QWsKPHJL4/zT1KzFcWZqoJ5p03U="
+   ]
+  }
+ },
+ {
+  "name": "non ascii utf-8 bytes",
+  "category": "happy",
+  "input": [
+   "Y2zDqQ==",
+   "5pel5pys"
+  ],
+  "expect": {
+   "output": [
+    "/6qb7F1KDC1wpE5zTzA9FuB4Epo="
+   ]
+  }
+ },
+ {
+  "name": "all byte values message",
+  "category": "happy",
+  "input": [
+   "a2V5",
+   "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="
+  ],
+  "expect": {
+   "output": [
+    "mMbDsvJwHgx7CsMcCcRO/wBsgCw="
+   ]
+  }
+ },
+ {
+  "name": "empty key",
+  "category": "failure",
+  "input": [
+   "",
+   "bWVzc2FnZQ=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty key and empty message",
+  "category": "failure",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

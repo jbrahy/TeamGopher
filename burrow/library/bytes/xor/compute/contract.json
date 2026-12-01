@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Bytes.XOR","inputs":[{"name":"a","type":"bytes"},{"name":"b","type":"bytes"}],"outputs":["bytes"],"effects":[],"traits":["bytes are combined position by position","different lengths are rejected without padding or cycling","output length equals input length","two empty inputs give empty output"],"failures":["invalid_input"]}

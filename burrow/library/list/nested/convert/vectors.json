@@ -1,0 +1,14 @@
+[
+  {"name":"several inner lists","category":"happy","input":[[[1,2],[3],[4,5,6]]],"expect":{"output":[[1,2,3,4,5,6]]}},
+  {"name":"order is not sorted","category":"happy","input":[[[9,4],[7,1]]],"expect":{"output":[[9,4,7,1]]}},
+  {"name":"duplicates are kept","category":"happy","input":[[[2,2],[2],[1,2]]],"expect":{"output":[[2,2,2,1,2]]}},
+  {"name":"repeated inner lists","category":"happy","input":[[[1,2],[1,2]]],"expect":{"output":[[1,2,1,2]]}},
+  {"name":"empty outer list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+  {"name":"one empty inner list","category":"edge","input":[[[]]],"expect":{"output":[[]]}},
+  {"name":"all inner lists empty","category":"edge","input":[[[],[],[]]],"expect":{"output":[[]]}},
+  {"name":"empty inner lists mixed in","category":"edge","input":[[[],[1],[],[],[2,3],[]]],"expect":{"output":[[1,2,3]]}},
+  {"name":"single inner list","category":"edge","input":[[[3,1,2]]],"expect":{"output":[[3,1,2]]}},
+  {"name":"single item inner lists","category":"edge","input":[[[5],[4],[3]]],"expect":{"output":[[5,4,3]]}},
+  {"name":"negative and zero items","category":"happy","input":[[[-1,0],[0,-2]]],"expect":{"output":[[-1,0,0,-2]]}},
+  {"name":"large magnitudes","category":"edge","input":[[[9007199254740992],[-9007199254740992,9007199254740991]]],"expect":{"output":[[9007199254740992,-9007199254740992,9007199254740991]]}}
+]

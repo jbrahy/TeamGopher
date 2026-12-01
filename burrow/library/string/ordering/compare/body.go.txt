@@ -1,0 +1,20 @@
+package main
+
+func Run(in In) (Out, error) {
+	a, b := in.A, in.B
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] < b[i] {
+			return Out{R0: -1}, nil
+		}
+		if a[i] > b[i] {
+			return Out{R0: 1}, nil
+		}
+	}
+	if len(a) < len(b) {
+		return Out{R0: -1}, nil
+	}
+	if len(a) > len(b) {
+		return Out{R0: 1}, nil
+	}
+	return Out{R0: 0}, nil
+}

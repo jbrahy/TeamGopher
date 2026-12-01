@@ -1,0 +1,11 @@
+package main
+
+import "math"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	if math.IsNaN(in.Value) || math.Abs(in.Value) > limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: int64(math.Ceil(in.Value))}, nil
+}

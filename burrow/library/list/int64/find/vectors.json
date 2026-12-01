@@ -1,0 +1,17 @@
+[
+  {"name":"found in middle","category":"happy","input":[[10,20,30,40,50],30],"expect":{"output":[2]}},
+  {"name":"found at first index","category":"edge","input":[[7,8,9],7],"expect":{"output":[0]}},
+  {"name":"found at last index","category":"edge","input":[[7,8,9],9],"expect":{"output":[2]}},
+  {"name":"duplicates give first index","category":"happy","input":[[4,2,6,2,2],2],"expect":{"output":[1]}},
+  {"name":"unsorted list","category":"happy","input":[[9,-3,5,1],5],"expect":{"output":[2]}},
+  {"name":"negative value","category":"happy","input":[[3,-3,0],-3],"expect":{"output":[1]}},
+  {"name":"zero value","category":"edge","input":[[5,0,0],0],"expect":{"output":[1]}},
+  {"name":"absent value","category":"edge","input":[[1,2,3],4],"expect":{"output":[-1]}},
+  {"name":"empty list","category":"edge","input":[[],0],"expect":{"output":[-1]}},
+  {"name":"empty list with value minus one","category":"edge","input":[[],-1],"expect":{"output":[-1]}},
+  {"name":"single item match","category":"edge","input":[[42],42],"expect":{"output":[0]}},
+  {"name":"single item mismatch","category":"edge","input":[[42],41],"expect":{"output":[-1]}},
+  {"name":"item equal to minus one","category":"edge","input":[[3,4,-1],-1],"expect":{"output":[2]}},
+  {"name":"large magnitudes differ by one","category":"edge","input":[[9007199254740991,9007199254740992],9007199254740992],"expect":{"output":[1]}},
+  {"name":"smallest safe integer","category":"edge","input":[[0,-9007199254740992],-9007199254740992],"expect":{"output":[1]}}
+]

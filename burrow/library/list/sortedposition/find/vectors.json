@@ -1,0 +1,23 @@
+[
+  {"name":"value between items","category":"happy","input":[[10,20,30,40],25],"expect":{"output":[2]}},
+  {"name":"value equals item","category":"happy","input":[[10,20,30,40],30],"expect":{"output":[2]}},
+  {"name":"value one below item","category":"edge","input":[[10,20,30,40],29],"expect":{"output":[2]}},
+  {"name":"value one above item","category":"edge","input":[[10,20,30,40],31],"expect":{"output":[3]}},
+  {"name":"value below all items","category":"edge","input":[[10,20,30],5],"expect":{"output":[0]}},
+  {"name":"value equals first item","category":"edge","input":[[10,20,30],10],"expect":{"output":[0]}},
+  {"name":"value equals last item","category":"edge","input":[[10,20,30],30],"expect":{"output":[2]}},
+  {"name":"value above all items","category":"edge","input":[[10,20,30],31],"expect":{"output":[3]}},
+  {"name":"duplicates give first of run","category":"happy","input":[[1,3,3,3,5],3],"expect":{"output":[1]}},
+  {"name":"value just above duplicate run","category":"edge","input":[[1,3,3,3,5],4],"expect":{"output":[4]}},
+  {"name":"all items equal and matching","category":"edge","input":[[7,7,7],7],"expect":{"output":[0]}},
+  {"name":"all items equal and smaller","category":"edge","input":[[7,7,7],8],"expect":{"output":[3]}},
+  {"name":"negative items","category":"happy","input":[[-30,-20,-10,0],-15],"expect":{"output":[2]}},
+  {"name":"empty list","category":"edge","input":[[],5],"expect":{"output":[0]}},
+  {"name":"single smaller item","category":"edge","input":[[4],5],"expect":{"output":[1]}},
+  {"name":"large magnitudes","category":"edge","input":[[-9007199254740992,0,9007199254740991,9007199254740992],9007199254740992],"expect":{"output":[3]}},
+  {"name":"two items descending","category":"failure","input":[[2,1],1],"expect":{"failure":"invalid_input"}},
+  {"name":"descent after answer position","category":"failure","input":[[1,5,3],0],"expect":{"failure":"invalid_input"}},
+  {"name":"descent before answer position","category":"failure","input":[[5,1,8,9],9],"expect":{"failure":"invalid_input"}},
+  {"name":"descent at end with value above all","category":"failure","input":[[1,2,3,2],100],"expect":{"failure":"invalid_input"}},
+  {"name":"descent by one among negatives","category":"failure","input":[[-2,-3],0],"expect":{"failure":"invalid_input"}}
+]

@@ -1,0 +1,10 @@
+package main
+
+func Run(in In) (Out, error) {
+	for i := 1; i < len(in.Items); i++ {
+		if in.Items[i] == in.Value {
+			return Out{R0: int64(i)}, nil
+		}
+	}
+	return Out{R0: -1}, nil
+}

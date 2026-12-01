@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"CRC32.Castagnoli","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["uses the castagnoli polynomial crc-32c","reflected with all ones initial and final xor","result is unsigned from 0 to 4294967295","empty data gives 0"],"failures":[]}

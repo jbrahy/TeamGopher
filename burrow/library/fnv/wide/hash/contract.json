@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"FNV.Wide","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["uses 64-bit fnv-1a over utf-8 bytes","output is 16 lowercase hex characters","leading zeros are kept","empty text gives cbf29ce484222325","text is hashed exactly without normalization"],"failures":[]}

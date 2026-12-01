@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Bytes.Varint","inputs":[{"name":"value","type":"int64"}],"outputs":["bytes"],"effects":[],"traits":["unsigned leb128 with low groups first","high bit set on every byte but last","zero gives one zero byte","negative or above 2^53 minus 1 is invalid"],"failures":["invalid_input"]}

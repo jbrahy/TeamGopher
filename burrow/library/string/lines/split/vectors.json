@@ -1,0 +1,249 @@
+[
+ {
+  "name": "two lines without final newline",
+  "category": "happy",
+  "input": [
+   "alpha\nbeta"
+  ],
+  "expect": {
+   "output": [
+    [
+     "alpha",
+     "beta"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two lines with final newline",
+  "category": "happy",
+  "input": [
+   "alpha\nbeta\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     "alpha",
+     "beta"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "carriage return line feed endings",
+  "category": "happy",
+  "input": [
+   "alpha\r\nbeta\r\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     "alpha",
+     "beta"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non ascii lines",
+  "category": "happy",
+  "input": [
+   "café\n日本\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     "café",
+     "日本"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single line without newline",
+  "category": "edge",
+  "input": [
+   "alpha"
+  ],
+  "expect": {
+   "output": [
+    [
+     "alpha"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "only a newline",
+  "category": "edge",
+  "input": [
+   "\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "only carriage return line feed",
+  "category": "edge",
+  "input": [
+   "\r\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two newlines",
+  "category": "edge",
+  "input": [
+   "\n\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "interior empty line kept",
+  "category": "edge",
+  "input": [
+   "a\n\nb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "only one carriage return removed",
+  "category": "edge",
+  "input": [
+   "a\r\r\nb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a\r",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "final trailing carriage return kept",
+  "category": "edge",
+  "input": [
+   "a\nb\r"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b\r"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "lone carriage return does not split",
+  "category": "edge",
+  "input": [
+   "a\rb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a\rb"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "only a carriage return",
+  "category": "edge",
+  "input": [
+   "\r"
+  ],
+  "expect": {
+   "output": [
+    [
+     "\r"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "carriage return after line feed kept",
+  "category": "edge",
+  "input": [
+   "a\n\rb"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "\rb"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "other separators do not split",
+  "category": "edge",
+  "input": [
+   "a\u000bb\fc\u0085d\u2028e\u2029f"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a\u000bb\fc\u0085d\u2028e\u2029f"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "surrounding spaces kept",
+  "category": "edge",
+  "input": [
+   "  a \n\tb\t\n"
+  ],
+  "expect": {
+   "output": [
+    [
+     "  a ",
+     "\tb\t"
+    ]
+   ]
+  }
+ }
+]

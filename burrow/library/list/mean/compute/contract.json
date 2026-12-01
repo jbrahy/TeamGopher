@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Mean","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["float64"],"effects":[],"traits":["exact sum divided by count","rounded once to nearest float64 ties to even","no intermediate overflow or rounding","empty list is invalid input","item magnitude above 9007199254740991 is invalid"],"failures":["invalid_input"]}

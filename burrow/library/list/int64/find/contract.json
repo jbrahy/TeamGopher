@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Int64","inputs":[{"name":"items","type":"list<int64>"},{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["index is zero based","first equal item wins","absent value gives -1","empty list gives -1"],"failures":[]}

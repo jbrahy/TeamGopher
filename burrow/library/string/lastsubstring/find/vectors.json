@@ -1,0 +1,223 @@
+[
+ {
+  "name": "single occurrence",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "world"
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "last of several occurrences",
+  "category": "happy",
+  "input": [
+   "abcabcabc",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "overlapping occurrences",
+  "category": "edge",
+  "input": [
+   "aaaa",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "overlapping pattern",
+  "category": "edge",
+  "input": [
+   "abababa",
+   "aba"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "only at index zero",
+  "category": "edge",
+  "input": [
+   "abcdef",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "part equals text",
+  "category": "edge",
+  "input": [
+   "abc",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "part one longer than text",
+  "category": "edge",
+  "input": [
+   "abc",
+   "abcd"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "part absent",
+  "category": "happy",
+  "input": [
+   "hello",
+   "z"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "Hello",
+   "h"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "empty part",
+  "category": "edge",
+  "input": [
+   "hello",
+   ""
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "empty part and empty text",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "empty text and nonempty part",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "empty part counts code points",
+  "category": "edge",
+  "input": [
+   "hé😀",
+   ""
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "cjk text counted in code points",
+  "category": "happy",
+  "input": [
+   "日本日本",
+   "本"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "astral code point counts once",
+  "category": "edge",
+  "input": [
+   "😀a",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "combining mark counts separately",
+  "category": "edge",
+  "input": [
+   "éx",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "composed does not match decomposed",
+  "category": "edge",
+  "input": [
+   "café",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ }
+]

@@ -1,0 +1,17 @@
+package main
+
+func Run(in In) (Out, error) {
+	inB := make(map[int64]bool, len(in.B))
+	for _, v := range in.B {
+		inB[v] = true
+	}
+	seen := make(map[int64]bool)
+	result := []int64{}
+	for _, v := range in.A {
+		if inB[v] {
+			seen[v] = true
+			result = append(result, v)
+		}
+	}
+	return Out{R0: result}, nil
+}

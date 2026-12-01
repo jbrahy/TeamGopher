@@ -1,0 +1,12 @@
+package main
+
+import (
+	"fmt"
+	"hash/fnv"
+)
+
+func Run(in In) (Out, error) {
+	h := fnv.New64a()
+	h.Write([]byte(in.Text))
+	return Out{R0: fmt.Sprintf("%016x", h.Sum64())}, nil
+}

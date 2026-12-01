@@ -1,0 +1,272 @@
+[
+ {
+  "name": "simple words",
+  "category": "happy",
+  "input": [
+   {
+    "pear": 1,
+    "apple": 2,
+    "mango": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "apple",
+     "mango",
+     "pear"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "values do not affect order",
+  "category": "happy",
+  "input": [
+   {
+    "c": 1,
+    "a": 3,
+    "b": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negative and equal values ignored",
+  "category": "happy",
+  "input": [
+   {
+    "z": -5,
+    "y": 0,
+    "x": 0,
+    "w": 9007199254740992
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "w",
+     "x",
+     "y",
+     "z"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty map",
+  "category": "edge",
+  "input": [
+   {}
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single key",
+  "category": "edge",
+  "input": [
+   {
+    "only": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "only"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty key sorts first",
+  "category": "edge",
+  "input": [
+   {
+    "a": 1,
+    "": 2,
+    " ": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     " ",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "prefix sorts before longer key",
+  "category": "edge",
+  "input": [
+   {
+    "abc": 1,
+    "ab": 2,
+    "a": 3,
+    "abd": 4
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "ab",
+     "abc",
+     "abd"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "uppercase sorts before lowercase",
+  "category": "edge",
+  "input": [
+   {
+    "apple": 1,
+    "Zebra": 2,
+    "Apple": 3,
+    "zebra": 4
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "Apple",
+     "Zebra",
+     "apple",
+     "zebra"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "digit strings compare bytewise",
+  "category": "edge",
+  "input": [
+   {
+    "9": 9,
+    "10": 10,
+    "1": 1,
+    "2": 2,
+    "-1": -1
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "-1",
+     "1",
+     "10",
+     "2",
+     "9"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "punctuation by byte value",
+  "category": "edge",
+  "input": [
+   {
+    "a_b": 1,
+    "a-b": 2,
+    "aB": 3,
+    "ab": 4,
+    "a b": 5,
+    "a~": 6
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "a b",
+     "a-b",
+     "aB",
+     "a_b",
+     "ab",
+     "a~"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non-ascii sorts after ascii",
+  "category": "edge",
+  "input": [
+   {
+    "éclair": 1,
+    "zoo": 2,
+    "eclair": 3,
+    "日本": 4,
+    "ß": 5
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "eclair",
+     "zoo",
+     "ß",
+     "éclair",
+     "日本"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed stay distinct",
+  "category": "edge",
+  "input": [
+   {
+    "é": 1,
+    "é": 2,
+    "f": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "é",
+     "f",
+     "é"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane sorts after u+ffff range",
+  "category": "edge",
+  "input": [
+   {
+    "😀": 1,
+    "Ａ": 2,
+    "": 3,
+    "퟿": 4
+   }
+  ],
+  "expect": {
+   "output": [
+    [
+     "퟿",
+     "",
+     "Ａ",
+     "😀"
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,10 @@
+package main
+
+func Run(in In) (Out, error) {
+	for i := 1; i < len(in.Items); i++ {
+		if in.Items[i] <= in.Items[i-1] {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

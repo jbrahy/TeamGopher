@@ -1,0 +1,289 @@
+[
+ {
+  "name": "both positive with remainder",
+  "category": "happy",
+  "input": [
+   7,
+   2
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "negative value with remainder",
+  "category": "happy",
+  "input": [
+   -7,
+   2
+  ],
+  "expect": {
+   "output": [
+    -4
+   ]
+  }
+ },
+ {
+  "name": "negative divisor with remainder",
+  "category": "happy",
+  "input": [
+   7,
+   -2
+  ],
+  "expect": {
+   "output": [
+    -4
+   ]
+  }
+ },
+ {
+  "name": "both negative with remainder",
+  "category": "happy",
+  "input": [
+   -7,
+   -2
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "exact positive division",
+  "category": "edge",
+  "input": [
+   12,
+   3
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "exact negative division",
+  "category": "edge",
+  "input": [
+   -12,
+   3
+  ],
+  "expect": {
+   "output": [
+    -4
+   ]
+  }
+ },
+ {
+  "name": "zero value",
+  "category": "edge",
+  "input": [
+   0,
+   -5
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "small positive over larger",
+  "category": "edge",
+  "input": [
+   1,
+   2
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "small negative over larger",
+  "category": "edge",
+  "input": [
+   -1,
+   2
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "small positive over negative larger",
+  "category": "edge",
+  "input": [
+   1,
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "largest value by one",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   1
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "smallest value by minus one",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   -1
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "largest value by two",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   2
+  ],
+  "expect": {
+   "output": [
+    4503599627370495
+   ]
+  }
+ },
+ {
+  "name": "negative largest value by two",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   2
+  ],
+  "expect": {
+   "output": [
+    -4503599627370496
+   ]
+  }
+ },
+ {
+  "name": "near one ratio below one",
+  "category": "edge",
+  "input": [
+   9007199254740990,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "near minus one ratio",
+  "category": "edge",
+  "input": [
+   -9007199254740990,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "largest divided by largest",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero divisor",
+  "category": "failure",
+  "input": [
+   5,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "zero by zero",
+  "category": "failure",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "divisor above limit",
+  "category": "failure",
+  "input": [
+   1,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "divisor below negative limit",
+  "category": "failure",
+  "input": [
+   1,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,249 @@
+[
+ {
+  "name": "match in middle",
+  "category": "happy",
+  "input": [
+   "aGVsbG8gd29ybGQ=",
+   "byB3"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "first of repeated matches",
+  "category": "happy",
+  "input": [
+   "YWJjYWJjYWJj",
+   "YmM="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "match at start",
+  "category": "edge",
+  "input": [
+   "YWJjZGVm",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "match at end",
+  "category": "edge",
+  "input": [
+   "YWJjZGVm",
+   "ZGVm"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "whole data",
+  "category": "edge",
+  "input": [
+   "YWJj",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "absent",
+  "category": "edge",
+  "input": [
+   "YWJjZGVm",
+   "eHl6"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "part longer than data",
+  "category": "edge",
+  "input": [
+   "YWI=",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "partial match at end",
+  "category": "edge",
+  "input": [
+   "YWJjYWI=",
+   "YWJk"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "empty part",
+  "category": "edge",
+  "input": [
+   "YWJj",
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "empty part and empty data",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "empty data with non-empty part",
+  "category": "edge",
+  "input": [
+   "",
+   "YQ=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "overlapping prefix restart",
+  "category": "edge",
+  "input": [
+   "YWFhYg==",
+   "YWFi"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "overlapping matches give first",
+  "category": "edge",
+  "input": [
+   "YWFhYQ==",
+   "YWE="
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "byte index after multibyte character",
+  "category": "edge",
+  "input": [
+   "aMOpbGxv",
+   "bGxv"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "single continuation byte matches inside character",
+  "category": "edge",
+  "input": [
+   "w6k=",
+   "qQ=="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero byte",
+  "category": "edge",
+  "input": [
+   "AQIAAwAA",
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "high bytes",
+  "category": "edge",
+  "input": [
+   "AP/+//4=",
+   "//4="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "case sensitive",
+  "category": "edge",
+  "input": [
+   "QUJD",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "last single byte",
+  "category": "edge",
+  "input": [
+   "YWJj",
+   "Yw=="
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ }
+]

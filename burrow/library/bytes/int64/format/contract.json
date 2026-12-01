@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Bytes.Int64","inputs":[{"name":"value","type":"int64"}],"outputs":["bytes"],"effects":[],"traits":["output is always exactly 8 bytes","big-endian byte order","negative values use two's complement","magnitude above 9007199254740991 is rejected"],"failures":["invalid_input"]}

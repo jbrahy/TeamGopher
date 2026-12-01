@@ -1,0 +1,315 @@
+[
+ {
+  "name": "disjoint maps",
+  "category": "happy",
+  "input": [
+   {
+    "a": "1"
+   },
+   {
+    "b": "2"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "1",
+     "b": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "shared key takes b value",
+  "category": "happy",
+  "input": [
+   {
+    "color": "red",
+    "size": "s"
+   },
+   {
+    "color": "blue",
+    "shape": "round"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "color": "blue",
+     "size": "s",
+     "shape": "round"
+    }
+   ]
+  }
+ },
+ {
+  "name": "all keys shared",
+  "category": "happy",
+  "input": [
+   {
+    "x": "1",
+    "y": "2"
+   },
+   {
+    "x": "3",
+    "y": "4"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": "3",
+     "y": "4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   {},
+   {}
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "a empty",
+  "category": "edge",
+  "input": [
+   {},
+   {
+    "k": "v"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "k": "v"
+    }
+   ]
+  }
+ },
+ {
+  "name": "b empty",
+  "category": "edge",
+  "input": [
+   {
+    "k": "v"
+   },
+   {}
+  ],
+  "expect": {
+   "output": [
+    {
+     "k": "v"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty b value overrides",
+  "category": "edge",
+  "input": [
+   {
+    "k": "full",
+    "j": "x"
+   },
+   {
+    "k": ""
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "k": "",
+     "j": "x"
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-empty b replaces empty a",
+  "category": "edge",
+  "input": [
+   {
+    "k": ""
+   },
+   {
+    "k": "full"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "k": "full"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty values only in one map kept",
+  "category": "edge",
+  "input": [
+   {
+    "left": ""
+   },
+   {
+    "right": ""
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "left": "",
+     "right": ""
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty key shared",
+  "category": "edge",
+  "input": [
+   {
+    "": "a"
+   },
+   {
+    "": "b"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "": "b"
+    }
+   ]
+  }
+ },
+ {
+  "name": "identical maps",
+  "category": "edge",
+  "input": [
+   {
+    "k": "v"
+   },
+   {
+    "k": "v"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "k": "v"
+    }
+   ]
+  }
+ },
+ {
+  "name": "key case is distinct",
+  "category": "edge",
+  "input": [
+   {
+    "Key": "upper"
+   },
+   {
+    "key": "lower"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "Key": "upper",
+     "key": "lower"
+    }
+   ]
+  }
+ },
+ {
+  "name": "surrounding space keeps keys distinct",
+  "category": "edge",
+  "input": [
+   {
+    "k": "1"
+   },
+   {
+    "k ": "2"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "k": "1",
+     "k ": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-ascii keys and values",
+  "category": "edge",
+  "input": [
+   {
+    "café": "☕",
+    "日": "sun"
+   },
+   {
+    "café": "thé",
+    "😀": "笑"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "café": "thé",
+     "日": "sun",
+     "😀": "笑"
+    }
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed keys distinct",
+  "category": "edge",
+  "input": [
+   {
+    "é": "composed"
+   },
+   {
+    "é": "decomposed"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "é": "composed",
+     "é": "decomposed"
+    }
+   ]
+  }
+ },
+ {
+  "name": "value equal to another key stays",
+  "category": "edge",
+  "input": [
+   {
+    "a": "b"
+   },
+   {
+    "b": "a"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "b",
+     "b": "a"
+    }
+   ]
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Compare","object":"String.Folded","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["bool"],"effects":[],"traits":["unicode simple case folding as go equalfold","no full folding so sharp s differs","no unicode normalization","kelvin sign and greek sigma forms match","whitespace and length are significant"],"failures":[]}

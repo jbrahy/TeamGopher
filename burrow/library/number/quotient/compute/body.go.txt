@@ -1,0 +1,13 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Divisor == 0 || in.Value > limit || in.Value < -limit || in.Divisor > limit || in.Divisor < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	quotient := in.Value / in.Divisor
+	if in.Value%in.Divisor != 0 && (in.Value < 0) != (in.Divisor < 0) {
+		quotient--
+	}
+	return Out{R0: quotient}, nil
+}

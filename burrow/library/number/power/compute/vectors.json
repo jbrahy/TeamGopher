@@ -1,0 +1,329 @@
+[
+ {
+  "name": "two to the tenth",
+  "category": "happy",
+  "input": [
+   2,
+   10
+  ],
+  "expect": {
+   "output": [
+    1024
+   ]
+  }
+ },
+ {
+  "name": "negative base odd exponent",
+  "category": "happy",
+  "input": [
+   -3,
+   3
+  ],
+  "expect": {
+   "output": [
+    -27
+   ]
+  }
+ },
+ {
+  "name": "negative base even exponent",
+  "category": "happy",
+  "input": [
+   -3,
+   4
+  ],
+  "expect": {
+   "output": [
+    81
+   ]
+  }
+ },
+ {
+  "name": "zero to the zero",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative base to the zero",
+  "category": "edge",
+  "input": [
+   -7,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "largest base to the zero",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "largest base to the first",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   1
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "smallest base to the first",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   1
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "three to the thirty third exact",
+  "category": "edge",
+  "input": [
+   3,
+   33
+  ],
+  "expect": {
+   "output": [
+    5559060566555523
+   ]
+  }
+ },
+ {
+  "name": "largest square within limit",
+  "category": "edge",
+  "input": [
+   94906265,
+   2
+  ],
+  "expect": {
+   "output": [
+    9007199136250225
+   ]
+  }
+ },
+ {
+  "name": "two to the fifty second",
+  "category": "edge",
+  "input": [
+   2,
+   52
+  ],
+  "expect": {
+   "output": [
+    4503599627370496
+   ]
+  }
+ },
+ {
+  "name": "one to the largest exponent",
+  "category": "edge",
+  "input": [
+   1,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero to the largest exponent",
+  "category": "edge",
+  "input": [
+   0,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "minus one to the largest odd exponent",
+  "category": "edge",
+  "input": [
+   -1,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "minus one to a large even exponent",
+  "category": "edge",
+  "input": [
+   -1,
+   9007199254740990
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative exponent",
+  "category": "failure",
+  "input": [
+   2,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative exponent with base one",
+  "category": "failure",
+  "input": [
+   1,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base above limit with zero exponent",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "exponent above limit with base one",
+  "category": "failure",
+  "input": [
+   1,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "exponent far below zero",
+  "category": "failure",
+  "input": [
+   1,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two to the fifty third",
+  "category": "failure",
+  "input": [
+   2,
+   53
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minus two to the fifty third",
+  "category": "failure",
+  "input": [
+   -2,
+   53
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "three to the thirty fourth",
+  "category": "failure",
+  "input": [
+   3,
+   34
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "smallest square beyond limit",
+  "category": "failure",
+  "input": [
+   94906266,
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two to the sixty fourth wraps int64",
+  "category": "failure",
+  "input": [
+   2,
+   64
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two to the largest exponent",
+  "category": "failure",
+  "input": [
+   2,
+   9007199254740991
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

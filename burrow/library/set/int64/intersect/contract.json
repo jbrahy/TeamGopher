@@ -1,0 +1,1 @@
+{"verb":"Intersect","object":"Set.Int64","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["keeps only values present in both lists","each value appears once","ordered by first occurrence in a","either empty list gives empty list"],"failures":[]}

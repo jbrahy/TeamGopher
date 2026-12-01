@@ -1,0 +1,362 @@
+[
+ {
+  "name": "ascii text",
+  "category": "happy",
+  "input": [
+   "aGVsbG8="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "mixed width non-ascii text",
+  "category": "happy",
+  "input": [
+   "aMOpbGxvIOS4lueVjCDwn5iA"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty data",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "nul byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "highest one byte value",
+  "category": "edge",
+  "input": [
+   "fw=="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "lone continuation byte",
+  "category": "edge",
+  "input": [
+   "gA=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowest two byte value",
+  "category": "edge",
+  "input": [
+   "woA="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "overlong two byte nul",
+  "category": "edge",
+  "input": [
+   "wIA="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "overlong two byte highest",
+  "category": "edge",
+  "input": [
+   "wb8="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "highest two byte value",
+  "category": "edge",
+  "input": [
+   "378="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "overlong three byte highest",
+  "category": "edge",
+  "input": [
+   "4J+/"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowest three byte value",
+  "category": "edge",
+  "input": [
+   "4KCA"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "last value before surrogates",
+  "category": "edge",
+  "input": [
+   "7Z+/"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "first surrogate",
+  "category": "edge",
+  "input": [
+   "7aCA"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "last surrogate",
+  "category": "edge",
+  "input": [
+   "7b+/"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "first value after surrogates",
+  "category": "edge",
+  "input": [
+   "7oCA"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "surrogate pair encoded separately",
+  "category": "edge",
+  "input": [
+   "7aC97biA"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "replacement character itself",
+  "category": "edge",
+  "input": [
+   "77+9"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "noncharacter u+ffff",
+  "category": "edge",
+  "input": [
+   "77+/"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "overlong four byte highest",
+  "category": "edge",
+  "input": [
+   "8I+/vw=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowest four byte value",
+  "category": "edge",
+  "input": [
+   "8JCAgA=="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "highest code point u+10ffff",
+  "category": "edge",
+  "input": [
+   "9I+/vw=="
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "first value above u+10ffff",
+  "category": "edge",
+  "input": [
+   "9JCAgA=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lead byte f5",
+  "category": "edge",
+  "input": [
+   "9YCAgA=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "byte ff",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "five byte form",
+  "category": "edge",
+  "input": [
+   "+IiAgIA="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "truncated sequence at end",
+  "category": "edge",
+  "input": [
+   "b2vigg=="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid byte between valid text",
+  "category": "edge",
+  "input": [
+   "YWL+Y2Q="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lead byte followed by ascii",
+  "category": "edge",
+  "input": [
+   "w0E="
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "byte order mark",
+  "category": "edge",
+  "input": [
+   "77u/"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

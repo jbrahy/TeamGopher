@@ -1,0 +1,236 @@
+[
+ {
+  "name": "a before b",
+  "category": "happy",
+  "input": [
+   "YXBwbGU=",
+   "YmFuYW5h"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "a after b",
+  "category": "happy",
+  "input": [
+   "YmFuYW5h",
+   "YXBwbGU="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "identical",
+  "category": "happy",
+  "input": [
+   "c2FtZQ==",
+   "c2FtZQ=="
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "empty before non-empty",
+  "category": "edge",
+  "input": [
+   "",
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "non-empty after empty",
+  "category": "edge",
+  "input": [
+   "AA==",
+   ""
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "proper prefix first",
+  "category": "edge",
+  "input": [
+   "YWJj",
+   "YWJjZA=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "longer after its prefix",
+  "category": "edge",
+  "input": [
+   "YWJjZA==",
+   "YWJj"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "trailing zero byte is longer",
+  "category": "edge",
+  "input": [
+   "AQ==",
+   "AQA="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "high bit byte is unsigned",
+  "category": "edge",
+  "input": [
+   "gA==",
+   "fw=="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "low byte before ff",
+  "category": "edge",
+  "input": [
+   "AA==",
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "shorter but larger first byte",
+  "category": "edge",
+  "input": [
+   "Ag==",
+   "Af//"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "longer but smaller first byte",
+  "category": "edge",
+  "input": [
+   "Af//",
+   "Ag=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "large gap still one",
+  "category": "edge",
+  "input": [
+   "/w==",
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "difference in last byte",
+  "category": "edge",
+  "input": [
+   "AQIDBA==",
+   "AQIDBQ=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "uppercase before lowercase",
+  "category": "edge",
+  "input": [
+   "Wg==",
+   "YQ=="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "non-ascii after ascii",
+  "category": "edge",
+  "input": [
+   "w6k=",
+   "eg=="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "first difference wins over later",
+  "category": "edge",
+  "input": [
+   "AQk=",
+   "AgA="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ }
+]

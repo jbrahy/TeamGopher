@@ -1,0 +1,1 @@
+{"verb":"Union","object":"Map.Strings","inputs":[{"name":"a","type":"map<string,string>"},{"name":"b","type":"map<string,string>"}],"outputs":["map<string,string>"],"effects":[],"traits":["every key of either map is kept","b value wins for shared keys","empty b value still overrides","keys compare exactly without folding or normalization","empty values are kept"],"failures":[]}

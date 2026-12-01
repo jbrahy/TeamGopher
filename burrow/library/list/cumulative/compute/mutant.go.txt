@@ -1,0 +1,18 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	totals := make([]int64, 0, len(in.Items))
+	var total int64
+	for _, item := range in.Items {
+		if item > 2*limit || item < -2*limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		total += item
+		if total >= limit || total < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		totals = append(totals, total)
+	}
+	return Out{R0: totals}, nil
+}

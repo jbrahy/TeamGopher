@@ -1,0 +1,197 @@
+[
+ {
+  "name": "part in the middle",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "lo wo"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "part at the start",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "hell"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "part at the end",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "world"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "part absent",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "planet"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "part equals text",
+  "category": "edge",
+  "input": [
+   "hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "part one longer than text",
+  "category": "edge",
+  "input": [
+   "hello",
+   "hello!"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty part",
+  "category": "edge",
+  "input": [
+   "hello",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text and empty part",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text and nonempty part",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "Hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "characters present but not contiguous",
+  "category": "edge",
+  "input": [
+   "abc",
+   "ac"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii part present",
+  "category": "happy",
+  "input": [
+   "café au lait",
+   "fé a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "composed does not match decomposed",
+  "category": "edge",
+  "input": [
+   "café",
+   "café"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "base letter found inside decomposed text",
+  "category": "edge",
+  "input": [
+   "café",
+   "cafe"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "astral code point present",
+  "category": "edge",
+  "input": [
+   "a😀b",
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

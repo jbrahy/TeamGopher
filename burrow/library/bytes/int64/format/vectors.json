@@ -1,0 +1,166 @@
+[
+ {
+  "name": "one",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "AAAAAAAAAAE="
+   ]
+  }
+ },
+ {
+  "name": "distinct bytes",
+  "category": "happy",
+  "input": [
+   283686952306183
+  ],
+  "expect": {
+   "output": [
+    "AAECAwQFBgc="
+   ]
+  }
+ },
+ {
+  "name": "negative distinct bytes",
+  "category": "happy",
+  "input": [
+   -283686952306183
+  ],
+  "expect": {
+   "output": [
+    "//79/Pv6+fk="
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "AAAAAAAAAAA="
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    "//////////8="
+   ]
+  }
+ },
+ {
+  "name": "highest one byte",
+  "category": "edge",
+  "input": [
+   255
+  ],
+  "expect": {
+   "output": [
+    "AAAAAAAAAP8="
+   ]
+  }
+ },
+ {
+  "name": "first two byte",
+  "category": "edge",
+  "input": [
+   256
+  ],
+  "expect": {
+   "output": [
+    "AAAAAAAAAQA="
+   ]
+  }
+ },
+ {
+  "name": "minus 256",
+  "category": "edge",
+  "input": [
+   -256
+  ],
+  "expect": {
+   "output": [
+    "/////////wA="
+   ]
+  }
+ },
+ {
+  "name": "above 32 bits",
+  "category": "edge",
+  "input": [
+   4294967296
+  ],
+  "expect": {
+   "output": [
+    "AAAAAQAAAAA="
+   ]
+  }
+ },
+ {
+  "name": "minimum 32 bit signed",
+  "category": "edge",
+  "input": [
+   -2147483648
+  ],
+  "expect": {
+   "output": [
+    "/////4AAAAA="
+   ]
+  }
+ },
+ {
+  "name": "largest accepted",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    "AB////////8="
+   ]
+  }
+ },
+ {
+  "name": "smallest accepted",
+  "category": "edge",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    "/+AAAAAAAAE="
+   ]
+  }
+ },
+ {
+  "name": "one above largest",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below smallest",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

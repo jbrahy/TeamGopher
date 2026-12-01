@@ -1,0 +1,1 @@
+{"verb":"Find","object":"Bytes.Subslice","inputs":[{"name":"data","type":"bytes"},{"name":"part","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["index is zero based in bytes","first occurrence wins","absent part gives -1","empty part gives zero even for empty data"],"failures":[]}

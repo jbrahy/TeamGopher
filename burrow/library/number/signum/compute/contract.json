@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Signum","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["negative value gives -1","zero gives 0","positive value gives 1","every int64 value is accepted"],"failures":[]}

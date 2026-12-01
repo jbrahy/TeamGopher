@@ -1,0 +1,1 @@
+{"verb":"Format","object":"UTF16.Units","inputs":[{"name":"text","type":"string"}],"outputs":["list<int64>"],"effects":[],"traits":["utf-16 code units in text order","code points above u+ffff give surrogate pairs","no byte order mark is added","empty text gives empty list"],"failures":[]}

@@ -1,0 +1,21 @@
+package main
+
+import (
+	"strconv"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	t := in.Text
+	if len(t) < 2 || t[0] != '"' || t[len(t)-1] != '"' {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	s, err := strconv.Unquote(t)
+	if err != nil {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if !utf8.ValidString(s) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: s}, nil
+}

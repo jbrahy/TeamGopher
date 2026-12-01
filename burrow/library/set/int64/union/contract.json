@@ -1,0 +1,1 @@
+{"verb":"Union","object":"Set.Int64","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["keeps values present in either list","each value appears once","ordered by first occurrence in a then b","two empty lists give empty list"],"failures":[]}

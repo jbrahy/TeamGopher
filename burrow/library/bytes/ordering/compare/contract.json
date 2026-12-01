@@ -1,0 +1,1 @@
+{"verb":"Compare","object":"Bytes.Ordering","inputs":[{"name":"a","type":"bytes"},{"name":"b","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["bytes compare as unsigned values","a proper prefix sorts first","result is exactly -1 0 or 1","first differing byte decides before length"],"failures":[]}

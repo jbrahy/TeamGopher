@@ -1,0 +1,1 @@
+{"verb":"Sign","object":"HMAC.SHA1","inputs":[{"name":"key","type":"bytes"},{"name":"message","type":"bytes"}],"outputs":["bytes"],"effects":[],"traits":["output is the raw 20 byte mac","empty key is invalid_input","empty message is allowed","any nonempty key length is accepted"],"failures":["invalid_input"]}

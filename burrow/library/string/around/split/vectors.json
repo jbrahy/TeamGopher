@@ -1,0 +1,291 @@
+[
+ {
+  "name": "split key and value",
+  "category": "happy",
+  "input": [
+   "key=value",
+   "="
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "value",
+     "before": "key",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "first occurrence only",
+  "category": "happy",
+  "input": [
+   "a=b=c",
+   "="
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "b=c",
+     "before": "a",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "multi character separator",
+  "category": "happy",
+  "input": [
+   "one::two::three",
+   "::"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "two::three",
+     "before": "one",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "overlapping separator uses first match",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "a",
+     "before": "",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "separator at start",
+  "category": "edge",
+  "input": [
+   "=value",
+   "="
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "value",
+     "before": "",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "separator at end",
+  "category": "edge",
+  "input": [
+   "key=",
+   "="
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "key",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "separator equals text",
+  "category": "edge",
+  "input": [
+   "::",
+   "::"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "separator longer than text",
+  "category": "edge",
+  "input": [
+   ":",
+   "::"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": ":",
+     "found": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "separator absent",
+  "category": "happy",
+  "input": [
+   "hello",
+   ","
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "hello",
+     "found": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "partial separator is absent",
+  "category": "edge",
+  "input": [
+   "a:b",
+   "::"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "a:b",
+     "found": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty separator",
+  "category": "edge",
+  "input": [
+   "hello",
+   ""
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "hello",
+     "before": "",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty text and empty separator",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty text and nonempty separator",
+  "category": "edge",
+  "input": [
+   "",
+   ","
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "",
+     "found": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "aXb",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "aXb",
+     "found": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "non ascii separator",
+  "category": "happy",
+  "input": [
+   "café→thé→fin",
+   "→"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "thé→fin",
+     "before": "café",
+     "found": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "composed does not match decomposed",
+  "category": "edge",
+  "input": [
+   "café",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "",
+     "before": "café",
+     "found": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "astral separator",
+  "category": "edge",
+  "input": [
+   "a😀b",
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    {
+     "after": "b",
+     "before": "a",
+     "found": true
+    }
+   ]
+  }
+ }
+]

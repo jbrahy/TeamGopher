@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Factorial","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["result is the exact product up to value","zero gives one","negative value is invalid input","value above 18 is invalid input"],"failures":["invalid_input"]}

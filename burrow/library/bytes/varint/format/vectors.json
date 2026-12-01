@@ -1,0 +1,140 @@
+[
+ {
+  "name": "zero is one zero byte",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "AA=="
+   ]
+  }
+ },
+ {
+  "name": "one is a single byte",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "AQ=="
+   ]
+  }
+ },
+ {
+  "name": "127 is the largest one byte value",
+  "category": "edge",
+  "input": [
+   127
+  ],
+  "expect": {
+   "output": [
+    "fw=="
+   ]
+  }
+ },
+ {
+  "name": "128 needs two bytes",
+  "category": "edge",
+  "input": [
+   128
+  ],
+  "expect": {
+   "output": [
+    "gAE="
+   ]
+  }
+ },
+ {
+  "name": "300 spans two bytes",
+  "category": "happy",
+  "input": [
+   300
+  ],
+  "expect": {
+   "output": [
+    "rAI="
+   ]
+  }
+ },
+ {
+  "name": "16383 is the largest two byte value",
+  "category": "edge",
+  "input": [
+   16383
+  ],
+  "expect": {
+   "output": [
+    "/38="
+   ]
+  }
+ },
+ {
+  "name": "16384 needs three bytes",
+  "category": "edge",
+  "input": [
+   16384
+  ],
+  "expect": {
+   "output": [
+    "gIAB"
+   ]
+  }
+ },
+ {
+  "name": "one million",
+  "category": "happy",
+  "input": [
+   1000000
+  ],
+  "expect": {
+   "output": [
+    "wIQ9"
+   ]
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    "/////////w8="
+   ]
+  }
+ },
+ {
+  "name": "negative one is invalid",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "2^53 is invalid",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative 2^53 is invalid",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

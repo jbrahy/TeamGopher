@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"String.Quoted","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["accepts one double-quoted go string literal","go escapes including hex and unicode decoded","no surrounding spaces or raw newlines allowed","unknown escape is invalid input","decoded value must be valid utf-8"],"failures":["invalid_input"]}

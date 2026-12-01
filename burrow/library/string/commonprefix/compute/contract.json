@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"String.CommonPrefix","inputs":[{"name":"items","type":"list<string>"}],"outputs":["string"],"effects":[],"traits":["prefix counts whole unicode code points","empty list gives empty text","single item is returned unchanged","case sensitive without unicode normalization","combining marks count as separate code points"],"failures":[]}

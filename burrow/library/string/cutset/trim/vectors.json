@@ -1,0 +1,236 @@
+[
+ {
+  "name": "trim spaces from both ends",
+  "category": "happy",
+  "input": [
+   "  hello  ",
+   " "
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "cutset order does not matter",
+  "category": "happy",
+  "input": [
+   "abcxhelloxcba",
+   "cbax"
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "not treated as substring",
+  "category": "edge",
+  "input": [
+   "baXab",
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    "X"
+   ]
+  }
+ },
+ {
+  "name": "leading only",
+  "category": "edge",
+  "input": [
+   "xxhello",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "trailing only",
+  "category": "edge",
+  "input": [
+   "helloxx",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "interior kept",
+  "category": "happy",
+  "input": [
+   "-a-b-",
+   "-"
+  ],
+  "expect": {
+   "output": [
+    "a-b"
+   ]
+  }
+ },
+ {
+  "name": "nothing to trim",
+  "category": "happy",
+  "input": [
+   "hello",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "everything trimmed",
+  "category": "edge",
+  "input": [
+   "abba",
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty cutset",
+  "category": "edge",
+  "input": [
+   "  hello  ",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "  hello  "
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty text and empty cutset",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "unlisted whitespace stays",
+  "category": "edge",
+  "input": [
+   "\t hi \n",
+   " "
+  ],
+  "expect": {
+   "output": [
+    "\t hi \n"
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "AaxaA",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    "AaxaA"
+   ]
+  }
+ },
+ {
+  "name": "repeated cutset characters",
+  "category": "edge",
+  "input": [
+   "..hi..",
+   "...."
+  ],
+  "expect": {
+   "output": [
+    "hi"
+   ]
+  }
+ },
+ {
+  "name": "non ascii cutset",
+  "category": "happy",
+  "input": [
+   "éècaféè",
+   "èé"
+  ],
+  "expect": {
+   "output": [
+    "caf"
+   ]
+  }
+ },
+ {
+  "name": "shared lead byte is not a match",
+  "category": "edge",
+  "input": [
+   "éaé",
+   "è"
+  ],
+  "expect": {
+   "output": [
+    "éaé"
+   ]
+  }
+ },
+ {
+  "name": "astral code points trimmed",
+  "category": "edge",
+  "input": [
+   "😀hi😀",
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    "hi"
+   ]
+  }
+ },
+ {
+  "name": "composed cutset keeps decomposed accent",
+  "category": "edge",
+  "input": [
+   "éaé",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    "éaé"
+   ]
+  }
+ }
+]

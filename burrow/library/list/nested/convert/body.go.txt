@@ -1,0 +1,9 @@
+package main
+
+func Run(in In) (Out, error) {
+	flat := []int64{}
+	for i := 0; i < len(in.Items); i++ {
+		flat = append(flat, in.Items[i]...)
+	}
+	return Out{R0: flat}, nil
+}

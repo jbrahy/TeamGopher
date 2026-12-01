@@ -1,0 +1,1 @@
+{"verb":"Escape","object":"Regex.Literal","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["backslash precedes only ascii regex metacharacters","metacharacters are backslash .+*?()|[]{}^$","all other characters are unchanged","existing escapes are escaped again","empty text gives empty text"],"failures":[]}

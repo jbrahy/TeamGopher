@@ -1,0 +1,322 @@
+[
+ {
+  "name": "simple decimal",
+  "category": "happy",
+  "input": [
+   "1.5"
+  ],
+  "expect": {
+   "output": [
+    1.5
+   ]
+  }
+ },
+ {
+  "name": "negative decimal",
+  "category": "happy",
+  "input": [
+   "-2.25"
+  ],
+  "expect": {
+   "output": [
+    -2.25
+   ]
+  }
+ },
+ {
+  "name": "integer digits only",
+  "category": "happy",
+  "input": [
+   "42"
+  ],
+  "expect": {
+   "output": [
+    42.0
+   ]
+  }
+ },
+ {
+  "name": "explicit plus sign",
+  "category": "edge",
+  "input": [
+   "+3"
+  ],
+  "expect": {
+   "output": [
+    3.0
+   ]
+  }
+ },
+ {
+  "name": "trailing point",
+  "category": "edge",
+  "input": [
+   "5."
+  ],
+  "expect": {
+   "output": [
+    5.0
+   ]
+  }
+ },
+ {
+  "name": "leading point",
+  "category": "edge",
+  "input": [
+   ".5"
+  ],
+  "expect": {
+   "output": [
+    0.5
+   ]
+  }
+ },
+ {
+  "name": "exponent lowercase",
+  "category": "happy",
+  "input": [
+   "1e3"
+  ],
+  "expect": {
+   "output": [
+    1000.0
+   ]
+  }
+ },
+ {
+  "name": "exponent uppercase negative",
+  "category": "edge",
+  "input": [
+   "1E-3"
+  ],
+  "expect": {
+   "output": [
+    0.001
+   ]
+  }
+ },
+ {
+  "name": "decimal with signed exponent",
+  "category": "edge",
+  "input": [
+   "2.5e+2"
+  ],
+  "expect": {
+   "output": [
+    250.0
+   ]
+  }
+ },
+ {
+  "name": "tenth rounds to nearest float64",
+  "category": "edge",
+  "input": [
+   "0.1"
+  ],
+  "expect": {
+   "output": [
+    0.1
+   ]
+  }
+ },
+ {
+  "name": "negative zero gives positive zero",
+  "category": "edge",
+  "input": [
+   "-0"
+  ],
+  "expect": {
+   "output": [
+    0.0
+   ]
+  }
+ },
+ {
+  "name": "underflow negative gives positive zero",
+  "category": "edge",
+  "input": [
+   "-1e-400"
+  ],
+  "expect": {
+   "output": [
+    0.0
+   ]
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "edge",
+  "input": [
+   "9007199254740991"
+  ],
+  "expect": {
+   "output": [
+    9007199254740991.0
+   ]
+  }
+ },
+ {
+  "name": "negative largest safe integer",
+  "category": "edge",
+  "input": [
+   "-9007199254740991"
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991.0
+   ]
+  }
+ },
+ {
+  "name": "fraction rounding down to safe max",
+  "category": "edge",
+  "input": [
+   "9007199254740991.4"
+  ],
+  "expect": {
+   "output": [
+    9007199254740991.0
+   ]
+  }
+ },
+ {
+  "name": "2^53 is invalid",
+  "category": "failure",
+  "input": [
+   "9007199254740992"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "overflow to infinity is invalid",
+  "category": "failure",
+  "input": [
+   "1e400"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "failure",
+  "input": [
+   " 1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "underscore separator",
+  "category": "failure",
+  "input": [
+   "1_000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "hex literal",
+  "category": "failure",
+  "input": [
+   "0x10"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "inf word",
+  "category": "failure",
+  "input": [
+   "inf"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nan word",
+  "category": "failure",
+  "input": [
+   "nan"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "bare point",
+  "category": "failure",
+  "input": [
+   "."
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "exponent without digits",
+  "category": "failure",
+  "input": [
+   "1e"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "double sign",
+  "category": "failure",
+  "input": [
+   "+-1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two points",
+  "category": "failure",
+  "input": [
+   "1.2.3"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digit is not a digit",
+  "category": "failure",
+  "input": [
+   "１"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unicode minus sign",
+  "category": "failure",
+  "input": [
+   "−1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

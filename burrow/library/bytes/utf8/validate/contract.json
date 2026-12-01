@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Bytes.UTF8","inputs":[{"name":"data","type":"bytes"}],"outputs":["bool"],"effects":[],"traits":["empty data is valid","overlong forms are invalid","encoded surrogates are invalid","values above u+10ffff are invalid","truncated or stray bytes make all data invalid"],"failures":[]}

@@ -1,0 +1,18 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Size < 1 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	pieces := [][]int64{}
+	count := int64(len(in.Items))
+	for start := int64(0); start < count; {
+		end := count
+		if in.Size < count-start {
+			end = start + in.Size
+		}
+		pieces = append(pieces, in.Items[start:end])
+		start = end
+	}
+	return Out{R0: pieces}, nil
+}

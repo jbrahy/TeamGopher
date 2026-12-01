@@ -1,0 +1,16 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	const special = `\.+*?()|[]{}^$`
+	var out strings.Builder
+	for i := 0; i < len(in.Text); i++ {
+		c := in.Text[i]
+		if strings.IndexByte(special, c) >= 0 {
+			out.WriteByte('\\')
+		}
+		out.WriteByte(c)
+	}
+	return Out{R0: out.String()}, nil
+}

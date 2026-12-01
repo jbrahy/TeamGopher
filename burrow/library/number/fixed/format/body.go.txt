@@ -1,0 +1,20 @@
+package main
+
+import (
+	"math"
+	"strconv"
+)
+
+func Run(in In) (Out, error) {
+	v := in.Value
+	if in.Decimals < 0 || in.Decimals > 20 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if math.IsNaN(v) || math.Abs(v) > 9007199254740991 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if v == 0 {
+		v = 0
+	}
+	return Out{R0: strconv.FormatFloat(v, 'f', int(in.Decimals), 64)}, nil
+}

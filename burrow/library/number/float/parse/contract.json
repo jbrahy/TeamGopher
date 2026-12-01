@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Number.Float","inputs":[{"name":"text","type":"string"}],"outputs":["float64"],"effects":[],"traits":["plain decimal with optional sign and exponent","no spaces underscores hex inf or nan","rounds to the nearest float64","magnitude above 2^53 minus 1 is invalid","zero result is positive zero"],"failures":["invalid_input"]}

@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Quotient","inputs":[{"name":"value","type":"int64"},{"name":"divisor","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["quotient rounds toward negative infinity","zero divisor is invalid input","either input beyond magnitude 9007199254740991 invalid"],"failures":["invalid_input"]}

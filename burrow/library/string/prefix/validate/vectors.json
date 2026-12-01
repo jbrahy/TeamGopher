@@ -1,0 +1,184 @@
+[
+ {
+  "name": "text starts with prefix",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "prefix only in the middle",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "world"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "unrelated prefix",
+  "category": "happy",
+  "input": [
+   "hello",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "prefix equals text",
+  "category": "edge",
+  "input": [
+   "hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "prefix one longer than text",
+  "category": "edge",
+  "input": [
+   "hello",
+   "hello!"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "last prefix byte differs",
+  "category": "edge",
+  "input": [
+   "hello",
+   "help"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty prefix",
+  "category": "edge",
+  "input": [
+   "hello",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text and empty prefix",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text and nonempty prefix",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "Hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "leading space is significant",
+  "category": "edge",
+  "input": [
+   " hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii prefix",
+  "category": "happy",
+  "input": [
+   "über alles",
+   "üb"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "composed does not match decomposed",
+  "category": "edge",
+  "input": [
+   "été",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "base letter starts decomposed text",
+  "category": "edge",
+  "input": [
+   "été",
+   "e"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

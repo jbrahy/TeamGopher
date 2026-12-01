@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Bytes.Int64","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["input must be exactly 8 bytes","big-endian byte order","two's complement signed value","magnitude above 9007199254740991 is rejected"],"failures":["invalid_input"]}

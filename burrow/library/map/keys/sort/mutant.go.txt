@@ -1,0 +1,13 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	keys := make([]string, 0, len(in.Values))
+	for k := range in.Values {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	slices.Reverse(keys)
+	return Out{R0: keys}, nil
+}

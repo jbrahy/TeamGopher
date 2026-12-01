@@ -1,0 +1,290 @@
+[
+ {
+  "name": "ordinary leap year",
+  "category": "happy",
+  "input": [
+   2024
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "ordinary common year",
+  "category": "happy",
+  "input": [
+   2023
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "century not divisible by 400",
+  "category": "happy",
+  "input": [
+   1900
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "century divisible by 400",
+  "category": "happy",
+  "input": [
+   2000
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "next common century",
+  "category": "edge",
+  "input": [
+   2100
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "year 1600",
+  "category": "edge",
+  "input": [
+   1600
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "pre gregorian century 1500",
+  "category": "edge",
+  "input": [
+   1500
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "year one",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "year four",
+  "category": "edge",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "year 100",
+  "category": "edge",
+  "input": [
+   100
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "year 400",
+  "category": "edge",
+  "input": [
+   400
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "year zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "year minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "year minus four",
+  "category": "edge",
+  "input": [
+   -4
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "year minus 100",
+  "category": "edge",
+  "input": [
+   -100
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "year minus 400",
+  "category": "edge",
+  "input": [
+   -400
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "negative even not divisible by four",
+  "category": "edge",
+  "input": [
+   -2
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative ordinary leap year",
+  "category": "edge",
+  "input": [
+   -2024
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "negative common year",
+  "category": "edge",
+  "input": [
+   -2023
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two to the fifty third",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "minus two to the fifty third",
+  "category": "edge",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "large year divisible by 400",
+  "category": "edge",
+  "input": [
+   4000000000000000
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "large common century",
+  "category": "edge",
+  "input": [
+   4000000000000100
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

@@ -1,0 +1,251 @@
+[
+ {
+  "name": "ascii word",
+  "category": "happy",
+  "input": [
+   [
+    72,
+    105
+   ]
+  ],
+  "expect": {
+   "output": [
+    "Hi"
+   ]
+  }
+ },
+ {
+  "name": "empty list gives empty text",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "accented latin",
+  "category": "happy",
+  "input": [
+   [
+    99,
+    97,
+    102,
+    233
+   ]
+  ],
+  "expect": {
+   "output": [
+    "café"
+   ]
+  }
+ },
+ {
+  "name": "surrogate pair gives emoji",
+  "category": "happy",
+  "input": [
+   [
+    55357,
+    56832
+   ]
+  ],
+  "expect": {
+   "output": [
+    "😀"
+   ]
+  }
+ },
+ {
+  "name": "byte order mark is kept",
+  "category": "edge",
+  "input": [
+   [
+    65279,
+    65
+   ]
+  ],
+  "expect": {
+   "output": [
+    "﻿A"
+   ]
+  }
+ },
+ {
+  "name": "zero unit",
+  "category": "edge",
+  "input": [
+   [
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    "\u0000"
+   ]
+  }
+ },
+ {
+  "name": "unit 65535 is valid",
+  "category": "edge",
+  "input": [
+   [
+    65535
+   ]
+  ],
+  "expect": {
+   "output": [
+    "￿"
+   ]
+  }
+ },
+ {
+  "name": "unit 55295 below surrogates",
+  "category": "edge",
+  "input": [
+   [
+    55295
+   ]
+  ],
+  "expect": {
+   "output": [
+    "퟿"
+   ]
+  }
+ },
+ {
+  "name": "unit 57344 above surrogates",
+  "category": "edge",
+  "input": [
+   [
+    57344
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "first surrogate pair",
+  "category": "edge",
+  "input": [
+   [
+    55296,
+    56320
+   ]
+  ],
+  "expect": {
+   "output": [
+    "𐀀"
+   ]
+  }
+ },
+ {
+  "name": "last surrogate pair",
+  "category": "edge",
+  "input": [
+   [
+    56319,
+    57343
+   ]
+  ],
+  "expect": {
+   "output": [
+    "􏿿"
+   ]
+  }
+ },
+ {
+  "name": "unit 65536 is invalid",
+  "category": "failure",
+  "input": [
+   [
+    65536
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative unit is invalid",
+  "category": "failure",
+  "input": [
+   [
+    -1
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lone high surrogate at end",
+  "category": "failure",
+  "input": [
+   [
+    65,
+    55296
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lone low surrogate",
+  "category": "failure",
+  "input": [
+   [
+    56320
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "reversed surrogate pair",
+  "category": "failure",
+  "input": [
+   [
+    56320,
+    55296
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "high surrogate before ascii",
+  "category": "failure",
+  "input": [
+   [
+    55296,
+    65
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two high surrogates then low",
+  "category": "failure",
+  "input": [
+   [
+    55296,
+    55296,
+    56320
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

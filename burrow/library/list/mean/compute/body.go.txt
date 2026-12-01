@@ -1,0 +1,19 @@
+package main
+
+import "math/big"
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if len(in.Items) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	sum := new(big.Int)
+	for _, item := range in.Items {
+		if item > limit || item < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		sum.Add(sum, big.NewInt(item))
+	}
+	mean, _ := new(big.Rat).SetFrac(sum, big.NewInt(int64(len(in.Items)))).Float64()
+	return Out{R0: mean}, nil
+}

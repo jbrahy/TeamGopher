@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"List.Nested","inputs":[{"name":"items","type":"list<list<int64>>"}],"outputs":["list<int64>"],"effects":[],"traits":["inner lists concatenate in order","item order and duplicates are kept","empty inner lists add nothing","empty outer list gives empty list"],"failures":[]}

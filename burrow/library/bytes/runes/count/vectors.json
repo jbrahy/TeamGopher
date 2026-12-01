@@ -1,0 +1,236 @@
+[
+ {
+  "name": "ascii text",
+  "category": "happy",
+  "input": [
+   "aGVsbG8="
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "two byte characters",
+  "category": "happy",
+  "input": [
+   "aMOpbGzDtg=="
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "mixed widths",
+  "category": "happy",
+  "input": [
+   "YcOp5LiW8J+YgA=="
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "empty data",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single nul byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "combining mark counts separately",
+  "category": "edge",
+  "input": [
+   "ZcyB"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "joined emoji counts each code point",
+  "category": "edge",
+  "input": [
+   "8J+RqOKAjfCfkanigI3wn5Gn"
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "leading byte order mark",
+  "category": "edge",
+  "input": [
+   "77u/QQ=="
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "carriage return and line feed",
+  "category": "edge",
+  "input": [
+   "DQo="
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "replacement character itself",
+  "category": "edge",
+  "input": [
+   "77+9"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "highest code point",
+  "category": "edge",
+  "input": [
+   "9I+/vw=="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "last value before surrogates",
+  "category": "edge",
+  "input": [
+   "7Z+/"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "lone continuation byte",
+  "category": "failure",
+  "input": [
+   "gA=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "overlong two byte form",
+  "category": "failure",
+  "input": [
+   "wb8="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "overlong three byte form",
+  "category": "failure",
+  "input": [
+   "4J+/"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "overlong four byte form",
+  "category": "failure",
+  "input": [
+   "8I+/vw=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first surrogate",
+  "category": "failure",
+  "input": [
+   "7aCA"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "last surrogate",
+  "category": "failure",
+  "input": [
+   "7b+/"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "above highest code point",
+  "category": "failure",
+  "input": [
+   "9JCAgA=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "truncated sequence at end",
+  "category": "failure",
+  "input": [
+   "YWLigg=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid byte between valid text",
+  "category": "failure",
+  "input": [
+   "YWL/Y2Q="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

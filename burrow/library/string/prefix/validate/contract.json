@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Prefix","inputs":[{"name":"text","type":"string"},{"name":"prefix","type":"string"}],"outputs":["bool"],"effects":[],"traits":["comparison is byte exact and case sensitive","no unicode normalization","only the start of text counts","empty prefix gives true"],"failures":[]}

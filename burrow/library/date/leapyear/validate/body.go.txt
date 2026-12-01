@@ -1,0 +1,6 @@
+package main
+
+func Run(in In) (Out, error) {
+	leap := in.Year%4 == 0 && (in.Year%100 != 0 || in.Year%400 == 0)
+	return Out{R0: leap}, nil
+}

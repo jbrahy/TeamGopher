@@ -1,0 +1,1 @@
+{"verb":"Chunk","object":"List.Int64","inputs":[{"name":"items","type":"list<int64>"},{"name":"size","type":"int64"}],"outputs":["list<list<int64>>"],"effects":[],"traits":["consecutive pieces keep item order","last piece may be shorter","empty list gives empty list","size below one is invalid input"],"failures":["invalid_input"]}

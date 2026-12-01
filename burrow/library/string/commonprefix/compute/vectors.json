@@ -1,0 +1,241 @@
+[
+ {
+  "name": "three words share prefix",
+  "category": "happy",
+  "input": [
+   [
+    "interview",
+    "internal",
+    "interval"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "inter"
+   ]
+  }
+ },
+ {
+  "name": "two paths share prefix",
+  "category": "happy",
+  "input": [
+   [
+    "/usr/lib",
+    "/usr/local"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "/usr/l"
+   ]
+  }
+ },
+ {
+  "name": "shared non ascii prefix",
+  "category": "happy",
+  "input": [
+   [
+    "日本語",
+    "日本人"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "日本"
+   ]
+  }
+ },
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "one item",
+  "category": "edge",
+  "input": [
+   [
+    "solo é"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "solo é"
+   ]
+  }
+ },
+ {
+  "name": "one empty item",
+  "category": "edge",
+  "input": [
+   [
+    ""
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "identical items",
+  "category": "edge",
+  "input": [
+   [
+    "same",
+    "same",
+    "same"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "same"
+   ]
+  }
+ },
+ {
+  "name": "one item is prefix of others",
+  "category": "edge",
+  "input": [
+   [
+    "abcd",
+    "ab",
+    "abc"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "ab"
+   ]
+  }
+ },
+ {
+  "name": "no shared prefix",
+  "category": "edge",
+  "input": [
+   [
+    "apple",
+    "banana"
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty item gives empty",
+  "category": "edge",
+  "input": [
+   [
+    "abc",
+    ""
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "last item breaks prefix",
+  "category": "edge",
+  "input": [
+   [
+    "abc",
+    "abd",
+    "xyz"
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "shared lead byte is not shared",
+  "category": "edge",
+  "input": [
+   [
+    "é",
+    "è"
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "shared leading bytes of emoji not shared",
+  "category": "edge",
+  "input": [
+   [
+    "a😀",
+    "a😁"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   [
+    "Abc",
+    "abc"
+   ]
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed differ",
+  "category": "edge",
+  "input": [
+   [
+    "café",
+    "café"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "caf"
+   ]
+  }
+ },
+ {
+  "name": "base letter kept before differing mark",
+  "category": "edge",
+  "input": [
+   [
+    "é",
+    "è"
+   ]
+  ],
+  "expect": {
+   "output": [
+    "e"
+   ]
+  }
+ }
+]

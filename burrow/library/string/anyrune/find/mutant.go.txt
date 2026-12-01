@@ -1,0 +1,14 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	var index int64
+	for offset, r := range in.Text {
+		if strings.ContainsRune(in.Chars, r) {
+			return Out{R0: int64(offset)}, nil
+		}
+		index++
+	}
+	return Out{R0: -1}, nil
+}

@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	result := make(map[string]string, len(in.A)+len(in.B))
+	for k, v := range in.A {
+		result[k] = v
+	}
+	for k, v := range in.B {
+		result[k] = v
+	}
+	return Out{R0: result}, nil
+}

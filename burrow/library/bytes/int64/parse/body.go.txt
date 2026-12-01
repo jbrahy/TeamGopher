@@ -1,0 +1,15 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if len(in.Data) != 8 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	value := int64(binary.BigEndian.Uint64(in.Data))
+	if value > limit || value < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: value}, nil
+}

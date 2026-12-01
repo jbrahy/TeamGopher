@@ -1,0 +1,20 @@
+[
+  {"name":"positive items","category":"happy","input":[[1,2,3,4]],"expect":{"output":[[1,3,6,10]]}},
+  {"name":"mixed signs","category":"happy","input":[[5,-8,3,10]],"expect":{"output":[[5,-3,0,10]]}},
+  {"name":"zeros","category":"edge","input":[[0,0,0]],"expect":{"output":[[0,0,0]]}},
+  {"name":"empty list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+  {"name":"single item","category":"edge","input":[[-7]],"expect":{"output":[[-7]]}},
+  {"name":"total reaches positive limit","category":"edge","input":[[9007199254740990,1]],"expect":{"output":[[9007199254740990,9007199254740991]]}},
+  {"name":"total reaches negative limit","category":"edge","input":[[-9007199254740990,-1]],"expect":{"output":[[-9007199254740990,-9007199254740991]]}},
+  {"name":"single item at limit","category":"edge","input":[[9007199254740991]],"expect":{"output":[[9007199254740991]]}},
+  {"name":"large items that cancel","category":"edge","input":[[9007199254740991,-9007199254740991,9007199254740991,-9007199254740991]],"expect":{"output":[[9007199254740991,0,9007199254740991,0]]}},
+  {"name":"swing between both limits","category":"edge","input":[[-9007199254740991,9007199254740991,9007199254740991]],"expect":{"output":[[-9007199254740991,0,9007199254740991]]}},
+  {"name":"item above limit with total within","category":"edge","input":[[-1,9007199254740992]],"expect":{"output":[[-1,9007199254740991]]}},
+  {"name":"total one above limit","category":"failure","input":[[9007199254740991,1]],"expect":{"failure":"invalid_input"}},
+  {"name":"total one below negative limit","category":"failure","input":[[-9007199254740991,-1]],"expect":{"failure":"invalid_input"}},
+  {"name":"single item above limit","category":"failure","input":[[9007199254740992]],"expect":{"failure":"invalid_input"}},
+  {"name":"single item below negative limit","category":"failure","input":[[-9007199254740992]],"expect":{"failure":"invalid_input"}},
+  {"name":"total exceeds limit then returns","category":"failure","input":[[9007199254740991,1,-1]],"expect":{"failure":"invalid_input"}},
+  {"name":"oversized first item then cancelled","category":"failure","input":[[9007199254740992,-9007199254740992]],"expect":{"failure":"invalid_input"}},
+  {"name":"last total exceeds limit","category":"failure","input":[[1,2,9007199254740989]],"expect":{"failure":"invalid_input"}}
+]

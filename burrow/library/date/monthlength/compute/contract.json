@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Date.MonthLength","inputs":[{"name":"year","type":"int64"},{"name":"month","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["proleptic gregorian leap year rule","month numbered 1 for january to 12","any int64 year including zero and negative","month outside 1 to 12 is invalid input"],"failures":["invalid_input"]}

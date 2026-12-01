@@ -1,0 +1,28 @@
+package main
+
+import (
+	"math/big"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	a, okA := parse(in.A)
+	b, okB := parse(in.B)
+	if !okA || !okB {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: new(big.Int).Add(a, b).String()}, nil
+}
+
+func parse(s string) (*big.Int, bool) {
+	digits := strings.TrimPrefix(s, "-")
+	if len(digits) < 1 || len(s) > 1000 {
+		return nil, false
+	}
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return nil, false
+		}
+	}
+	return new(big.Int).SetString(s, 10)
+}

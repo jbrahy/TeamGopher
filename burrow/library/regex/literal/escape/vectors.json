@@ -1,0 +1,158 @@
+[
+ {
+  "name": "dot escaped",
+  "category": "happy",
+  "input": [
+   "a.b"
+  ],
+  "expect": {
+   "output": [
+    "a\\.b"
+   ]
+  }
+ },
+ {
+  "name": "price with symbols",
+  "category": "happy",
+  "input": [
+   "cost $5 (approx)?"
+  ],
+  "expect": {
+   "output": [
+    "cost \\$5 \\(approx\\)\\?"
+   ]
+  }
+ },
+ {
+  "name": "plain text unchanged",
+  "category": "happy",
+  "input": [
+   "hello world 123"
+  ],
+  "expect": {
+   "output": [
+    "hello world 123"
+   ]
+  }
+ },
+ {
+  "name": "every metacharacter",
+  "category": "edge",
+  "input": [
+   "\\.+*?()|[]{}^$"
+  ],
+  "expect": {
+   "output": [
+    "\\\\\\.\\+\\*\\?\\(\\)\\|\\[\\]\\{\\}\\^\\$"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single backslash",
+  "category": "edge",
+  "input": [
+   "\\"
+  ],
+  "expect": {
+   "output": [
+    "\\\\"
+   ]
+  }
+ },
+ {
+  "name": "existing escape escaped again",
+  "category": "edge",
+  "input": [
+   "\\."
+  ],
+  "expect": {
+   "output": [
+    "\\\\\\."
+   ]
+  }
+ },
+ {
+  "name": "repeated metacharacter",
+  "category": "edge",
+  "input": [
+   "**"
+  ],
+  "expect": {
+   "output": [
+    "\\*\\*"
+   ]
+  }
+ },
+ {
+  "name": "other punctuation unchanged",
+  "category": "edge",
+  "input": [
+   "-#&~!@%=:;,<>/\"'`_"
+  ],
+  "expect": {
+   "output": [
+    "-#&~!@%=:;,<>/\"'`_"
+   ]
+  }
+ },
+ {
+  "name": "white space unchanged",
+  "category": "edge",
+  "input": [
+   " \t\n\r"
+  ],
+  "expect": {
+   "output": [
+    " \t\n\r"
+   ]
+  }
+ },
+ {
+  "name": "control characters unchanged",
+  "category": "edge",
+  "input": [
+   "\u0000\u0001\u007f"
+  ],
+  "expect": {
+   "output": [
+    "\u0000\u0001\u007f"
+   ]
+  }
+ },
+ {
+  "name": "non ascii around metacharacters",
+  "category": "edge",
+  "input": [
+   "café.日本*"
+  ],
+  "expect": {
+   "output": [
+    "café\\.日本\\*"
+   ]
+  }
+ },
+ {
+  "name": "fullwidth look alikes unchanged",
+  "category": "edge",
+  "input": [
+   "．＊（）＄"
+  ],
+  "expect": {
+   "output": [
+    "．＊（）＄"
+   ]
+  }
+ }
+]

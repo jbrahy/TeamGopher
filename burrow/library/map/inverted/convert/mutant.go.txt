@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	result := make(map[string]string, len(in.Values))
+	for k, v := range in.Values {
+		if _, found := result[v]; found && v != "" {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		result[v] = k
+	}
+	return Out{R0: result}, nil
+}

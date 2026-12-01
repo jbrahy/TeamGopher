@@ -1,0 +1,1 @@
+{"verb":"Trim","object":"String.Leading","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["removes leading white space only","white space follows go unicode isspace","trailing and interior white space is kept","all white space text gives empty text"],"failures":[]}

@@ -1,0 +1,223 @@
+[
+ {
+  "name": "single char found",
+  "category": "happy",
+  "input": [
+   "hello",
+   "l"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "earliest text position wins",
+  "category": "happy",
+  "input": [
+   "abc",
+   "ca"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "later position found",
+  "category": "happy",
+  "input": [
+   "key=value",
+   ":="
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "match at first position",
+  "category": "edge",
+  "input": [
+   "abc",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "match at last position",
+  "category": "edge",
+  "input": [
+   "abc",
+   "c"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "no match",
+  "category": "edge",
+  "input": [
+   "abc",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "empty chars",
+  "category": "edge",
+  "input": [
+   "abc",
+   ""
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "repeated chars",
+  "category": "edge",
+  "input": [
+   "abc",
+   "bbbb"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "index after two byte code point",
+  "category": "edge",
+  "input": [
+   "héllo",
+   "l"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "index after supplementary code point",
+  "category": "edge",
+  "input": [
+   "😀😀x",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "non ascii char found",
+  "category": "edge",
+  "input": [
+   "abc日本",
+   "本日"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "shared lead byte does not match",
+  "category": "edge",
+  "input": [
+   "èa",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "ABC",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "precomposed does not match base letter",
+  "category": "edge",
+  "input": [
+   "é",
+   "e"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "combining mark matched alone",
+  "category": "edge",
+  "input": [
+   "é",
+   "́"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ }
+]

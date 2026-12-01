@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.A) > len(in.B) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	result := make([]byte, len(in.A))
+	for i := range result {
+		result[i] = in.A[i] ^ in.B[i]
+	}
+	return Out{R0: result}, nil
+}

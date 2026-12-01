@@ -1,0 +1,293 @@
+[
+ {
+  "name": "three distinct pairs",
+  "category": "happy",
+  "input": [
+   {
+    "a": "1",
+    "b": "2",
+    "c": "3"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "1": "a",
+     "2": "b",
+     "3": "c"
+    }
+   ]
+  }
+ },
+ {
+  "name": "words swap sides",
+  "category": "happy",
+  "input": [
+   {
+    "france": "paris",
+    "japan": "tokyo"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "paris": "france",
+     "tokyo": "japan"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty map",
+  "category": "edge",
+  "input": [
+   {}
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "single pair",
+  "category": "edge",
+  "input": [
+   {
+    "k": "v"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "v": "k"
+    }
+   ]
+  }
+ },
+ {
+  "name": "key equals its value",
+  "category": "edge",
+  "input": [
+   {
+    "same": "same"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "same": "same"
+    }
+   ]
+  }
+ },
+ {
+  "name": "two keys exchange values",
+  "category": "edge",
+  "input": [
+   {
+    "a": "b",
+    "b": "a"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "b": "a",
+     "a": "b"
+    }
+   ]
+  }
+ },
+ {
+  "name": "chained keys and values",
+  "category": "edge",
+  "input": [
+   {
+    "a": "b",
+    "b": "c"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "b": "a",
+     "c": "b"
+    }
+   ]
+  }
+ },
+ {
+  "name": "single empty value",
+  "category": "edge",
+  "input": [
+   {
+    "k": "",
+    "j": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "": "k",
+     "x": "j"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty key",
+  "category": "edge",
+  "input": [
+   {
+    "": "v"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "v": ""
+    }
+   ]
+  }
+ },
+ {
+  "name": "values differing in case",
+  "category": "edge",
+  "input": [
+   {
+    "a": "Yes",
+    "b": "yes"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "Yes": "a",
+     "yes": "b"
+    }
+   ]
+  }
+ },
+ {
+  "name": "values differing in trailing space",
+  "category": "edge",
+  "input": [
+   {
+    "a": "v",
+    "b": "v "
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "v": "a",
+     "v ": "b"
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-ascii keys and values",
+  "category": "edge",
+  "input": [
+   {
+    "café": "☕",
+    "日本": "🗾"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "☕": "café",
+     "🗾": "日本"
+    }
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed values distinct",
+  "category": "edge",
+  "input": [
+   {
+    "a": "é",
+    "b": "é"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "é": "a",
+     "é": "b"
+    }
+   ]
+  }
+ },
+ {
+  "name": "two keys share a value",
+  "category": "failure",
+  "input": [
+   {
+    "a": "1",
+    "b": "1"
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one duplicate among distinct values",
+  "category": "failure",
+  "input": [
+   {
+    "a": "1",
+    "b": "2",
+    "c": "3",
+    "d": "2"
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two empty values",
+  "category": "failure",
+  "input": [
+   {
+    "a": "",
+    "b": ""
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "duplicate non-ascii value",
+  "category": "failure",
+  "input": [
+   {
+    "x": "ü",
+    "y": "ü"
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty key shares a value",
+  "category": "failure",
+  "input": [
+   {
+    "": "v",
+    "k": "v"
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

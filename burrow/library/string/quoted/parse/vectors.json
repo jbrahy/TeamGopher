@@ -1,0 +1,306 @@
+[
+ {
+  "name": "plain word",
+  "category": "happy",
+  "input": [
+   "\"hello\""
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "empty literal gives empty",
+  "category": "edge",
+  "input": [
+   "\"\""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "short escapes decode",
+  "category": "happy",
+  "input": [
+   "\"a\\nb\\tc\\r\\a\\b\\f\\v\""
+  ],
+  "expect": {
+   "output": [
+    "a\nb\tc\r\u0007\b\f\u000b"
+   ]
+  }
+ },
+ {
+  "name": "escaped quote and backslash",
+  "category": "edge",
+  "input": [
+   "\"\\\"\\\\\""
+  ],
+  "expect": {
+   "output": [
+    "\"\\"
+   ]
+  }
+ },
+ {
+  "name": "hex escape",
+  "category": "happy",
+  "input": [
+   "\"\\x41\\x4a\""
+  ],
+  "expect": {
+   "output": [
+    "AJ"
+   ]
+  }
+ },
+ {
+  "name": "octal escape",
+  "category": "edge",
+  "input": [
+   "\"\\101\""
+  ],
+  "expect": {
+   "output": [
+    "A"
+   ]
+  }
+ },
+ {
+  "name": "four digit unicode escape",
+  "category": "happy",
+  "input": [
+   "\"caf\\u00e9\""
+  ],
+  "expect": {
+   "output": [
+    "café"
+   ]
+  }
+ },
+ {
+  "name": "eight digit unicode escape",
+  "category": "happy",
+  "input": [
+   "\"\\U0001F600\""
+  ],
+  "expect": {
+   "output": [
+    "😀"
+   ]
+  }
+ },
+ {
+  "name": "raw non-ascii text kept",
+  "category": "happy",
+  "input": [
+   "\"héllo 世界\""
+  ],
+  "expect": {
+   "output": [
+    "héllo 世界"
+   ]
+  }
+ },
+ {
+  "name": "hex bytes forming valid utf-8",
+  "category": "edge",
+  "input": [
+   "\"\\xc3\\xa9\""
+  ],
+  "expect": {
+   "output": [
+    "é"
+   ]
+  }
+ },
+ {
+  "name": "raw tab is kept",
+  "category": "edge",
+  "input": [
+   "\"a\tb\""
+  ],
+  "expect": {
+   "output": [
+    "a\tb"
+   ]
+  }
+ },
+ {
+  "name": "single quote inside is kept",
+  "category": "edge",
+  "input": [
+   "\"it's\""
+  ],
+  "expect": {
+   "output": [
+    "it's"
+   ]
+  }
+ },
+ {
+  "name": "no quotes",
+  "category": "failure",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lone double quote",
+  "category": "failure",
+  "input": [
+   "\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "missing closing quote",
+  "category": "failure",
+  "input": [
+   "\"abc"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "backquoted form",
+  "category": "failure",
+  "input": [
+   "`hello`"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "single-quoted form",
+  "category": "failure",
+  "input": [
+   "'a'"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "failure",
+  "input": [
+   " \"a\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "failure",
+  "input": [
+   "\"a\" "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "raw newline inside",
+  "category": "failure",
+  "input": [
+   "\"a\nb\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unknown escape q",
+  "category": "failure",
+  "input": [
+   "\"\\q\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unescaped inner quote",
+  "category": "failure",
+  "input": [
+   "\"a\"b\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing lone backslash",
+  "category": "failure",
+  "input": [
+   "\"a\\\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "short hex escape",
+  "category": "failure",
+  "input": [
+   "\"\\x4\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "hex byte not valid utf-8",
+  "category": "failure",
+  "input": [
+   "\"\\xff\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "surrogate unicode escape",
+  "category": "failure",
+  "input": [
+   "\"\\ud800\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unicode escape above max code point",
+  "category": "failure",
+  "input": [
+   "\"\\U00110000\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

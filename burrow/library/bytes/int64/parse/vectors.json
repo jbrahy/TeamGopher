@@ -1,0 +1,210 @@
+[
+ {
+  "name": "one",
+  "category": "happy",
+  "input": [
+   "AAAAAAAAAAE="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "distinct bytes",
+  "category": "happy",
+  "input": [
+   "AAECAwQFBgc="
+  ],
+  "expect": {
+   "output": [
+    283686952306183
+   ]
+  }
+ },
+ {
+  "name": "negative distinct bytes",
+  "category": "happy",
+  "input": [
+   "//79/Pv6+fk="
+  ],
+  "expect": {
+   "output": [
+    -283686952306183
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   "AAAAAAAAAAA="
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "all ones is minus one",
+  "category": "edge",
+  "input": [
+   "//////////8="
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "low byte high bit stays positive",
+  "category": "edge",
+  "input": [
+   "AAAAAAAAAIA="
+  ],
+  "expect": {
+   "output": [
+    128
+   ]
+  }
+ },
+ {
+  "name": "above 32 bits",
+  "category": "edge",
+  "input": [
+   "AAAAAQAAAAA="
+  ],
+  "expect": {
+   "output": [
+    4294967296
+   ]
+  }
+ },
+ {
+  "name": "largest accepted",
+  "category": "edge",
+  "input": [
+   "AB////////8="
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "smallest accepted",
+  "category": "edge",
+  "input": [
+   "/+AAAAAAAAE="
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "one above largest",
+  "category": "failure",
+  "input": [
+   "ACAAAAAAAAA="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below smallest",
+  "category": "failure",
+  "input": [
+   "/+AAAAAAAAA="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "maximum signed 64 bit",
+  "category": "failure",
+  "input": [
+   "f/////////8="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minimum signed 64 bit",
+  "category": "failure",
+  "input": [
+   "gAAAAAAAAAA="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty data",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one byte",
+  "category": "failure",
+  "input": [
+   "AQ=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "seven bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAAAAAA=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nine bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAAAAAAAA"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "sixteen bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAAAAAAAAAAAAAAAAAA=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non-ascii text of wrong length",
+  "category": "failure",
+  "input": [
+   "w6k="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

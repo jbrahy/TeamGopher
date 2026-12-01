@@ -1,0 +1,182 @@
+[
+ {
+  "name": "trailing spaces removed",
+  "category": "happy",
+  "input": [
+   "hello   "
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "leading spaces kept",
+  "category": "happy",
+  "input": [
+   "  hello  "
+  ],
+  "expect": {
+   "output": [
+    "  hello"
+   ]
+  }
+ },
+ {
+  "name": "interior spaces kept",
+  "category": "happy",
+  "input": [
+   " a  b "
+  ],
+  "expect": {
+   "output": [
+    " a  b"
+   ]
+  }
+ },
+ {
+  "name": "no trailing space unchanged",
+  "category": "happy",
+  "input": [
+   "\n hello"
+  ],
+  "expect": {
+   "output": [
+    "\n hello"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "only white space",
+  "category": "edge",
+  "input": [
+   " \t\r\n "
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "all ascii white space kinds removed",
+  "category": "edge",
+  "input": [
+   "x \t\n\u000b\f\r"
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "next line and no break space removed",
+  "category": "edge",
+  "input": [
+   "café\u0085\u00a0"
+  ],
+  "expect": {
+   "output": [
+    "café"
+   ]
+  }
+ },
+ {
+  "name": "ideographic space removed",
+  "category": "edge",
+  "input": [
+   "\u3000日本\u3000"
+  ],
+  "expect": {
+   "output": [
+    "\u3000日本"
+   ]
+  }
+ },
+ {
+  "name": "ogham and en quad and hair space removed",
+  "category": "edge",
+  "input": [
+   "x\u1680\u2000\u200a"
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "line and paragraph separators removed",
+  "category": "edge",
+  "input": [
+   "x\u2028\u2029"
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "narrow and math spaces removed",
+  "category": "edge",
+  "input": [
+   "x\u202f\u205f"
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "zero width space kept",
+  "category": "edge",
+  "input": [
+   "x \u200b"
+  ],
+  "expect": {
+   "output": [
+    "x \u200b"
+   ]
+  }
+ },
+ {
+  "name": "byte order mark kept",
+  "category": "edge",
+  "input": [
+   "x \ufeff"
+  ],
+  "expect": {
+   "output": [
+    "x \ufeff"
+   ]
+  }
+ },
+ {
+  "name": "unit separator control is not space",
+  "category": "edge",
+  "input": [
+   "x \u001f "
+  ],
+  "expect": {
+   "output": [
+    "x \u001f"
+   ]
+  }
+ }
+]

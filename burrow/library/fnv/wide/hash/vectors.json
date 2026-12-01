@@ -1,0 +1,206 @@
+[
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    "cbf29ce484222325"
+   ]
+  }
+ },
+ {
+  "name": "single a",
+  "category": "happy",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    "af63dc4c8601ec8c"
+   ]
+  }
+ },
+ {
+  "name": "foobar",
+  "category": "happy",
+  "input": [
+   "foobar"
+  ],
+  "expect": {
+   "output": [
+    "85944171f73967e8"
+   ]
+  }
+ },
+ {
+  "name": "hello",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    "a430d84680aabd0b"
+   ]
+  }
+ },
+ {
+  "name": "pangram",
+  "category": "happy",
+  "input": [
+   "The quick brown fox jumps over the lazy dog"
+  ],
+  "expect": {
+   "output": [
+    "f3f9b7f5e7e47110"
+   ]
+  }
+ },
+ {
+  "name": "uppercase a",
+  "category": "happy",
+  "input": [
+   "A"
+  ],
+  "expect": {
+   "output": [
+    "af63fc4c860222ec"
+   ]
+  }
+ },
+ {
+  "name": "single space",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    "af639d4c8601817f"
+   ]
+  }
+ },
+ {
+  "name": "trailing newline kept",
+  "category": "edge",
+  "input": [
+   "a\n"
+  ],
+  "expect": {
+   "output": [
+    "089bdc07b544e7b2"
+   ]
+  }
+ },
+ {
+  "name": "single nul",
+  "category": "edge",
+  "input": [
+   "\u0000"
+  ],
+  "expect": {
+   "output": [
+    "af63bd4c8601b7df"
+   ]
+  }
+ },
+ {
+  "name": "one leading zero kept",
+  "category": "edge",
+  "input": [
+   "k0"
+  ],
+  "expect": {
+   "output": [
+    "08be0e07b562230e"
+   ]
+  }
+ },
+ {
+  "name": "two leading zeros kept",
+  "category": "edge",
+  "input": [
+   "k9000"
+  ],
+  "expect": {
+   "output": [
+    "00a93efcb6745273"
+   ]
+  }
+ },
+ {
+  "name": "three leading zeros kept",
+  "category": "edge",
+  "input": [
+   "k25620"
+  ],
+  "expect": {
+   "output": [
+    "000d2869e3e11ee9"
+   ]
+  }
+ },
+ {
+  "name": "precomposed e acute",
+  "category": "edge",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    "48e8823acfa40d89"
+   ]
+  }
+ },
+ {
+  "name": "decomposed e acute",
+  "category": "edge",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    "14ecc3ece0723bb7"
+   ]
+  }
+ },
+ {
+  "name": "cjk text",
+  "category": "happy",
+  "input": [
+   "日本語"
+  ],
+  "expect": {
+   "output": [
+    "ee9ee2b5c854ef87"
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane emoji",
+  "category": "edge",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    "feff073875020288"
+   ]
+  }
+ },
+ {
+  "name": "thousand byte text",
+  "category": "happy",
+  "input": [
+   "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  ],
+  "expect": {
+   "output": [
+    "13995fa800d66b75"
+   ]
+  }
+ }
+]

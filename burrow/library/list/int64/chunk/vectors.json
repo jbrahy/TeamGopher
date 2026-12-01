@@ -1,0 +1,17 @@
+[
+  {"name":"exact division","category":"happy","input":[[1,2,3,4,5,6],2],"expect":{"output":[[[1,2],[3,4],[5,6]]]}},
+  {"name":"shorter last piece","category":"happy","input":[[1,2,3,4,5],2],"expect":{"output":[[[1,2],[3,4],[5]]]}},
+  {"name":"last piece one short","category":"happy","input":[[1,2,3,4,5],3],"expect":{"output":[[[1,2,3],[4,5]]]}},
+  {"name":"unsorted with duplicates","category":"happy","input":[[5,-1,5,0,5,-1,2],3],"expect":{"output":[[[5,-1,5],[0,5,-1],[2]]]}},
+  {"name":"size one","category":"edge","input":[[1,2,3],1],"expect":{"output":[[[1],[2],[3]]]}},
+  {"name":"size one below length","category":"edge","input":[[1,2,3,4],3],"expect":{"output":[[[1,2,3],[4]]]}},
+  {"name":"size equals length","category":"edge","input":[[1,2,3,4],4],"expect":{"output":[[[1,2,3,4]]]}},
+  {"name":"size one above length","category":"edge","input":[[1,2,3,4],5],"expect":{"output":[[[1,2,3,4]]]}},
+  {"name":"very large size","category":"edge","input":[[1,2,3],9007199254740992],"expect":{"output":[[[1,2,3]]]}},
+  {"name":"single item","category":"edge","input":[[8],1],"expect":{"output":[[[8]]]}},
+  {"name":"empty list size one","category":"edge","input":[[],1],"expect":{"output":[[]]}},
+  {"name":"empty list larger size","category":"edge","input":[[],10],"expect":{"output":[[]]}},
+  {"name":"size zero","category":"failure","input":[[1,2,3],0],"expect":{"failure":"invalid_input"}},
+  {"name":"size minus one","category":"failure","input":[[1,2,3],-1],"expect":{"failure":"invalid_input"}},
+  {"name":"very negative size","category":"failure","input":[[1],-9007199254740992],"expect":{"failure":"invalid_input"}}
+]

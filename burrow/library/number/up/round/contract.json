@@ -1,0 +1,1 @@
+{"verb":"Round","object":"Number.Up","inputs":[{"name":"value","type":"float64"}],"outputs":["int64"],"effects":[],"traits":["rounds toward positive infinity","whole values are unchanged","negative zero gives zero","magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

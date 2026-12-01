@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Value < 0 || in.Value > 18 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	product := int64(1)
+	for i := int64(2); i < in.Value; i++ {
+		product *= i
+	}
+	return Out{R0: product}, nil
+}

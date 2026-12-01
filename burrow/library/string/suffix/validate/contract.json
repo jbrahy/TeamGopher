@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Suffix","inputs":[{"name":"text","type":"string"},{"name":"suffix","type":"string"}],"outputs":["bool"],"effects":[],"traits":["comparison is byte exact and case sensitive","no unicode normalization","only the end of text counts","empty suffix gives true"],"failures":[]}

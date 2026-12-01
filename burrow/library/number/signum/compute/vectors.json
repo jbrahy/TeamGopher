@@ -1,0 +1,134 @@
+[
+ {
+  "name": "positive",
+  "category": "happy",
+  "input": [
+   42
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative",
+  "category": "happy",
+  "input": [
+   -42
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "one",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "smallest safe integer",
+  "category": "edge",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "two to the fifty third",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "minus two to the fifty third",
+  "category": "edge",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "positive multiple of two to the 32",
+  "category": "edge",
+  "input": [
+   4294967296
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative multiple of two to the 32",
+  "category": "edge",
+  "input": [
+   -4294967296
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ }
+]

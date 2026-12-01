@@ -1,0 +1,1 @@
+{"verb":"Difference","object":"Set.Int64","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["keeps values of a absent from b","each value appears once","ordered by first occurrence in a","values only in b never appear"],"failures":[]}

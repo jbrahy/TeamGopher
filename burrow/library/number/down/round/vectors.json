@@ -1,0 +1,258 @@
+[
+ {
+  "name": "positive fraction",
+  "category": "happy",
+  "input": [
+   2.7
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "negative fraction",
+  "category": "happy",
+  "input": [
+   -2.7
+  ],
+  "expect": {
+   "output": [
+    -3
+   ]
+  }
+ },
+ {
+  "name": "positive half",
+  "category": "happy",
+  "input": [
+   2.5
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "negative half",
+  "category": "happy",
+  "input": [
+   -2.5
+  ],
+  "expect": {
+   "output": [
+    -3
+   ]
+  }
+ },
+ {
+  "name": "positive whole",
+  "category": "edge",
+  "input": [
+   5.0
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "negative whole",
+  "category": "edge",
+  "input": [
+   -5.0
+  ],
+  "expect": {
+   "output": [
+    -5
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0.0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "negative zero",
+  "category": "edge",
+  "input": [
+   -0.0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "small positive fraction",
+  "category": "edge",
+  "input": [
+   0.5
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "small negative fraction",
+  "category": "edge",
+  "input": [
+   -0.5
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "tiniest positive",
+  "category": "edge",
+  "input": [
+   5e-324
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "tiniest negative",
+  "category": "edge",
+  "input": [
+   -5e-324
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "just above one",
+  "category": "edge",
+  "input": [
+   1.0000000000000002
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "just below one",
+  "category": "edge",
+  "input": [
+   0.9999999999999999
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "large positive half",
+  "category": "edge",
+  "input": [
+   4503599627370495.5
+  ],
+  "expect": {
+   "output": [
+    4503599627370495
+   ]
+  }
+ },
+ {
+  "name": "large negative half",
+  "category": "edge",
+  "input": [
+   -4503599627370495.5
+  ],
+  "expect": {
+   "output": [
+    -4503599627370496
+   ]
+  }
+ },
+ {
+  "name": "largest accepted",
+  "category": "edge",
+  "input": [
+   9007199254740991.0
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "smallest accepted",
+  "category": "edge",
+  "input": [
+   -9007199254740991.0
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "first above limit",
+  "category": "failure",
+  "input": [
+   9007199254740992.0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992.0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "huge positive",
+  "category": "failure",
+  "input": [
+   1e+300
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "huge negative",
+  "category": "failure",
+  "input": [
+   -1e+300
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

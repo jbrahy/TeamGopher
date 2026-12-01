@@ -1,0 +1,1 @@
+{"verb":"Sort","object":"Map.Keys","inputs":[{"name":"values","type":"map<string,int64>"}],"outputs":["list<string>"],"effects":[],"traits":["ascending utf-8 byte order","map values do not affect order","no case folding or unicode normalization","digits compare as text not numbers","empty map gives empty list"],"failures":[]}

@@ -1,0 +1,184 @@
+[
+ {
+  "name": "text ends with suffix",
+  "category": "happy",
+  "input": [
+   "report.pdf",
+   ".pdf"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "suffix only at the start",
+  "category": "happy",
+  "input": [
+   "report.pdf",
+   "report"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "unrelated suffix",
+  "category": "happy",
+  "input": [
+   "report.pdf",
+   ".txt"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "suffix equals text",
+  "category": "edge",
+  "input": [
+   "hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "suffix one longer than text",
+  "category": "edge",
+  "input": [
+   "hello",
+   "ahello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "first suffix byte differs",
+  "category": "edge",
+  "input": [
+   "hello",
+   "xllo"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty suffix",
+  "category": "edge",
+  "input": [
+   "hello",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text and empty suffix",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text and nonempty suffix",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "report.PDF",
+   ".pdf"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing newline is significant",
+  "category": "edge",
+  "input": [
+   "hello\n",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii suffix",
+  "category": "happy",
+  "input": [
+   "crème brûlée",
+   "lée"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "composed does not match decomposed",
+  "category": "edge",
+  "input": [
+   "café",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "combining mark alone ends decomposed text",
+  "category": "edge",
+  "input": [
+   "café",
+   "́"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

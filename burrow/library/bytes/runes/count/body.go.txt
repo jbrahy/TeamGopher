@@ -1,0 +1,10 @@
+package main
+
+import "unicode/utf8"
+
+func Run(in In) (Out, error) {
+	if !utf8.Valid(in.Data) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: int64(utf8.RuneCount(in.Data))}, nil
+}

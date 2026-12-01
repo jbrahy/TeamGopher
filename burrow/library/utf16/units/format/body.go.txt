@@ -1,0 +1,16 @@
+package main
+
+import "unicode/utf16"
+
+func Run(in In) (Out, error) {
+	out := make([]int64, 0, len(in.Text))
+	for _, r := range in.Text {
+		if r >= 0x10000 {
+			hi, lo := utf16.EncodeRune(r)
+			out = append(out, int64(hi), int64(lo))
+		} else {
+			out = append(out, int64(r))
+		}
+	}
+	return Out{R0: out}, nil
+}

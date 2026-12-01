@@ -1,0 +1,288 @@
+[
+ {
+  "name": "ascii case differs",
+  "category": "happy",
+  "input": [
+   "Hello",
+   "hELLO"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "identical strings",
+  "category": "happy",
+  "input": [
+   "hello",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "different words",
+  "category": "happy",
+  "input": [
+   "hello",
+   "world"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty and nonempty",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one is a prefix",
+  "category": "edge",
+  "input": [
+   "hello",
+   "hell"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing space differs",
+  "category": "edge",
+  "input": [
+   "a",
+   "a "
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "punctuation not folded",
+  "category": "edge",
+  "input": [
+   "@",
+   "`"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented letters differ in case",
+  "category": "happy",
+  "input": [
+   "ÉCOLE",
+   "école"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "accent is significant",
+  "category": "edge",
+  "input": [
+   "é",
+   "e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "sharp s is not double s",
+  "category": "edge",
+  "input": [
+   "ß",
+   "ss"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "sharp s word is not upper double s",
+  "category": "edge",
+  "input": [
+   "straße",
+   "STRASSE"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "sharp s equals itself",
+  "category": "edge",
+  "input": [
+   "straße",
+   "STRAßE"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "kelvin sign equals lowercase k",
+  "category": "edge",
+  "input": [
+   "K",
+   "k"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "kelvin sign equals uppercase k",
+  "category": "edge",
+  "input": [
+   "K",
+   "K"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "final sigma equals medial sigma",
+  "category": "edge",
+  "input": [
+   "ς",
+   "σ"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "capital sigma equals final sigma",
+  "category": "edge",
+  "input": [
+   "Σ",
+   "ς"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "greek word with sigmas",
+  "category": "happy",
+  "input": [
+   "ΟΔΟΣ",
+   "οδος"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "long s equals s",
+  "category": "edge",
+  "input": [
+   "ſ",
+   "S"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "composed differs from decomposed",
+  "category": "edge",
+  "input": [
+   "é",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "astral letters fold",
+  "category": "edge",
+  "input": [
+   "𐐀",
+   "𐐨"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "dotless i differs from i",
+  "category": "edge",
+  "input": [
+   "ı",
+   "i"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

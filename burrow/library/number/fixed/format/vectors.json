@@ -1,0 +1,267 @@
+[
+ {
+  "name": "pi to two places",
+  "category": "happy",
+  "input": [
+   3.14159,
+   2
+  ],
+  "expect": {
+   "output": [
+    "3.14"
+   ]
+  }
+ },
+ {
+  "name": "pads with trailing zeros",
+  "category": "happy",
+  "input": [
+   1.5,
+   3
+  ],
+  "expect": {
+   "output": [
+    "1.500"
+   ]
+  }
+ },
+ {
+  "name": "negative one place",
+  "category": "happy",
+  "input": [
+   -1.5,
+   1
+  ],
+  "expect": {
+   "output": [
+    "-1.5"
+   ]
+  }
+ },
+ {
+  "name": "zero decimals gives no point",
+  "category": "edge",
+  "input": [
+   1.0,
+   0
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "exact tie 2.5 rounds to even 2",
+  "category": "edge",
+  "input": [
+   2.5,
+   0
+  ],
+  "expect": {
+   "output": [
+    "2"
+   ]
+  }
+ },
+ {
+  "name": "exact tie 3.5 rounds to even 4",
+  "category": "edge",
+  "input": [
+   3.5,
+   0
+  ],
+  "expect": {
+   "output": [
+    "4"
+   ]
+  }
+ },
+ {
+  "name": "exact tie 0.5 rounds to even 0",
+  "category": "edge",
+  "input": [
+   0.5,
+   0
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "exact tie 0.125 rounds to even 0.12",
+  "category": "edge",
+  "input": [
+   0.125,
+   2
+  ],
+  "expect": {
+   "output": [
+    "0.12"
+   ]
+  }
+ },
+ {
+  "name": "exact tie 0.375 rounds to even 0.38",
+  "category": "edge",
+  "input": [
+   0.375,
+   2
+  ],
+  "expect": {
+   "output": [
+    "0.38"
+   ]
+  }
+ },
+ {
+  "name": "1.005 is below the tie in binary",
+  "category": "edge",
+  "input": [
+   1.005,
+   2
+  ],
+  "expect": {
+   "output": [
+    "1.00"
+   ]
+  }
+ },
+ {
+  "name": "2.675 is below the tie in binary",
+  "category": "edge",
+  "input": [
+   2.675,
+   2
+  ],
+  "expect": {
+   "output": [
+    "2.67"
+   ]
+  }
+ },
+ {
+  "name": "negative rounding to zero keeps minus",
+  "category": "edge",
+  "input": [
+   -0.001,
+   2
+  ],
+  "expect": {
+   "output": [
+    "-0.00"
+   ]
+  }
+ },
+ {
+  "name": "negative zero input has no minus",
+  "category": "edge",
+  "input": [
+   -0.0,
+   2
+  ],
+  "expect": {
+   "output": [
+    "0.00"
+   ]
+  }
+ },
+ {
+  "name": "positive zero with zero decimals",
+  "category": "edge",
+  "input": [
+   0.0,
+   0
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "twenty decimals shows binary value",
+  "category": "edge",
+  "input": [
+   0.1,
+   20
+  ],
+  "expect": {
+   "output": [
+    "0.10000000000000000555"
+   ]
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "edge",
+  "input": [
+   9007199254740991.0,
+   1
+  ],
+  "expect": {
+   "output": [
+    "9007199254740991.0"
+   ]
+  }
+ },
+ {
+  "name": "negative largest safe integer",
+  "category": "edge",
+  "input": [
+   -9007199254740991.0,
+   0
+  ],
+  "expect": {
+   "output": [
+    "-9007199254740991"
+   ]
+  }
+ },
+ {
+  "name": "decimals 21 is invalid",
+  "category": "failure",
+  "input": [
+   1.0,
+   21
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative decimals is invalid",
+  "category": "failure",
+  "input": [
+   1.0,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "2^53 is invalid",
+  "category": "failure",
+  "input": [
+   9007199254740992.0,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative 2^53 is invalid",
+  "category": "failure",
+  "input": [
+   -9007199254740992.0,
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

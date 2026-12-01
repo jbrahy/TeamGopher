@@ -1,0 +1,22 @@
+package main
+
+import "unicode/utf8"
+
+func Run(in In) (Out, error) {
+	if len(in.Items) == 0 {
+		return Out{R0: ""}, nil
+	}
+	first := in.Items[0]
+	end := 0
+	for end < len(first) {
+		_, size := utf8.DecodeRuneInString(first[end:])
+		next := end + min(size, 1)
+		for _, item := range in.Items[1:] {
+			if len(item) < next || item[end:next] != first[end:next] {
+				return Out{R0: first[:end]}, nil
+			}
+		}
+		end = next
+	}
+	return Out{R0: first}, nil
+}

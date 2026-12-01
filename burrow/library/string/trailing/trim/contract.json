@@ -1,0 +1,1 @@
+{"verb":"Trim","object":"String.Trailing","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["removes trailing white space only","white space follows go unicode isspace","leading and interior white space is kept","all white space text gives empty text"],"failures":[]}

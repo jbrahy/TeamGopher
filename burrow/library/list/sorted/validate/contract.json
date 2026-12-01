@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"List.Sorted","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["bool"],"effects":[],"traits":["each item at least the one before","equal neighbors are allowed","empty list gives true","single item gives true"],"failures":[]}

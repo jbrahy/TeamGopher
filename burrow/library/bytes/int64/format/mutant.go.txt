@@ -1,0 +1,13 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Value >= limit || in.Value < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	result := make([]byte, 8)
+	binary.BigEndian.PutUint64(result, uint64(in.Value))
+	return Out{R0: result}, nil
+}
