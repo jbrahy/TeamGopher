@@ -1244,8 +1244,8 @@ In plain words. Burrow never serves code that was checked only by tests nobody t
 
 Import `github.com/TeamGopher/burrow/client`. It is a package of the main Burrow module, not a module of its own, and it
 compiles only the standard library plus Burrow's `contract` and `vector` packages (a test keeps that import set
-honest). The repository is private: set `GOPRIVATE=github.com/TeamGopher` and fetch over SSH, or use a `replace` to a local
-checkout. Burrow has no tag yet, so pin a commit. The module requires Go 1.27 or later (`go 1.27` in `go.mod`).
+honest). The module lives in the `burrow/` directory of this repository, which does not match its
+module path, so use a `replace` directive that points at a local checkout. The module requires Go 1.27 or later (`go 1.27` in `go.mod`).
 
 ```go
 cl, err := client.NewFromTokenFile("http://127.0.0.1:8085", "/etc/burrow-token/token")

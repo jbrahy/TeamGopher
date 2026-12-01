@@ -10,8 +10,8 @@ leaf the planner produces becomes a stored, tested, multi-language library funct
 briefs find and reuse, with ratings and a usage graph so changes and optimizations are tested
 across the whole dependency tree.
 
-Status: design only. Nothing built. The local folder `~/Projects/gophermind.com` holds only
-`.remember/`; the code location must be confirmed before implementation.
+Status: this is the original design (2026-10-23). Much of it has since been built in `burrow/`, and some of it is
+still only planned. For what works now, see the [repository README](../../README.md#burrow) and [api.md](api.md).
 
 ## Decisions made (with John, 2026-10-23)
 

@@ -3,7 +3,14 @@
 Burrow stores generic functions as tested, multi-language library functions, keyed by a language-neutral contract
 (verb, object, input and output types, traits and failures). A later request for the same behavior gets the stored
 function back, verified against its test vectors, so it is not written again. A language that is missing can be
-generated, tested against the shared vectors and stored on demand. GopherMind looks functions up here.
+generated, tested against the shared vectors and stored on demand.
+
+## Use with GopherMind
+
+The web chat of `gophermind-server` has a read-only `burrow_lookup` tool that asks for an exact contract and shows the
+stored code. GopherMind's brief pipeline does not call Burrow yet; reusing and storing functions during a build is a
+[draft design](../gophermind/docs/superpowers/specs/2026-11-07-burrow-leaf-reuse-design.md). See
+[how they work together](../README.md#how-they-work-together).
 
 ## Run it locally
 
