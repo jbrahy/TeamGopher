@@ -3920,6 +3920,1312 @@
    "tier": "sonnet",
    "calibration": false,
    "dropped": ""
+  },
+  {
+   "path": "string/substrings/find",
+   "verb": "Find",
+   "object": "String.Substrings",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "part",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Zero-based code point indexes of the starts of the non-overlapping occurrences of `part` in `text`, scanning left to right; none gives an empty list; an empty `part` is invalid_input.",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/limit/split",
+   "verb": "Split",
+   "object": "String.Limit",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "separator",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Splits `text` at `separator` into at most `limit` pieces, the last piece holding the unsplit rest, as Go `strings.SplitN`; empty pieces are kept and empty text gives one empty string; an empty separator, or a limit outside 1 to 1000, is invalid_input.",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/first/replace",
+   "verb": "Replace",
+   "object": "String.First",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "old",
+     "type": "string"
+    },
+    {
+     "name": "replacement",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Replaces only the first occurrence of `old` with `replacement`; text without it is unchanged; an empty `old` is invalid_input.",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/spacing/convert",
+   "verb": "Convert",
+   "object": "String.Spacing",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Replaces every run of Unicode white space (`unicode.IsSpace`) with one ASCII space and removes leading and trailing white space; empty or all white space gives empty.",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/anyrune/validate",
+   "verb": "Validate",
+   "object": "String.AnyRune",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "chars",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when at least one code point of `chars` occurs in `text`; false when either is empty.",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/rot13/convert",
+   "verb": "Convert",
+   "object": "String.Rot13",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Rotates each ASCII letter 13 places in the alphabet, keeping its case; every other character is unchanged.",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/center/pad",
+   "verb": "Pad",
+   "object": "String.Center",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    },
+    {
+     "name": "pad",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Adds copies of `pad` on both sides until `text` is `width` code points long, putting half rounded down on the left and the rest on the right; longer or equal text is unchanged; `pad` must be exactly one code point and width between 0 and 10000, else invalid_input (checked even when no padding is needed).",
+   "batch": 25,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/uppercase/validate",
+   "verb": "Validate",
+   "object": "String.Uppercase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` has at least one letter (`unicode.IsLetter`) and every letter satisfies `unicode.IsUpper`; other characters are ignored.",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/lowercase/validate",
+   "verb": "Validate",
+   "object": "String.Lowercase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` has at least one letter (`unicode.IsLetter`) and every letter satisfies `unicode.IsLower`; other characters are ignored.",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/alphanumeric/validate",
+   "verb": "Validate",
+   "object": "String.Alphanumeric",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is not empty and every code point is a letter (`unicode.IsLetter`) or decimal digit (`unicode.IsDigit`).",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/printable/validate",
+   "verb": "Validate",
+   "object": "String.Printable",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when every code point satisfies `unicode.IsPrint`: the ASCII space counts, while tabs, newlines, other space characters and format characters do not; empty gives true.",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/swapcase/convert",
+   "verb": "Convert",
+   "object": "String.SwapCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Each code point that is `unicode.IsUpper` is mapped with `unicode.ToLower`, each that is `unicode.IsLower` with `unicode.ToUpper`; everything else, including titlecase letters, is unchanged; no special casing.",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/runes/dedupe",
+   "verb": "Dedupe",
+   "object": "String.Runes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Keeps the first occurrence of each code point of `text` in order; empty gives empty.",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/runes/sort",
+   "verb": "Sort",
+   "object": "String.Runes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The code points of `text` in ascending numeric order, duplicates kept; empty gives empty.",
+   "batch": 26,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/leadingzeros/count",
+   "verb": "Count",
+   "object": "Number.LeadingZeros",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of leading zero bits in the 64-bit two's complement form of `value`; 0 gives 64 and negative values give 0.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/trailingzeros/count",
+   "verb": "Count",
+   "object": "Number.TrailingZeros",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of trailing zero bits in the 64-bit two's complement form of `value`; 0 gives 64.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bitlength/count",
+   "verb": "Count",
+   "object": "Number.BitLength",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of bits needed to write `value` in binary; 0 gives 0; a negative value is invalid_input.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/poweroftwo/validate",
+   "verb": "Validate",
+   "object": "Number.PowerOfTwo",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `value` is a positive power of two, including 1.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/hamming/compute",
+   "verb": "Compute",
+   "object": "Number.Hamming",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "int64"
+    },
+    {
+     "name": "b",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of bit positions that differ between the 64-bit two's complement forms of `a` and `b`.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/digits/split",
+   "verb": "Split",
+   "object": "Number.Digits",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decimal digits of the magnitude of `value`, most significant first; 0 gives one zero; a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/digitsum/compute",
+   "verb": "Compute",
+   "object": "Number.DigitSum",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Sum of the decimal digits of the magnitude of `value`; a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 27,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigdifference/compute",
+   "verb": "Compute",
+   "object": "Number.BigDifference",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact `a` minus `b`: each integer text is an optional `-` then 1 to 1000 ASCII digits (leading zeros allowed, no `+`, spaces or separators), else invalid_input; integer results have no leading zeros and zero is `0`, never `-0`.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigorder/compare",
+   "verb": "Compare",
+   "object": "Number.BigOrder",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "-1, 0 or 1 as the integer `a` is below, equal to or above `b` by numeric value: each integer text is an optional `-` then 1 to 1000 ASCII digits (leading zeros allowed, no `+`, spaces or separators), else invalid_input; integer results have no leading zeros and zero is `0`, never `-0`.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigquotient/compute",
+   "verb": "Compute",
+   "object": "Number.BigQuotient",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`a` divided by `b` truncated toward zero; a zero `b` is invalid_input; each integer text is an optional `-` then 1 to 1000 ASCII digits (leading zeros allowed, no `+`, spaces or separators), else invalid_input; integer results have no leading zeros and zero is `0`, never `-0`.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigpower/compute",
+   "verb": "Compute",
+   "object": "Number.BigPower",
+   "inputs": [
+    {
+     "name": "base",
+     "type": "string"
+    },
+    {
+     "name": "exponent",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`base` raised to `exponent`, anything to the power 0 giving 1; `base` is an optional `-` then 1 to 100 ASCII digits and exponent is 0 to 1000, else invalid_input; the result has no leading zeros and is never `-0`.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/bigfactorial/compute",
+   "verb": "Compute",
+   "object": "Number.BigFactorial",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact factorial of `value` as decimal text; 0 gives `1`; a value below 0 or above 500 is invalid_input.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/modpower/compute",
+   "verb": "Compute",
+   "object": "Number.ModPower",
+   "inputs": [
+    {
+     "name": "base",
+     "type": "int64"
+    },
+    {
+     "name": "exponent",
+     "type": "int64"
+    },
+    {
+     "name": "modulus",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`base` raised to `exponent`, reduced modulo `modulus` into the range 0 to modulus minus 1; base and exponent must be 0 to 9007199254740991 and modulus 1 to 9007199254740991, else invalid_input; modulus 1 gives 0 and exponent 0 otherwise gives 1.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/fibonacci/compute",
+   "verb": "Compute",
+   "object": "Number.Fibonacci",
+   "inputs": [
+    {
+     "name": "index",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The Fibonacci number at `index` as decimal text, with index 0 giving `0` and index 1 giving `1`; an index below 0 or above 1000 is invalid_input.",
+   "batch": 28,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/zero/round",
+   "verb": "Round",
+   "object": "Number.Zero",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`value` truncated toward zero; an input of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/half/round",
+   "verb": "Round",
+   "object": "Number.Half",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Nearest integer, exact ties going away from zero, as Go `math.Round`; an input of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/even/round",
+   "verb": "Round",
+   "object": "Number.Even",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "float64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Nearest integer, exact ties going to the even neighbour, as Go `math.RoundToEven`; an input of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/perfectsquare/validate",
+   "verb": "Validate",
+   "object": "Number.PerfectSquare",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `value` is the square of an integer; negative values give false; exact for every int64.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/midpoint/compute",
+   "verb": "Compute",
+   "object": "Number.Midpoint",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "int64"
+    },
+    {
+     "name": "b",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The mean of `a` and `b` rounded toward negative infinity; either magnitude above 9007199254740991 is invalid_input.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/remainder/compute",
+   "verb": "Compute",
+   "object": "Number.Remainder",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "divisor",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Truncated remainder as the Go `%` operator: zero or the sign of `value`; divisor 0, or either magnitude above 9007199254740991, is invalid_input.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/factors/compute",
+   "verb": "Compute",
+   "object": "Number.Factors",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Prime factors of `value` in ascending order with repeats; 1 gives an empty list; a value below 1 or above 1000000000000 is invalid_input.",
+   "batch": 29,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/range/create",
+   "verb": "Create",
+   "object": "List.Range",
+   "inputs": [
+    {
+     "name": "start",
+     "type": "int64"
+    },
+    {
+     "name": "end",
+     "type": "int64"
+    },
+    {
+     "name": "step",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Values from `start` advancing by `step` while below `end` for a positive step, or above `end` for a negative step (`end` excluded); the wrong direction gives an empty list; step 0, any magnitude above 9007199254740991, or more than 10000 values, is invalid_input.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/product/compute",
+   "verb": "Compute",
+   "object": "List.Product",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact product of the items, 1 for an empty list and 0 when any item is 0; a final product of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/sorted/join",
+   "verb": "Join",
+   "object": "List.Sorted",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Merges two lists that are each in non-decreasing order into one non-decreasing list keeping all duplicates; an input that is not in order is invalid_input.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/mode/compute",
+   "verb": "Compute",
+   "object": "List.Mode",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The value that occurs most often, ties going to the numerically smallest; an empty list is invalid_input.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/deltas/compute",
+   "verb": "Compute",
+   "object": "List.Deltas",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Each item minus the one before it, so one entry fewer than the input; fewer than two items give an empty list; any item or difference of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/largest/find",
+   "verb": "Find",
+   "object": "List.Largest",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "count",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The `count` largest items in descending order, duplicates counted separately; a count at or above the length gives all items; count 0 gives empty; a count below 0 is invalid_input.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/matrix/convert",
+   "verb": "Convert",
+   "object": "List.Matrix",
+   "inputs": [
+    {
+     "name": "rows",
+     "type": "list<list<int64>>"
+    }
+   ],
+   "outputs": [
+    "list<list<int64>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Transposes the matrix: item j of output row i is item i of input row j; rows of unequal length are invalid_input; an empty list, or rows that are all empty, give an empty list.",
+   "batch": 30,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/uint32/format",
+   "verb": "Format",
+   "object": "Bytes.Uint32",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The 4-byte big-endian unsigned form of `value`; a value outside 0 to 4294967295 is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/uint32/parse",
+   "verb": "Parse",
+   "object": "Bytes.Uint32",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The unsigned integer in exactly 4 big-endian bytes; any other length is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/varint/parse",
+   "verb": "Parse",
+   "object": "Bytes.Varint",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decodes `data` as exactly one unsigned LEB128 varint as Go `binary.Uvarint` (non-minimal forms accepted); empty, incomplete, 64-bit overflow, bytes left over, or a value above 9007199254740991 is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/zigzag/format",
+   "verb": "Format",
+   "object": "Bytes.Zigzag",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Signed zig-zag varint of `value` as Go `binary.AppendVarint`; a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/zigzag/parse",
+   "verb": "Parse",
+   "object": "Bytes.Zigzag",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decodes `data` as exactly one signed zig-zag varint as Go `binary.Varint` (non-minimal forms accepted); empty, incomplete, 64-bit overflow, bytes left over, or a magnitude above 9007199254740991 is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/subslice/count",
+   "verb": "Count",
+   "object": "Bytes.Subslice",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    },
+    {
+     "name": "part",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of non-overlapping occurrences of `part` in `data`, scanning left to right; an empty `part` is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/subslice/replace",
+   "verb": "Replace",
+   "object": "Bytes.Subslice",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    },
+    {
+     "name": "old",
+     "type": "bytes"
+    },
+    {
+     "name": "replacement",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Replaces every non-overlapping occurrence of `old`, scanning left to right, with `replacement`, without rescanning replaced bytes; an empty `old` is invalid_input.",
+   "batch": 31,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/symmetric/difference",
+   "verb": "Difference",
+   "object": "Set.Symmetric",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Values present in exactly one of the two lists, each once: first those from `a` in order of first occurrence, then those from `b`.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "set/subset/validate",
+   "verb": "Validate",
+   "object": "Set.Subset",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when every value of `a` occurs in `b`, ignoring order and repeats; an empty `a` gives true.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "map/total/compute",
+   "verb": "Compute",
+   "object": "Map.Total",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact sum of the map values, 0 for an empty map, with no intermediate overflow; a final sum of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "map/largest/find",
+   "verb": "Find",
+   "object": "Map.Largest",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,int64>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The key with the numerically largest value, ties going to the key that sorts first by UTF-8 bytes; an empty map is invalid_input.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "map/int64/union",
+   "verb": "Union",
+   "object": "Map.Int64",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "map<string,int64>"
+    },
+    {
+     "name": "b",
+     "type": "map<string,int64>"
+    }
+   ],
+   "outputs": [
+    "map<string,int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Every key of either map with the values added where a key is in both; any input value or resulting sum of magnitude above 9007199254740991 is invalid_input.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "json/string/parse",
+   "verb": "Parse",
+   "object": "JSON.String",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The decoded value of exactly one RFC 8259 JSON string, optionally surrounded by space, tab, line feed or carriage return; an unpaired surrogate escape decodes to U+FFFD, as Go `encoding/json`; any other value or malformed text is invalid_input.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "json/indent/convert",
+   "verb": "Convert",
+   "object": "JSON.Indent",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Reformats one valid RFC 8259 JSON value with each array element and object member on its own line, indented two spaces per level, one space after each colon, empty arrays and objects written `[]` and `{}`, no white space before or after the value; member order, number spelling and string escapes are kept; text that is not exactly one valid value is invalid_input.",
+   "batch": 32,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
   }
  ]
 }
