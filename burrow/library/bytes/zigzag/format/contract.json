@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Bytes.Zigzag","inputs":[{"name":"value","type":"int64"}],"outputs":["bytes"],"effects":[],"traits":["signed zig-zag mapping before varint","little-endian base 128 groups","output uses the minimal length","magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

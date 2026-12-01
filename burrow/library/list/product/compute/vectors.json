@@ -1,0 +1,22 @@
+[
+ {"name":"small positive items","category":"happy","input":[[2,3,4]],"expect":{"output":[24]}},
+ {"name":"one negative item","category":"happy","input":[[-2,3,5]],"expect":{"output":[-30]}},
+ {"name":"two negative items","category":"happy","input":[[-4,-6]],"expect":{"output":[24]}},
+ {"name":"empty list","category":"edge","input":[[]],"expect":{"output":[1]}},
+ {"name":"single item","category":"edge","input":[[-7]],"expect":{"output":[-7]}},
+ {"name":"zero among items","category":"edge","input":[[5,0,9]],"expect":{"output":[0]}},
+ {"name":"zero after a huge partial product","category":"edge","input":[[9007199254740991,9007199254740991,9007199254740991,0]],"expect":{"output":[0]}},
+ {"name":"zero before huge items","category":"edge","input":[[0,9007199254740991,9007199254740991]],"expect":{"output":[0]}},
+ {"name":"zero with an item above the limit","category":"edge","input":[[9007199254740992,0]],"expect":{"output":[0]}},
+ {"name":"product exactly at the limit","category":"edge","input":[[6361,69431,20394401]],"expect":{"output":[9007199254740991]}},
+ {"name":"product exactly at the negative limit","category":"edge","input":[[6361,69431,20394401,-1]],"expect":{"output":[-9007199254740991]}},
+ {"name":"single item at the limit","category":"edge","input":[[9007199254740991]],"expect":{"output":[9007199254740991]}},
+ {"name":"exact odd product near the limit","category":"edge","input":[[94906265,94906265]],"expect":{"output":[9007199136250225]}},
+ {"name":"many ones and minus ones","category":"edge","input":[[1,-1,1,-1,-1]],"expect":{"output":[-1]}},
+ {"name":"product one past the limit","category":"failure","input":[[2,4503599627370496]],"expect":{"failure":"invalid_input"}},
+ {"name":"product one past the negative limit","category":"failure","input":[[-2,4503599627370496]],"expect":{"failure":"invalid_input"}},
+ {"name":"single item above the limit","category":"failure","input":[[9007199254740992]],"expect":{"failure":"invalid_input"}},
+ {"name":"single item below the negative limit","category":"failure","input":[[-9007199254740992]],"expect":{"failure":"invalid_input"}},
+ {"name":"product wraps to zero in sixty four bits","category":"failure","input":[[4294967296,4294967296]],"expect":{"failure":"invalid_input"}},
+ {"name":"two limit items","category":"failure","input":[[9007199254740991,9007199254740991]],"expect":{"failure":"invalid_input"}}
+]

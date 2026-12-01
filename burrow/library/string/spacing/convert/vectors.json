@@ -1,0 +1,182 @@
+[
+ {
+  "name": "collapses repeated spaces",
+  "category": "happy",
+  "input": [
+   "hello    world"
+  ],
+  "expect": {
+   "output": [
+    "hello world"
+   ]
+  }
+ },
+ {
+  "name": "trims both ends",
+  "category": "happy",
+  "input": [
+   "  padded text  "
+  ],
+  "expect": {
+   "output": [
+    "padded text"
+   ]
+  }
+ },
+ {
+  "name": "mixed ascii white space",
+  "category": "happy",
+  "input": [
+   "a\t\nb\r\n\u000b\fc"
+  ],
+  "expect": {
+   "output": [
+    "a b c"
+   ]
+  }
+ },
+ {
+  "name": "non ascii words",
+  "category": "happy",
+  "input": [
+   " héllo \t wörld "
+  ],
+  "expect": {
+   "output": [
+    "héllo wörld"
+   ]
+  }
+ },
+ {
+  "name": "already normalized",
+  "category": "edge",
+  "input": [
+   "a b c"
+  ],
+  "expect": {
+   "output": [
+    "a b c"
+   ]
+  }
+ },
+ {
+  "name": "single tab becomes space",
+  "category": "edge",
+  "input": [
+   "a\tb"
+  ],
+  "expect": {
+   "output": [
+    "a b"
+   ]
+  }
+ },
+ {
+  "name": "no break and ideographic spaces",
+  "category": "edge",
+  "input": [
+   " a 　b　"
+  ],
+  "expect": {
+   "output": [
+    "a b"
+   ]
+  }
+ },
+ {
+  "name": "next line and separators",
+  "category": "edge",
+  "input": [
+   "ab c d"
+  ],
+  "expect": {
+   "output": [
+    "a b c d"
+   ]
+  }
+ },
+ {
+  "name": "other unicode spaces",
+  "category": "edge",
+  "input": [
+   "a b c d e f"
+  ],
+  "expect": {
+   "output": [
+    "a b c d e f"
+   ]
+  }
+ },
+ {
+  "name": "zero width space is kept",
+  "category": "edge",
+  "input": [
+   "a​b"
+  ],
+  "expect": {
+   "output": [
+    "a​b"
+   ]
+  }
+ },
+ {
+  "name": "byte order mark is kept",
+  "category": "edge",
+  "input": [
+   "﻿a"
+  ],
+  "expect": {
+   "output": [
+    "﻿a"
+   ]
+  }
+ },
+ {
+  "name": "unit separator is kept",
+  "category": "edge",
+  "input": [
+   "a\u001fb"
+  ],
+  "expect": {
+   "output": [
+    "a\u001fb"
+   ]
+  }
+ },
+ {
+  "name": "file separator is kept at ends",
+  "category": "edge",
+  "input": [
+   "\u001ca\u001c"
+  ],
+  "expect": {
+   "output": [
+    "\u001ca\u001c"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "all white space",
+  "category": "edge",
+  "input": [
+   " \t\r\n 　 "
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ }
+]

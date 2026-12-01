@@ -1,0 +1,8 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	parts := strings.FieldsFunc(in.Text, func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+	return Out{R0: strings.Join(parts, " ")}, nil
+}

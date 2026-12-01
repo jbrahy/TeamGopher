@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Number.BitLength","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts binary bits without leading zeros","zero gives zero","negative value is invalid input"],"failures":["invalid_input"]}

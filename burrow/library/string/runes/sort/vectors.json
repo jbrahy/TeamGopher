@@ -1,0 +1,146 @@
+[
+ {
+  "name": "ascii letters",
+  "category": "happy",
+  "input": [
+   "dcba"
+  ],
+  "expect": {
+   "output": [
+    "abcd"
+   ]
+  }
+ },
+ {
+  "name": "duplicates kept",
+  "category": "happy",
+  "input": [
+   "banana"
+  ],
+  "expect": {
+   "output": [
+    "aaabnn"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single character",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "already sorted",
+  "category": "edge",
+  "input": [
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "uppercase before lowercase",
+  "category": "edge",
+  "input": [
+   "bBaA"
+  ],
+  "expect": {
+   "output": [
+    "ABab"
+   ]
+  }
+ },
+ {
+  "name": "space digits and punctuation",
+  "category": "edge",
+  "input": [
+   "b2 a1!"
+  ],
+  "expect": {
+   "output": [
+    " !12ab"
+   ]
+  }
+ },
+ {
+  "name": "accented letter after z",
+  "category": "happy",
+  "input": [
+   "z\u00e9a"
+  ],
+  "expect": {
+   "output": [
+    "az\u00e9"
+   ]
+  }
+ },
+ {
+  "name": "decomposed accent moves to end",
+  "category": "edge",
+  "input": [
+   "e\u0301a"
+  ],
+  "expect": {
+   "output": [
+    "ae\u0301"
+   ]
+  }
+ },
+ {
+  "name": "precomposed and combining order",
+  "category": "edge",
+  "input": [
+   "\u0301\u00e9z"
+  ],
+  "expect": {
+   "output": [
+    "z\u00e9\u0301"
+   ]
+  }
+ },
+ {
+  "name": "supplementary after high bmp",
+  "category": "edge",
+  "input": [
+   "\ud835\udc00\uff21A"
+  ],
+  "expect": {
+   "output": [
+    "A\uff21\ud835\udc00"
+   ]
+  }
+ },
+ {
+  "name": "greek and cjk mixed",
+  "category": "edge",
+  "input": [
+   "\u4e2d\u03b2a\u03b1\u4e2d"
+  ],
+  "expect": {
+   "output": [
+    "a\u03b1\u03b2\u4e2d\u4e2d"
+   ]
+  }
+ }
+]

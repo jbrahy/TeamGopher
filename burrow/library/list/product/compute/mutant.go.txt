@@ -1,0 +1,21 @@
+package main
+
+import (
+	"math/big"
+	"slices"
+)
+
+func Run(in In) (Out, error) {
+	if slices.Contains(in.Items, 0) {
+		return Out{R0: 0}, nil
+	}
+	limit := big.NewInt(9007199254740991)
+	product := big.NewInt(1)
+	for _, v := range in.Items {
+		product.Mul(product, big.NewInt(v))
+		if product.Cmp(limit) > 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	return Out{R0: product.Int64()}, nil
+}

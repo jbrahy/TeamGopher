@@ -1,0 +1,18 @@
+[
+ {"name":"top two","category":"happy","input":[[3,9,1,7],2],"expect":{"output":[[9,7]]}},
+ {"name":"top three with negatives","category":"happy","input":[[-8,-1,-5,-3],3],"expect":{"output":[[-1,-3,-5]]}},
+ {"name":"duplicates take separate places","category":"happy","input":[[5,9,9,2],3],"expect":{"output":[[9,9,5]]}},
+ {"name":"count one","category":"edge","input":[[2,8,4],1],"expect":{"output":[[8]]}},
+ {"name":"count splits a run of duplicates","category":"edge","input":[[6,6,6,1],2],"expect":{"output":[[6,6]]}},
+ {"name":"count one below length","category":"edge","input":[[1,3,2],2],"expect":{"output":[[3,2]]}},
+ {"name":"count equals length","category":"edge","input":[[1,3,2],3],"expect":{"output":[[3,2,1]]}},
+ {"name":"count one above length","category":"edge","input":[[1,3,2],4],"expect":{"output":[[3,2,1]]}},
+ {"name":"huge count","category":"edge","input":[[4,10],9007199254740992],"expect":{"output":[[10,4]]}},
+ {"name":"count zero","category":"edge","input":[[1,2,3],0],"expect":{"output":[[]]}},
+ {"name":"empty list count zero","category":"edge","input":[[],0],"expect":{"output":[[]]}},
+ {"name":"empty list positive count","category":"edge","input":[[],5],"expect":{"output":[[]]}},
+ {"name":"extreme magnitudes","category":"edge","input":[[-9007199254740992,0,9007199254740992],3],"expect":{"output":[[9007199254740992,0,-9007199254740992]]}},
+ {"name":"count minus one","category":"failure","input":[[1,2,3],-1],"expect":{"failure":"invalid_input"}},
+ {"name":"empty list negative count","category":"failure","input":[[],-1],"expect":{"failure":"invalid_input"}},
+ {"name":"very negative count","category":"failure","input":[[1],-9007199254740992],"expect":{"failure":"invalid_input"}}
+]

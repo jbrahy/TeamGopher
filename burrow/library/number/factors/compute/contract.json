@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Factors","inputs":[{"name":"value","type":"int64"}],"outputs":["list<int64>"],"effects":[],"traits":["prime factors in ascending order","repeated factors appear once per power","one gives an empty list","values below 1 are invalid input","values above 1000000000000 are invalid input"],"failures":["invalid_input"]}

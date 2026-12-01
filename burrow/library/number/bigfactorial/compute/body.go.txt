@@ -1,0 +1,14 @@
+package main
+
+import "math/big"
+
+func Run(in In) (Out, error) {
+	if in.Value < 0 || in.Value > 500 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	product := big.NewInt(1)
+	for i := int64(2); i <= in.Value; i++ {
+		product.Mul(product, big.NewInt(i))
+	}
+	return Out{R0: product.String()}, nil
+}

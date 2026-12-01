@@ -1,0 +1,345 @@
+[
+ {
+  "name": "clear largest",
+  "category": "happy",
+  "input": [
+   {
+    "a": 1,
+    "b": 9,
+    "c": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "largest on last sorted key",
+  "category": "happy",
+  "input": [
+   {
+    "alpha": 2,
+    "beta": 3,
+    "gamma": 11
+   }
+  ],
+  "expect": {
+   "output": [
+    "gamma"
+   ]
+  }
+ },
+ {
+  "name": "single entry",
+  "category": "edge",
+  "input": [
+   {
+    "only": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    "only"
+   ]
+  }
+ },
+ {
+  "name": "all negative values",
+  "category": "edge",
+  "input": [
+   {
+    "a": -10,
+    "b": -1,
+    "c": -5
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "magnitude does not beat sign",
+  "category": "edge",
+  "input": [
+   {
+    "a": -100,
+    "b": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "zero beats negative",
+  "category": "edge",
+  "input": [
+   {
+    "a": -1,
+    "b": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "numeric not textual comparison",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9,
+    "b": 10
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "tie between two keys",
+  "category": "edge",
+  "input": [
+   {
+    "b": 4,
+    "a": 4,
+    "c": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "tie among all keys",
+  "category": "edge",
+  "input": [
+   {
+    "d": 0,
+    "c": 0,
+    "b": 0,
+    "e": 0,
+    "a": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "smaller value on earlier key",
+  "category": "edge",
+  "input": [
+   {
+    "a": 1,
+    "y": 8,
+    "x": 8
+   }
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "tie uppercase before lowercase",
+  "category": "edge",
+  "input": [
+   {
+    "a": 1,
+    "Z": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "Z"
+   ]
+  }
+ },
+ {
+  "name": "tie digits compare as bytes",
+  "category": "edge",
+  "input": [
+   {
+    "9": 2,
+    "10": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    "10"
+   ]
+  }
+ },
+ {
+  "name": "tie prefix sorts first",
+  "category": "edge",
+  "input": [
+   {
+    "ab": 3,
+    "a": 3,
+    "abc": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "tie empty key sorts first",
+  "category": "edge",
+  "input": [
+   {
+    "a": 3,
+    "": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty key is a valid result",
+  "category": "edge",
+  "input": [
+   {
+    "": 5,
+    "a": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "tie ascii before non-ascii",
+  "category": "edge",
+  "input": [
+   {
+    "é": 6,
+    "z": 6
+   }
+  ],
+  "expect": {
+   "output": [
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "tie utf-8 order differs from utf-16",
+  "category": "edge",
+  "input": [
+   {
+    "𐀀": 1,
+    "｡": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "｡"
+   ]
+  }
+ },
+ {
+  "name": "tie decomposed before composed",
+  "category": "edge",
+  "input": [
+   {
+    "café": 1,
+    "café": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "café"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii key wins",
+  "category": "happy",
+  "input": [
+   {
+    "apple": 1,
+    "日本": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    "日本"
+   ]
+  }
+ },
+ {
+  "name": "adjacent values at large magnitude",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9007199254740991,
+    "b": 9007199254740992
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "adjacent values at negative large magnitude",
+  "category": "edge",
+  "input": [
+   {
+    "a": -9007199254740992,
+    "b": -9007199254740991
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "empty map",
+  "category": "failure",
+  "input": [
+   {}
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty map has no default key",
+  "category": "failure",
+  "input": [
+   {}
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

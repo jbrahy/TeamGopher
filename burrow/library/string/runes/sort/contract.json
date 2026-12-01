@@ -1,0 +1,1 @@
+{"verb":"Sort","object":"String.Runes","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["ascending numeric code point order","duplicates are kept","no case folding or locale collation","no unicode normalization","empty text gives empty text"],"failures":[]}

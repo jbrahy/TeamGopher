@@ -1,0 +1,197 @@
+[
+ {
+  "name": "one and four",
+  "category": "happy",
+  "input": [
+   1,
+   4
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "five and three",
+  "category": "happy",
+  "input": [
+   5,
+   3
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "zero and two hundred fifty five",
+  "category": "happy",
+  "input": [
+   0,
+   255
+  ],
+  "expect": {
+   "output": [
+    8
+   ]
+  }
+ },
+ {
+  "name": "seven and eight",
+  "category": "happy",
+  "input": [
+   7,
+   8
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "both zero",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "equal negative values",
+  "category": "edge",
+  "input": [
+   -42,
+   -42
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "zero and one",
+  "category": "edge",
+  "input": [
+   0,
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "zero and minus one",
+  "category": "edge",
+  "input": [
+   0,
+   -1
+  ],
+  "expect": {
+   "output": [
+    64
+   ]
+  }
+ },
+ {
+  "name": "minus one and zero",
+  "category": "edge",
+  "input": [
+   -1,
+   0
+  ],
+  "expect": {
+   "output": [
+    64
+   ]
+  }
+ },
+ {
+  "name": "one and minus one",
+  "category": "edge",
+  "input": [
+   1,
+   -1
+  ],
+  "expect": {
+   "output": [
+    63
+   ]
+  }
+ },
+ {
+  "name": "minus one and minus two",
+  "category": "edge",
+  "input": [
+   -1,
+   -2
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "minus eight and eight",
+  "category": "edge",
+  "input": [
+   -8,
+   8
+  ],
+  "expect": {
+   "output": [
+    60
+   ]
+  }
+ },
+ {
+  "name": "high bit above 32",
+  "category": "edge",
+  "input": [
+   0,
+   4294967296
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two to the 53 and minus two to the 53",
+  "category": "edge",
+  "input": [
+   9007199254740992,
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ },
+ {
+  "name": "zero and largest below two to the 53",
+  "category": "edge",
+  "input": [
+   0,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    53
+   ]
+  }
+ }
+]

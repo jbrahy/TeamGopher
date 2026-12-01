@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Set.Subset","inputs":[{"name":"a","type":"list<string>"},{"name":"b","type":"list<string>"}],"outputs":["bool"],"effects":[],"traits":["true when every a value occurs in b","order and repeat counts are ignored","empty a is always true","exact match without case folding or normalization"],"failures":[]}

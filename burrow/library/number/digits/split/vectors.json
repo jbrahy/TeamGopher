@@ -1,0 +1,236 @@
+[
+ {
+  "name": "three digits",
+  "category": "happy",
+  "input": [
+   123
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negative three digits",
+  "category": "happy",
+  "input": [
+   -456
+  ],
+  "expect": {
+   "output": [
+    [
+     4,
+     5,
+     6
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single digit",
+  "category": "happy",
+  "input": [
+   7
+  ],
+  "expect": {
+   "output": [
+    [
+     7
+    ]
+   ]
+  }
+ },
+ {
+  "name": "repeated digits",
+  "category": "happy",
+  "input": [
+   11211
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     1,
+     2,
+     1,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    [
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "nine",
+  "category": "edge",
+  "input": [
+   9
+  ],
+  "expect": {
+   "output": [
+    [
+     9
+    ]
+   ]
+  }
+ },
+ {
+  "name": "ten",
+  "category": "edge",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "trailing zeros kept",
+  "category": "edge",
+  "input": [
+   1000
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     0,
+     0,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "interior zeros kept",
+  "category": "edge",
+  "input": [
+   -90305
+  ],
+  "expect": {
+   "output": [
+    [
+     9,
+     0,
+     3,
+     0,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "largest allowed magnitude",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    [
+     9,
+     0,
+     0,
+     7,
+     1,
+     9,
+     9,
+     2,
+     5,
+     4,
+     7,
+     4,
+     0,
+     9,
+     9,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "smallest allowed value",
+  "category": "edge",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    [
+     9,
+     0,
+     0,
+     7,
+     1,
+     9,
+     9,
+     2,
+     5,
+     4,
+     7,
+     4,
+     0,
+     9,
+     9,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "one above largest allowed",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below smallest allowed",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

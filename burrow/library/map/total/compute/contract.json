@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Map.Total","inputs":[{"name":"values","type":"map<string,int64>"}],"outputs":["int64"],"effects":[],"traits":["exact integer sum of all map values","empty map sums to zero","intermediate totals never overflow or round","final magnitude above 9007199254740991 is invalid"],"failures":["invalid_input"]}

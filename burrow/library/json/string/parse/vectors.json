@@ -1,0 +1,332 @@
+[
+ {
+  "name": "plain string",
+  "category": "happy",
+  "input": [
+   "\"hello world\""
+  ],
+  "expect": {
+   "output": [
+    "hello world"
+   ]
+  }
+ },
+ {
+  "name": "short escapes",
+  "category": "happy",
+  "input": [
+   "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\""
+  ],
+  "expect": {
+   "output": [
+    "\"\\/\b\f\n\r\t"
+   ]
+  }
+ },
+ {
+  "name": "unicode escapes mixed hex case",
+  "category": "happy",
+  "input": [
+   "\"\\u0041\\u00e9\\u00C9\\uFfFd\""
+  ],
+  "expect": {
+   "output": [
+    "AéÉ�"
+   ]
+  }
+ },
+ {
+  "name": "raw non-ascii text",
+  "category": "happy",
+  "input": [
+   "\"hé 日本 😀\""
+  ],
+  "expect": {
+   "output": [
+    "hé 日本 😀"
+   ]
+  }
+ },
+ {
+  "name": "surrogate pair escape",
+  "category": "happy",
+  "input": [
+   "\"\\ud83d\\uDE00\""
+  ],
+  "expect": {
+   "output": [
+    "😀"
+   ]
+  }
+ },
+ {
+  "name": "empty string",
+  "category": "edge",
+  "input": [
+   "\"\""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "all allowed surrounding white space",
+  "category": "edge",
+  "input": [
+   " \t\r\n\" a \"\n\r\t "
+  ],
+  "expect": {
+   "output": [
+    " a "
+   ]
+  }
+ },
+ {
+  "name": "escaped nul",
+  "category": "edge",
+  "input": [
+   "\"a\\u0000b\""
+  ],
+  "expect": {
+   "output": [
+    "a\u0000b"
+   ]
+  }
+ },
+ {
+  "name": "escaped backslash before u",
+  "category": "edge",
+  "input": [
+   "\"\\\\u0041\""
+  ],
+  "expect": {
+   "output": [
+    "\\u0041"
+   ]
+  }
+ },
+ {
+  "name": "raw delete and line separator",
+  "category": "edge",
+  "input": [
+   "\"  \""
+  ],
+  "expect": {
+   "output": [
+    "  "
+   ]
+  }
+ },
+ {
+  "name": "lone high surrogate",
+  "category": "edge",
+  "input": [
+   "\"\\ud800\""
+  ],
+  "expect": {
+   "output": [
+    "�"
+   ]
+  }
+ },
+ {
+  "name": "lone low surrogate",
+  "category": "edge",
+  "input": [
+   "\"a\\udc00b\""
+  ],
+  "expect": {
+   "output": [
+    "a�b"
+   ]
+  }
+ },
+ {
+  "name": "high surrogate before ordinary escape",
+  "category": "edge",
+  "input": [
+   "\"\\ud800\\u0041\""
+  ],
+  "expect": {
+   "output": [
+    "�A"
+   ]
+  }
+ },
+ {
+  "name": "reversed surrogate pair",
+  "category": "edge",
+  "input": [
+   "\"\\ude00\\ud83d\""
+  ],
+  "expect": {
+   "output": [
+    "��"
+   ]
+  }
+ },
+ {
+  "name": "lone high before valid pair",
+  "category": "edge",
+  "input": [
+   "\"\\ud800\\ud83d\\ude00\""
+  ],
+  "expect": {
+   "output": [
+    "�😀"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "number value",
+  "category": "failure",
+  "input": [
+   "123"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "null value",
+  "category": "failure",
+  "input": [
+   "null"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "array holding a string",
+  "category": "failure",
+  "input": [
+   "[\"a\"]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two strings",
+  "category": "failure",
+  "input": [
+   "\"a\" \"b\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unterminated string",
+  "category": "failure",
+  "input": [
+   "\"abc"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "escaped closing quote",
+  "category": "failure",
+  "input": [
+   "\"abc\\\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "single quoted",
+  "category": "failure",
+  "input": [
+   "'a'"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "raw newline inside string",
+  "category": "failure",
+  "input": [
+   "\"a\nb\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unknown escape",
+  "category": "failure",
+  "input": [
+   "\"\\x41\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "short unicode escape",
+  "category": "failure",
+  "input": [
+   "\"\\u41\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non hex unicode escape",
+  "category": "failure",
+  "input": [
+   "\"\\u00g1\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "bad escape after high surrogate",
+  "category": "failure",
+  "input": [
+   "\"\\ud800\\uzzzz\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading byte order mark",
+  "category": "failure",
+  "input": [
+   "﻿\"a\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing non-breaking space",
+  "category": "failure",
+  "input": [
+   "\"a\" "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

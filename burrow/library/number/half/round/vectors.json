@@ -1,0 +1,258 @@
+[
+ {
+  "name": "below half rounds down",
+  "category": "happy",
+  "input": [
+   2.4
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "above half rounds up",
+  "category": "happy",
+  "input": [
+   2.6
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "negative above half rounds away",
+  "category": "happy",
+  "input": [
+   -2.6
+  ],
+  "expect": {
+   "output": [
+    -3
+   ]
+  }
+ },
+ {
+  "name": "negative below half rounds toward zero",
+  "category": "happy",
+  "input": [
+   -2.4
+  ],
+  "expect": {
+   "output": [
+    -2
+   ]
+  }
+ },
+ {
+  "name": "even neighbour tie goes up",
+  "category": "happy",
+  "input": [
+   2.5
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "negative tie goes down",
+  "category": "happy",
+  "input": [
+   -2.5
+  ],
+  "expect": {
+   "output": [
+    -3
+   ]
+  }
+ },
+ {
+  "name": "odd neighbour tie goes up",
+  "category": "happy",
+  "input": [
+   3.5
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0.0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "negative zero gives zero",
+  "category": "edge",
+  "input": [
+   -0.0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "largest allowed magnitude",
+  "category": "edge",
+  "input": [
+   9007199254740991.0
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "most negative allowed value",
+  "category": "edge",
+  "input": [
+   -9007199254740991.0
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "positive half gives one",
+  "category": "edge",
+  "input": [
+   0.5
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative half gives negative one",
+  "category": "edge",
+  "input": [
+   -0.5
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "largest double below half gives zero",
+  "category": "edge",
+  "input": [
+   0.49999999999999994
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "smallest negative double above negative half",
+  "category": "edge",
+  "input": [
+   -0.49999999999999994
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "large tie rounds away",
+  "category": "edge",
+  "input": [
+   4503599627370494.5
+  ],
+  "expect": {
+   "output": [
+    4503599627370495
+   ]
+  }
+ },
+ {
+  "name": "large negative tie rounds away",
+  "category": "edge",
+  "input": [
+   -4503599627370494.5
+  ],
+  "expect": {
+   "output": [
+    -4503599627370495
+   ]
+  }
+ },
+ {
+  "name": "large odd whole number is unchanged",
+  "category": "edge",
+  "input": [
+   4503599627370497.0
+  ],
+  "expect": {
+   "output": [
+    4503599627370497
+   ]
+  }
+ },
+ {
+  "name": "just above the positive limit",
+  "category": "failure",
+  "input": [
+   9007199254740992.0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "just below the negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992.0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "huge positive value",
+  "category": "failure",
+  "input": [
+   1e+300
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative value beyond int64 range",
+  "category": "failure",
+  "input": [
+   -1e+19
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,19 @@
+[
+{"name": "zero gives four zero bytes", "category": "edge", "input": [0], "expect": {"output": ["AAAAAA=="]}},
+{"name": "one", "category": "happy", "input": [1], "expect": {"output": ["AAAAAQ=="]}},
+{"name": "distinct bytes show big endian order", "category": "happy", "input": [16909060], "expect": {"output": ["AQIDBA=="]}},
+{"name": "largest one byte value", "category": "edge", "input": [255], "expect": {"output": ["AAAA/w=="]}},
+{"name": "smallest two byte value", "category": "edge", "input": [256], "expect": {"output": ["AAABAA=="]}},
+{"name": "smallest three byte value", "category": "edge", "input": [65536], "expect": {"output": ["AAEAAA=="]}},
+{"name": "smallest four byte value", "category": "edge", "input": [16777216], "expect": {"output": ["AQAAAA=="]}},
+{"name": "largest signed 32 bit value", "category": "edge", "input": [2147483647], "expect": {"output": ["f////w=="]}},
+{"name": "high bit set", "category": "edge", "input": [2147483648], "expect": {"output": ["gAAAAA=="]}},
+{"name": "largest unsigned value", "category": "edge", "input": [4294967295], "expect": {"output": ["/////w=="]}},
+{"name": "mixed high bytes", "category": "happy", "input": [3735928559], "expect": {"output": ["3q2+7w=="]}},
+{"name": "one above largest is invalid", "category": "failure", "input": [4294967296], "expect": {"failure": "invalid_input"}},
+{"name": "negative one is invalid", "category": "failure", "input": [-1], "expect": {"failure": "invalid_input"}},
+{"name": "low 32 bits in range but too large is invalid", "category": "failure", "input": [4294967297], "expect": {"failure": "invalid_input"}},
+{"name": "negative two to the 32 is invalid", "category": "failure", "input": [-4294967296], "expect": {"failure": "invalid_input"}},
+{"name": "largest safe integer is invalid", "category": "failure", "input": [9007199254740991], "expect": {"failure": "invalid_input"}},
+{"name": "smallest safe integer is invalid", "category": "failure", "input": [-9007199254740991], "expect": {"failure": "invalid_input"}}
+]

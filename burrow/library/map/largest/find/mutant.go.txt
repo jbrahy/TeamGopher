@@ -1,0 +1,21 @@
+package main
+
+import "sort"
+
+func Run(in In) (Out, error) {
+	if len(in.Values) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	keys := make([]string, 0, len(in.Values))
+	for k := range in.Values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	best := keys[0]
+	for _, k := range keys[1:] {
+		if in.Values[k] >= in.Values[best] {
+			best = k
+		}
+	}
+	return Out{R0: best}, nil
+}

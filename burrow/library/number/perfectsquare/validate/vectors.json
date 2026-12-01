@@ -1,0 +1,218 @@
+[
+ {
+  "name": "small square",
+  "category": "happy",
+  "input": [
+   49
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "larger square",
+  "category": "happy",
+  "input": [
+   1000000
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "non square",
+  "category": "happy",
+  "input": [
+   50
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "zero is a square",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one is a square",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "two is not a square",
+  "category": "edge",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "four is a square",
+  "category": "edge",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one below a square",
+  "category": "edge",
+  "input": [
+   48
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negated square",
+  "category": "edge",
+  "input": [
+   -49
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "most negative safe value",
+  "category": "edge",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two to the 52 is a square",
+  "category": "edge",
+  "input": [
+   4503599627370496
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one below two to the 52",
+  "category": "edge",
+  "input": [
+   4503599627370495
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one above two to the 52",
+  "category": "edge",
+  "input": [
+   4503599627370497
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two to the 53 is not a square",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "largest square within two to the 53",
+  "category": "edge",
+  "input": [
+   9007199136250225
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one below the largest square",
+  "category": "edge",
+  "input": [
+   9007199136250224
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one above the largest square",
+  "category": "edge",
+  "input": [
+   9007199136250226
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

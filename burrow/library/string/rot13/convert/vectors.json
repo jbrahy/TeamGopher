@@ -1,0 +1,158 @@
+[
+ {
+  "name": "lowercase word",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    "uryyb"
+   ]
+  }
+ },
+ {
+  "name": "mixed case sentence",
+  "category": "happy",
+  "input": [
+   "Hello, World!"
+  ],
+  "expect": {
+   "output": [
+    "Uryyb, Jbeyq!"
+   ]
+  }
+ },
+ {
+  "name": "decodes rotated text",
+  "category": "happy",
+  "input": [
+   "Uryyb, Jbeyq!"
+  ],
+  "expect": {
+   "output": [
+    "Hello, World!"
+   ]
+  }
+ },
+ {
+  "name": "full alphabet both cases",
+  "category": "happy",
+  "input": [
+   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  ],
+  "expect": {
+   "output": [
+    "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM"
+   ]
+  }
+ },
+ {
+  "name": "lowercase boundaries",
+  "category": "edge",
+  "input": [
+   "amnz"
+  ],
+  "expect": {
+   "output": [
+    "nzam"
+   ]
+  }
+ },
+ {
+  "name": "uppercase boundaries",
+  "category": "edge",
+  "input": [
+   "AMNZ"
+  ],
+  "expect": {
+   "output": [
+    "NZAM"
+   ]
+  }
+ },
+ {
+  "name": "ascii neighbors of letter ranges",
+  "category": "edge",
+  "input": [
+   "@[`{"
+  ],
+  "expect": {
+   "output": [
+    "@[`{"
+   ]
+  }
+ },
+ {
+  "name": "digits and punctuation unchanged",
+  "category": "edge",
+  "input": [
+   "0123456789 .-_?"
+  ],
+  "expect": {
+   "output": [
+    "0123456789 .-_?"
+   ]
+  }
+ },
+ {
+  "name": "non ascii letters unchanged",
+  "category": "edge",
+  "input": [
+   "éÉßñ Ωж"
+  ],
+  "expect": {
+   "output": [
+    "éÉßñ Ωж"
+   ]
+  }
+ },
+ {
+  "name": "fullwidth letters unchanged",
+  "category": "edge",
+  "input": [
+   "ａＺ"
+  ],
+  "expect": {
+   "output": [
+    "ａＺ"
+   ]
+  }
+ },
+ {
+  "name": "mixed ascii and non ascii",
+  "category": "edge",
+  "input": [
+   "Crème brûlée"
+  ],
+  "expect": {
+   "output": [
+    "Peèzr oeûyér"
+   ]
+  }
+ },
+ {
+  "name": "control whitespace unchanged",
+  "category": "edge",
+  "input": [
+   "a\tb\nc"
+  ],
+  "expect": {
+   "output": [
+    "n\to\np"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ }
+]

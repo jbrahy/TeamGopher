@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Hamming","inputs":[{"name":"a","type":"int64"},{"name":"b","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts differing bit positions","compares 64-bit twos complement forms","equal values give zero","argument order does not matter"],"failures":[]}

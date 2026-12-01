@@ -1,0 +1,341 @@
+[
+ {
+  "name": "partial overlap",
+  "category": "happy",
+  "input": [
+   [
+    "red",
+    "green",
+    "blue"
+   ],
+   [
+    "green",
+    "yellow"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "red",
+     "blue",
+     "yellow"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "disjoint lists keep a then b",
+  "category": "happy",
+  "input": [
+   [
+    "d",
+    "c"
+   ],
+   [
+    "b",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "d",
+     "c",
+     "b",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "first occurrence order is not sorted",
+  "category": "happy",
+  "input": [
+   [
+    "z",
+    "m",
+    "a",
+    "m",
+    "z"
+   ],
+   [
+    "y",
+    "b",
+    "y"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "z",
+     "m",
+     "a",
+     "y",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "empty a returns deduplicated b",
+  "category": "edge",
+  "input": [
+   [],
+   [
+    "b",
+    "a",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "b",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty b returns deduplicated a",
+  "category": "edge",
+  "input": [
+   [
+    "b",
+    "a",
+    "b"
+   ],
+   []
+  ],
+  "expect": {
+   "output": [
+    [
+     "b",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "identical lists give empty",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "a",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "same values different order and repeats",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "b",
+    "a"
+   ],
+   [
+    "b",
+    "b",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "repeated in a but present once in b",
+  "category": "edge",
+  "input": [
+   [
+    "x",
+    "x",
+    "y"
+   ],
+   [
+    "x"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "y"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single in a but repeated in b",
+  "category": "edge",
+  "input": [
+   [
+    "x"
+   ],
+   [
+    "x",
+    "x",
+    "y",
+    "y"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "y"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   [
+    "Apple"
+   ],
+   [
+    "apple"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "Apple",
+     "apple"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "surrounding space differs",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    " a"
+   ],
+   [
+    "a "
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     " a",
+     "a "
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty string only in a",
+  "category": "edge",
+  "input": [
+   [
+    "",
+    "a"
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     ""
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty string in both",
+  "category": "edge",
+  "input": [
+   [
+    ""
+   ],
+   [
+    "",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non-ascii values",
+  "category": "happy",
+  "input": [
+   [
+    "éclair",
+    "日本",
+    "😀"
+   ],
+   [
+    "日本",
+    "ñ"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "éclair",
+     "😀",
+     "ñ"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed forms differ",
+  "category": "edge",
+  "input": [
+   [
+    "café"
+   ],
+   [
+    "café"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "café",
+     "café"
+    ]
+   ]
+  }
+ }
+]

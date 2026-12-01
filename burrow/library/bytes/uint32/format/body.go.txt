@@ -1,0 +1,12 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	if in.Value < 0 || in.Value > 4294967295 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	encoded := make([]byte, 4)
+	binary.BigEndian.PutUint32(encoded, uint32(in.Value))
+	return Out{R0: encoded}, nil
+}

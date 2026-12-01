@@ -1,0 +1,14 @@
+package main
+
+func Run(in In) (Out, error) {
+	present := make(map[string]bool, len(in.B))
+	for _, v := range in.B {
+		present[v] = true
+	}
+	for _, v := range in.A {
+		if !present[v] {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: len(in.A) > 0}, nil
+}

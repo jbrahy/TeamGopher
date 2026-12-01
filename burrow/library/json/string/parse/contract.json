@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"JSON.String","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["accepts exactly one rfc 8259 string","only space tab lf cr may surround it","escapes decode and surrogate pairs combine","unpaired surrogate escapes become u+fffd","other values and malformed text are invalid"],"failures":["invalid_input"]}

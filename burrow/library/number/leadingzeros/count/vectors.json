@@ -1,0 +1,182 @@
+[
+ {
+  "name": "one",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    63
+   ]
+  }
+ },
+ {
+  "name": "two",
+  "category": "happy",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    62
+   ]
+  }
+ },
+ {
+  "name": "three shares the count of two",
+  "category": "happy",
+  "input": [
+   3
+  ],
+  "expect": {
+   "output": [
+    62
+   ]
+  }
+ },
+ {
+  "name": "four",
+  "category": "happy",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    61
+   ]
+  }
+ },
+ {
+  "name": "two hundred fifty five",
+  "category": "happy",
+  "input": [
+   255
+  ],
+  "expect": {
+   "output": [
+    56
+   ]
+  }
+ },
+ {
+  "name": "two hundred fifty six",
+  "category": "happy",
+  "input": [
+   256
+  ],
+  "expect": {
+   "output": [
+    55
+   ]
+  }
+ },
+ {
+  "name": "one thousand",
+  "category": "happy",
+  "input": [
+   1000
+  ],
+  "expect": {
+   "output": [
+    54
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    64
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "most negative vector value",
+  "category": "edge",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "largest below two to the 31",
+  "category": "edge",
+  "input": [
+   2147483647
+  ],
+  "expect": {
+   "output": [
+    33
+   ]
+  }
+ },
+ {
+  "name": "two to the 31",
+  "category": "edge",
+  "input": [
+   2147483648
+  ],
+  "expect": {
+   "output": [
+    32
+   ]
+  }
+ },
+ {
+  "name": "two to the 32",
+  "category": "edge",
+  "input": [
+   4294967296
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "largest below two to the 53",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    11
+   ]
+  }
+ },
+ {
+  "name": "two to the 53",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ }
+]

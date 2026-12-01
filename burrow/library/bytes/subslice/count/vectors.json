@@ -1,0 +1,21 @@
+[
+{"name": "two separate occurrences", "category": "happy", "input": ["YWJjYWI=", "YWI="], "expect": {"output": [2]}},
+{"name": "no occurrence", "category": "happy", "input": ["YWJj", "eA=="], "expect": {"output": [0]}},
+{"name": "single byte repeated", "category": "happy", "input": ["YmFuYW5h", "YQ=="], "expect": {"output": [3]}},
+{"name": "overlapping run counted once", "category": "edge", "input": ["YWFh", "YWE="], "expect": {"output": [1]}},
+{"name": "four byte run holds two", "category": "edge", "input": ["YWFhYQ==", "YWE="], "expect": {"output": [2]}},
+{"name": "overlapping pattern", "category": "edge", "input": ["YWJhYmFiYQ==", "YWJh"], "expect": {"output": [2]}},
+{"name": "match after partial match", "category": "edge", "input": ["YWFhYg==", "YWFi"], "expect": {"output": [1]}},
+{"name": "part equals data", "category": "edge", "input": ["YWJj", "YWJj"], "expect": {"output": [1]}},
+{"name": "part longer than data", "category": "edge", "input": ["YWI=", "YWJj"], "expect": {"output": [0]}},
+{"name": "empty data", "category": "edge", "input": ["", "YQ=="], "expect": {"output": [0]}},
+{"name": "match at end only", "category": "happy", "input": ["eHhhYg==", "YWI="], "expect": {"output": [1]}},
+{"name": "partial match at end", "category": "edge", "input": ["YWJjYQ==", "YWI="], "expect": {"output": [1]}},
+{"name": "case differs", "category": "edge", "input": ["QWFBYQ==", "YQ=="], "expect": {"output": [2]}},
+{"name": "zero bytes", "category": "edge", "input": ["AAAAAAA=", "AAA="], "expect": {"output": [2]}},
+{"name": "non ascii utf8 text", "category": "happy", "input": ["aMOpaMOpIMOp", "w6k="], "expect": {"output": [3]}},
+{"name": "single continuation byte inside characters", "category": "edge", "input": ["w6nCqQ==", "qQ=="], "expect": {"output": [2]}},
+{"name": "invalid utf8 bytes", "category": "edge", "input": ["//7//v8=", "//4="], "expect": {"output": [2]}},
+{"name": "empty part is invalid", "category": "failure", "input": ["YWJj", ""], "expect": {"failure": "invalid_input"}},
+{"name": "empty part and empty data is invalid", "category": "failure", "input": ["", ""], "expect": {"failure": "invalid_input"}}
+]

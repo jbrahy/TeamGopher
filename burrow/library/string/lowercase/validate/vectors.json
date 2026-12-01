@@ -1,0 +1,230 @@
+[
+ {
+  "name": "all ascii lowercase",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "lowercase with digits and punctuation",
+  "category": "happy",
+  "input": [
+   "abc 123, ok!"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "all ascii uppercase",
+  "category": "happy",
+  "input": [
+   "HELLO"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one uppercase among lowercase",
+  "category": "edge",
+  "input": [
+   "hellO"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "uppercase first letter",
+  "category": "edge",
+  "input": [
+   "Hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "digits and symbols only",
+  "category": "edge",
+  "input": [
+   "123 !?"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "single lowercase letter",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single uppercase letter",
+  "category": "edge",
+  "input": [
+   "A"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one letter among non-letters",
+  "category": "edge",
+  "input": [
+   " 7-z "
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "greek lowercase with final sigma",
+  "category": "happy",
+  "input": [
+   "\u03bb\u03cc\u03b3\u03bf\u03c2"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "sharp s is lowercase",
+  "category": "edge",
+  "input": [
+   "stra\u00dfe"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "titlecase letter",
+  "category": "edge",
+  "input": [
+   "\u01c5"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "uncased cjk letter after lowercase",
+  "category": "edge",
+  "input": [
+   "a\u4e2d"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "feminine ordinal is an uncased letter",
+  "category": "edge",
+  "input": [
+   "\u00aa"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "modifier letter is not lowercase",
+  "category": "edge",
+  "input": [
+   "a\u02b0"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "uppercase roman numeral is ignored",
+  "category": "edge",
+  "input": [
+   "a\u216b"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "circled lowercase symbol alone is no letter",
+  "category": "edge",
+  "input": [
+   "\u24d0"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "combining mark is ignored",
+  "category": "edge",
+  "input": [
+   "e\u0301"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

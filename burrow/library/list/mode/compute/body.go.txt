@@ -1,0 +1,24 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	if len(in.Items) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	sorted := slices.Clone(in.Items)
+	slices.Sort(sorted)
+	var best int64
+	bestCount, run := 0, 0
+	for i, v := range sorted {
+		if i > 0 && v == sorted[i-1] {
+			run++
+		} else {
+			run = 1
+		}
+		if run > bestCount {
+			best, bestCount = v, run
+		}
+	}
+	return Out{R0: best}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Join","object":"List.Sorted","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["result is in non-decreasing order","all duplicates are kept","equal neighbors count as in order","any unordered input is invalid input"],"failures":["invalid_input"]}

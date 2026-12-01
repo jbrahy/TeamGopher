@@ -1,0 +1,9 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	if in.Divisor == 0 || in.Value > limit || in.Value < -limit || in.Divisor > limit || in.Divisor < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: in.Value % in.Divisor}, nil
+}

@@ -1,0 +1,250 @@
+[
+ {
+  "name": "both positive",
+  "category": "happy",
+  "input": [
+   7,
+   3
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative value",
+  "category": "happy",
+  "input": [
+   -7,
+   3
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "negative divisor",
+  "category": "happy",
+  "input": [
+   7,
+   -3
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "both negative",
+  "category": "happy",
+  "input": [
+   -7,
+   -3
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "exact multiple",
+  "category": "happy",
+  "input": [
+   6,
+   3
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "negative exact multiple",
+  "category": "edge",
+  "input": [
+   -6,
+   3
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "zero value",
+  "category": "edge",
+  "input": [
+   0,
+   5
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "value smaller than divisor",
+  "category": "edge",
+  "input": [
+   2,
+   5
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "negative value smaller than divisor",
+  "category": "edge",
+  "input": [
+   -2,
+   5
+  ],
+  "expect": {
+   "output": [
+    -2
+   ]
+  }
+ },
+ {
+  "name": "divisor of negative one",
+  "category": "edge",
+  "input": [
+   9,
+   -1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "value at positive limit",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   10
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "value at negative limit",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   10
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "divisor at positive limit",
+  "category": "edge",
+  "input": [
+   9007199254740990,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    9007199254740990
+   ]
+  }
+ },
+ {
+  "name": "divisor at negative limit",
+  "category": "edge",
+  "input": [
+   -9007199254740990,
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    -9007199254740990
+   ]
+  }
+ },
+ {
+  "name": "zero divisor",
+  "category": "failure",
+  "input": [
+   7,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "zero by zero",
+  "category": "failure",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value above positive limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   3
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   3
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "divisor above positive limit",
+  "category": "failure",
+  "input": [
+   3,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "divisor below negative limit",
+  "category": "failure",
+  "input": [
+   3,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

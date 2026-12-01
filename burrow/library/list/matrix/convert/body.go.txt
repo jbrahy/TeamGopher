@@ -1,0 +1,21 @@
+package main
+
+func Run(in In) (Out, error) {
+	width := 0
+	if len(in.Rows) > 0 {
+		width = len(in.Rows[0])
+	}
+	for _, row := range in.Rows {
+		if len(row) != width {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	result := make([][]int64, width)
+	for i := range result {
+		result[i] = make([]int64, len(in.Rows))
+		for j, row := range in.Rows {
+			result[i][j] = row[i]
+		}
+	}
+	return Out{R0: result}, nil
+}

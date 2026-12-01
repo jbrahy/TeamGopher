@@ -1,0 +1,14 @@
+package main
+
+import "unicode"
+
+func Run(in In) (Out, error) {
+	for _, r := range in.Text {
+		if unicode.IsLetter(r) {
+			if !unicode.IsUpper(r) {
+				return Out{R0: false}, nil
+			}
+		}
+	}
+	return Out{R0: true}, nil
+}

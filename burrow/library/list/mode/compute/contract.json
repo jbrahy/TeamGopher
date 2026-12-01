@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Mode","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["most frequently occurring value is returned","ties go to the numerically smallest value","occurrences need not be adjacent","empty list is invalid input"],"failures":["invalid_input"]}

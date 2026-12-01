@@ -1,0 +1,328 @@
+[
+ {
+  "name": "small composite with repeat",
+  "category": "happy",
+  "input": [
+   12
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "distinct primes",
+  "category": "happy",
+  "input": [
+   30
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     3,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "mixed powers",
+  "category": "happy",
+  "input": [
+   360
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     2,
+     2,
+     3,
+     3,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "small prime",
+  "category": "happy",
+  "input": [
+   97
+  ],
+  "expect": {
+   "output": [
+    [
+     97
+    ]
+   ]
+  }
+ },
+ {
+  "name": "one gives empty list",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "two is the smallest prime",
+  "category": "edge",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    [
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "square of a prime",
+  "category": "edge",
+  "input": [
+   49
+  ],
+  "expect": {
+   "output": [
+    [
+     7,
+     7
+    ]
+   ]
+  }
+ },
+ {
+  "name": "high power of two",
+  "category": "edge",
+  "input": [
+   549755813888
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "upper limit",
+  "category": "edge",
+  "input": [
+   1000000000000
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "one below upper limit",
+  "category": "edge",
+  "input": [
+   999999999999
+  ],
+  "expect": {
+   "output": [
+    [
+     3,
+     3,
+     3,
+     7,
+     11,
+     13,
+     37,
+     101,
+     9901
+    ]
+   ]
+  }
+ },
+ {
+  "name": "largest prime below upper limit",
+  "category": "edge",
+  "input": [
+   999999999989
+  ],
+  "expect": {
+   "output": [
+    [
+     999999999989
+    ]
+   ]
+  }
+ },
+ {
+  "name": "square of a large prime",
+  "category": "edge",
+  "input": [
+   999966000289
+  ],
+  "expect": {
+   "output": [
+    [
+     999983,
+     999983
+    ]
+   ]
+  }
+ },
+ {
+  "name": "product of two large primes",
+  "category": "edge",
+  "input": [
+   999962000357
+  ],
+  "expect": {
+   "output": [
+    [
+     999979,
+     999983
+    ]
+   ]
+  }
+ },
+ {
+  "name": "small factor times large prime",
+  "category": "edge",
+  "input": [
+   999999999958
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     499999999979
+    ]
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "failure",
+  "input": [
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative composite",
+  "category": "failure",
+  "input": [
+   -12
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above upper limit",
+  "category": "failure",
+  "input": [
+   1000000000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above upper limit",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

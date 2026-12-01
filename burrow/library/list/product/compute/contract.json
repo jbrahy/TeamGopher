@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Product","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["product is exact without rounding or wrapping","empty list gives one","any zero item gives zero","only the final product is range checked","final magnitude above 9007199254740991 is invalid"],"failures":["invalid_input"]}

@@ -1,0 +1,230 @@
+[
+ {
+  "name": "ascii letters and digits",
+  "category": "happy",
+  "input": [
+   "abc123XYZ"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "contains a space",
+  "category": "happy",
+  "input": [
+   "abc 123"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "single letter",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single digit",
+  "category": "edge",
+  "input": [
+   "0"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single space",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "underscore",
+  "category": "edge",
+  "input": [
+   "a_b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "hyphen",
+  "category": "edge",
+  "input": [
+   "a-1"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "abc\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented precomposed letters",
+  "category": "happy",
+  "input": [
+   "Caf\u00e99"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "decomposed accent has combining mark",
+  "category": "edge",
+  "input": [
+   "Cafe\u0301"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "cjk letters",
+  "category": "happy",
+  "input": [
+   "\u4e2d\u6587"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "arabic indic decimal digits",
+  "category": "edge",
+  "input": [
+   "\u0661\u0662\u0663"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "fullwidth digit",
+  "category": "edge",
+  "input": [
+   "\uff15"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "superscript two is not decimal",
+  "category": "edge",
+  "input": [
+   "x\u00b2"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "vulgar fraction is not decimal",
+  "category": "edge",
+  "input": [
+   "\u00bd"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "roman numeral is not letter or digit",
+  "category": "edge",
+  "input": [
+   "\u216b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "titlecase and modifier letters",
+  "category": "edge",
+  "input": [
+   "\u01c5\u02b0"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane letter and digit",
+  "category": "edge",
+  "input": [
+   "\ud835\udc00\ud835\udfce"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

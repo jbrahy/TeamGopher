@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Deltas","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["each item minus the one before it","fewer than two items give empty list","item magnitude above 9007199254740991 is invalid","difference magnitude above 9007199254740991 is invalid"],"failures":["invalid_input"]}

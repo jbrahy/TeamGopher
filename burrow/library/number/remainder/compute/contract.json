@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Remainder","inputs":[{"name":"value","type":"int64"},{"name":"divisor","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["truncated remainder like the go percent operator","nonzero result takes the sign of value","zero divisor is invalid input","either magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

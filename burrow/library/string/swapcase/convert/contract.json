@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.SwapCase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["upper case letters become lower case","lower case letters become upper case","titlecase and other characters stay unchanged","simple one to one mappings without locale rules"],"failures":[]}

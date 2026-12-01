@@ -1,0 +1,8 @@
+package main
+
+import "math/bits"
+
+func Run(in In) (Out, error) {
+	diff := (uint64(in.A) ^ uint64(in.B)) << 1
+	return Out{R0: int64(bits.OnesCount64(diff))}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.Rot13","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["ascii letters rotate thirteen places","letter case is preserved","all other characters are unchanged"],"failures":[]}

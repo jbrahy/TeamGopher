@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.AnyRune","inputs":[{"name":"text","type":"string"},{"name":"chars","type":"string"}],"outputs":["bool"],"effects":[],"traits":["true if any chars code point occurs","compares whole code points without normalization","match is case sensitive","empty text or chars gives false"],"failures":[]}

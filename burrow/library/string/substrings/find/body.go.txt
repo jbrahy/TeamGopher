@@ -1,0 +1,27 @@
+package main
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	if in.Part == "" {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	found := []int64{}
+	rest := in.Text
+	var offset int64
+	width := int64(utf8.RuneCountInString(in.Part))
+	for {
+		i := strings.Index(rest, in.Part)
+		if i < 0 {
+			break
+		}
+		start := offset + int64(utf8.RuneCountInString(rest[:i]))
+		found = append(found, start)
+		offset = start + width
+		rest = rest[i+len(in.Part):]
+	}
+	return Out{R0: found}, nil
+}

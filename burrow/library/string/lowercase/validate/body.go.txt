@@ -1,0 +1,16 @@
+package main
+
+import "unicode"
+
+func Run(in In) (Out, error) {
+	found := false
+	for _, r := range in.Text {
+		if unicode.IsLetter(r) {
+			if !unicode.IsLower(r) {
+				return Out{R0: false}, nil
+			}
+			found = true
+		}
+	}
+	return Out{R0: found}, nil
+}

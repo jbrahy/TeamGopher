@@ -1,0 +1,19 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+)
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	for _, r := range in.Text {
+		if unicode.IsUpper(r) {
+			r = unicode.ToLower(r)
+		} else if unicode.IsLower(r) {
+			r = unicode.ToUpper(r)
+		}
+		b.WriteRune(r)
+	}
+	return Out{R0: b.String()}, nil
+}

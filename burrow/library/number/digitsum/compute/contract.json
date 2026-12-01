@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.DigitSum","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["sums every decimal digit once","sign is ignored for negative values","zero gives zero","magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

@@ -1,0 +1,21 @@
+[
+{"name": "replace two occurrences", "category": "happy", "input": ["YWJjYWI=", "YWI=", "WFk="], "expect": {"output": ["WFljWFk="]}},
+{"name": "longer replacement", "category": "happy", "input": ["YS5iLmM=", "Lg==", "Ojo="], "expect": {"output": ["YTo6Yjo6Yw=="]}},
+{"name": "shorter replacement", "category": "happy", "input": ["b25lLS10d28tLXRocmVl", "LS0=", "LQ=="], "expect": {"output": ["b25lLXR3by10aHJlZQ=="]}},
+{"name": "no occurrence", "category": "edge", "input": ["YWJj", "eA==", "eQ=="], "expect": {"output": ["YWJj"]}},
+{"name": "empty replacement deletes", "category": "edge", "input": ["YmFuYW5h", "YQ==", ""], "expect": {"output": ["Ym5u"]}},
+{"name": "everything deleted", "category": "edge", "input": ["YWJhYg==", "YWI=", ""], "expect": {"output": [""]}},
+{"name": "empty data", "category": "edge", "input": ["", "YQ==", "Yg=="], "expect": {"output": [""]}},
+{"name": "old longer than data", "category": "edge", "input": ["YWI=", "YWJj", "eg=="], "expect": {"output": ["YWI="]}},
+{"name": "overlap resolved from the left", "category": "edge", "input": ["YWFh", "YWE=", "WA=="], "expect": {"output": ["WGE="]}},
+{"name": "replacement contains old", "category": "edge", "input": ["YWE=", "YQ==", "YWE="], "expect": {"output": ["YWFhYQ=="]}},
+{"name": "new match formed by replacement stays", "category": "edge", "input": ["YWFi", "YWI=", "Yg=="], "expect": {"output": ["YWI="]}},
+{"name": "new match formed by deletion stays", "category": "edge", "input": ["YWFiYg==", "YWI=", ""], "expect": {"output": ["YWI="]}},
+{"name": "match after partial match", "category": "edge", "input": ["YWFhYg==", "YWFi", "WA=="], "expect": {"output": ["YVg="]}},
+{"name": "replacement equals old", "category": "edge", "input": ["YWJhYg==", "YWI=", "YWI="], "expect": {"output": ["YWJhYg=="]}},
+{"name": "zero and high bytes", "category": "edge", "input": ["AP8AAP8=", "AP8=", "AQ=="], "expect": {"output": ["AQAB"]}},
+{"name": "non ascii utf8 text", "category": "happy", "input": ["Y2Fmw6kgbsOp", "w6k=", "ZQ=="], "expect": {"output": ["Y2FmZSBuZQ=="]}},
+{"name": "single byte inside a character", "category": "edge", "input": ["w6k=", "qQ==", "qA=="], "expect": {"output": ["w6g="]}},
+{"name": "empty old is invalid", "category": "failure", "input": ["YWJj", "", "eA=="], "expect": {"failure": "invalid_input"}},
+{"name": "all empty is invalid", "category": "failure", "input": ["", "", ""], "expect": {"failure": "invalid_input"}}
+]

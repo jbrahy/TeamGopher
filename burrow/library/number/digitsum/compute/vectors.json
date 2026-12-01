@@ -1,0 +1,154 @@
+[
+ {
+  "name": "three digits",
+  "category": "happy",
+  "input": [
+   123
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "negative three digits",
+  "category": "happy",
+  "input": [
+   -456
+  ],
+  "expect": {
+   "output": [
+    15
+   ]
+  }
+ },
+ {
+  "name": "single digit",
+  "category": "happy",
+  "input": [
+   7
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "all nines",
+  "category": "happy",
+  "input": [
+   99999
+  ],
+  "expect": {
+   "output": [
+    45
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "nine",
+  "category": "edge",
+  "input": [
+   9
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "ten",
+  "category": "edge",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "interior zeros",
+  "category": "edge",
+  "input": [
+   -90305
+  ],
+  "expect": {
+   "output": [
+    17
+   ]
+  }
+ },
+ {
+  "name": "largest allowed magnitude",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    76
+   ]
+  }
+ },
+ {
+  "name": "smallest allowed value",
+  "category": "edge",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    76
+   ]
+  }
+ },
+ {
+  "name": "one above largest allowed",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one below smallest allowed",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

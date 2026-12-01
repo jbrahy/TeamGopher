@@ -1,0 +1,10 @@
+package main
+
+import "math/bits"
+
+func Run(in In) (Out, error) {
+	if in.Value <= 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: int64(bits.Len64(uint64(in.Value)))}, nil
+}

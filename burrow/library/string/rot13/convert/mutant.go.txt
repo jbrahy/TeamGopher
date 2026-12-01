@@ -1,0 +1,13 @@
+package main
+
+func Run(in In) (Out, error) {
+	b := []byte(in.Text)
+	for i, c := range b {
+		if c >= 'a' && c < 'z' {
+			b[i] = 'a' + (c-'a'+13)%26
+		} else if c >= 'A' && c <= 'Z' {
+			b[i] = 'A' + (c-'A'+13)%26
+		}
+	}
+	return Out{R0: string(b)}, nil
+}

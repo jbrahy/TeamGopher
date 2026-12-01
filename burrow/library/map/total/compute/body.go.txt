@@ -1,0 +1,15 @@
+package main
+
+import "math/big"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	total := new(big.Int)
+	for _, v := range in.Values {
+		total.Add(total, big.NewInt(v))
+	}
+	if total.CmpAbs(big.NewInt(limit)) > 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: total.Int64()}, nil
+}

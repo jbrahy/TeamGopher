@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Bytes.Uint32","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["input must be exactly 4 bytes","big-endian byte order","result is unsigned","any other length is invalid input"],"failures":["invalid_input"]}

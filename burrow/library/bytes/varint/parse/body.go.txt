@@ -1,0 +1,12 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	value, size := binary.Uvarint(in.Data)
+	if size <= 0 || size != len(in.Data) || value > limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: int64(value)}, nil
+}

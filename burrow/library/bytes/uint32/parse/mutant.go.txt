@@ -1,0 +1,10 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	if len(in.Data) < 4 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: int64(binary.BigEndian.Uint32(in.Data))}, nil
+}

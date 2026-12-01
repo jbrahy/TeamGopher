@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Bytes.Subslice","inputs":[{"name":"data","type":"bytes"},{"name":"part","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["occurrences are counted without overlap","scan runs left to right","matching is on exact raw bytes","empty part is invalid input"],"failures":["invalid_input"]}

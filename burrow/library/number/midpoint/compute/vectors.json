@@ -1,0 +1,252 @@
+[
+ {
+  "name": "even sum",
+  "category": "happy",
+  "input": [
+   2,
+   8
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "odd sum rounds down",
+  "category": "happy",
+  "input": [
+   3,
+   4
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "reversed order",
+  "category": "happy",
+  "input": [
+   4,
+   3
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "both negative odd sum rounds down",
+  "category": "happy",
+  "input": [
+   -3,
+   -4
+  ],
+  "expect": {
+   "output": [
+    -4
+   ]
+  }
+ },
+ {
+  "name": "mixed signs positive sum",
+  "category": "happy",
+  "input": [
+   -3,
+   4
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "mixed signs negative sum rounds down",
+  "category": "edge",
+  "input": [
+   3,
+   -4
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "sum of negative one",
+  "category": "edge",
+  "input": [
+   -1,
+   0
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "sum of positive one",
+  "category": "edge",
+  "input": [
+   0,
+   1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "equal values",
+  "category": "edge",
+  "input": [
+   7,
+   7
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "both zero",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "both at positive limit",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "both at negative limit",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "opposite limits",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   -9007199254740991
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "adjacent values at positive limit",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   9007199254740990
+  ],
+  "expect": {
+   "output": [
+    9007199254740990
+   ]
+  }
+ },
+ {
+  "name": "adjacent values at negative limit",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   -9007199254740990
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "a above positive limit",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "a below negative limit",
+  "category": "failure",
+  "input": [
+   -9007199254740992,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b above positive limit",
+  "category": "failure",
+  "input": [
+   0,
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b below negative limit",
+  "category": "failure",
+  "input": [
+   0,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "out of range values with in range mean",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

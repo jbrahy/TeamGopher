@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Bytes.Varint","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["unsigned leb128 with low groups first","non-minimal forms are accepted","whole input must be exactly one varint","values above 9007199254740991 are invalid input","empty incomplete or overflowing input is invalid"],"failures":["invalid_input"]}

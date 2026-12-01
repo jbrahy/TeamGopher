@@ -1,0 +1,15 @@
+package main
+
+import "unicode"
+
+func Run(in In) (Out, error) {
+	if in.Text == "" {
+		return Out{R0: false}, nil
+	}
+	for _, r := range in.Text {
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

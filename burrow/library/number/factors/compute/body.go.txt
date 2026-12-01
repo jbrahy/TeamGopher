@@ -1,0 +1,20 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 1000000000000
+	if in.Value < 1 || in.Value > limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	factors := []int64{}
+	rest := in.Value
+	for p := int64(2); p*p <= rest; p++ {
+		for rest%p == 0 {
+			factors = append(factors, p)
+			rest /= p
+		}
+	}
+	if rest > 1 {
+		factors = append(factors, rest)
+	}
+	return Out{R0: factors}, nil
+}

@@ -1,0 +1,266 @@
+[
+ {
+  "name": "ascii sentence",
+  "category": "happy",
+  "input": [
+   "Hello, World! 123"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single ascii space",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "tab",
+  "category": "happy",
+  "input": [
+   "a\tb"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "newline",
+  "category": "edge",
+  "input": [
+   "line\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "carriage return",
+  "category": "edge",
+  "input": [
+   "\r"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "nul character",
+  "category": "edge",
+  "input": [
+   "a\u0000b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "last ascii graphic character",
+  "category": "edge",
+  "input": [
+   "~"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "delete control",
+  "category": "edge",
+  "input": [
+   "\u007f"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "c1 control",
+  "category": "edge",
+  "input": [
+   "\u0085"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented letters and symbols",
+  "category": "happy",
+  "input": [
+   "Caf\u00e9 \u20ac5 \u2603"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "lone combining mark",
+  "category": "edge",
+  "input": [
+   "\u0301"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "no-break space",
+  "category": "edge",
+  "input": [
+   "a\u00a0b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "ideographic space",
+  "category": "edge",
+  "input": [
+   "\u3000"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "en space",
+  "category": "edge",
+  "input": [
+   "\u2002"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "zero width space",
+  "category": "edge",
+  "input": [
+   "a\u200bb"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "soft hyphen",
+  "category": "edge",
+  "input": [
+   "\u00ad"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "byte order mark",
+  "category": "edge",
+  "input": [
+   "\ufeffa"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "line separator",
+  "category": "edge",
+  "input": [
+   "\u2028"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "paragraph separator",
+  "category": "edge",
+  "input": [
+   "\u2029"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "private use character",
+  "category": "edge",
+  "input": [
+   "\ue000"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane symbol",
+  "category": "edge",
+  "input": [
+   "\ud834\udd1e"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

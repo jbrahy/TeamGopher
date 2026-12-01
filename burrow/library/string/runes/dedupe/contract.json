@@ -1,0 +1,1 @@
+{"verb":"Dedupe","object":"String.Runes","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["keeps first occurrence of each code point","original order is preserved","comparison is case sensitive","no unicode normalization","empty text gives empty text"],"failures":[]}

@@ -1,0 +1,23 @@
+[
+{"name": "single zero byte", "category": "edge", "input": ["AA=="], "expect": {"output": [0]}},
+{"name": "one", "category": "happy", "input": ["AQ=="], "expect": {"output": [1]}},
+{"name": "largest single byte value", "category": "edge", "input": ["fw=="], "expect": {"output": [127]}},
+{"name": "smallest two byte value", "category": "edge", "input": ["gAE="], "expect": {"output": [128]}},
+{"name": "three hundred", "category": "happy", "input": ["rAI="], "expect": {"output": [300]}},
+{"name": "three byte value", "category": "happy", "input": ["5Y4m"], "expect": {"output": [624485]}},
+{"name": "non minimal zero", "category": "edge", "input": ["gAA="], "expect": {"output": [0]}},
+{"name": "non minimal one", "category": "edge", "input": ["gYAA"], "expect": {"output": [1]}},
+{"name": "ten byte non minimal zero", "category": "edge", "input": ["gICAgICAgICAAA=="], "expect": {"output": [0]}},
+{"name": "largest safe integer", "category": "edge", "input": ["/////////w8="], "expect": {"output": [9007199254740991]}},
+{"name": "largest safe integer padded to ten bytes", "category": "edge", "input": ["/////////4+AAA=="], "expect": {"output": [9007199254740991]}},
+{"name": "one above largest safe integer is invalid", "category": "failure", "input": ["gICAgICAgBA="], "expect": {"failure": "invalid_input"}},
+{"name": "two to the 63 is invalid", "category": "failure", "input": ["gICAgICAgICAAQ=="], "expect": {"failure": "invalid_input"}},
+{"name": "tenth byte two overflows", "category": "failure", "input": ["gICAgICAgICAAg=="], "expect": {"failure": "invalid_input"}},
+{"name": "eleven byte zero overflows", "category": "failure", "input": ["gICAgICAgICAgAA="], "expect": {"failure": "invalid_input"}},
+{"name": "empty is invalid", "category": "failure", "input": [""], "expect": {"failure": "invalid_input"}},
+{"name": "lone continuation byte is incomplete", "category": "failure", "input": ["gA=="], "expect": {"failure": "invalid_input"}},
+{"name": "two continuation bytes are incomplete", "category": "failure", "input": ["//8="], "expect": {"failure": "invalid_input"}},
+{"name": "byte left over is invalid", "category": "failure", "input": ["AQA="], "expect": {"failure": "invalid_input"}},
+{"name": "two varints are invalid", "category": "failure", "input": ["rAIB"], "expect": {"failure": "invalid_input"}},
+{"name": "utf8 bytes of non ascii character leave a byte", "category": "failure", "input": ["w6k="], "expect": {"failure": "invalid_input"}}
+]

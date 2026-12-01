@@ -1,0 +1,9 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	runes := []rune(in.Text)
+	slices.Sort(runes)
+	return Out{R0: string(slices.Compact(runes))}, nil
+}

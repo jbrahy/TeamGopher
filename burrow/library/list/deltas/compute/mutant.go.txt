@@ -1,0 +1,19 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	for _, v := range in.Items {
+		if v > limit || v < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	deltas := make([]int64, 0, len(in.Items))
+	for i := 1; i < len(in.Items); i++ {
+		d := in.Items[i] - in.Items[i-1]
+		if d > limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		deltas = append(deltas, d)
+	}
+	return Out{R0: deltas}, nil
+}

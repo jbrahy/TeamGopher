@@ -1,0 +1,264 @@
+[
+ {
+  "name": "two separate occurrences",
+  "category": "happy",
+  "input": [
+   "the cat sat on the mat",
+   "the"
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     15
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single code point part",
+  "category": "happy",
+  "input": [
+   "banana",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     3,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "adjacent occurrences",
+  "category": "happy",
+  "input": [
+   "ababab",
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     2,
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "name": "match at end only",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "world"
+  ],
+  "expect": {
+   "output": [
+    [
+     6
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non ascii text counts code points",
+  "category": "happy",
+  "input": [
+   "héllo héllo",
+   "llo"
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     8
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non ascii part",
+  "category": "happy",
+  "input": [
+   "añoaño",
+   "ño"
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane counts as one",
+  "category": "edge",
+  "input": [
+   "𠀀a𠀀a",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "even run skips overlaps",
+  "category": "edge",
+  "input": [
+   "aaaa",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "odd run leaves remainder",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    [
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "overlapping pattern taken leftmost",
+  "category": "edge",
+  "input": [
+   "abababa",
+   "aba"
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "name": "part equals text",
+  "category": "edge",
+  "input": [
+   "abc",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    [
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "part longer than text",
+  "category": "edge",
+  "input": [
+   "ab",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "no occurrence",
+  "category": "edge",
+  "input": [
+   "abc",
+   "z"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "ABC",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "no unicode normalization",
+  "category": "edge",
+  "input": [
+   "é",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "empty part",
+  "category": "failure",
+  "input": [
+   "abc",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty part and empty text",
+  "category": "failure",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

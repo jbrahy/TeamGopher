@@ -1,0 +1,198 @@
+[
+ {
+  "name": "index ten",
+  "category": "happy",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    "55"
+   ]
+  }
+ },
+ {
+  "name": "index twenty",
+  "category": "happy",
+  "input": [
+   20
+  ],
+  "expect": {
+   "output": [
+    "6765"
+   ]
+  }
+ },
+ {
+  "name": "index fifty",
+  "category": "happy",
+  "input": [
+   50
+  ],
+  "expect": {
+   "output": [
+    "12586269025"
+   ]
+  }
+ },
+ {
+  "name": "index two hundred",
+  "category": "happy",
+  "input": [
+   200
+  ],
+  "expect": {
+   "output": [
+    "280571172992510140037611932413038677189525"
+   ]
+  }
+ },
+ {
+  "name": "index zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "index one",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "index two",
+  "category": "edge",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "first value beyond 2 to the 53",
+  "category": "edge",
+  "input": [
+   79
+  ],
+  "expect": {
+   "output": [
+    "14472334024676221"
+   ]
+  }
+ },
+ {
+  "name": "largest fitting signed 64 bits",
+  "category": "edge",
+  "input": [
+   92
+  ],
+  "expect": {
+   "output": [
+    "7540113804746346429"
+   ]
+  }
+ },
+ {
+  "name": "first beyond signed 64 bits",
+  "category": "edge",
+  "input": [
+   93
+  ],
+  "expect": {
+   "output": [
+    "12200160415121876738"
+   ]
+  }
+ },
+ {
+  "name": "first beyond unsigned 64 bits",
+  "category": "edge",
+  "input": [
+   94
+  ],
+  "expect": {
+   "output": [
+    "19740274219868223167"
+   ]
+  }
+ },
+ {
+  "name": "one under maximum",
+  "category": "edge",
+  "input": [
+   999
+  ],
+  "expect": {
+   "output": [
+    "26863810024485359386146727202142923967616609318986952340123175997617981700247881689338369654483356564191827856161443356312976673642210350324634850410377680367334151172899169723197082763985615764450078474174626"
+   ]
+  }
+ },
+ {
+  "name": "maximum index",
+  "category": "edge",
+  "input": [
+   1000
+  ],
+  "expect": {
+   "output": [
+    "43466557686937456435688527675040625802564660517371780402481729089536555417949051890403879840079255169295922593080322634775209689623239873322471161642996440906533187938298969649928516003704476137795166849228875"
+   ]
+  }
+ },
+ {
+  "name": "negative one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one over maximum",
+  "category": "failure",
+  "input": [
+   1001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "large negative",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "large positive",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

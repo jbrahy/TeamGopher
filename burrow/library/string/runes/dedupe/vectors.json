@@ -1,0 +1,158 @@
+[
+ {
+  "name": "repeated letters",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    "helo"
+   ]
+  }
+ },
+ {
+  "name": "non-adjacent repeats keep first order",
+  "category": "happy",
+  "input": [
+   "abcabcbac"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "already unique keeps order",
+  "category": "happy",
+  "input": [
+   "zyx"
+  ],
+  "expect": {
+   "output": [
+    "zyx"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single character",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "all same character",
+  "category": "edge",
+  "input": [
+   "aaaa"
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "case distinct letters",
+  "category": "edge",
+  "input": [
+   "aAaA"
+  ],
+  "expect": {
+   "output": [
+    "aA"
+   ]
+  }
+ },
+ {
+  "name": "spaces and punctuation",
+  "category": "edge",
+  "input": [
+   "a , a , b"
+  ],
+  "expect": {
+   "output": [
+    "a ,b"
+   ]
+  }
+ },
+ {
+  "name": "accented letters",
+  "category": "happy",
+  "input": [
+   "\u00e9\u00e9\u00e0\u00e9\u00e0"
+  ],
+  "expect": {
+   "output": [
+    "\u00e9\u00e0"
+   ]
+  }
+ },
+ {
+  "name": "decomposed accents dedupe by code point",
+  "category": "edge",
+  "input": [
+   "e\u0301a\u0301e"
+  ],
+  "expect": {
+   "output": [
+    "e\u0301a"
+   ]
+  }
+ },
+ {
+  "name": "precomposed and decomposed stay distinct",
+  "category": "edge",
+  "input": [
+   "\u00e9e\u0301\u00e9"
+  ],
+  "expect": {
+   "output": [
+    "\u00e9e\u0301"
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane repeats",
+  "category": "edge",
+  "input": [
+   "\ud835\udc00A\ud835\udc00\ud835\udc01A"
+  ],
+  "expect": {
+   "output": [
+    "\ud835\udc00A\ud835\udc01"
+   ]
+  }
+ },
+ {
+  "name": "shared utf-8 lead bytes",
+  "category": "edge",
+  "input": [
+   "\u00e9\u00e8\u00e9\u00e8"
+  ],
+  "expect": {
+   "output": [
+    "\u00e9\u00e8"
+   ]
+  }
+ }
+]

@@ -1,0 +1,421 @@
+[
+ {
+  "name": "disjoint keys",
+  "category": "happy",
+  "input": [
+   {
+    "a": 1
+   },
+   {
+    "b": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 1,
+     "b": 2
+    }
+   ]
+  }
+ },
+ {
+  "name": "shared and unique keys",
+  "category": "happy",
+  "input": [
+   {
+    "a": 1,
+    "b": 2
+   },
+   {
+    "b": 3,
+    "c": 4
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 1,
+     "b": 5,
+     "c": 4
+    }
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   {},
+   {}
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "empty a",
+  "category": "edge",
+  "input": [
+   {},
+   {
+    "a": -3
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": -3
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty b",
+  "category": "edge",
+  "input": [
+   {
+    "a": -3
+   },
+   {}
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": -3
+    }
+   ]
+  }
+ },
+ {
+  "name": "shared key sums to zero",
+  "category": "edge",
+  "input": [
+   {
+    "a": 5
+   },
+   {
+    "a": -5
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "zero values kept",
+  "category": "edge",
+  "input": [
+   {
+    "a": 0
+   },
+   {
+    "b": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 0,
+     "b": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "keys differ by case",
+  "category": "edge",
+  "input": [
+   {
+    "a": 1
+   },
+   {
+    "A": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 1,
+     "A": 2
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty string key shared",
+  "category": "edge",
+  "input": [
+   {
+    "": 1
+   },
+   {
+    "": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "": 3
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-ascii keys",
+  "category": "happy",
+  "input": [
+   {
+    "é": 1,
+    "日本": 2
+   },
+   {
+    "日本": 3,
+    "😀": 4
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "é": 1,
+     "日本": 5,
+     "😀": 4
+    }
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed keys differ",
+  "category": "edge",
+  "input": [
+   {
+    "café": 1
+   },
+   {
+    "café": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "café": 1,
+     "café": 2
+    }
+   ]
+  }
+ },
+ {
+  "name": "input values at both limits",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9007199254740991
+   },
+   {
+    "b": -9007199254740991
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 9007199254740991,
+     "b": -9007199254740991
+    }
+   ]
+  }
+ },
+ {
+  "name": "sum at positive limit",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9007199254740990
+   },
+   {
+    "a": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 9007199254740991
+    }
+   ]
+  }
+ },
+ {
+  "name": "sum at negative limit",
+  "category": "edge",
+  "input": [
+   {
+    "a": -9007199254740990
+   },
+   {
+    "a": -1
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": -9007199254740991
+    }
+   ]
+  }
+ },
+ {
+  "name": "opposite limits cancel",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9007199254740991
+   },
+   {
+    "a": -9007199254740991
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "sum one above limit",
+  "category": "failure",
+  "input": [
+   {
+    "a": 9007199254740991
+   },
+   {
+    "a": 1
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "sum one below negative limit",
+  "category": "failure",
+  "input": [
+   {
+    "a": -9007199254740991
+   },
+   {
+    "a": -1
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one bad sum among good keys",
+  "category": "failure",
+  "input": [
+   {
+    "a": 1,
+    "z": 9007199254740991
+   },
+   {
+    "b": 2,
+    "z": 9007199254740991
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "input in a above limit",
+  "category": "failure",
+  "input": [
+   {
+    "a": 9007199254740992
+   },
+   {}
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "input in b above limit",
+  "category": "failure",
+  "input": [
+   {},
+   {
+    "b": 9007199254740992
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "input in a below negative limit",
+  "category": "failure",
+  "input": [
+   {
+    "a": -9007199254740992
+   },
+   {}
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "input in b below negative limit",
+  "category": "failure",
+  "input": [
+   {
+    "a": 1
+   },
+   {
+    "b": -9007199254740992
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "bad input with in range sum",
+  "category": "failure",
+  "input": [
+   {
+    "a": 9007199254740992
+   },
+   {
+    "a": -1
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "bad input in b with in range sum",
+  "category": "failure",
+  "input": [
+   {
+    "a": 1
+   },
+   {
+    "a": -9007199254740992
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,18 @@
+package main
+
+import "math"
+
+func Run(in In) (Out, error) {
+	if in.Value <= 0 {
+		return Out{R0: false}, nil
+	}
+	value := uint64(in.Value)
+	root := uint64(math.Sqrt(float64(value)))
+	for root*root > value {
+		root--
+	}
+	for (root+1)*(root+1) <= value {
+		root++
+	}
+	return Out{R0: root*root == value}, nil
+}

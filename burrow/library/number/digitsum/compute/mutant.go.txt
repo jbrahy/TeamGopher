@@ -1,0 +1,17 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Value > limit || in.Value < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	n := in.Value
+	if n < 0 {
+		n = -n
+	}
+	var sum int64
+	for ; n > 9; n /= 10 {
+		sum += n % 10
+	}
+	return Out{R0: sum}, nil
+}

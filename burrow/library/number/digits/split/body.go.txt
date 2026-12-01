@@ -1,0 +1,20 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	if in.Value > limit || in.Value < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	n := in.Value
+	if n < 0 {
+		n = -n
+	}
+	digits := []int64{n % 10}
+	for n /= 10; n > 0; n /= 10 {
+		digits = append(digits, n%10)
+	}
+	slices.Reverse(digits)
+	return Out{R0: digits}, nil
+}

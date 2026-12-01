@@ -1,0 +1,230 @@
+[
+ {
+  "name": "mixed ascii",
+  "category": "happy",
+  "input": [
+   "Hello World"
+  ],
+  "expect": {
+   "output": [
+    "hELLO wORLD"
+   ]
+  }
+ },
+ {
+  "name": "digits and punctuation unchanged",
+  "category": "happy",
+  "input": [
+   "aB1-cD2!"
+  ],
+  "expect": {
+   "output": [
+    "Ab1-Cd2!"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "no cased characters",
+  "category": "edge",
+  "input": [
+   "123 \u4e2d !"
+  ],
+  "expect": {
+   "output": [
+    "123 \u4e2d !"
+   ]
+  }
+ },
+ {
+  "name": "accented letters",
+  "category": "happy",
+  "input": [
+   "\u00c9clair \u00f1\u00d1"
+  ],
+  "expect": {
+   "output": [
+    "\u00e9CLAIR \u00d1\u00f1"
+   ]
+  }
+ },
+ {
+  "name": "greek without final sigma rule",
+  "category": "edge",
+  "input": [
+   "\u0391\u03a3 \u03c3\u03c2"
+  ],
+  "expect": {
+   "output": [
+    "\u03b1\u03c3 \u03a3\u03a3"
+   ]
+  }
+ },
+ {
+  "name": "sharp s has no special casing",
+  "category": "edge",
+  "input": [
+   "a\u00dfb"
+  ],
+  "expect": {
+   "output": [
+    "A\u00dfB"
+   ]
+  }
+ },
+ {
+  "name": "capital sharp s lowers",
+  "category": "edge",
+  "input": [
+   "\u1e9e"
+  ],
+  "expect": {
+   "output": [
+    "\u00df"
+   ]
+  }
+ },
+ {
+  "name": "dotted capital i lowers to plain i",
+  "category": "edge",
+  "input": [
+   "\u0130"
+  ],
+  "expect": {
+   "output": [
+    "i"
+   ]
+  }
+ },
+ {
+  "name": "dotless i uppers to ascii i",
+  "category": "edge",
+  "input": [
+   "\u0131"
+  ],
+  "expect": {
+   "output": [
+    "I"
+   ]
+  }
+ },
+ {
+  "name": "ligature unchanged",
+  "category": "edge",
+  "input": [
+   "\ufb01"
+  ],
+  "expect": {
+   "output": [
+    "\ufb01"
+   ]
+  }
+ },
+ {
+  "name": "titlecase letter unchanged",
+  "category": "edge",
+  "input": [
+   "\u01c5"
+  ],
+  "expect": {
+   "output": [
+    "\u01c5"
+   ]
+  }
+ },
+ {
+  "name": "digraph upper and lower forms swap",
+  "category": "edge",
+  "input": [
+   "\u01c4\u01c6"
+  ],
+  "expect": {
+   "output": [
+    "\u01c6\u01c4"
+   ]
+  }
+ },
+ {
+  "name": "micro sign uppers to greek mu",
+  "category": "edge",
+  "input": [
+   "\u00b5"
+  ],
+  "expect": {
+   "output": [
+    "\u039c"
+   ]
+  }
+ },
+ {
+  "name": "kelvin sign lowers to ascii k",
+  "category": "edge",
+  "input": [
+   "\u212a"
+  ],
+  "expect": {
+   "output": [
+    "k"
+   ]
+  }
+ },
+ {
+  "name": "roman numerals unchanged",
+  "category": "edge",
+  "input": [
+   "\u216b\u217b"
+  ],
+  "expect": {
+   "output": [
+    "\u216b\u217b"
+   ]
+  }
+ },
+ {
+  "name": "circled letters unchanged",
+  "category": "edge",
+  "input": [
+   "\u24b6\u24d0"
+  ],
+  "expect": {
+   "output": [
+    "\u24b6\u24d0"
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane letters",
+  "category": "edge",
+  "input": [
+   "\ud801\udc00\ud801\udc28"
+  ],
+  "expect": {
+   "output": [
+    "\ud801\udc28\ud801\udc00"
+   ]
+  }
+ },
+ {
+  "name": "combining mark preserved",
+  "category": "edge",
+  "input": [
+   "e\u0301E\u0301"
+  ],
+  "expect": {
+   "output": [
+    "E\u0301e\u0301"
+   ]
+  }
+ }
+]

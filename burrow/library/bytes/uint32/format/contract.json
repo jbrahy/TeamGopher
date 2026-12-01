@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Bytes.Uint32","inputs":[{"name":"value","type":"int64"}],"outputs":["bytes"],"effects":[],"traits":["output is always exactly 4 bytes","big-endian byte order","unsigned range 0 to 4294967295","small values are left padded with zeros","out of range value is invalid input"],"failures":["invalid_input"]}

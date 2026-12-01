@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Bytes.Zigzag","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["signed zig-zag varint decoding","non-minimal forms are accepted","whole input must be exactly one varint","magnitude above 9007199254740991 is invalid input","empty incomplete or overflowing input is invalid"],"failures":["invalid_input"]}

@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.Spacing","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["each white space run becomes one space","leading and trailing white space is removed","white space follows go unicode isspace","other characters are unchanged","empty or all white space gives empty"],"failures":[]}

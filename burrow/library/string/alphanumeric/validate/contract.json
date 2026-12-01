@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Alphanumeric","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["letters are any unicode letter","digits are unicode decimal digits only","empty text gives false","spaces punctuation and combining marks give false"],"failures":[]}

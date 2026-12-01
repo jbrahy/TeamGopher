@@ -1,0 +1,27 @@
+package main
+
+func Run(in In) (Out, error) {
+	result := make(map[string]int64, len(in.A)+len(in.B))
+	for k, v := range in.A {
+		if !inRange(v) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		result[k] = v
+	}
+	for k, v := range in.B {
+		if !inRange(v) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		sum := result[k] + v
+		if !inRange(sum) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		result[k] = sum
+	}
+	return Out{R0: result}, nil
+}
+
+func inRange(v int64) bool {
+	const limit = 9007199254740991
+	return v >= -limit && v <= limit
+}

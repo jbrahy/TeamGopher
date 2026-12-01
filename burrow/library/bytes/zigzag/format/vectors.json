@@ -1,0 +1,19 @@
+[
+{"name": "zero", "category": "edge", "input": [0], "expect": {"output": ["AA=="]}},
+{"name": "negative one", "category": "happy", "input": [-1], "expect": {"output": ["AQ=="]}},
+{"name": "one", "category": "happy", "input": [1], "expect": {"output": ["Ag=="]}},
+{"name": "negative two", "category": "happy", "input": [-2], "expect": {"output": ["Aw=="]}},
+{"name": "largest one byte positive", "category": "edge", "input": [63], "expect": {"output": ["fg=="]}},
+{"name": "largest one byte negative", "category": "edge", "input": [-64], "expect": {"output": ["fw=="]}},
+{"name": "smallest two byte positive", "category": "edge", "input": [64], "expect": {"output": ["gAE="]}},
+{"name": "smallest two byte negative", "category": "edge", "input": [-65], "expect": {"output": ["gQE="]}},
+{"name": "largest two byte positive", "category": "edge", "input": [8191], "expect": {"output": ["/n8="]}},
+{"name": "smallest three byte positive", "category": "edge", "input": [8192], "expect": {"output": ["gIAB"]}},
+{"name": "three hundred", "category": "happy", "input": [300], "expect": {"output": ["2AQ="]}},
+{"name": "negative three hundred", "category": "happy", "input": [-300], "expect": {"output": ["1wQ="]}},
+{"name": "above 32 bit range", "category": "happy", "input": [4294967296], "expect": {"output": ["gICAgCA="]}},
+{"name": "largest safe integer", "category": "edge", "input": [9007199254740991], "expect": {"output": ["/v///////x8="]}},
+{"name": "smallest safe integer", "category": "edge", "input": [-9007199254740991], "expect": {"output": ["/f///////x8="]}},
+{"name": "positive two to the 53 is invalid", "category": "failure", "input": [9007199254740992], "expect": {"failure": "invalid_input"}},
+{"name": "negative two to the 53 is invalid", "category": "failure", "input": [-9007199254740992], "expect": {"failure": "invalid_input"}}
+]

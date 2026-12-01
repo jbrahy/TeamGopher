@@ -1,0 +1,230 @@
+[
+ {
+  "name": "all ascii uppercase",
+  "category": "happy",
+  "input": [
+   "HELLO"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "uppercase with digits and punctuation",
+  "category": "happy",
+  "input": [
+   "ABC 123, OK!"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "all ascii lowercase",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one lowercase among uppercase",
+  "category": "edge",
+  "input": [
+   "HELLo"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowercase first letter",
+  "category": "edge",
+  "input": [
+   "hELLO"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "digits and symbols only",
+  "category": "edge",
+  "input": [
+   "123 !?"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "single uppercase letter",
+  "category": "edge",
+  "input": [
+   "A"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single lowercase letter",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one letter among non-letters",
+  "category": "edge",
+  "input": [
+   " 7-Z "
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "greek uppercase",
+  "category": "happy",
+  "input": [
+   "\u0391\u0392\u0393\u0394"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "accented lowercase letter",
+  "category": "edge",
+  "input": [
+   "CAF\u00e9"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "titlecase letter",
+  "category": "edge",
+  "input": [
+   "\u01c5"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "uncased cjk letter after uppercase",
+  "category": "edge",
+  "input": [
+   "A\u4e2d"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "roman numeral symbol alone is no letter",
+  "category": "edge",
+  "input": [
+   "\u216b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lowercase roman numeral is ignored",
+  "category": "edge",
+  "input": [
+   "A\u217b"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "circled lowercase symbol is ignored",
+  "category": "edge",
+  "input": [
+   "A\u24d0"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "supplementary plane uppercase",
+  "category": "edge",
+  "input": [
+   "\ud835\udc00"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "combining mark is ignored",
+  "category": "edge",
+  "input": [
+   "E\u0301"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Lowercase","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["needs at least one letter","every letter must be unicode lower case","non-letters are ignored","titlecase and uncased letters give false"],"failures":[]}

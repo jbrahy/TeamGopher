@@ -1,0 +1,18 @@
+[
+{"name": "four zero bytes", "category": "edge", "input": ["AAAAAA=="], "expect": {"output": [0]}},
+{"name": "one", "category": "happy", "input": ["AAAAAQ=="], "expect": {"output": [1]}},
+{"name": "distinct bytes show big endian order", "category": "happy", "input": ["AQIDBA=="], "expect": {"output": [16909060]}},
+{"name": "only first byte set", "category": "edge", "input": ["AQAAAA=="], "expect": {"output": [16777216]}},
+{"name": "second byte only", "category": "happy", "input": ["AAEAAA=="], "expect": {"output": [65536]}},
+{"name": "third byte only", "category": "happy", "input": ["AAABAA=="], "expect": {"output": [256]}},
+{"name": "high bit set stays positive", "category": "edge", "input": ["gAAAAA=="], "expect": {"output": [2147483648]}},
+{"name": "all bits set", "category": "edge", "input": ["/////w=="], "expect": {"output": [4294967295]}},
+{"name": "largest signed 32 bit value", "category": "edge", "input": ["f////w=="], "expect": {"output": [2147483647]}},
+{"name": "utf8 bytes of non ascii character", "category": "happy", "input": ["8J+YgA=="], "expect": {"output": [4036991104]}},
+{"name": "empty is invalid", "category": "failure", "input": [""], "expect": {"failure": "invalid_input"}},
+{"name": "one byte is invalid", "category": "failure", "input": ["AQ=="], "expect": {"failure": "invalid_input"}},
+{"name": "three bytes is invalid", "category": "failure", "input": ["AQID"], "expect": {"failure": "invalid_input"}},
+{"name": "five bytes is invalid", "category": "failure", "input": ["AQIDBAU="], "expect": {"failure": "invalid_input"}},
+{"name": "five bytes with leading zero is invalid", "category": "failure", "input": ["AAAAAAE="], "expect": {"failure": "invalid_input"}},
+{"name": "eight bytes is invalid", "category": "failure", "input": ["AAAAAAAAAAE="], "expect": {"failure": "invalid_input"}}
+]

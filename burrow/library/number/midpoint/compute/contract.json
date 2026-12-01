@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Midpoint","inputs":[{"name":"a","type":"int64"},{"name":"b","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["mean of the two values","halves round toward negative infinity","argument order does not matter","either magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

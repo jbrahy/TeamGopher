@@ -1,0 +1,10 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	if in.Separator == "" || in.Limit < 1 || in.Limit > 1000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: strings.SplitN(in.Text, in.Separator, int(in.Limit))}, nil
+}

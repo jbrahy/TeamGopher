@@ -1,0 +1,26 @@
+package main
+
+import (
+	"math/big"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	digits := strings.TrimPrefix(in.Base, "-")
+	if len(digits) < 1 || len(digits) > 100 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	if in.Exponent < 0 || in.Exponent > 1000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	base, ok := new(big.Int).SetString(in.Base, 10)
+	if !ok {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: new(big.Int).Exp(base, big.NewInt(in.Exponent), nil).String()}, nil
+}

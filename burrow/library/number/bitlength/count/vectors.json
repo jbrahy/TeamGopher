@@ -1,0 +1,188 @@
+[
+ {
+  "name": "five",
+  "category": "happy",
+  "input": [
+   5
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "two hundred fifty five",
+  "category": "happy",
+  "input": [
+   255
+  ],
+  "expect": {
+   "output": [
+    8
+   ]
+  }
+ },
+ {
+  "name": "two hundred fifty six",
+  "category": "happy",
+  "input": [
+   256
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "one thousand",
+  "category": "happy",
+  "input": [
+   1000
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "one",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two",
+  "category": "edge",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "three",
+  "category": "edge",
+  "input": [
+   3
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "four",
+  "category": "edge",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "two to the 31",
+  "category": "edge",
+  "input": [
+   2147483648
+  ],
+  "expect": {
+   "output": [
+    32
+   ]
+  }
+ },
+ {
+  "name": "two to the 32",
+  "category": "edge",
+  "input": [
+   4294967296
+  ],
+  "expect": {
+   "output": [
+    33
+   ]
+  }
+ },
+ {
+  "name": "largest below two to the 53",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    53
+   ]
+  }
+ },
+ {
+  "name": "two to the 53",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    54
+   ]
+  }
+ },
+ {
+  "name": "minus one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minus eight",
+  "category": "failure",
+  "input": [
+   -8
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minus two to the 53",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,18 @@
+package main
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	if utf8.RuneCountInString(in.Pad) != 1 || in.Width < 0 || in.Width > 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	missing := int(in.Width) - utf8.RuneCountInString(in.Text)
+	if missing <= 0 {
+		return Out{R0: in.Text}, nil
+	}
+	left := (missing + 1) / 2
+	return Out{R0: strings.Repeat(in.Pad, left) + in.Text + strings.Repeat(in.Pad, missing-left)}, nil
+}

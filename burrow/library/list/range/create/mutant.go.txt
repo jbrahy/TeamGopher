@@ -1,0 +1,28 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit int64 = 9007199254740991
+	const maxCount int64 = 10000
+	for _, v := range []int64{in.Start, in.End, in.Step} {
+		if v > limit || v < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	if in.Step == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var count int64
+	if in.Step > 0 && in.Start < in.End {
+		count = (in.End-in.Start)/in.Step + 1
+	} else if in.Step < 0 && in.Start > in.End {
+		count = (in.Start-in.End-1)/(-in.Step) + 1
+	}
+	if count > maxCount {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	values := make([]int64, 0, count)
+	for i := int64(0); i < count; i++ {
+		values = append(values, in.Start+i*in.Step)
+	}
+	return Out{R0: values}, nil
+}

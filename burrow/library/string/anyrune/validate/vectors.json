@@ -1,0 +1,210 @@
+[
+ {
+  "name": "one char present",
+  "category": "happy",
+  "input": [
+   "hello",
+   "xyzo"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "no char present",
+  "category": "happy",
+  "input": [
+   "hello",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "first char matches at start",
+  "category": "happy",
+  "input": [
+   "abc",
+   "a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "non ascii char present",
+  "category": "happy",
+  "input": [
+   "naïve",
+   "ï"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "chars need not be contiguous",
+  "category": "edge",
+  "input": [
+   "abc",
+   "zzc"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty chars",
+  "category": "edge",
+  "input": [
+   "abc",
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "shared utf8 lead byte only",
+  "category": "edge",
+  "input": [
+   "é",
+   "ã"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "shared utf8 trailing byte only",
+  "category": "edge",
+  "input": [
+   "é",
+   "ĩ"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "supplementary code point present",
+  "category": "edge",
+  "input": [
+   "ok 𠀀",
+   "𠀀"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "shared surrogate half only",
+  "category": "edge",
+  "input": [
+   "𠀀",
+   "𠀁"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "ABC",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "precomposed does not match decomposed",
+  "category": "edge",
+  "input": [
+   "é",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "combining mark matches alone",
+  "category": "edge",
+  "input": [
+   "é",
+   "́"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "space counts as a char",
+  "category": "edge",
+  "input": [
+   "a b",
+   " "
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

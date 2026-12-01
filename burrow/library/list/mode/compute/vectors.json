@@ -1,0 +1,17 @@
+[
+ {"name":"clear winner","category":"happy","input":[[1,2,2,3]],"expect":{"output":[2]}},
+ {"name":"winner not adjacent","category":"happy","input":[[5,1,5,2,5,1]],"expect":{"output":[5]}},
+ {"name":"larger value wins on count","category":"happy","input":[[1,9,9]],"expect":{"output":[9]}},
+ {"name":"single item","category":"edge","input":[[42]],"expect":{"output":[42]}},
+ {"name":"all distinct gives smallest","category":"edge","input":[[8,3,6]],"expect":{"output":[3]}},
+ {"name":"two way tie smaller appears later","category":"edge","input":[[7,7,2,2]],"expect":{"output":[2]}},
+ {"name":"tie between negatives","category":"edge","input":[[-1,-5,-1,-5]],"expect":{"output":[-5]}},
+ {"name":"tie across zero uses sign","category":"edge","input":[[2,-3,2,-3]],"expect":{"output":[-3]}},
+ {"name":"tie of negative and smaller magnitude","category":"edge","input":[[1,-100,-100,1]],"expect":{"output":[-100]}},
+ {"name":"tie excludes rarer smaller value","category":"edge","input":[[0,4,4,6,6]],"expect":{"output":[4]}},
+ {"name":"winner is the last run","category":"edge","input":[[1,1,2,2,3,3,3]],"expect":{"output":[3]}},
+ {"name":"extreme magnitudes tie","category":"edge","input":[[9007199254740992,-9007199254740992,9007199254740992,-9007199254740992]],"expect":{"output":[-9007199254740992]}},
+ {"name":"all zeros","category":"edge","input":[[0,0,0]],"expect":{"output":[0]}},
+ {"name":"empty list","category":"failure","input":[[]],"expect":{"failure":"invalid_input"}},
+ {"name":"empty list again","category":"failure","input":[[]],"expect":{"failure":"invalid_input"}}
+]

@@ -1,0 +1,1 @@
+{"verb":"Round","object":"Number.Zero","inputs":[{"name":"value","type":"float64"}],"outputs":["int64"],"effects":[],"traits":["rounds toward zero by dropping the fraction","magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

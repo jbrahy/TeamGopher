@@ -1,0 +1,23 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	if !slices.IsSorted(in.A) || !slices.IsSorted(in.B) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	merged := make([]int64, 0, len(in.A)+len(in.B))
+	i, j := 0, 0
+	for i < len(in.A) && j < len(in.B) {
+		if in.B[j] < in.A[i] {
+			merged = append(merged, in.B[j])
+			j++
+		} else {
+			merged = append(merged, in.A[i])
+			i++
+		}
+	}
+	merged = append(merged, in.A[i:]...)
+	merged = append(merged, in.B[j:]...)
+	return Out{R0: merged}, nil
+}

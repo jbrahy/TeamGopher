@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Number.PerfectSquare","inputs":[{"name":"value","type":"int64"}],"outputs":["bool"],"effects":[],"traits":["true only for the square of an integer","zero and one are squares","negative values give false","exact for every int64 value"],"failures":[]}

@@ -1,0 +1,1 @@
+{"verb":"Find","object":"Map.Largest","inputs":[{"name":"values","type":"map<string,int64>"}],"outputs":["string"],"effects":[],"traits":["returns key of numerically largest signed value","ties go to smallest key by utf-8 bytes","empty map is invalid"],"failures":["invalid_input"]}

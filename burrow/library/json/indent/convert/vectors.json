@@ -1,0 +1,322 @@
+[
+ {
+  "name": "flat object",
+  "category": "happy",
+  "input": [
+   "{\"a\":1,\"b\":true,\"c\":null}"
+  ],
+  "expect": {
+   "output": [
+    "{\n  \"a\": 1,\n  \"b\": true,\n  \"c\": null\n}"
+   ]
+  }
+ },
+ {
+  "name": "flat array",
+  "category": "happy",
+  "input": [
+   "[1,\"two\",false]"
+  ],
+  "expect": {
+   "output": [
+    "[\n  1,\n  \"two\",\n  false\n]"
+   ]
+  }
+ },
+ {
+  "name": "nested containers",
+  "category": "happy",
+  "input": [
+   "{\"a\":[1,{\"b\":[2,3]}],\"c\":{\"d\":\"e\"}}"
+  ],
+  "expect": {
+   "output": [
+    "{\n  \"a\": [\n    1,\n    {\n      \"b\": [\n        2,\n        3\n      ]\n    }\n  ],\n  \"c\": {\n    \"d\": \"e\"\n  }\n}"
+   ]
+  }
+ },
+ {
+  "name": "existing layout is replaced",
+  "category": "happy",
+  "input": [
+   "\r\n {\t\"a\" :\n\n[ 1 ,2 ]\r\n,   \"b\"  :  {  } }  \n"
+  ],
+  "expect": {
+   "output": [
+    "{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": {}\n}"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii strings stay raw",
+  "category": "happy",
+  "input": [
+   "{\"é\":\"日本 😀\"}"
+  ],
+  "expect": {
+   "output": [
+    "{\n  \"é\": \"日本 😀\"\n}"
+   ]
+  }
+ },
+ {
+  "name": "empty array with inner white space",
+  "category": "edge",
+  "input": [
+   " [ \n\t\r ] "
+  ],
+  "expect": {
+   "output": [
+    "[]"
+   ]
+  }
+ },
+ {
+  "name": "empty object",
+  "category": "edge",
+  "input": [
+   "{}"
+  ],
+  "expect": {
+   "output": [
+    "{}"
+   ]
+  }
+ },
+ {
+  "name": "nested empty containers",
+  "category": "edge",
+  "input": [
+   "[[],{},[[]],{\"a\":{},\"b\":[]}]"
+  ],
+  "expect": {
+   "output": [
+    "[\n  [],\n  {},\n  [\n    []\n  ],\n  {\n    \"a\": {},\n    \"b\": []\n  }\n]"
+   ]
+  }
+ },
+ {
+  "name": "scalar number trimmed",
+  "category": "edge",
+  "input": [
+   " \t42\r\n"
+  ],
+  "expect": {
+   "output": [
+    "42"
+   ]
+  }
+ },
+ {
+  "name": "scalar string keeps inner spaces",
+  "category": "edge",
+  "input": [
+   "  \"  a  b  \"  "
+  ],
+  "expect": {
+   "output": [
+    "\"  a  b  \""
+   ]
+  }
+ },
+ {
+  "name": "number spelling kept",
+  "category": "edge",
+  "input": [
+   "[1.0,-0,1E+2,2e-07,12345678901234567890,1e400,0.10]"
+  ],
+  "expect": {
+   "output": [
+    "[\n  1.0,\n  -0,\n  1E+2,\n  2e-07,\n  12345678901234567890,\n  1e400,\n  0.10\n]"
+   ]
+  }
+ },
+ {
+  "name": "string escapes kept",
+  "category": "edge",
+  "input": [
+   "[\"\\u0041\\/\\n\\\"\\\\\",\"<>&\",  \"\\u00E9\",\"\\ud800\"]"
+  ],
+  "expect": {
+   "output": [
+    "[\n  \"\\u0041\\/\\n\\\"\\\\\",\n  \"<>&\",\n  \"\\u00E9\",\n  \"\\ud800\"\n]"
+   ]
+  }
+ },
+ {
+  "name": "punctuation inside strings untouched",
+  "category": "edge",
+  "input": [
+   "{\"a:b,c\":\"{[ ]} \\\" ,: []\"}"
+  ],
+  "expect": {
+   "output": [
+    "{\n  \"a:b,c\": \"{[ ]} \\\" ,: []\"\n}"
+   ]
+  }
+ },
+ {
+  "name": "member order and duplicates kept",
+  "category": "edge",
+  "input": [
+   "{\"z\":1,\"a\":2,\"z\":3}"
+  ],
+  "expect": {
+   "output": [
+    "{\n  \"z\": 1,\n  \"a\": 2,\n  \"z\": 3\n}"
+   ]
+  }
+ },
+ {
+  "name": "raw line separator kept",
+  "category": "edge",
+  "input": [
+   "[\" <\"]"
+  ],
+  "expect": {
+   "output": [
+    "[\n  \" <\"\n]"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "white space only",
+  "category": "failure",
+  "input": [
+   " \n "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two values",
+  "category": "failure",
+  "input": [
+   "{} {}"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing comma",
+  "category": "failure",
+  "input": [
+   "[1,2,]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unclosed object",
+  "category": "failure",
+  "input": [
+   "{\"a\":1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unquoted key",
+  "category": "failure",
+  "input": [
+   "{a:1}"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "single quoted string",
+  "category": "failure",
+  "input": [
+   "['a']"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading zero number",
+  "category": "failure",
+  "input": [
+   "[01]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "not a number literal",
+  "category": "failure",
+  "input": [
+   "NaN"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "comment",
+  "category": "failure",
+  "input": [
+   "[1] // note"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "raw tab inside string",
+  "category": "failure",
+  "input": [
+   "\"a\tb\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid escape",
+  "category": "failure",
+  "input": [
+   "\"\\x41\""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading byte order mark",
+  "category": "failure",
+  "input": [
+   "﻿{}"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "form feed as white space",
+  "category": "failure",
+  "input": [
+   "\f[]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

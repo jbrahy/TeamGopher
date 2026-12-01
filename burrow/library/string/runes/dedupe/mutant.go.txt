@@ -1,0 +1,16 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	seen := map[rune]bool{}
+	var b strings.Builder
+	for _, r := range in.Text {
+		if !seen[r] {
+			clear(seen)
+			seen[r] = true
+			b.WriteRune(r)
+		}
+	}
+	return Out{R0: b.String()}, nil
+}

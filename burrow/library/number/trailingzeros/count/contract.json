@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Number.TrailingZeros","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts zero bits in 64-bit twos complement","counts from the least significant bit","zero gives 64","negative values use their twos complement bits"],"failures":[]}

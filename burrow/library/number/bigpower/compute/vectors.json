@@ -1,0 +1,329 @@
+[
+ {
+  "name": "small power",
+  "category": "happy",
+  "input": [
+   "3",
+   4
+  ],
+  "expect": {
+   "output": [
+    "81"
+   ]
+  }
+ },
+ {
+  "name": "negative base odd exponent",
+  "category": "happy",
+  "input": [
+   "-2",
+   3
+  ],
+  "expect": {
+   "output": [
+    "-8"
+   ]
+  }
+ },
+ {
+  "name": "negative base even exponent",
+  "category": "happy",
+  "input": [
+   "-2",
+   4
+  ],
+  "expect": {
+   "output": [
+    "16"
+   ]
+  }
+ },
+ {
+  "name": "beyond 64 bits",
+  "category": "happy",
+  "input": [
+   "2",
+   100
+  ],
+  "expect": {
+   "output": [
+    "1267650600228229401496703205376"
+   ]
+  }
+ },
+ {
+  "name": "zero to the zero",
+  "category": "edge",
+  "input": [
+   "0",
+   0
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "negative base to the zero",
+  "category": "edge",
+  "input": [
+   "-5",
+   0
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "negative zero odd exponent",
+  "category": "edge",
+  "input": [
+   "-0",
+   3
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "zero to maximum exponent",
+  "category": "edge",
+  "input": [
+   "000",
+   1000
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "exponent one strips leading zeros",
+  "category": "edge",
+  "input": [
+   "-007",
+   1
+  ],
+  "expect": {
+   "output": [
+    "-7"
+   ]
+  }
+ },
+ {
+  "name": "negative one to maximum exponent",
+  "category": "edge",
+  "input": [
+   "-1",
+   1000
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "negative one to 999",
+  "category": "edge",
+  "input": [
+   "-1",
+   999
+  ],
+  "expect": {
+   "output": [
+    "-1"
+   ]
+  }
+ },
+ {
+  "name": "two to maximum exponent",
+  "category": "edge",
+  "input": [
+   "2",
+   1000
+  ],
+  "expect": {
+   "output": [
+    "10715086071862673209484250490600018105614048117055336074437503883703510511249361224931983788156958581275946729175531468251871452856923140435984577574698574803934567774824230985421074605062371141877954182153046474983581941267398767559165543946077062914571196477686542167660429831652624386837205668069376"
+   ]
+  }
+ },
+ {
+  "name": "base with 100 digits squared",
+  "category": "edge",
+  "input": [
+   "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   2
+  ],
+  "expect": {
+   "output": [
+    "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999980000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+   ]
+  }
+ },
+ {
+  "name": "negative base with 100 digits",
+  "category": "edge",
+  "input": [
+   "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   1
+  ],
+  "expect": {
+   "output": [
+    "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+   ]
+  }
+ },
+ {
+  "name": "100 digits of leading zeros",
+  "category": "edge",
+  "input": [
+   "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003",
+   2
+  ],
+  "expect": {
+   "output": [
+    "9"
+   ]
+  }
+ },
+ {
+  "name": "exponent below zero",
+  "category": "failure",
+  "input": [
+   "2",
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "exponent above maximum",
+  "category": "failure",
+  "input": [
+   "1",
+   1001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base with 101 digits",
+  "category": "failure",
+  "input": [
+   "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "101 digits of leading zeros at power zero",
+  "category": "failure",
+  "input": [
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty base",
+  "category": "failure",
+  "input": [
+   "",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lone minus",
+  "category": "failure",
+  "input": [
+   "-",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "plus sign",
+  "category": "failure",
+  "input": [
+   "+2",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "failure",
+  "input": [
+   "2 ",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "failure",
+  "input": [
+   "2\n",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "decimal point",
+  "category": "failure",
+  "input": [
+   "2.0",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "failure",
+  "input": [
+   "１２",
+   2
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "arabic indic digits",
+  "category": "failure",
+  "input": [
+   "١٢",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

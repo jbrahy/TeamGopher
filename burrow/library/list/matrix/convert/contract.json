@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"List.Matrix","inputs":[{"name":"rows","type":"list<list<int64>>"}],"outputs":["list<list<int64>>"],"effects":[],"traits":["output row i holds input column i","rows of unequal length are invalid input","empty list gives an empty list","all empty rows give an empty list"],"failures":["invalid_input"]}

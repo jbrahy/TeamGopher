@@ -1,0 +1,27 @@
+package main
+
+func Run(in In) (Out, error) {
+	inA := make(map[string]bool, len(in.A))
+	for _, v := range in.A {
+		inA[v] = true
+	}
+	inB := make(map[string]bool, len(in.B))
+	for _, v := range in.B {
+		inB[v] = true
+	}
+	result := []string{}
+	seen := map[string]bool{}
+	for _, v := range in.A {
+		if !inB[v] && !seen[v] {
+			seen[v] = true
+			result = append(result, v)
+		}
+	}
+	for _, v := range in.B {
+		if !inA[v] && !seen[v] {
+			seen[v] = true
+			result = append(result, v)
+		}
+	}
+	return Out{R0: result}, nil
+}

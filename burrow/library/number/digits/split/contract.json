@@ -1,0 +1,1 @@
+{"verb":"Split","object":"Number.Digits","inputs":[{"name":"value","type":"int64"}],"outputs":["list<int64>"],"effects":[],"traits":["decimal digits with most significant first","sign is dropped from negative values","zero gives a single zero digit","magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

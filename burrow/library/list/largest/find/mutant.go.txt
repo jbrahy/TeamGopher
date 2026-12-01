@@ -1,0 +1,19 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	if in.Count < 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	sorted := slices.Clone(in.Items)
+	slices.Sort(sorted)
+	slices.Reverse(sorted)
+	n := len(sorted)
+	if in.Count > 0 && in.Count < int64(n) {
+		n = int(in.Count)
+	}
+	largest := make([]int64, n)
+	copy(largest, sorted)
+	return Out{R0: largest}, nil
+}

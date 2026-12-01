@@ -1,0 +1,19 @@
+package main
+
+import "bytes"
+
+func Run(in In) (Out, error) {
+	if len(in.Part) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var total int64
+	rest := in.Data
+	for {
+		at := bytes.Index(rest, in.Part)
+		if at < 0 {
+			return Out{R0: total}, nil
+		}
+		total++
+		rest = rest[at+1:]
+	}
+}

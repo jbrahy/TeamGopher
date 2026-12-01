@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.BigFactorial","inputs":[{"name":"value","type":"int64"}],"outputs":["string"],"effects":[],"traits":["exact factorial as decimal text","zero gives 1","values below 0 are invalid input","values above 500 are invalid input"],"failures":["invalid_input"]}

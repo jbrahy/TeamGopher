@@ -1,0 +1,222 @@
+[
+ {
+  "name": "replaces first of several",
+  "category": "happy",
+  "input": [
+   "one two one two",
+   "one",
+   "1"
+  ],
+  "expect": {
+   "output": [
+    "1 two one two"
+   ]
+  }
+ },
+ {
+  "name": "replaces single occurrence",
+  "category": "happy",
+  "input": [
+   "hello world",
+   "world",
+   "there"
+  ],
+  "expect": {
+   "output": [
+    "hello there"
+   ]
+  }
+ },
+ {
+  "name": "non ascii strings",
+  "category": "happy",
+  "input": [
+   "café café",
+   "é",
+   "e"
+  ],
+  "expect": {
+   "output": [
+    "cafe café"
+   ]
+  }
+ },
+ {
+  "name": "longer replacement",
+  "category": "happy",
+  "input": [
+   "a-b-c",
+   "-",
+   " and "
+  ],
+  "expect": {
+   "output": [
+    "a and b-c"
+   ]
+  }
+ },
+ {
+  "name": "empty replacement deletes first",
+  "category": "edge",
+  "input": [
+   "abcabc",
+   "b",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "acabc"
+   ]
+  }
+ },
+ {
+  "name": "replacement contains old",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "a",
+   "aa"
+  ],
+  "expect": {
+   "output": [
+    "aaaa"
+   ]
+  }
+ },
+ {
+  "name": "overlapping occurrences",
+  "category": "edge",
+  "input": [
+   "aaa",
+   "aa",
+   "b"
+  ],
+  "expect": {
+   "output": [
+    "ba"
+   ]
+  }
+ },
+ {
+  "name": "old equals text",
+  "category": "edge",
+  "input": [
+   "abc",
+   "abc",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    "xyz"
+   ]
+  }
+ },
+ {
+  "name": "old longer than text",
+  "category": "edge",
+  "input": [
+   "ab",
+   "abc",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "ab"
+   ]
+  }
+ },
+ {
+  "name": "old absent",
+  "category": "edge",
+  "input": [
+   "abc",
+   "z",
+   "y"
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "Abc",
+   "a",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "Abc"
+   ]
+  }
+ },
+ {
+  "name": "dollar and backslash stay literal",
+  "category": "edge",
+  "input": [
+   "a.b.c",
+   ".",
+   "$0\\1"
+  ],
+  "expect": {
+   "output": [
+    "a$0\\1b.c"
+   ]
+  }
+ },
+ {
+  "name": "regex characters in old",
+  "category": "edge",
+  "input": [
+   "abc a.c",
+   "a.c",
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "abc x"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "a",
+   "b"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty old",
+  "category": "failure",
+  "input": [
+   "abc",
+   "",
+   "x"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty old and empty text",
+  "category": "failure",
+  "input": [
+   "",
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

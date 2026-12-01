@@ -1,0 +1,20 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	text := strings.Trim(in.Text, " \t\n\r")
+	if !utf8.ValidString(text) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, []byte(text), "", "  "); err != nil {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: buf.String()}, nil
+}

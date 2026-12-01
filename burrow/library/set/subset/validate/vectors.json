@@ -1,0 +1,332 @@
+[
+ {
+  "name": "proper subset",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "c"
+   ],
+   [
+    "a",
+    "b",
+    "c"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "equal sets in different order",
+  "category": "happy",
+  "input": [
+   [
+    "c",
+    "a",
+    "b"
+   ],
+   [
+    "a",
+    "b",
+    "c"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one value missing",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "d"
+   ],
+   [
+    "a",
+    "b",
+    "c"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "last value missing",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "b",
+    "c",
+    "z"
+   ],
+   [
+    "a",
+    "b",
+    "c"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "first value missing",
+  "category": "edge",
+  "input": [
+   [
+    "z",
+    "a"
+   ],
+   [
+    "a",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "superset is not a subset",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "b",
+    "c"
+   ],
+   [
+    "a",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty a nonempty b",
+  "category": "edge",
+  "input": [
+   [],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "nonempty a empty b",
+  "category": "edge",
+  "input": [
+   [
+    "a"
+   ],
+   []
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "repeats in a exceed b",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "a",
+    "a"
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "repeats in b",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "b",
+    "b",
+    "a",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   [
+    "A"
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "substring is not a member",
+  "category": "edge",
+  "input": [
+   [
+    "ab"
+   ],
+   [
+    "abc",
+    "a",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty string missing",
+  "category": "edge",
+  "input": [
+   [
+    ""
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty string present",
+  "category": "edge",
+  "input": [
+   [
+    ""
+   ],
+   [
+    "a",
+    ""
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "surrounding space differs",
+  "category": "edge",
+  "input": [
+   [
+    "a "
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non-ascii subset",
+  "category": "happy",
+  "input": [
+   [
+    "日本",
+    "😀"
+   ],
+   [
+    "😀",
+    "ñ",
+    "日本"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "composed and decomposed forms differ",
+  "category": "edge",
+  "input": [
+   [
+    "café"
+   ],
+   [
+    "café"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

@@ -1,0 +1,22 @@
+[
+ {"name":"increasing items","category":"happy","input":[[1,4,9,16]],"expect":{"output":[[3,5,7]]}},
+ {"name":"decreasing items","category":"happy","input":[[10,7,1]],"expect":{"output":[[-3,-6]]}},
+ {"name":"mixed signs","category":"happy","input":[[-3,5,-5,0]],"expect":{"output":[[8,-10,5]]}},
+ {"name":"empty list","category":"edge","input":[[]],"expect":{"output":[[]]}},
+ {"name":"single item","category":"edge","input":[[7]],"expect":{"output":[[]]}},
+ {"name":"single item at the limit","category":"edge","input":[[9007199254740991]],"expect":{"output":[[]]}},
+ {"name":"two items","category":"edge","input":[[2,9]],"expect":{"output":[[7]]}},
+ {"name":"repeated items give zeros","category":"edge","input":[[4,4,4]],"expect":{"output":[[0,0]]}},
+ {"name":"both items at the limit","category":"edge","input":[[9007199254740991,9007199254740991]],"expect":{"output":[[0]]}},
+ {"name":"difference exactly at the limit","category":"edge","input":[[0,9007199254740991]],"expect":{"output":[[9007199254740991]]}},
+ {"name":"difference exactly at the negative limit","category":"edge","input":[[0,-9007199254740991]],"expect":{"output":[[-9007199254740991]]}},
+ {"name":"limit difference across zero","category":"edge","input":[[-1,9007199254740990]],"expect":{"output":[[9007199254740991]]}},
+ {"name":"difference one past the limit","category":"failure","input":[[-1,9007199254740991]],"expect":{"failure":"invalid_input"}},
+ {"name":"difference one past the negative limit","category":"failure","input":[[1,-9007199254740991]],"expect":{"failure":"invalid_input"}},
+ {"name":"widest difference","category":"failure","input":[[-9007199254740991,9007199254740991]],"expect":{"failure":"invalid_input"}},
+ {"name":"late difference past the limit","category":"failure","input":[[0,1,2,-9007199254740991]],"expect":{"failure":"invalid_input"}},
+ {"name":"item above limit with small difference","category":"failure","input":[[9007199254740991,9007199254740992]],"expect":{"failure":"invalid_input"}},
+ {"name":"two equal items above the limit","category":"failure","input":[[9007199254740992,9007199254740992]],"expect":{"failure":"invalid_input"}},
+ {"name":"item below negative limit","category":"failure","input":[[-9007199254740992,-9007199254740991]],"expect":{"failure":"invalid_input"}},
+ {"name":"single item above the limit","category":"failure","input":[[9007199254740992]],"expect":{"failure":"invalid_input"}}
+]

@@ -1,0 +1,12 @@
+package main
+
+import "encoding/binary"
+
+func Run(in In) (Out, error) {
+	const limit = 9007199254740991
+	value, size := binary.Varint(in.Data)
+	if size <= 0 || value > limit || value < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: value}, nil
+}

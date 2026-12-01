@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Printable","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["letters marks numbers punctuation and symbols count","ascii space is the only printable space","control and format characters give false","empty text gives true"],"failures":[]}
