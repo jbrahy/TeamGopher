@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Aliquot","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["value is 1 to 1000000000000","sums positive divisors excluding value itself","one gives zero","a prime gives one"],"failures":["invalid_input"]}

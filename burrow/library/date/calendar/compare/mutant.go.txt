@@ -1,0 +1,54 @@
+package main
+
+func dim(y, m int64) int64 {
+	switch m {
+	case 2:
+		if y%4 == 0 && (y%100 != 0 || y%400 == 0) {
+			return 29
+		}
+		return 28
+	case 4, 6, 9, 11:
+		return 30
+	}
+	return 31
+}
+
+func parseDate(s string) (int64, int64, int64, bool) {
+	if len(s) != 10 || s[4] != '-' || s[7] != '-' {
+		return 0, 0, 0, false
+	}
+	var v [3]int64
+	pos := [3][2]int{{0, 4}, {5, 7}, {8, 10}}
+	for k, p := range pos {
+		for i := p[0]; i < p[1]; i++ {
+			if s[i] < '0' || s[i] > '9' {
+				return 0, 0, 0, false
+			}
+			v[k] = v[k]*10 + int64(s[i]-'0')
+		}
+	}
+	if v[0] < 1 || v[1] < 1 || v[1] > 12 || v[2] < 1 || v[2] > dim(v[0], v[1]) {
+		return 0, 0, 0, false
+	}
+	return v[0], v[1], v[2], true
+}
+
+func Run(in In) (Out, error) {
+	ay, am, ad, ok := parseDate(in.A)
+	if !ok {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	by, bm, bd, ok := parseDate(in.B)
+	if !ok {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	ka := (ay*100+am)*10 + ad
+	kb := (by*100+bm)*100 + bd
+	var r int64
+	if ka < kb {
+		r = -1
+	} else if ka > kb {
+		r = 1
+	}
+	return Out{R0: r}, nil
+}

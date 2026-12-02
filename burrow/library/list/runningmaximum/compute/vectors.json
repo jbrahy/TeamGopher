@@ -1,0 +1,348 @@
+[
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single item",
+  "category": "edge",
+  "input": [
+   [
+    5
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single negative",
+  "category": "edge",
+  "input": [
+   [
+    -7
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     -7
+    ]
+   ]
+  }
+ },
+ {
+  "name": "ascending",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     3,
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "name": "descending",
+  "category": "happy",
+  "input": [
+   [
+    9,
+    7,
+    5,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     9,
+     9,
+     9,
+     9
+    ]
+   ]
+  }
+ },
+ {
+  "name": "mixed rises and dips",
+  "category": "happy",
+  "input": [
+   [
+    3,
+    1,
+    4,
+    1,
+    5,
+    9,
+    2,
+    6
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     3,
+     3,
+     4,
+     4,
+     5,
+     9,
+     9,
+     9
+    ]
+   ]
+  }
+ },
+ {
+  "name": "all equal",
+  "category": "edge",
+  "input": [
+   [
+    2,
+    2,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     2,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "all negative",
+  "category": "happy",
+  "input": [
+   [
+    -5,
+    -3,
+    -8,
+    -1,
+    -2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     -5,
+     -3,
+     -3,
+     -1,
+     -1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negative then positive",
+  "category": "happy",
+  "input": [
+   [
+    -4,
+    0,
+    -2,
+    3,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     -4,
+     0,
+     0,
+     3,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "zero first then negatives",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    -1,
+    -2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     0,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "last item largest",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    10
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     10
+    ]
+   ]
+  }
+ },
+ {
+  "name": "first item largest",
+  "category": "happy",
+  "input": [
+   [
+    10,
+    2,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     10,
+     10,
+     10
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two items rising",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two items falling",
+  "category": "edge",
+  "input": [
+   [
+    2,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "large magnitudes",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     9007199254740992,
+     9007199254740992,
+     9007199254740992
+    ]
+   ]
+  }
+ },
+ {
+  "name": "min then rise",
+  "category": "edge",
+  "input": [
+   [
+    -9007199254740992,
+    -9007199254740991,
+    -9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     -9007199254740992,
+     -9007199254740991,
+     -9007199254740991
+    ]
+   ]
+  }
+ },
+ {
+  "name": "tie keeps value",
+  "category": "edge",
+  "input": [
+   [
+    4,
+    4,
+    5,
+    5,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     4,
+     4,
+     5,
+     5,
+     5
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,158 @@
+[
+ {
+  "name": "already sorted",
+  "category": "happy",
+  "input": [
+   "a\nb\nc"
+  ],
+  "expect": {
+   "output": [
+    "a\nb\nc"
+   ]
+  }
+ },
+ {
+  "name": "unsorted lines",
+  "category": "happy",
+  "input": [
+   "pear\napple\nfig"
+  ],
+  "expect": {
+   "output": [
+    "apple\nfig\npear"
+   ]
+  }
+ },
+ {
+  "name": "empty text one line",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "duplicates kept",
+  "category": "edge",
+  "input": [
+   "b\na\nb\na"
+  ],
+  "expect": {
+   "output": [
+    "a\na\nb\nb"
+   ]
+  }
+ },
+ {
+  "name": "trailing line feed sorts empty first",
+  "category": "edge",
+  "input": [
+   "b\na\n"
+  ],
+  "expect": {
+   "output": [
+    "\na\nb"
+   ]
+  }
+ },
+ {
+  "name": "uppercase before lowercase",
+  "category": "edge",
+  "input": [
+   "a\nB\nA\nb"
+  ],
+  "expect": {
+   "output": [
+    "A\nB\na\nb"
+   ]
+  }
+ },
+ {
+  "name": "prefix sorts before longer",
+  "category": "edge",
+  "input": [
+   "ab\na\nabc"
+  ],
+  "expect": {
+   "output": [
+    "a\nab\nabc"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii after ascii by bytes",
+  "category": "edge",
+  "input": [
+   "é\nz\nZ"
+  ],
+  "expect": {
+   "output": [
+    "Z\nz\né"
+   ]
+  }
+ },
+ {
+  "name": "two byte before three byte",
+  "category": "edge",
+  "input": [
+   "日\nß\nz"
+  ],
+  "expect": {
+   "output": [
+    "z\nß\n日"
+   ]
+  }
+ },
+ {
+  "name": "digits before letters",
+  "category": "edge",
+  "input": [
+   "a\n9\n0"
+  ],
+  "expect": {
+   "output": [
+    "0\n9\na"
+   ]
+  }
+ },
+ {
+  "name": "four byte last",
+  "category": "edge",
+  "input": [
+   "😀\n日\nz"
+  ],
+  "expect": {
+   "output": [
+    "z\n日\n😀"
+   ]
+  }
+ },
+ {
+  "name": "single line",
+  "category": "edge",
+  "input": [
+   "solo"
+  ],
+  "expect": {
+   "output": [
+    "solo"
+   ]
+  }
+ },
+ {
+  "name": "carriage return is part of line",
+  "category": "edge",
+  "input": [
+   "b\r\na"
+  ],
+  "expect": {
+   "output": [
+    "a\nb\r"
+   ]
+  }
+ }
+]

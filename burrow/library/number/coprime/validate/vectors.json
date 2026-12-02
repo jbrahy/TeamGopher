@@ -1,0 +1,340 @@
+[
+ {
+  "name": "two and three",
+  "category": "happy",
+  "input": [
+   2,
+   3
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "four and six",
+  "category": "happy",
+  "input": [
+   4,
+   6
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "nine and fourteen",
+  "category": "happy",
+  "input": [
+   9,
+   14
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "twelve and eighteen",
+  "category": "happy",
+  "input": [
+   12,
+   18
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "equal values 7 and 7",
+  "category": "edge",
+  "input": [
+   7,
+   7
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one and one",
+  "category": "edge",
+  "input": [
+   1,
+   1
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "zero and one",
+  "category": "edge",
+  "input": [
+   0,
+   1
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "zero and minus one",
+  "category": "edge",
+  "input": [
+   0,
+   -1
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one and zero",
+  "category": "edge",
+  "input": [
+   1,
+   0
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "zero and zero is false",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "zero and five is false",
+  "category": "edge",
+  "input": [
+   0,
+   5
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "zero and negative five is false",
+  "category": "edge",
+  "input": [
+   0,
+   -5
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "five and zero is false",
+  "category": "edge",
+  "input": [
+   5,
+   0
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative a coprime",
+  "category": "happy",
+  "input": [
+   -3,
+   4
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "negative b coprime",
+  "category": "happy",
+  "input": [
+   3,
+   -4
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "both negative coprime",
+  "category": "happy",
+  "input": [
+   -3,
+   -4
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "both negative not coprime",
+  "category": "happy",
+  "input": [
+   -6,
+   -9
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative a not coprime",
+  "category": "happy",
+  "input": [
+   -6,
+   9
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative b not coprime",
+  "category": "happy",
+  "input": [
+   6,
+   -9
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "consecutive large values",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   9007199254740990
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "two to the 53 with itself",
+  "category": "edge",
+  "input": [
+   9007199254740992,
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two to the 53 with odd",
+  "category": "edge",
+  "input": [
+   9007199254740992,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "negative two to the 53 with odd",
+  "category": "edge",
+  "input": [
+   -9007199254740992,
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "large common factor",
+  "category": "edge",
+  "input": [
+   9007199254740990,
+   4503599627370495
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "large prime neighbours",
+  "category": "edge",
+  "input": [
+   1000000007,
+   1000000009
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "multiple of other",
+  "category": "happy",
+  "input": [
+   3,
+   12
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

@@ -1,0 +1,320 @@
+[
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   "0:00:00"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "one second",
+  "category": "happy",
+  "input": [
+   "0:00:01"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "one minute",
+  "category": "happy",
+  "input": [
+   "0:01:00"
+  ],
+  "expect": {
+   "output": [
+    60
+   ]
+  }
+ },
+ {
+  "name": "one hour",
+  "category": "happy",
+  "input": [
+   "1:00:00"
+  ],
+  "expect": {
+   "output": [
+    3600
+   ]
+  }
+ },
+ {
+  "name": "mixed fields",
+  "category": "happy",
+  "input": [
+   "1:02:03"
+  ],
+  "expect": {
+   "output": [
+    3723
+   ]
+  }
+ },
+ {
+  "name": "max minutes seconds",
+  "category": "edge",
+  "input": [
+   "0:59:59"
+  ],
+  "expect": {
+   "output": [
+    3599
+   ]
+  }
+ },
+ {
+  "name": "single digit hours max",
+  "category": "edge",
+  "input": [
+   "9:59:59"
+  ],
+  "expect": {
+   "output": [
+    35999
+   ]
+  }
+ },
+ {
+  "name": "two digit hours",
+  "category": "edge",
+  "input": [
+   "10:00:00"
+  ],
+  "expect": {
+   "output": [
+    36000
+   ]
+  }
+ },
+ {
+  "name": "twelve hours",
+  "category": "happy",
+  "input": [
+   "12:34:56"
+  ],
+  "expect": {
+   "output": [
+    45296
+   ]
+  }
+ },
+ {
+  "name": "three digit hours",
+  "category": "edge",
+  "input": [
+   "100:00:00"
+  ],
+  "expect": {
+   "output": [
+    360000
+   ]
+  }
+ },
+ {
+  "name": "nine digit hours max",
+  "category": "edge",
+  "input": [
+   "999999999:59:59"
+  ],
+  "expect": {
+   "output": [
+    3599999999999
+   ]
+  }
+ },
+ {
+  "name": "nine digit hours min",
+  "category": "edge",
+  "input": [
+   "100000000:00:00"
+  ],
+  "expect": {
+   "output": [
+    360000000000
+   ]
+  }
+ },
+ {
+  "name": "seconds max",
+  "category": "edge",
+  "input": [
+   "0:00:59"
+  ],
+  "expect": {
+   "output": [
+    59
+   ]
+  }
+ },
+ {
+  "name": "digits in minutes",
+  "category": "edge",
+  "input": [
+   "0:10:09"
+  ],
+  "expect": {
+   "output": [
+    609
+   ]
+  }
+ },
+ {
+  "name": "ten digit hours",
+  "category": "failure",
+  "input": [
+   "1000000000:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two zero hours",
+  "category": "failure",
+  "input": [
+   "00:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading zero hours",
+  "category": "failure",
+  "input": [
+   "01:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minutes sixty",
+  "category": "failure",
+  "input": [
+   "0:60:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "seconds sixty",
+  "category": "failure",
+  "input": [
+   "0:00:60"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one digit minutes",
+  "category": "failure",
+  "input": [
+   "0:0:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one digit seconds",
+  "category": "failure",
+  "input": [
+   "0:00:5"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "arabic indic hours",
+  "category": "failure",
+  "input": [
+   "٣:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "failure",
+  "input": [
+   "1:00:00 "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative hours",
+  "category": "failure",
+  "input": [
+   "-1:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "missing seconds",
+  "category": "failure",
+  "input": [
+   "1:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty hours",
+  "category": "failure",
+  "input": [
+   ":00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "extra field",
+  "category": "failure",
+  "input": [
+   "1:00:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "decimal hours",
+  "category": "failure",
+  "input": [
+   "1.5:00:00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

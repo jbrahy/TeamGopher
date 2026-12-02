@@ -1,0 +1,27 @@
+package main
+
+import "unicode/utf8"
+
+func Run(in In) (Out, error) {
+	if in.Visible < 0 || in.Visible >= 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	total := int64(utf8.RuneCountInString(in.Text))
+	if total <= in.Visible {
+		return Out{R0: in.Text}, nil
+	}
+	hidden := total - in.Visible
+	out := make([]byte, 0, len(in.Text))
+	var seen int64
+	for i := 0; i < len(in.Text); {
+		_, size := utf8.DecodeRuneInString(in.Text[i:])
+		if seen < hidden {
+			out = append(out, '*')
+		} else {
+			out = append(out, in.Text[i:i+size]...)
+		}
+		seen++
+		i += size
+	}
+	return Out{R0: string(out)}, nil
+}

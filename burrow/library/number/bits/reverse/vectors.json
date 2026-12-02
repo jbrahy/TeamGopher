@@ -1,0 +1,210 @@
+[
+ {
+  "name": "reverse 0",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "reverse 1",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    2147483648
+   ]
+  }
+ },
+ {
+  "name": "reverse 2",
+  "category": "happy",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    1073741824
+   ]
+  }
+ },
+ {
+  "name": "reverse 3",
+  "category": "happy",
+  "input": [
+   3
+  ],
+  "expect": {
+   "output": [
+    3221225472
+   ]
+  }
+ },
+ {
+  "name": "reverse 4",
+  "category": "edge",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    536870912
+   ]
+  }
+ },
+ {
+  "name": "reverse 255",
+  "category": "edge",
+  "input": [
+   255
+  ],
+  "expect": {
+   "output": [
+    4278190080
+   ]
+  }
+ },
+ {
+  "name": "reverse 256",
+  "category": "edge",
+  "input": [
+   256
+  ],
+  "expect": {
+   "output": [
+    8388608
+   ]
+  }
+ },
+ {
+  "name": "reverse 65535",
+  "category": "edge",
+  "input": [
+   65535
+  ],
+  "expect": {
+   "output": [
+    4294901760
+   ]
+  }
+ },
+ {
+  "name": "reverse 65536",
+  "category": "edge",
+  "input": [
+   65536
+  ],
+  "expect": {
+   "output": [
+    32768
+   ]
+  }
+ },
+ {
+  "name": "reverse 2147483648",
+  "category": "edge",
+  "input": [
+   2147483648
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "reverse 4042322160",
+  "category": "edge",
+  "input": [
+   4042322160
+  ],
+  "expect": {
+   "output": [
+    252645135
+   ]
+  }
+ },
+ {
+  "name": "reverse 305419896",
+  "category": "edge",
+  "input": [
+   305419896
+  ],
+  "expect": {
+   "output": [
+    510274632
+   ]
+  }
+ },
+ {
+  "name": "reverse 4294967294",
+  "category": "edge",
+  "input": [
+   4294967294
+  ],
+  "expect": {
+   "output": [
+    2147483647
+   ]
+  }
+ },
+ {
+  "name": "reverse 4294967295",
+  "category": "edge",
+  "input": [
+   4294967295
+  ],
+  "expect": {
+   "output": [
+    4294967295
+   ]
+  }
+ },
+ {
+  "name": "negative one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above maximum",
+  "category": "failure",
+  "input": [
+   4294967296
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above maximum",
+  "category": "failure",
+  "input": [
+   1099511627776
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "large negative",
+  "category": "failure",
+  "input": [
+   -2147483648
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

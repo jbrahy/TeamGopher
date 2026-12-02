@@ -1,0 +1,317 @@
+[
+ {
+  "name": "rotate 1 by 1",
+  "category": "happy",
+  "input": [
+   1,
+   1
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by 0",
+  "category": "edge",
+  "input": [
+   1,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by 31",
+  "category": "edge",
+  "input": [
+   1,
+   31
+  ],
+  "expect": {
+   "output": [
+    2147483648
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by 32",
+  "category": "edge",
+  "input": [
+   1,
+   32
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by 33",
+  "category": "edge",
+  "input": [
+   1,
+   33
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by -1",
+  "category": "happy",
+  "input": [
+   1,
+   -1
+  ],
+  "expect": {
+   "output": [
+    2147483648
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by -31",
+  "category": "edge",
+  "input": [
+   1,
+   -31
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by -32",
+  "category": "edge",
+  "input": [
+   1,
+   -32
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "rotate 2147483648 by 1",
+  "category": "happy",
+  "input": [
+   2147483648,
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "rotate 2147483648 by -1",
+  "category": "happy",
+  "input": [
+   2147483648,
+   -1
+  ],
+  "expect": {
+   "output": [
+    1073741824
+   ]
+  }
+ },
+ {
+  "name": "rotate 305419896 by 8",
+  "category": "edge",
+  "input": [
+   305419896,
+   8
+  ],
+  "expect": {
+   "output": [
+    878082066
+   ]
+  }
+ },
+ {
+  "name": "rotate 305419896 by -8",
+  "category": "edge",
+  "input": [
+   305419896,
+   -8
+  ],
+  "expect": {
+   "output": [
+    2014458966
+   ]
+  }
+ },
+ {
+  "name": "rotate 4294967295 by 5",
+  "category": "happy",
+  "input": [
+   4294967295,
+   5
+  ],
+  "expect": {
+   "output": [
+    4294967295
+   ]
+  }
+ },
+ {
+  "name": "rotate 0 by 7",
+  "category": "happy",
+  "input": [
+   0,
+   7
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by 1000",
+  "category": "edge",
+  "input": [
+   1,
+   1000
+  ],
+  "expect": {
+   "output": [
+    256
+   ]
+  }
+ },
+ {
+  "name": "rotate 1 by -1000",
+  "category": "edge",
+  "input": [
+   1,
+   -1000
+  ],
+  "expect": {
+   "output": [
+    16777216
+   ]
+  }
+ },
+ {
+  "name": "rotate 305419896 by 999",
+  "category": "edge",
+  "input": [
+   305419896,
+   999
+  ],
+  "expect": {
+   "output": [
+    439041033
+   ]
+  }
+ },
+ {
+  "name": "rotate 305419896 by -999",
+  "category": "edge",
+  "input": [
+   305419896,
+   -999
+  ],
+  "expect": {
+   "output": [
+    4028917932
+   ]
+  }
+ },
+ {
+  "name": "rotate 4294967295 by 0",
+  "category": "edge",
+  "input": [
+   4294967295,
+   0
+  ],
+  "expect": {
+   "output": [
+    4294967295
+   ]
+  }
+ },
+ {
+  "name": "rotate 4026531841 by 4",
+  "category": "happy",
+  "input": [
+   4026531841,
+   4
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "value below zero",
+  "category": "failure",
+  "input": [
+   -1,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value above maximum",
+  "category": "failure",
+  "input": [
+   4294967296,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "count above range",
+  "category": "failure",
+  "input": [
+   1,
+   1001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "count below range",
+  "category": "failure",
+  "input": [
+   1,
+   -1001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "count far above range",
+  "category": "failure",
+  "input": [
+   5,
+   1000000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

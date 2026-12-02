@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Balanced","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["only the six bracket characters are considered","brackets must close in properly nested order","text without brackets is balanced","an unclosed or unmatched bracket gives false"],"failures":[]}

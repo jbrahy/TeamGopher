@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	seen := make(map[int64]bool)
+	for _, v := range in.Items {
+		if seen[v] {
+			return Out{R0: false}, nil
+		}
+		seen[v] = true
+	}
+	return Out{R0: true}, nil
+}

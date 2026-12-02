@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Collatz","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["even numbers are halved","odd numbers become three n plus one","one takes zero steps","values outside 1 to 1000000 fail"],"failures":["invalid_input"]}

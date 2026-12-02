@@ -1,0 +1,272 @@
+[
+ {
+  "name": "single match",
+  "category": "happy",
+  "input": [
+   [
+    5
+   ],
+   5
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "last of three",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    1,
+    3,
+    1
+   ],
+   1
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "middle value once",
+  "category": "happy",
+  "input": [
+   [
+    4,
+    7,
+    9
+   ],
+   7
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "first element only",
+  "category": "edge",
+  "input": [
+   [
+    8,
+    1,
+    2
+   ],
+   8
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "last element",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    8
+   ],
+   8
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "absent value",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   4
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   [],
+   3
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "two adjacent equal",
+  "category": "edge",
+  "input": [
+   [
+    2,
+    2
+   ],
+   2
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative value repeated",
+  "category": "happy",
+  "input": [
+   [
+    -1,
+    0,
+    -1,
+    0
+   ],
+   -1
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "zero value",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    5,
+    0,
+    5
+   ],
+   0
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "value just below present",
+  "category": "edge",
+  "input": [
+   [
+    10,
+    20
+   ],
+   9
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "value just above present",
+  "category": "edge",
+  "input": [
+   [
+    10,
+    20
+   ],
+   21
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "large magnitude values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992,
+    9007199254740992
+   ],
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "large negative match",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992,
+    5
+   ],
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "later duplicates win over earlier",
+  "category": "happy",
+  "input": [
+   [
+    3,
+    3,
+    3,
+    3
+   ],
+   3
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "match before differing tail",
+  "category": "edge",
+  "input": [
+   [
+    6,
+    1,
+    6,
+    2,
+    3
+   ],
+   6
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ }
+]

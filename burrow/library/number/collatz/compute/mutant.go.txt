@@ -1,0 +1,18 @@
+package main
+
+func Run(in In) (Out, error) {
+	n := in.Value
+	if n < 1 || n >= 1000000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var steps int64
+	for n != 1 {
+		if n%2 == 0 {
+			n /= 2
+		} else {
+			n = 3*n + 1
+		}
+		steps++
+	}
+	return Out{R0: steps}, nil
+}

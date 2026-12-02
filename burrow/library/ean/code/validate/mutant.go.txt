@@ -1,0 +1,24 @@
+package main
+
+func Run(in In) (Out, error) {
+	t := in.Text
+	if len(t) != 13 {
+		return Out{R0: false}, nil
+	}
+	sum := 0
+	for i := 0; i < 13; i++ {
+		if t[i] < '0' || t[i] > '9' {
+			return Out{R0: false}, nil
+		}
+		if i < 12 {
+			d := int(t[i] - '0')
+			if i%2 == 0 {
+				sum += d
+			} else {
+				sum += 3 * d
+			}
+		}
+	}
+	check := 10 - sum%10
+	return Out{R0: check == int(t[12]-'0')}, nil
+}

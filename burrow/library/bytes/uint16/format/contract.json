@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Bytes.Uint16","inputs":[{"name":"value","type":"int64"}],"outputs":["bytes"],"effects":[],"traits":["output is always exactly 2 bytes","most significant byte comes first","values outside 0 to 65535 are invalid"],"failures":["invalid_input"]}

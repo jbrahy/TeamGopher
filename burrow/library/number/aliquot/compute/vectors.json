@@ -1,0 +1,246 @@
+[
+ {
+  "name": "aliquot of 1",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 2",
+  "category": "happy",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 3",
+  "category": "happy",
+  "input": [
+   3
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 4",
+  "category": "happy",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 6",
+  "category": "happy",
+  "input": [
+   6
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 9",
+  "category": "happy",
+  "input": [
+   9
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 12",
+  "category": "happy",
+  "input": [
+   12
+  ],
+  "expect": {
+   "output": [
+    16
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 28",
+  "category": "happy",
+  "input": [
+   28
+  ],
+  "expect": {
+   "output": [
+    28
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 25",
+  "category": "happy",
+  "input": [
+   25
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 97",
+  "category": "edge",
+  "input": [
+   97
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 100",
+  "category": "edge",
+  "input": [
+   100
+  ],
+  "expect": {
+   "output": [
+    117
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 496",
+  "category": "edge",
+  "input": [
+   496
+  ],
+  "expect": {
+   "output": [
+    496
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 8128",
+  "category": "edge",
+  "input": [
+   8128
+  ],
+  "expect": {
+   "output": [
+    8128
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 999999999989",
+  "category": "edge",
+  "input": [
+   999999999989
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 1000000000000",
+  "category": "edge",
+  "input": [
+   1000000000000
+  ],
+  "expect": {
+   "output": [
+    1499694822171
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 999999999999",
+  "category": "edge",
+  "input": [
+   999999999999
+  ],
+  "expect": {
+   "output": [
+    1063316971521
+   ]
+  }
+ },
+ {
+  "name": "aliquot of 720720",
+  "category": "edge",
+  "input": [
+   720720
+  ],
+  "expect": {
+   "output": [
+    2529072
+   ]
+  }
+ },
+ {
+  "name": "zero",
+  "category": "failure",
+  "input": [
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above maximum",
+  "category": "failure",
+  "input": [
+   1000000000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above maximum",
+  "category": "failure",
+  "input": [
+   10000000000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

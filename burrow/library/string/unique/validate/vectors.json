@@ -1,0 +1,158 @@
+[
+ {
+  "name": "empty",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single character",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "all distinct",
+  "category": "happy",
+  "input": [
+   "abcdef"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "repeated letter",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "adjacent repeat",
+  "category": "edge",
+  "input": [
+   "aab"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "repeat at ends",
+  "category": "edge",
+  "input": [
+   "abca"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case differs is unique",
+  "category": "edge",
+  "input": [
+   "aA"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "same case repeated",
+  "category": "edge",
+  "input": [
+   "AbA"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "repeated space",
+  "category": "edge",
+  "input": [
+   "a b c d  "
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii distinct",
+  "category": "happy",
+  "input": [
+   "éèê日本😀"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "non ascii repeat",
+  "category": "edge",
+  "input": [
+   "é日é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "emoji repeat",
+  "category": "edge",
+  "input": [
+   "😀a😀"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "precomposed vs combining differ",
+  "category": "edge",
+  "input": [
+   "éé"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

@@ -1,0 +1,174 @@
+[
+ {
+  "name": "zero gives zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "one gives one",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two gives three",
+  "category": "happy",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "three gives six",
+  "category": "happy",
+  "input": [
+   3
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "four gives ten",
+  "category": "happy",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ },
+ {
+  "name": "ten gives 55",
+  "category": "happy",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    55
+   ]
+  }
+ },
+ {
+  "name": "100 gives 5050",
+  "category": "happy",
+  "input": [
+   100
+  ],
+  "expect": {
+   "output": [
+    5050
+   ]
+  }
+ },
+ {
+  "name": "odd 99999",
+  "category": "happy",
+  "input": [
+   99999
+  ],
+  "expect": {
+   "output": [
+    4999950000
+   ]
+  }
+ },
+ {
+  "name": "one million",
+  "category": "happy",
+  "input": [
+   1000000
+  ],
+  "expect": {
+   "output": [
+    500000500000
+   ]
+  }
+ },
+ {
+  "name": "just below limit",
+  "category": "edge",
+  "input": [
+   99999999
+  ],
+  "expect": {
+   "output": [
+    4999999950000000
+   ]
+  }
+ },
+ {
+  "name": "upper limit 100000000",
+  "category": "edge",
+  "input": [
+   100000000
+  ],
+  "expect": {
+   "output": [
+    5000000050000000
+   ]
+  }
+ },
+ {
+  "name": "negative one is invalid",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above limit is invalid",
+  "category": "failure",
+  "input": [
+   100000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above limit is invalid",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative large is invalid",
+  "category": "failure",
+  "input": [
+   -100000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

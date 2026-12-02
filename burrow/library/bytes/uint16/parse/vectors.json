@@ -1,0 +1,174 @@
+[
+ {
+  "name": "bytes 0000",
+  "category": "edge",
+  "input": [
+   "AAA="
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "bytes 0001",
+  "category": "happy",
+  "input": [
+   "AAE="
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "bytes 00ff",
+  "category": "happy",
+  "input": [
+   "AP8="
+  ],
+  "expect": {
+   "output": [
+    255
+   ]
+  }
+ },
+ {
+  "name": "bytes 0100",
+  "category": "happy",
+  "input": [
+   "AQA="
+  ],
+  "expect": {
+   "output": [
+    256
+   ]
+  }
+ },
+ {
+  "name": "bytes ffff",
+  "category": "edge",
+  "input": [
+   "//8="
+  ],
+  "expect": {
+   "output": [
+    65535
+   ]
+  }
+ },
+ {
+  "name": "bytes 8000",
+  "category": "happy",
+  "input": [
+   "gAA="
+  ],
+  "expect": {
+   "output": [
+    32768
+   ]
+  }
+ },
+ {
+  "name": "bytes 1234",
+  "category": "happy",
+  "input": [
+   "EjQ="
+  ],
+  "expect": {
+   "output": [
+    4660
+   ]
+  }
+ },
+ {
+  "name": "bytes 7fff",
+  "category": "happy",
+  "input": [
+   "f/8="
+  ],
+  "expect": {
+   "output": [
+    32767
+   ]
+  }
+ },
+ {
+  "name": "bytes ff00",
+  "category": "happy",
+  "input": [
+   "/wA="
+  ],
+  "expect": {
+   "output": [
+    65280
+   ]
+  }
+ },
+ {
+  "name": "bytes 0002",
+  "category": "happy",
+  "input": [
+   "AAI="
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "bytes abcd",
+  "category": "happy",
+  "input": [
+   "q80="
+  ],
+  "expect": {
+   "output": [
+    43981
+   ]
+  }
+ },
+ {
+  "name": "empty input",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one byte",
+  "category": "failure",
+  "input": [
+   "AQ=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "three bytes",
+  "category": "failure",
+  "input": [
+   "AAAB"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "four bytes",
+  "category": "failure",
+  "input": [
+   "AAAAAQ=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

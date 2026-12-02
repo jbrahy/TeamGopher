@@ -1,0 +1,17 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	parts := strings.Split(in.Text, "\n")
+	seen := make(map[string]bool, len(parts))
+	kept := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		kept = append(kept, p)
+	}
+	return Out{R0: strings.Join(kept, "\n")}, nil
+}

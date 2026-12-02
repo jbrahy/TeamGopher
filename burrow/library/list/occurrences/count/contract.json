@@ -1,0 +1,1 @@
+{"verb":"Count","object":"List.Occurrences","inputs":[{"name":"items","type":"list<int64>"},{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts every item equal to the value","an empty list gives zero","a value that never occurs gives zero"],"failures":[]}

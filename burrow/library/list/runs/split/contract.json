@@ -1,0 +1,1 @@
+{"verb":"Split","object":"List.Runs","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<list<int64>>"],"effects":[],"traits":["a run is a block of equal neighbours","runs keep the input order","equal values apart start separate runs","an empty list gives an empty list"],"failures":[]}

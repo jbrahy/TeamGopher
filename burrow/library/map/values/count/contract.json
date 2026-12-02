@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Map.Values","inputs":[{"name":"values","type":"map<string,string>"}],"outputs":["map<string,int64>"],"effects":[],"traits":["each distinct value maps to its key count","values compare exactly and case sensitively","empty map gives an empty map"],"failures":[]}

@@ -1,0 +1,170 @@
+[
+ {
+  "name": "ascii word",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "empty",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "two spaces",
+  "category": "edge",
+  "input": [
+   "  "
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "two byte letter",
+  "category": "happy",
+  "input": [
+   "é"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "three byte cjk",
+  "category": "happy",
+  "input": [
+   "日本"
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "four byte emoji",
+  "category": "edge",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "mixed widths",
+  "category": "happy",
+  "input": [
+   "aé日😀"
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ },
+ {
+  "name": "newline and tab",
+  "category": "edge",
+  "input": [
+   "a\n\tb"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "last one byte code point",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "first two byte code point",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "last two byte code point",
+  "category": "edge",
+  "input": [
+   "߿"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "first three byte code point",
+  "category": "edge",
+  "input": [
+   "ࠀ"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "last bmp code point",
+  "category": "edge",
+  "input": [
+   "￿"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "first four byte code point",
+  "category": "edge",
+  "input": [
+   "𐀀"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ }
+]

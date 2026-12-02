@@ -1,0 +1,206 @@
+[
+ {
+  "name": "empty text gives 5381",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    5381
+   ]
+  }
+ },
+ {
+  "name": "single a",
+  "category": "happy",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    177670
+   ]
+  }
+ },
+ {
+  "name": "hello",
+  "category": "happy",
+  "input": [
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    261238937
+   ]
+  }
+ },
+ {
+  "name": "hello world",
+  "category": "happy",
+  "input": [
+   "Hello, World!"
+  ],
+  "expect": {
+   "output": [
+    2531426958
+   ]
+  }
+ },
+ {
+  "name": "single space",
+  "category": "edge",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    177605
+   ]
+  }
+ },
+ {
+  "name": "char zero",
+  "category": "edge",
+  "input": [
+   "0"
+  ],
+  "expect": {
+   "output": [
+    177621
+   ]
+  }
+ },
+ {
+  "name": "accented e two bytes",
+  "category": "happy",
+  "input": [
+   "é"
+  ],
+  "expect": {
+   "output": [
+    5866513
+   ]
+  }
+ },
+ {
+  "name": "snowman three bytes",
+  "category": "happy",
+  "input": [
+   "☃"
+  ],
+  "expect": {
+   "output": [
+    193628258
+   ]
+  }
+ },
+ {
+  "name": "emoji four bytes",
+  "category": "happy",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    2095276780
+   ]
+  }
+ },
+ {
+  "name": "two chars ab",
+  "category": "edge",
+  "input": [
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    5863208
+   ]
+  }
+ },
+ {
+  "name": "ba differs from ab",
+  "category": "edge",
+  "input": [
+   "ba"
+  ],
+  "expect": {
+   "output": [
+    5863240
+   ]
+  }
+ },
+ {
+  "name": "long text wraps 32 bits",
+  "category": "edge",
+  "input": [
+   "The quick brown fox jumps over the lazy dog"
+  ],
+  "expect": {
+   "output": [
+    885799134
+   ]
+  }
+ },
+ {
+  "name": "tilde top ascii",
+  "category": "edge",
+  "input": [
+   "~"
+  ],
+  "expect": {
+   "output": [
+    177699
+   ]
+  }
+ },
+ {
+  "name": "newline",
+  "category": "edge",
+  "input": [
+   "\n"
+  ],
+  "expect": {
+   "output": [
+    177583
+   ]
+  }
+ },
+ {
+  "name": "nul byte",
+  "category": "edge",
+  "input": [
+   "\u0000"
+  ],
+  "expect": {
+   "output": [
+    177573
+   ]
+  }
+ },
+ {
+  "name": "many z wraps repeatedly",
+  "category": "edge",
+  "input": [
+   "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+  ],
+  "expect": {
+   "output": [
+    3393731245
+   ]
+  }
+ },
+ {
+  "name": "mixed ascii and unicode",
+  "category": "happy",
+  "input": [
+   "naïve café"
+  ],
+  "expect": {
+   "output": [
+    895549431
+   ]
+  }
+ }
+]

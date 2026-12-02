@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"Number.Digits","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["digits of the magnitude are reversed","sign is kept","leading zeros after reversal are dropped","magnitude above 999999999999999 fails"],"failures":["invalid_input"]}

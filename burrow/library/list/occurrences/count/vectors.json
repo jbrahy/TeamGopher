@@ -1,0 +1,201 @@
+[
+ {
+  "name": "empty list gives zero",
+  "category": "edge",
+  "input": [
+   [],
+   4
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "all equal",
+  "category": "happy",
+  "input": [
+   [
+    2,
+    2,
+    2
+   ],
+   2
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "none equal",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   9
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "some equal scattered",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    1,
+    3,
+    1
+   ],
+   1
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "single match",
+  "category": "edge",
+  "input": [
+   [
+    7
+   ],
+   7
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "single non match",
+  "category": "edge",
+  "input": [
+   [
+    7
+   ],
+   8
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "negative value",
+  "category": "happy",
+  "input": [
+   [
+    -3,
+    3,
+    -3
+   ],
+   -3
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "zero value",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    1,
+    0,
+    0
+   ],
+   0
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "neighbor below not counted",
+  "category": "edge",
+  "input": [
+   [
+    5,
+    4,
+    5
+   ],
+   4
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "neighbor above not counted",
+  "category": "edge",
+  "input": [
+   [
+    5,
+    6,
+    5
+   ],
+   6
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "large values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    9007199254740992,
+    -9007199254740992
+   ],
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "large negative values",
+  "category": "edge",
+  "input": [
+   [
+    -9007199254740992,
+    1,
+    -9007199254740992
+   ],
+   -9007199254740992
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ }
+]

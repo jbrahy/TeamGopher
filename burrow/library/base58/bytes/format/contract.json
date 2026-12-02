@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Base58.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["uses the bitcoin base58 alphabet","one 1 per leading zero byte","bytes read as one big-endian number","empty data gives empty text"],"failures":[]}

@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"String.Subsequence","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["int64"],"effects":[],"traits":["length counts code points in the common subsequence","kept code points need not be adjacent","comparison is case sensitive","either over 1000 code points is invalid input"],"failures":["invalid_input"]}

@@ -1,0 +1,235 @@
+[
+ {
+  "name": "choose 2 from 5",
+  "category": "happy",
+  "input": [
+   5,
+   2
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ },
+ {
+  "name": "choose 3 from 10",
+  "category": "happy",
+  "input": [
+   10,
+   3
+  ],
+  "expect": {
+   "output": [
+    120
+   ]
+  }
+ },
+ {
+  "name": "choose 0 from 0",
+  "category": "edge",
+  "input": [
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "choose 0 from 1",
+  "category": "edge",
+  "input": [
+   1,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "choose 1 from 1",
+  "category": "edge",
+  "input": [
+   1,
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "choose 0 from 50",
+  "category": "edge",
+  "input": [
+   50,
+   0
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "choose 50 from 50",
+  "category": "edge",
+  "input": [
+   50,
+   50
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "choose 25 from 50",
+  "category": "edge",
+  "input": [
+   50,
+   25
+  ],
+  "expect": {
+   "output": [
+    126410606437752
+   ]
+  }
+ },
+ {
+  "name": "choose 1 from 50",
+  "category": "edge",
+  "input": [
+   50,
+   1
+  ],
+  "expect": {
+   "output": [
+    50
+   ]
+  }
+ },
+ {
+  "name": "choose 24 from 49",
+  "category": "edge",
+  "input": [
+   49,
+   24
+  ],
+  "expect": {
+   "output": [
+    63205303218876
+   ]
+  }
+ },
+ {
+  "name": "choose 3 from 6",
+  "category": "happy",
+  "input": [
+   6,
+   3
+  ],
+  "expect": {
+   "output": [
+    20
+   ]
+  }
+ },
+ {
+  "name": "choose 7 from 10",
+  "category": "happy",
+  "input": [
+   10,
+   7
+  ],
+  "expect": {
+   "output": [
+    120
+   ]
+  }
+ },
+ {
+  "name": "n below zero",
+  "category": "failure",
+  "input": [
+   -1,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "n above fifty",
+  "category": "failure",
+  "input": [
+   51,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "n above fifty with middle k",
+  "category": "failure",
+  "input": [
+   51,
+   25
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "k above n",
+  "category": "failure",
+  "input": [
+   5,
+   6
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "k below zero",
+  "category": "failure",
+  "input": [
+   5,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "k above n at zero",
+  "category": "failure",
+  "input": [
+   0,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "n far above range",
+  "category": "failure",
+  "input": [
+   1000,
+   3
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Date.Easter","inputs":[{"name":"year","type":"int64"}],"outputs":["string"],"effects":[],"traits":["gregorian computus gives easter sunday","result is zero padded year month day","years 1583 to 9999 are accepted"],"failures":["invalid_input"]}

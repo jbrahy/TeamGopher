@@ -1,0 +1,198 @@
+[
+ {
+  "name": "zero reverses to zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single digit",
+  "category": "happy",
+  "input": [
+   7
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "plain 123",
+  "category": "happy",
+  "input": [
+   123
+  ],
+  "expect": {
+   "output": [
+    321
+   ]
+  }
+ },
+ {
+  "name": "trailing zero dropped 120",
+  "category": "happy",
+  "input": [
+   120
+  ],
+  "expect": {
+   "output": [
+    21
+   ]
+  }
+ },
+ {
+  "name": "many trailing zeros 1000",
+  "category": "happy",
+  "input": [
+   1000
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative 45 keeps sign",
+  "category": "happy",
+  "input": [
+   -45
+  ],
+  "expect": {
+   "output": [
+    -54
+   ]
+  }
+ },
+ {
+  "name": "negative trailing zero -1200",
+  "category": "happy",
+  "input": [
+   -1200
+  ],
+  "expect": {
+   "output": [
+    -21
+   ]
+  }
+ },
+ {
+  "name": "palindrome unchanged 121",
+  "category": "happy",
+  "input": [
+   121
+  ],
+  "expect": {
+   "output": [
+    121
+   ]
+  }
+ },
+ {
+  "name": "ten reverses to one",
+  "category": "happy",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "limit 999999999999999",
+  "category": "edge",
+  "input": [
+   999999999999999
+  ],
+  "expect": {
+   "output": [
+    999999999999999
+   ]
+  }
+ },
+ {
+  "name": "negative limit",
+  "category": "edge",
+  "input": [
+   -999999999999999
+  ],
+  "expect": {
+   "output": [
+    -999999999999999
+   ]
+  }
+ },
+ {
+  "name": "limit mixed digits 123456789012345",
+  "category": "edge",
+  "input": [
+   123456789012345
+  ],
+  "expect": {
+   "output": [
+    543210987654321
+   ]
+  }
+ },
+ {
+  "name": "smallest above 15 digits 100000000000000",
+  "category": "edge",
+  "input": [
+   100000000000000
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "one above limit is invalid",
+  "category": "failure",
+  "input": [
+   1000000000000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative above limit is invalid",
+  "category": "failure",
+  "input": [
+   -1000000000000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above limit is invalid",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative far above limit is invalid",
+  "category": "failure",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

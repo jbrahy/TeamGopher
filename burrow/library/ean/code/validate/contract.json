@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"EAN.Code","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["exactly 13 ascii digits are required","weights 1 and 3 alternate from the left","check digit rounds the sum up to 10","non digit or wrong length gives false"],"failures":[]}

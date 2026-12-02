@@ -1,0 +1,22 @@
+package main
+
+func Run(in In) (Out, error) {
+	const limit = 999999999999999
+	v := in.Value
+	if v > limit || v < -limit {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	negative := v < 0
+	if negative {
+		v = -v
+	}
+	var rev int64
+	for v > 0 {
+		rev = rev*10 + v%10
+		v /= 10
+	}
+	if negative {
+		rev = -rev
+	}
+	return Out{R0: rev}, nil
+}

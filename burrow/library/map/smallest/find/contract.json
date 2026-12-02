@@ -1,0 +1,1 @@
+{"verb":"Find","object":"Map.Smallest","inputs":[{"name":"values","type":"map<string,int64>"}],"outputs":["string"],"effects":[],"traits":["smallest value wins","ties go to the utf-8 byte first key","empty map is invalid_input","value magnitude above 9007199254740991 is invalid_input"],"failures":["invalid_input"]}

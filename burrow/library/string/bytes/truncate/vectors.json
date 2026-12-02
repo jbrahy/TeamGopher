@@ -1,0 +1,267 @@
+[
+ {
+  "name": "ascii fits",
+  "category": "happy",
+  "input": [
+   "hello",
+   10
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "ascii cut",
+  "category": "happy",
+  "input": [
+   "hello",
+   3
+  ],
+  "expect": {
+   "output": [
+    "hel"
+   ]
+  }
+ },
+ {
+  "name": "exactly limit",
+  "category": "edge",
+  "input": [
+   "hello",
+   5
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "one under length",
+  "category": "edge",
+  "input": [
+   "hello",
+   4
+  ],
+  "expect": {
+   "output": [
+    "hell"
+   ]
+  }
+ },
+ {
+  "name": "limit zero",
+  "category": "edge",
+  "input": [
+   "hello",
+   0
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   5
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "two byte fits exactly",
+  "category": "edge",
+  "input": [
+   "aé",
+   3
+  ],
+  "expect": {
+   "output": [
+    "aé"
+   ]
+  }
+ },
+ {
+  "name": "two byte cut whole",
+  "category": "edge",
+  "input": [
+   "aé",
+   2
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "three byte fits exactly",
+  "category": "edge",
+  "input": [
+   "日本",
+   6
+  ],
+  "expect": {
+   "output": [
+    "日本"
+   ]
+  }
+ },
+ {
+  "name": "three byte partial dropped",
+  "category": "edge",
+  "input": [
+   "日本",
+   5
+  ],
+  "expect": {
+   "output": [
+    "日"
+   ]
+  }
+ },
+ {
+  "name": "three byte partial dropped low",
+  "category": "edge",
+  "input": [
+   "日本",
+   4
+  ],
+  "expect": {
+   "output": [
+    "日"
+   ]
+  }
+ },
+ {
+  "name": "three byte one under",
+  "category": "edge",
+  "input": [
+   "日本",
+   3
+  ],
+  "expect": {
+   "output": [
+    "日"
+   ]
+  }
+ },
+ {
+  "name": "four byte fits exactly",
+  "category": "edge",
+  "input": [
+   "a😀b",
+   5
+  ],
+  "expect": {
+   "output": [
+    "a😀"
+   ]
+  }
+ },
+ {
+  "name": "four byte partial dropped",
+  "category": "edge",
+  "input": [
+   "a😀b",
+   4
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "four byte tail kept",
+  "category": "edge",
+  "input": [
+   "a😀b",
+   6
+  ],
+  "expect": {
+   "output": [
+    "a😀b"
+   ]
+  }
+ },
+ {
+  "name": "first char too wide",
+  "category": "edge",
+  "input": [
+   "é",
+   1
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "max limit",
+  "category": "edge",
+  "input": [
+   "héllo",
+   1000000
+  ],
+  "expect": {
+   "output": [
+    "héllo"
+   ]
+  }
+ },
+ {
+  "name": "limit above max",
+  "category": "failure",
+  "input": [
+   "x",
+   1000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "limit negative one",
+  "category": "failure",
+  "input": [
+   "x",
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far negative limit",
+  "category": "failure",
+  "input": [
+   "héllo",
+   -1000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above max limit",
+  "category": "failure",
+  "input": [
+   "héllo",
+   2000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

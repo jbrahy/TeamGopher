@@ -1,0 +1,314 @@
+[
+ {
+  "name": "simple name",
+  "category": "happy",
+  "input": [
+   "foo"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "leading underscore",
+  "category": "happy",
+  "input": [
+   "_x1"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "letters digits underscores",
+  "category": "happy",
+  "input": [
+   "a_1B2"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "only underscore",
+  "category": "edge",
+  "input": [
+   "_"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single lower a",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single upper z",
+  "category": "edge",
+  "input": [
+   "Z"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single lower z",
+  "category": "edge",
+  "input": [
+   "z"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single upper a",
+  "category": "edge",
+  "input": [
+   "A"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "leading digit",
+  "category": "edge",
+  "input": [
+   "1abc"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "digit zero only",
+  "category": "edge",
+  "input": [
+   "0"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "digit nine tail",
+  "category": "edge",
+  "input": [
+   "a9"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "hyphen inside",
+  "category": "edge",
+  "input": [
+   "a-b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "space inside",
+  "category": "edge",
+  "input": [
+   "a b"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "abc\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char before a at start",
+  "category": "edge",
+  "input": [
+   "@a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char after z at start",
+  "category": "edge",
+  "input": [
+   "{a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char after Z in tail",
+  "category": "edge",
+  "input": [
+   "a["
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char before 0 in tail",
+  "category": "edge",
+  "input": [
+   "a/"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char after 9 in tail",
+  "category": "edge",
+  "input": [
+   "a:"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char before A in tail",
+  "category": "edge",
+  "input": [
+   "a@"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "char after z in tail",
+  "category": "edge",
+  "input": [
+   "a{"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non-ascii letter start",
+  "category": "edge",
+  "input": [
+   "éa"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non-ascii letter tail",
+  "category": "edge",
+  "input": [
+   "aé"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "backtick after Z tail",
+  "category": "edge",
+  "input": [
+   "a`"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "caret after Z start",
+  "category": "edge",
+  "input": [
+   "^a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

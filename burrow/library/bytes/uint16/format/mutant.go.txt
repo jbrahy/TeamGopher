@@ -1,0 +1,9 @@
+package main
+
+func Run(in In) (Out, error) {
+	v := in.Value
+	if v < 0 || v >= 65535 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: []byte{byte(v >> 8), byte(v & 255)}}, nil
+}

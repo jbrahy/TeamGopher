@@ -1,0 +1,8 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.Data) != 2 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: int64(in.Data[1])<<8 | int64(in.Data[0])}, nil
+}

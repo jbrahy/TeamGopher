@@ -1,0 +1,9 @@
+package main
+
+func Run(in In) (Out, error) {
+	var h uint32 = 5381
+	for i := 0; i < len(in.Text); i++ {
+		h = h*31 + uint32(in.Text[i])
+	}
+	return Out{R0: int64(h)}, nil
+}

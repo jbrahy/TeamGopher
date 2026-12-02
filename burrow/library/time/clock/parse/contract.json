@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Time.Clock","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["accepts hh:mm or hh:mm:ss only","every field is exactly two ascii digits","hours 00 to 23 and no 24:00","missing seconds count as zero"],"failures":["invalid_input"]}

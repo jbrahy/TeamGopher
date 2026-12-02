@@ -1,0 +1,308 @@
+[
+ {
+  "name": "single entry",
+  "category": "edge",
+  "input": [
+   {
+    "a": 5
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "clear minimum",
+  "category": "happy",
+  "input": [
+   {
+    "a": 3,
+    "b": 1,
+    "c": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "tie goes to first key",
+  "category": "edge",
+  "input": [
+   {
+    "b": 1,
+    "a": 1,
+    "c": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "tie among three",
+  "category": "edge",
+  "input": [
+   {
+    "c": 0,
+    "b": 0,
+    "a": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "negative beats positive",
+  "category": "happy",
+  "input": [
+   {
+    "a": 0,
+    "b": -1,
+    "c": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "all negative",
+  "category": "happy",
+  "input": [
+   {
+    "a": -3,
+    "b": -10,
+    "c": -5
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "zero is smallest",
+  "category": "edge",
+  "input": [
+   {
+    "a": 0,
+    "b": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "uppercase key sorts before lowercase on tie",
+  "category": "edge",
+  "input": [
+   {
+    "a": 2,
+    "B": 2
+   }
+  ],
+  "expect": {
+   "output": [
+    "B"
+   ]
+  }
+ },
+ {
+  "name": "tie byte order not locale",
+  "category": "edge",
+  "input": [
+   {
+    "é": 4,
+    "z": 4
+   }
+  ],
+  "expect": {
+   "output": [
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii key wins",
+  "category": "happy",
+  "input": [
+   {
+    "a": 9,
+    "é": -2,
+    "b": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "é"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii tie with ascii",
+  "category": "edge",
+  "input": [
+   {
+    "日": 1,
+    "z": 1,
+    "é": 1
+   }
+  ],
+  "expect": {
+   "output": [
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "max allowed value",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9007199254740991
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "min allowed value",
+  "category": "edge",
+  "input": [
+   {
+    "a": -9007199254740991,
+    "b": 0
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "min allowed tie",
+  "category": "edge",
+  "input": [
+   {
+    "b": -9007199254740991,
+    "a": -9007199254740991
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "max allowed beside smaller",
+  "category": "edge",
+  "input": [
+   {
+    "a": 9007199254740991,
+    "b": 9007199254740990
+   }
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "shorter key wins tie",
+  "category": "edge",
+  "input": [
+   {
+    "ab": 3,
+    "a": 3
+   }
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "empty map is invalid",
+  "category": "failure",
+  "input": [
+   {}
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value just above max is invalid",
+  "category": "failure",
+  "input": [
+   {
+    "a": 9007199254740992
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "value just below min is invalid",
+  "category": "failure",
+  "input": [
+   {
+    "a": -9007199254740992
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "oversized value among valid ones is invalid",
+  "category": "failure",
+  "input": [
+   {
+    "a": 1,
+    "b": 9007199254740992,
+    "c": 2
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "oversized negative among valid ones is invalid",
+  "category": "failure",
+  "input": [
+   {
+    "a": -9007199254740992,
+    "b": 0
+   }
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

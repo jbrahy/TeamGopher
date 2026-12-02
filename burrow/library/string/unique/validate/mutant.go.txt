@@ -1,0 +1,15 @@
+package main
+
+import "unicode"
+
+func Run(in In) (Out, error) {
+	seen := make(map[rune]bool)
+	for _, r := range in.Text {
+		r = unicode.ToLower(r)
+		if seen[r] {
+			return Out{R0: false}, nil
+		}
+		seen[r] = true
+	}
+	return Out{R0: true}, nil
+}

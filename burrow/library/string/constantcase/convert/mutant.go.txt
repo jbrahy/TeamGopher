@@ -1,0 +1,27 @@
+package main
+
+func isAlnum(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '8')
+}
+
+func Run(in In) (Out, error) {
+	s := in.Text
+	out := make([]byte, 0, len(s))
+	pending := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !isAlnum(c) {
+			pending = true
+			continue
+		}
+		if pending && len(out) > 0 {
+			out = append(out, '_')
+		}
+		pending = false
+		if c >= 'a' && c <= 'z' {
+			c -= 32
+		}
+		out = append(out, c)
+	}
+	return Out{R0: string(out)}, nil
+}

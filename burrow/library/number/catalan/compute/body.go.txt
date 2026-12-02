@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Index < 0 || in.Index > 30 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var c int64 = 1
+	for i := int64(1); i <= in.Index; i++ {
+		c = c * 2 * (2*i - 1) / (i + 1)
+	}
+	return Out{R0: c}, nil
+}

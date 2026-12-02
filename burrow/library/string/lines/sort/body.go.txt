@@ -1,0 +1,12 @@
+package main
+
+import (
+	"sort"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	parts := strings.Split(in.Text, "\n")
+	sort.Strings(parts)
+	return Out{R0: strings.Join(parts, "\n")}, nil
+}

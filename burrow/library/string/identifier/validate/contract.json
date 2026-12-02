@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Identifier","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["first character is an ascii letter or underscore","later characters are ascii letters digits or underscore","non-ascii characters are never accepted","empty text is not an identifier"],"failures":[]}

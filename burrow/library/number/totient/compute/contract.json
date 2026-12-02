@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Totient","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts integers up to value coprime to it","one gives one","values outside 1 to 1000000000000 fail"],"failures":["invalid_input"]}

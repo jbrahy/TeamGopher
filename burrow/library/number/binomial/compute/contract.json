@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Binomial","inputs":[{"name":"n","type":"int64"},{"name":"k","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["n must be 0 to 50","k must be 0 to n","result is the exact count of combinations","symmetric choose k and choose n minus k"],"failures":["invalid_input"]}

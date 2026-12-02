@@ -1,0 +1,14 @@
+package main
+
+import (
+	"sort"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	parts := strings.Split(in.Text, "\n")
+	sort.SliceStable(parts, func(i, j int) bool {
+		return strings.ToLower(parts[i]) < strings.ToLower(parts[j])
+	})
+	return Out{R0: strings.Join(parts, "\n")}, nil
+}

@@ -1,0 +1,206 @@
+[
+ {
+  "name": "2024 march 31",
+  "category": "happy",
+  "input": [
+   2024
+  ],
+  "expect": {
+   "output": [
+    "2024-03-31"
+   ]
+  }
+ },
+ {
+  "name": "2025 april 20",
+  "category": "happy",
+  "input": [
+   2025
+  ],
+  "expect": {
+   "output": [
+    "2025-04-20"
+   ]
+  }
+ },
+ {
+  "name": "first valid year 1583",
+  "category": "edge",
+  "input": [
+   1583
+  ],
+  "expect": {
+   "output": [
+    "1583-04-10"
+   ]
+  }
+ },
+ {
+  "name": "last valid year 9999",
+  "category": "edge",
+  "input": [
+   9999
+  ],
+  "expect": {
+   "output": [
+    "9999-03-28"
+   ]
+  }
+ },
+ {
+  "name": "earliest easter date march 22",
+  "category": "edge",
+  "input": [
+   1818
+  ],
+  "expect": {
+   "output": [
+    "1818-03-22"
+   ]
+  }
+ },
+ {
+  "name": "latest easter date april 25",
+  "category": "edge",
+  "input": [
+   1943
+  ],
+  "expect": {
+   "output": [
+    "1943-04-25"
+   ]
+  }
+ },
+ {
+  "name": "year 2000 april 23",
+  "category": "happy",
+  "input": [
+   2000
+  ],
+  "expect": {
+   "output": [
+    "2000-04-23"
+   ]
+  }
+ },
+ {
+  "name": "century non leap 1900",
+  "category": "edge",
+  "input": [
+   1900
+  ],
+  "expect": {
+   "output": [
+    "1900-04-15"
+   ]
+  }
+ },
+ {
+  "name": "century non leap 2100",
+  "category": "edge",
+  "input": [
+   2100
+  ],
+  "expect": {
+   "output": [
+    "2100-03-28"
+   ]
+  }
+ },
+ {
+  "name": "year 1584 after first",
+  "category": "edge",
+  "input": [
+   1584
+  ],
+  "expect": {
+   "output": [
+    "1584-04-01"
+   ]
+  }
+ },
+ {
+  "name": "year 2038 april 25",
+  "category": "edge",
+  "input": [
+   2038
+  ],
+  "expect": {
+   "output": [
+    "2038-04-25"
+   ]
+  }
+ },
+ {
+  "name": "century leap 1600",
+  "category": "edge",
+  "input": [
+   1600
+  ],
+  "expect": {
+   "output": [
+    "1600-04-02"
+   ]
+  }
+ },
+ {
+  "name": "year 1582 just below range",
+  "category": "failure",
+  "input": [
+   1582
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "year 10000 just above range",
+  "category": "failure",
+  "input": [
+   10000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "year zero",
+  "category": "failure",
+  "input": [
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative year",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "most negative safe integer",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

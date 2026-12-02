@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"List.Ranks","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["dense ranks start at one for the smallest","equal items share the same rank","output keeps the input order","an empty list gives an empty list"],"failures":[]}

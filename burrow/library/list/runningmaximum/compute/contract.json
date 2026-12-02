@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.RunningMaximum","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["each entry is the maximum so far","output has the same length as the input","empty list gives an empty list"],"failures":[]}

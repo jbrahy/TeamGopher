@@ -1,0 +1,11 @@
+package main
+
+func Run(in In) (Out, error) {
+	var n int64
+	for _, v := range in.Items {
+		if v == in.Value {
+			n++
+		}
+	}
+	return Out{R0: n}, nil
+}

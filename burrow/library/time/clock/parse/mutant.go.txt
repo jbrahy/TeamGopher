@@ -1,0 +1,29 @@
+package main
+
+func two(s string) (int64, bool) {
+	if len(s) != 2 || s[0] < '0' || s[0] > '9' || s[1] < '0' || s[1] > '9' {
+		return 0, false
+	}
+	return int64(s[0]-'0')*10 + int64(s[1]-'0'), true
+}
+
+func Run(in In) (Out, error) {
+	t := in.Text
+	if len(t) != 5 && len(t) != 8 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if t[2] != ':' || (len(t) == 8 && t[5] != ':') {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	h, ok1 := two(t[0:2])
+	m, ok2 := two(t[3:5])
+	var s int64
+	ok3 := true
+	if len(t) == 8 {
+		s, ok3 = two(t[6:8])
+	}
+	if !ok1 || !ok2 || !ok3 || h > 24 || m > 59 || s > 59 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: h*3600 + m*60 + s}, nil
+}

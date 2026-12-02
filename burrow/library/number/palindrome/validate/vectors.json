@@ -1,0 +1,242 @@
+[
+ {
+  "name": "zero is a palindrome",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single digit seven",
+  "category": "happy",
+  "input": [
+   7
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single digit nine",
+  "category": "happy",
+  "input": [
+   9
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "two digit eleven",
+  "category": "happy",
+  "input": [
+   11
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "two digit ten",
+  "category": "happy",
+  "input": [
+   10
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two digit twelve",
+  "category": "happy",
+  "input": [
+   12
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "three digit 121",
+  "category": "happy",
+  "input": [
+   121
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "three digit 120",
+  "category": "happy",
+  "input": [
+   120
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "four digit 1221",
+  "category": "happy",
+  "input": [
+   1221
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "four digit 1231",
+  "category": "happy",
+  "input": [
+   1231
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing zero 100",
+  "category": "happy",
+  "input": [
+   100
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "five digit 12321",
+  "category": "happy",
+  "input": [
+   12321
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "negative palindrome is false",
+  "category": "edge",
+  "input": [
+   -121
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative single digit is false",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative non palindrome is false",
+  "category": "edge",
+  "input": [
+   -123
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "sixteen digit palindrome",
+  "category": "happy",
+  "input": [
+   1234567887654321
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "max safe integer not palindrome",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "palindrome with zeros 1000001",
+  "category": "happy",
+  "input": [
+   1000001
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "near palindrome 1000011",
+  "category": "happy",
+  "input": [
+   1000011
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "limit 2 to the 53",
+  "category": "edge",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

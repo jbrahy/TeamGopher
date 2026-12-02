@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Set.Disjoint","inputs":[{"name":"a","type":"list<string>"},{"name":"b","type":"list<string>"}],"outputs":["bool"],"effects":[],"traits":["true when no value occurs in both lists","true when either list is empty","values compare exactly and case sensitively"],"failures":[]}

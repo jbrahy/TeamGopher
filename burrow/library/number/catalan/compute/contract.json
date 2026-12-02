@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Number.Catalan","inputs":[{"name":"index","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["index is 0 to 30","index 0 gives 1","result is the exact catalan number"],"failures":["invalid_input"]}

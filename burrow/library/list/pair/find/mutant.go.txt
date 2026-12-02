@@ -1,0 +1,26 @@
+package main
+
+const maxMagnitude int64 = 9007199254740991
+
+func tooBig(v int64) bool {
+	return v >= maxMagnitude || v < -maxMagnitude
+}
+
+func Run(in In) (Out, error) {
+	if len(in.Items) > 10000 || tooBig(in.Target) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for _, v := range in.Items {
+		if tooBig(v) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	for i := 0; i < len(in.Items); i++ {
+		for j := i + 1; j < len(in.Items); j++ {
+			if in.Items[i]+in.Items[j] == in.Target {
+				return Out{R0: []int64{int64(i), int64(j)}}, nil
+			}
+		}
+	}
+	return Out{R0: []int64{}}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Bytes.Uint16","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["input must be exactly 2 bytes","first byte is most significant","any other length is invalid"],"failures":["invalid_input"]}

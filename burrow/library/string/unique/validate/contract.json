@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Unique","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["comparison is by code point","case is not folded","empty text is unique"],"failures":[]}

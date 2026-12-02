@@ -1,0 +1,206 @@
+[
+ {
+  "name": "empty",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "no brackets",
+  "category": "edge",
+  "input": [
+   "hello world"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "simple parens",
+  "category": "happy",
+  "input": [
+   "(a)"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "mixed nested",
+  "category": "happy",
+  "input": [
+   "{[()]}"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "sequential groups",
+  "category": "happy",
+  "input": [
+   "()[]{}"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "code like text",
+  "category": "happy",
+  "input": [
+   "f(x[1]) { return g(y); }"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "unclosed open",
+  "category": "edge",
+  "input": [
+   "("
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "unmatched close",
+  "category": "edge",
+  "input": [
+   "a)"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "close before open",
+  "category": "edge",
+  "input": [
+   ")("
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "wrong type closer",
+  "category": "edge",
+  "input": [
+   "(]"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "crossed nesting",
+  "category": "edge",
+  "input": [
+   "([)]"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "extra open at end",
+  "category": "edge",
+  "input": [
+   "(())("
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "extra close at end",
+  "category": "edge",
+  "input": [
+   "(()))"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "curly mismatch",
+  "category": "edge",
+  "input": [
+   "{)"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "square unmatched",
+  "category": "edge",
+  "input": [
+   "]"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "angle brackets ignored",
+  "category": "edge",
+  "input": [
+   "<(>)"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "non ascii around brackets",
+  "category": "happy",
+  "input": [
+   "日本(語)😀[é]"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

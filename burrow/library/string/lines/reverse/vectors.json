@@ -1,0 +1,122 @@
+[
+ {
+  "name": "three lines",
+  "category": "happy",
+  "input": [
+   "a\nb\nc"
+  ],
+  "expect": {
+   "output": [
+    "c\nb\na"
+   ]
+  }
+ },
+ {
+  "name": "empty text one line",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single line",
+  "category": "edge",
+  "input": [
+   "solo"
+  ],
+  "expect": {
+   "output": [
+    "solo"
+   ]
+  }
+ },
+ {
+  "name": "trailing line feed",
+  "category": "edge",
+  "input": [
+   "a\nb\n"
+  ],
+  "expect": {
+   "output": [
+    "\nb\na"
+   ]
+  }
+ },
+ {
+  "name": "leading line feed",
+  "category": "edge",
+  "input": [
+   "\na"
+  ],
+  "expect": {
+   "output": [
+    "a\n"
+   ]
+  }
+ },
+ {
+  "name": "only line feed",
+  "category": "edge",
+  "input": [
+   "\n"
+  ],
+  "expect": {
+   "output": [
+    "\n"
+   ]
+  }
+ },
+ {
+  "name": "consecutive blank lines",
+  "category": "edge",
+  "input": [
+   "a\n\n\nb"
+  ],
+  "expect": {
+   "output": [
+    "b\n\n\na"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii lines",
+  "category": "edge",
+  "input": [
+   "é\n日本\nz"
+  ],
+  "expect": {
+   "output": [
+    "z\n日本\né"
+   ]
+  }
+ },
+ {
+  "name": "carriage return kept",
+  "category": "edge",
+  "input": [
+   "a\r\nb"
+  ],
+  "expect": {
+   "output": [
+    "b\na\r"
+   ]
+  }
+ },
+ {
+  "name": "two lines",
+  "category": "happy",
+  "input": [
+   "x\ny"
+  ],
+  "expect": {
+   "output": [
+    "y\nx"
+   ]
+  }
+ }
+]

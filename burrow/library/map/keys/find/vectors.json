@@ -1,0 +1,311 @@
+[
+ {
+  "name": "two matches sorted",
+  "category": "happy",
+  "input": [
+   {
+    "b": "x",
+    "a": "x",
+    "c": "y"
+   },
+   "x"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single match",
+  "category": "happy",
+  "input": [
+   {
+    "b": "x",
+    "a": "x",
+    "c": "y"
+   },
+   "y"
+  ],
+  "expect": {
+   "output": [
+    [
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "no match gives empty",
+  "category": "edge",
+  "input": [
+   {
+    "b": "x",
+    "a": "x",
+    "c": "y"
+   },
+   "z"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "empty map",
+  "category": "edge",
+  "input": [
+   {},
+   "x"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "empty value matches empty values",
+  "category": "edge",
+  "input": [
+   {
+    "a": "",
+    "b": "q",
+    "c": ""
+   },
+   ""
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty value no match",
+  "category": "edge",
+  "input": [
+   {
+    "a": "x"
+   },
+   ""
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "case sensitive match",
+  "category": "edge",
+  "input": [
+   {
+    "a": "Ab",
+    "b": "ab",
+    "c": "AB"
+   },
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    [
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "prefix is not equal",
+  "category": "edge",
+  "input": [
+   {
+    "a": "abc",
+    "b": "ab",
+    "c": "abcd"
+   },
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    [
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "whitespace matters",
+  "category": "edge",
+  "input": [
+   {
+    "a": "x ",
+    "b": " x",
+    "c": "x"
+   },
+   "x"
+  ],
+  "expect": {
+   "output": [
+    [
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "all keys match",
+  "category": "happy",
+  "input": [
+   {
+    "k2": "v",
+    "k1": "v",
+    "k3": "v"
+   },
+   "v"
+  ],
+  "expect": {
+   "output": [
+    [
+     "k1",
+     "k2",
+     "k3"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "uppercase keys sort before lowercase",
+  "category": "edge",
+  "input": [
+   {
+    "a": "v",
+    "B": "v",
+    "Z": "v",
+    "b": "v"
+   },
+   "v"
+  ],
+  "expect": {
+   "output": [
+    [
+     "B",
+     "Z",
+     "a",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "digit keys sort before letters",
+  "category": "edge",
+  "input": [
+   {
+    "a": "v",
+    "1": "v",
+    "10": "v",
+    "2": "v"
+   },
+   "v"
+  ],
+  "expect": {
+   "output": [
+    [
+     "1",
+     "10",
+     "2",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non-ascii keys sort by utf8 bytes",
+  "category": "edge",
+  "input": [
+   {
+    "é": "v",
+    "z": "v",
+    "a": "v",
+    "日": "v",
+    "😀": "v"
+   },
+   "v"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "z",
+     "é",
+     "日",
+     "😀"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non-ascii value match",
+  "category": "happy",
+  "input": [
+   {
+    "a": "café",
+    "b": "cafe",
+    "c": "café"
+   },
+   "café"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non-ascii value no match with ascii",
+  "category": "edge",
+  "input": [
+   {
+    "a": "café"
+   },
+   "cafe"
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "shorter key sorts first",
+  "category": "edge",
+  "input": [
+   {
+    "ab": "v",
+    "a": "v",
+    "abc": "v"
+   },
+   "v"
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "ab",
+     "abc"
+    ]
+   ]
+  }
+ }
+]

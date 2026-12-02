@@ -1,0 +1,22 @@
+package main
+
+func Run(in In) (Out, error) {
+	stack := make([]byte, 0, len(in.Text))
+	for i := 0; i < len(in.Text); i++ {
+		c := in.Text[i]
+		switch c {
+		case '(':
+			stack = append(stack, ')')
+		case '[':
+			stack = append(stack, ']')
+		case '{':
+			stack = append(stack, '}')
+		case ')', ']', '}':
+			if len(stack) == 0 || stack[len(stack)-1] != c {
+				return Out{R0: false}, nil
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return Out{R0: len(stack) <= 1}, nil
+}

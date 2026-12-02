@@ -1,0 +1,23 @@
+package main
+
+const limit = 9007199254740991
+
+func Run(in In) (Out, error) {
+	if len(in.Values) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	found := false
+	var best string
+	var bv int64
+	for k, v := range in.Values {
+		if v > limit || v < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if !found || v < bv || (v == bv && k < best) {
+			found = true
+			best = k
+			bv = v
+		}
+	}
+	return Out{R0: best}, nil
+}

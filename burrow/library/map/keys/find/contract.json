@@ -1,0 +1,1 @@
+{"verb":"Find","object":"Map.Keys","inputs":[{"name":"values","type":"map<string,string>"},{"name":"value","type":"string"}],"outputs":["list<string>"],"effects":[],"traits":["keys are sorted ascending by utf-8 bytes","values match only by exact equality","no match gives an empty list"],"failures":[]}

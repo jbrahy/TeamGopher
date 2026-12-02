@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Duration.Clock","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["text is hours then minutes then seconds","hours have no leading zero except zero","result is total seconds","hours may exceed 23 up to nine digits"],"failures":["invalid_input"]}

@@ -1,0 +1,242 @@
+[
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single item",
+  "category": "edge",
+  "input": [
+   [
+    42
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "already ascending",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "descending",
+  "category": "happy",
+  "input": [
+   [
+    3,
+    2,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     3,
+     2,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "ties share a rank",
+  "category": "happy",
+  "input": [
+   [
+    10,
+    20,
+    10,
+    30
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     1,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "gap in values stays dense",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    100,
+    1000
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "all equal",
+  "category": "edge",
+  "input": [
+   [
+    5,
+    5,
+    5
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     1,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negatives and zero",
+  "category": "happy",
+  "input": [
+   [
+    0,
+    -5,
+    5,
+    -5
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     1,
+     3,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "unsorted with duplicates",
+  "category": "happy",
+  "input": [
+   [
+    40,
+    10,
+    40,
+    20,
+    10,
+    30
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     4,
+     1,
+     4,
+     2,
+     1,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "adjacent values",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    2,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     1,
+     2,
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "large magnitude",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992,
+    0,
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     3,
+     1,
+     2,
+     3
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two items",
+  "category": "edge",
+  "input": [
+   [
+    2,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     1
+    ]
+   ]
+  }
+ }
+]

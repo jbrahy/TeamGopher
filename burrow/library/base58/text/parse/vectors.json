@@ -1,0 +1,336 @@
+[
+ {
+  "name": "empty text gives empty bytes",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single 1 gives one zero byte",
+  "category": "edge",
+  "input": [
+   "1"
+  ],
+  "expect": {
+   "output": [
+    "AA=="
+   ]
+  }
+ },
+ {
+  "name": "three 1s give three zero bytes",
+  "category": "edge",
+  "input": [
+   "111"
+  ],
+  "expect": {
+   "output": [
+    "AAAA"
+   ]
+  }
+ },
+ {
+  "name": "hello world",
+  "category": "happy",
+  "input": [
+   "2NEpo7TZRRrLZSi2U"
+  ],
+  "expect": {
+   "output": [
+    "SGVsbG8gV29ybGQh"
+   ]
+  }
+ },
+ {
+  "name": "leading 1 then digit",
+  "category": "happy",
+  "input": [
+   "12"
+  ],
+  "expect": {
+   "output": [
+    "AAE="
+   ]
+  }
+ },
+ {
+  "name": "digit 2 is value one",
+  "category": "edge",
+  "input": [
+   "2"
+  ],
+  "expect": {
+   "output": [
+    "AQ=="
+   ]
+  }
+ },
+ {
+  "name": "last alphabet char z",
+  "category": "edge",
+  "input": [
+   "z"
+  ],
+  "expect": {
+   "output": [
+    "OQ=="
+   ]
+  }
+ },
+ {
+  "name": "21 is fifty eight",
+  "category": "edge",
+  "input": [
+   "21"
+  ],
+  "expect": {
+   "output": [
+    "Og=="
+   ]
+  }
+ },
+ {
+  "name": "digit 9 then H",
+  "category": "edge",
+  "input": [
+   "9H"
+  ],
+  "expect": {
+   "output": [
+    "AeA="
+   ]
+  }
+ },
+ {
+  "name": "J follows H",
+  "category": "edge",
+  "input": [
+   "J"
+  ],
+  "expect": {
+   "output": [
+    "EQ=="
+   ]
+  }
+ },
+ {
+  "name": "K then L",
+  "category": "edge",
+  "input": [
+   "KL"
+  ],
+  "expect": {
+   "output": [
+    "BCc="
+   ]
+  }
+ },
+ {
+  "name": "N then P",
+  "category": "edge",
+  "input": [
+   "NP"
+  ],
+  "expect": {
+   "output": [
+    "BNg="
+   ]
+  }
+ },
+ {
+  "name": "Z then a",
+  "category": "edge",
+  "input": [
+   "Za"
+  ],
+  "expect": {
+   "output": [
+    "B2E="
+   ]
+  }
+ },
+ {
+  "name": "k then m",
+  "category": "edge",
+  "input": [
+   "km"
+  ],
+  "expect": {
+   "output": [
+    "Ceo="
+   ]
+  }
+ },
+ {
+  "name": "o then p",
+  "category": "edge",
+  "input": [
+   "op"
+  ],
+  "expect": {
+   "output": [
+    "Cps="
+   ]
+  }
+ },
+ {
+  "name": "one thousand ones is allowed",
+  "category": "edge",
+  "input": [
+   "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+  ],
+  "expect": {
+   "output": [
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+   ]
+  }
+ },
+ {
+  "name": "one thousand z is allowed",
+  "category": "edge",
+  "input": [
+   "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+  ],
+  "expect": {
+   "output": [
+    "A/KZYJNT0R3f4KcVjEgHCCcRuN/chgaaPobwnN4XtHcS6f6506GtB5/bmHP3b1pw/LRfZpEr1fD47q1m3Rlx6WmFD2Uo+iXZGlj/po5jzdw+XFdSGSeQ00KTSPXa8/ZCz7S3wca7CehhN3iTEqZX/fYmRBRRgCPhVm9aZH+9g8z6Oannq/euKH/vO89LROr5eLSmarYrs3VrOAfNOKwA04gTjyULy4H4cefN75bh4DvPQcGpMWgkbxYaHsnD3t2gy/x8u5DiKgjmLBVTavqdyCmb80tHoZ5ZvAN1i3cm+MIiXfflUeTclwwgFeHIKBN0/H00obS9+AYl/TPQoBDLTnBci32yYol7+UF72sAOnL5PAgICWDfR9AkeU9b1HVKV3fp06AznbWwOAr5VBpar3YkJX+Vk4stQSOQqNl7M2tsRIqFWDUqK0goPOj92LyRarl32wORICfCc5bjuclLWjLc4ff8O/wXLRw55TQnfCqcTaq26quY+7iIG3o2Jp9Xb+fCmBzLl35jTeQJ76eft/Z6PwTrTRSXcO9vLtVln8Qh+iJ6pPGRkEdivnUECX0+zZJlGRc1Yakq81QABp/fz8njiKpGeB8pQIXYAhQiRncK3JcYMtj+AH9eVKBPRiQ0Fa5kybC+h+2aQKSaDqn9pDk519A3tmiG9jFbiG/EfHs0T7jhI3wk7I3cEshHzb77Hs94xFxQQG0KLu4rOyoG1PBLDxRLHQlrXFZwuRGPJyTpPtILWStXnTIlTe6jAVBGQMfze7uL8A4f8o0QLCMXfqJcl6s3HFg9IU+GtzLJDLCD//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w=="
+   ]
+  }
+ },
+ {
+  "name": "one thousand and one ones too long",
+  "category": "failure",
+  "input": [
+   "11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one thousand and one z too long",
+  "category": "failure",
+  "input": [
+   "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "zero digit not in alphabet",
+  "category": "failure",
+  "input": [
+   "0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "capital O not in alphabet",
+  "category": "failure",
+  "input": [
+   "O"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "capital I not in alphabet",
+  "category": "failure",
+  "input": [
+   "I"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lowercase l not in alphabet",
+  "category": "failure",
+  "input": [
+   "l"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "space inside text",
+  "category": "failure",
+  "input": [
+   "2 2"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non ascii letter",
+  "category": "failure",
+  "input": [
+   "é2"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digit",
+  "category": "failure",
+  "input": [
+   "２"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "plus sign",
+  "category": "failure",
+  "input": [
+   "+"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "bad char after valid prefix",
+  "category": "failure",
+  "input": [
+   "12O"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "failure",
+  "input": [
+   "2\n"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "slash char",
+  "category": "failure",
+  "input": [
+   "/"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

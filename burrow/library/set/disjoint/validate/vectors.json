@@ -1,0 +1,354 @@
+[
+ {
+  "name": "no overlap",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "c",
+    "d"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one shared",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "b",
+    "c"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "a empty",
+  "category": "edge",
+  "input": [
+   [],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "b empty",
+  "category": "edge",
+  "input": [
+   [
+    "a"
+   ],
+   []
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "identical lists",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "a",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case sensitive",
+  "category": "edge",
+  "input": [
+   [
+    "a"
+   ],
+   [
+    "A"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "duplicates in a no overlap",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "a"
+   ],
+   [
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "duplicates with overlap",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "a"
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty string shared",
+  "category": "edge",
+  "input": [
+   [
+    "",
+    "a"
+   ],
+   [
+    "",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty string only in one",
+  "category": "edge",
+  "input": [
+   [
+    "",
+    "a"
+   ],
+   [
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "prefix is different value",
+  "category": "edge",
+  "input": [
+   [
+    "ab"
+   ],
+   [
+    "a",
+    "abc"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "whitespace differs",
+  "category": "edge",
+  "input": [
+   [
+    "a"
+   ],
+   [
+    "a "
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "shared at last of both",
+  "category": "edge",
+  "input": [
+   [
+    "x",
+    "y",
+    "z"
+   ],
+   [
+    "p",
+    "q",
+    "z"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "shared at first of both",
+  "category": "edge",
+  "input": [
+   [
+    "z",
+    "y"
+   ],
+   [
+    "z",
+    "q"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non-ascii shared",
+  "category": "happy",
+  "input": [
+   [
+    "café",
+    "x"
+   ],
+   [
+    "日本",
+    "café"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non-ascii not shared with ascii",
+  "category": "edge",
+  "input": [
+   [
+    "café"
+   ],
+   [
+    "cafe"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single each equal",
+  "category": "edge",
+  "input": [
+   [
+    "a"
+   ],
+   [
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "single each different",
+  "category": "edge",
+  "input": [
+   [
+    "a"
+   ],
+   [
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "unicode normalization differs",
+  "category": "edge",
+  "input": [
+   [
+    "é"
+   ],
+   [
+    "é"
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

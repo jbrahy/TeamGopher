@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"DJB2.Text","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["hashes the utf-8 bytes of the text","starts at 5381","multiplies by 33 and adds each byte","keeps the low 32 bits as unsigned"],"failures":[]}

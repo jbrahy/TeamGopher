@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Number.Coprime","inputs":[{"name":"a","type":"int64"},{"name":"b","type":"int64"}],"outputs":["bool"],"effects":[],"traits":["true when the gcd of magnitudes is 1","signs are ignored","zero with zero is false","zero with one or minus one is true"],"failures":[]}

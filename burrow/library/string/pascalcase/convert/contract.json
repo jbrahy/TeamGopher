@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.PascalCase","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["words are runs of ascii letters and digits","other characters including non-ascii separate words","each word first character upper and rest lower","words joined with nothing between","no words gives empty text"],"failures":[]}

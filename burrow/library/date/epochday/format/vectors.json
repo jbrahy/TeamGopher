@@ -1,0 +1,220 @@
+[
+ {
+  "name": "zero is epoch",
+  "category": "happy",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "1970-01-01"
+   ]
+  }
+ },
+ {
+  "name": "one day after epoch",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "1970-01-02"
+   ]
+  }
+ },
+ {
+  "name": "one day before epoch",
+  "category": "edge",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "output": [
+    "1969-12-31"
+   ]
+  }
+ },
+ {
+  "name": "min date 0001-01-01",
+  "category": "edge",
+  "input": [
+   -719162
+  ],
+  "expect": {
+   "output": [
+    "0001-01-01"
+   ]
+  }
+ },
+ {
+  "name": "max date 9999-12-31",
+  "category": "edge",
+  "input": [
+   2932896
+  ],
+  "expect": {
+   "output": [
+    "9999-12-31"
+   ]
+  }
+ },
+ {
+  "name": "leap day 2000",
+  "category": "edge",
+  "input": [
+   11016
+  ],
+  "expect": {
+   "output": [
+    "2000-02-29"
+   ]
+  }
+ },
+ {
+  "name": "leap day 2024",
+  "category": "edge",
+  "input": [
+   19782
+  ],
+  "expect": {
+   "output": [
+    "2024-02-29"
+   ]
+  }
+ },
+ {
+  "name": "1900-03-01 not leap",
+  "category": "edge",
+  "input": [
+   -25508
+  ],
+  "expect": {
+   "output": [
+    "1900-03-01"
+   ]
+  }
+ },
+ {
+  "name": "one year after epoch",
+  "category": "edge",
+  "input": [
+   365
+  ],
+  "expect": {
+   "output": [
+    "1971-01-01"
+   ]
+  }
+ },
+ {
+  "name": "one year before epoch",
+  "category": "edge",
+  "input": [
+   -365
+  ],
+  "expect": {
+   "output": [
+    "1969-01-01"
+   ]
+  }
+ },
+ {
+  "name": "day after min date",
+  "category": "edge",
+  "input": [
+   -719161
+  ],
+  "expect": {
+   "output": [
+    "0001-01-02"
+   ]
+  }
+ },
+ {
+  "name": "day before max date",
+  "category": "edge",
+  "input": [
+   2932895
+  ],
+  "expect": {
+   "output": [
+    "9999-12-30"
+   ]
+  }
+ },
+ {
+  "name": "year 71 zero padded",
+  "category": "edge",
+  "input": [
+   -693595
+  ],
+  "expect": {
+   "output": [
+    "0071-01-01"
+   ]
+  }
+ },
+ {
+  "name": "new year 2024",
+  "category": "edge",
+  "input": [
+   19723
+  ],
+  "expect": {
+   "output": [
+    "2024-01-01"
+   ]
+  }
+ },
+ {
+  "name": "one below min date",
+  "category": "failure",
+  "input": [
+   -719163
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above max date",
+  "category": "failure",
+  "input": [
+   2932897
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "most negative safe integer",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "largest safe integer",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far future",
+  "category": "failure",
+  "input": [
+   100000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

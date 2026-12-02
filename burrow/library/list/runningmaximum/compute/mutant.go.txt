@@ -1,0 +1,13 @@
+package main
+
+func Run(in In) (Out, error) {
+	r := make([]int64, len(in.Items))
+	for i, v := range in.Items {
+		if i == 0 || v < r[i-1] {
+			r[i] = v
+		} else {
+			r[i] = r[i-1]
+		}
+	}
+	return Out{R0: r}, nil
+}

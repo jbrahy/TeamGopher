@@ -1,0 +1,28 @@
+package main
+
+func Run(in In) (Out, error) {
+	a := []rune(in.A)
+	b := []rune(in.B)
+	if len(a) > 1000 || len(b) > 1000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	best := 0
+	end := 0
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			if a[i-1] == b[j-1] {
+				cur[j] = prev[j-1] + 1
+			} else {
+				cur[j] = 0
+			}
+			if cur[j] >= best {
+				best = cur[j]
+				end = i
+			}
+		}
+		prev, cur = cur, prev
+	}
+	return Out{R0: string(a[end-best : end])}, nil
+}

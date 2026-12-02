@@ -1,0 +1,18 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Value < 1 || in.Value > 1000000000000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	v := in.Value
+	var sum int64
+	for i := int64(1); i*i < v; i++ {
+		if v%i == 0 {
+			sum += i
+			if j := v / i; j != i {
+				sum += j
+			}
+		}
+	}
+	return Out{R0: sum - v}, nil
+}

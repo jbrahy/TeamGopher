@@ -1,0 +1,242 @@
+[
+ {
+  "name": "empty map",
+  "category": "edge",
+  "input": [
+   {}
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "single entry",
+  "category": "edge",
+  "input": [
+   {
+    "a": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "all distinct",
+  "category": "happy",
+  "input": [
+   {
+    "a": "x",
+    "b": "y",
+    "c": "z"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "all same",
+  "category": "happy",
+  "input": [
+   {
+    "a": "x",
+    "b": "x",
+    "c": "x",
+    "d": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": 4
+    }
+   ]
+  }
+ },
+ {
+  "name": "mixed counts",
+  "category": "happy",
+  "input": [
+   {
+    "a": "x",
+    "b": "y",
+    "c": "x",
+    "d": "z",
+    "e": "x",
+    "f": "y"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": 3,
+     "y": 2,
+     "z": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty string value counted",
+  "category": "edge",
+  "input": [
+   {
+    "a": "",
+    "b": "",
+    "c": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "": 2,
+     "x": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "case sensitive values",
+  "category": "edge",
+  "input": [
+   {
+    "a": "x",
+    "b": "X",
+    "c": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": 2,
+     "X": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "whitespace values differ",
+  "category": "edge",
+  "input": [
+   {
+    "a": "x",
+    "b": "x ",
+    "c": " x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "x": 1,
+     "x ": 1,
+     " x": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-ascii values",
+  "category": "happy",
+  "input": [
+   {
+    "a": "café",
+    "b": "café",
+    "c": "cafe",
+    "d": "日本"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "café": 2,
+     "cafe": 1,
+     "日本": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "keys do not matter",
+  "category": "edge",
+  "input": [
+   {
+    "é": "v",
+    "e": "v"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "v": 2
+    }
+   ]
+  }
+ },
+ {
+  "name": "numeric looking values stay text",
+  "category": "edge",
+  "input": [
+   {
+    "a": "1",
+    "b": "01",
+    "c": "1"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "1": 2,
+     "01": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "one empty value only",
+  "category": "edge",
+  "input": [
+   {
+    "a": ""
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "values differing by prefix",
+  "category": "edge",
+  "input": [
+   {
+    "a": "ab",
+    "b": "abc",
+    "c": "ab"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "ab": 2,
+     "abc": 1
+    }
+   ]
+  }
+ }
+]

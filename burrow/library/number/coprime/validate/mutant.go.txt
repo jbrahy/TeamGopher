@@ -1,0 +1,17 @@
+package main
+
+func magnitude(v int64) uint64 {
+	if v < 0 {
+		return uint64(-(v + 1)) + 1
+	}
+	return uint64(v)
+}
+
+func Run(in In) (Out, error) {
+	a := magnitude(in.A)
+	b := magnitude(in.B)
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return Out{R0: a <= 1}, nil
+}

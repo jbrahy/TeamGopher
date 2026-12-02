@@ -1,0 +1,270 @@
+[
+ {
+  "name": "digits 400638133393",
+  "category": "happy",
+  "input": [
+   "400638133393"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "digits 000000000000",
+  "category": "edge",
+  "input": [
+   "000000000000"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "digits 978030640615",
+  "category": "happy",
+  "input": [
+   "978030640615"
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "digits 590123412345",
+  "category": "happy",
+  "input": [
+   "590123412345"
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "digits 999999999999",
+  "category": "edge",
+  "input": [
+   "999999999999"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "digits 100000000000",
+  "category": "edge",
+  "input": [
+   "100000000000"
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "digits 010000000000",
+  "category": "edge",
+  "input": [
+   "010000000000"
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "digits 000000000009",
+  "category": "edge",
+  "input": [
+   "000000000009"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "digits 000000000001",
+  "category": "edge",
+  "input": [
+   "000000000001"
+  ],
+  "expect": {
+   "output": [
+    7
+   ]
+  }
+ },
+ {
+  "name": "digits 000000000010",
+  "category": "edge",
+  "input": [
+   "000000000010"
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "digits 123456789012",
+  "category": "happy",
+  "input": [
+   "123456789012"
+  ],
+  "expect": {
+   "output": [
+    8
+   ]
+  }
+ },
+ {
+  "name": "digits 555555555555",
+  "category": "edge",
+  "input": [
+   "555555555555"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "digits 000000000007",
+  "category": "edge",
+  "input": [
+   "000000000007"
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "digits 100000000009",
+  "category": "edge",
+  "input": [
+   "100000000009"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "eleven digits",
+  "category": "failure",
+  "input": [
+   "40063813339"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "thirteen digits",
+  "category": "failure",
+  "input": [
+   "4006381333931"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "letter inside",
+  "category": "failure",
+  "input": [
+   "40063813339a"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "failure",
+  "input": [
+   "４００６３８１３３３９３"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "arabic indic digits",
+  "category": "failure",
+  "input": [
+   "٤٠٠٦٣٨١٣٣٣٩٣"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "failure",
+  "input": [
+   " 40063813339"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "failure",
+  "input": [
+   "40063813339\n"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "hyphen inside",
+  "category": "failure",
+  "input": [
+   "40063-133393"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non ascii accent",
+  "category": "failure",
+  "input": [
+   "é00638133393"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

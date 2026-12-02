@@ -1,0 +1,338 @@
+[
+ {
+  "name": "valid code",
+  "category": "happy",
+  "input": [
+   "4006381333931"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "check digit off by one",
+  "category": "edge",
+  "input": [
+   "4006381333930"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "all zeros valid",
+  "category": "happy",
+  "input": [
+   "0000000000000"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "check digit seven wrong weights",
+  "category": "happy",
+  "input": [
+   "0000000000017"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "isbn style valid",
+  "category": "happy",
+  "input": [
+   "9780306406157"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "isbn style wrong check",
+  "category": "edge",
+  "input": [
+   "9780306406158"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "twelve digits",
+  "category": "edge",
+  "input": [
+   "978030640615"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fourteen digits",
+  "category": "edge",
+  "input": [
+   "97803064061570"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "letter as check digit",
+  "category": "edge",
+  "input": [
+   "400638133393a"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "letter as first digit",
+  "category": "edge",
+  "input": [
+   "a006381333931"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "edge",
+  "input": [
+   "4006381333931 "
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "edge",
+  "input": [
+   " 4006381333931"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "space inside",
+  "category": "edge",
+  "input": [
+   "4006 81333931"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "arabic indic digits",
+  "category": "edge",
+  "input": [
+   "٤٠٠٦٣٨١٣٣٣٩٣١"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "edge",
+  "input": [
+   "４００６３８１３３３９３１"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "swapped adjacent digits",
+  "category": "edge",
+  "input": [
+   "4006381333391"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "valid second code",
+  "category": "happy",
+  "input": [
+   "5901234123457"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "invalid second code",
+  "category": "edge",
+  "input": [
+   "5901234123458"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "check digit two",
+  "category": "happy",
+  "input": [
+   "0123456789012"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "non ascii suffix",
+  "category": "edge",
+  "input": [
+   "4006381333931é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "check digit from nine sum",
+  "category": "happy",
+  "input": [
+   "9999999999994"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "nines wrong check",
+  "category": "edge",
+  "input": [
+   "9999999999995"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one then zeros with nine",
+  "category": "happy",
+  "input": [
+   "1000000000009"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "0000000000000\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "hyphen as check digit",
+  "category": "edge",
+  "input": [
+   "400638133393-"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "hyphen as first digit",
+  "category": "edge",
+  "input": [
+   "-006381333931"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "changed twelfth digit",
+  "category": "edge",
+  "input": [
+   "4006381333941"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

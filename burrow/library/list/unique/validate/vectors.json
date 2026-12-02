@@ -1,0 +1,189 @@
+[
+ {
+  "name": "empty list is unique",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single item",
+  "category": "edge",
+  "input": [
+   [
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "all distinct",
+  "category": "happy",
+  "input": [
+   [
+    3,
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "adjacent duplicate",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "duplicate at ends",
+  "category": "happy",
+  "input": [
+   [
+    7,
+    1,
+    2,
+    7
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "duplicate far apart",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3,
+    4,
+    5,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two equal items",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative and positive distinct",
+  "category": "edge",
+  "input": [
+   [
+    -1,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "negative duplicate",
+  "category": "edge",
+  "input": [
+   [
+    -4,
+    2,
+    -4
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "large values distinct",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "large values duplicate",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    5,
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "zero and one",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    1,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

@@ -1,0 +1,329 @@
+[
+ {
+  "name": "disjoint keys keep all of a",
+  "category": "happy",
+  "input": [
+   {
+    "a": "1",
+    "b": "2"
+   },
+   {
+    "c": "3"
+   }
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "shared key removed",
+  "category": "happy",
+  "input": [
+   {
+    "a": "1",
+    "b": "2",
+    "c": "3"
+   },
+   {
+    "b": "zz"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "b": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "b values are ignored",
+  "category": "edge",
+  "input": [
+   {
+    "a": "1"
+   },
+   {
+    "a": "1"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "same key different value still shared",
+  "category": "edge",
+  "input": [
+   {
+    "a": "1",
+    "b": "2"
+   },
+   {
+    "a": "9"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty a",
+  "category": "edge",
+  "input": [
+   {},
+   {
+    "a": "1"
+   }
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "empty b",
+  "category": "edge",
+  "input": [
+   {
+    "a": "1",
+    "b": "2"
+   },
+   {}
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   {},
+   {}
+  ],
+  "expect": {
+   "output": [
+    {}
+   ]
+  }
+ },
+ {
+  "name": "all keys shared",
+  "category": "edge",
+  "input": [
+   {
+    "a": "1",
+    "b": "2"
+   },
+   {
+    "b": "x",
+    "a": "y"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "1",
+     "b": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "b has extra keys",
+  "category": "happy",
+  "input": [
+   {
+    "a": "1",
+    "b": "2"
+   },
+   {
+    "b": "2",
+    "c": "3",
+    "d": "4"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "b": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "keys are case sensitive",
+  "category": "edge",
+  "input": [
+   {
+    "a": "1",
+    "A": "2"
+   },
+   {
+    "A": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "A": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty string key",
+  "category": "edge",
+  "input": [
+   {
+    "": "e",
+    "a": "1"
+   },
+   {
+    "": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "": "e"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty string key absent from b",
+  "category": "edge",
+  "input": [
+   {
+    "": "e",
+    "a": "1"
+   },
+   {
+    "a": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-ascii keys and values",
+  "category": "happy",
+  "input": [
+   {
+    "é": "café",
+    "日本": "語",
+    "z": "1"
+   },
+   {
+    "日本": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "日本": "語"
+    }
+   ]
+  }
+ },
+ {
+  "name": "non-ascii key differs from ascii",
+  "category": "edge",
+  "input": [
+   {
+    "é": "1",
+    "e": "2"
+   },
+   {
+    "e": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "e": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty values kept",
+  "category": "edge",
+  "input": [
+   {
+    "a": "",
+    "b": ""
+   },
+   {
+    "b": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "b": ""
+    }
+   ]
+  }
+ },
+ {
+  "name": "prefix key is a different key",
+  "category": "edge",
+  "input": [
+   {
+    "ab": "1",
+    "a": "2"
+   },
+   {
+    "a": "x"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "a": "2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a value equals b key but not key",
+  "category": "edge",
+  "input": [
+   {
+    "a": "b",
+    "b": "c"
+   },
+   {
+    "b": "a"
+   }
+  ],
+  "expect": {
+   "output": [
+    {
+     "b": "c"
+    }
+   ]
+  }
+ }
+]

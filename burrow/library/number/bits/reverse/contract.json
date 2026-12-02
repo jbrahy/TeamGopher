@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"Number.Bits","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["value is 0 to 4294967295","reverses all 32 bits including leading zeros","reversing twice returns the original"],"failures":["invalid_input"]}

@@ -1,0 +1,186 @@
+[
+ {
+  "name": "one has one divisor",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "prime 2",
+  "category": "happy",
+  "input": [
+   2
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "prime 13",
+  "category": "happy",
+  "input": [
+   13
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "four has three",
+  "category": "happy",
+  "input": [
+   4
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "six has four",
+  "category": "happy",
+  "input": [
+   6
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "twelve has six",
+  "category": "happy",
+  "input": [
+   12
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "perfect square 36",
+  "category": "happy",
+  "input": [
+   36
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "360 has 24",
+  "category": "happy",
+  "input": [
+   360
+  ],
+  "expect": {
+   "output": [
+    24
+   ]
+  }
+ },
+ {
+  "name": "highly composite 720720",
+  "category": "happy",
+  "input": [
+   720720
+  ],
+  "expect": {
+   "output": [
+    240
+   ]
+  }
+ },
+ {
+  "name": "large prime 999999999989",
+  "category": "edge",
+  "input": [
+   999999999989
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "upper limit 10 to the 12",
+  "category": "edge",
+  "input": [
+   1000000000000
+  ],
+  "expect": {
+   "output": [
+    169
+   ]
+  }
+ },
+ {
+  "name": "square of prime 999983",
+  "category": "edge",
+  "input": [
+   999966000289
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "zero is invalid",
+  "category": "failure",
+  "input": [
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative is invalid",
+  "category": "failure",
+  "input": [
+   -12
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one above limit is invalid",
+  "category": "failure",
+  "input": [
+   1000000000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above limit is invalid",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

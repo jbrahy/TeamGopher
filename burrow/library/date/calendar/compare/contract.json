@@ -1,0 +1,1 @@
+{"verb":"Compare","object":"Date.Calendar","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["int64"],"effects":[],"traits":["result is minus one zero or one","dates compare by year then month then day","both texts must be exact valid dates","an invalid date in either text fails"],"failures":["invalid_input"]}

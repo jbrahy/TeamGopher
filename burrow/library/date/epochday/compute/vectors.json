@@ -1,0 +1,314 @@
+[
+ {
+  "name": "epoch itself",
+  "category": "happy",
+  "input": [
+   "1970-01-01"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "day after epoch",
+  "category": "happy",
+  "input": [
+   "1970-01-02"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "day before epoch",
+  "category": "edge",
+  "input": [
+   "1969-12-31"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "min date",
+  "category": "edge",
+  "input": [
+   "0001-01-01"
+  ],
+  "expect": {
+   "output": [
+    -719162
+   ]
+  }
+ },
+ {
+  "name": "max date",
+  "category": "edge",
+  "input": [
+   "9999-12-31"
+  ],
+  "expect": {
+   "output": [
+    2932896
+   ]
+  }
+ },
+ {
+  "name": "leap day 2000",
+  "category": "edge",
+  "input": [
+   "2000-02-29"
+  ],
+  "expect": {
+   "output": [
+    11016
+   ]
+  }
+ },
+ {
+  "name": "day after leap day 2000",
+  "category": "edge",
+  "input": [
+   "2000-03-01"
+  ],
+  "expect": {
+   "output": [
+    11017
+   ]
+  }
+ },
+ {
+  "name": "1900 not leap",
+  "category": "edge",
+  "input": [
+   "1900-03-01"
+  ],
+  "expect": {
+   "output": [
+    -25508
+   ]
+  }
+ },
+ {
+  "name": "last day of feb 1900",
+  "category": "edge",
+  "input": [
+   "1900-02-28"
+  ],
+  "expect": {
+   "output": [
+    -25509
+   ]
+  }
+ },
+ {
+  "name": "leap day 2024",
+  "category": "edge",
+  "input": [
+   "2024-02-29"
+  ],
+  "expect": {
+   "output": [
+    19782
+   ]
+  }
+ },
+ {
+  "name": "2100 not leap",
+  "category": "edge",
+  "input": [
+   "2100-03-01"
+  ],
+  "expect": {
+   "output": [
+    47541
+   ]
+  }
+ },
+ {
+  "name": "end of leap year",
+  "category": "edge",
+  "input": [
+   "2024-12-31"
+  ],
+  "expect": {
+   "output": [
+    20088
+   ]
+  }
+ },
+ {
+  "name": "one year after epoch",
+  "category": "edge",
+  "input": [
+   "1971-01-01"
+  ],
+  "expect": {
+   "output": [
+    365
+   ]
+  }
+ },
+ {
+  "name": "year 1600",
+  "category": "edge",
+  "input": [
+   "1600-01-01"
+  ],
+  "expect": {
+   "output": [
+    -135140
+   ]
+  }
+ },
+ {
+  "name": "leap day year 400",
+  "category": "edge",
+  "input": [
+   "0400-02-29"
+  ],
+  "expect": {
+   "output": [
+    -573372
+   ]
+  }
+ },
+ {
+  "name": "year 100 not leap",
+  "category": "edge",
+  "input": [
+   "0100-03-01"
+  ],
+  "expect": {
+   "output": [
+    -682944
+   ]
+  }
+ },
+ {
+  "name": "feb 29 non leap",
+  "category": "failure",
+  "input": [
+   "2023-02-29"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "feb 29 2100",
+  "category": "failure",
+  "input": [
+   "2100-02-29"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "april 31",
+  "category": "failure",
+  "input": [
+   "2024-04-31"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "month zero",
+  "category": "failure",
+  "input": [
+   "2024-00-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "month thirteen",
+  "category": "failure",
+  "input": [
+   "2024-13-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "day zero",
+  "category": "failure",
+  "input": [
+   "2024-01-00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "day thirty two",
+  "category": "failure",
+  "input": [
+   "2024-01-32"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "year zero",
+  "category": "failure",
+  "input": [
+   "0000-12-31"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "unpadded fields",
+  "category": "failure",
+  "input": [
+   "2024-1-1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "failure",
+  "input": [
+   "１９７０-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing letter",
+  "category": "failure",
+  "input": [
+   "1970-01-01T"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

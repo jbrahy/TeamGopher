@@ -1,0 +1,11 @@
+package main
+
+func Run(in In) (Out, error) {
+	r := make(map[string]string)
+	for k, v := range in.A {
+		if _, ok := in.B[k]; !ok {
+			r[k] = v
+		}
+	}
+	return Out{R0: r}, nil
+}

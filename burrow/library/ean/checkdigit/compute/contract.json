@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"EAN.CheckDigit","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["exactly 12 ascii digits are required","weights 1 and 3 alternate from the left","result rounds the sum up to 10","multiple of 10 gives zero"],"failures":["invalid_input"]}

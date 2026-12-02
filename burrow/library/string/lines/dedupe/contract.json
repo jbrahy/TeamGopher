@@ -1,0 +1,1 @@
+{"verb":"Dedupe","object":"String.Lines","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["lines are split on line feed only","first occurrence of each line is kept","line order is preserved","empty text is one empty line"],"failures":[]}

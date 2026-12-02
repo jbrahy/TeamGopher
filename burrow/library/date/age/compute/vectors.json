@@ -1,0 +1,322 @@
+[
+ {
+  "name": "day before birthday",
+  "category": "edge",
+  "input": [
+   "2000-06-15",
+   "2024-06-14"
+  ],
+  "expect": {
+   "output": [
+    23
+   ]
+  }
+ },
+ {
+  "name": "on birthday",
+  "category": "happy",
+  "input": [
+   "2000-06-15",
+   "2024-06-15"
+  ],
+  "expect": {
+   "output": [
+    24
+   ]
+  }
+ },
+ {
+  "name": "day after birthday",
+  "category": "edge",
+  "input": [
+   "2000-06-15",
+   "2024-06-16"
+  ],
+  "expect": {
+   "output": [
+    24
+   ]
+  }
+ },
+ {
+  "name": "earlier month later day",
+  "category": "edge",
+  "input": [
+   "2000-06-15",
+   "2024-05-30"
+  ],
+  "expect": {
+   "output": [
+    23
+   ]
+  }
+ },
+ {
+  "name": "later month earlier day",
+  "category": "edge",
+  "input": [
+   "2000-06-15",
+   "2024-07-01"
+  ],
+  "expect": {
+   "output": [
+    24
+   ]
+  }
+ },
+ {
+  "name": "leap birthday day before march 1",
+  "category": "edge",
+  "input": [
+   "2000-02-29",
+   "2023-02-28"
+  ],
+  "expect": {
+   "output": [
+    22
+   ]
+  }
+ },
+ {
+  "name": "leap birthday on march 1",
+  "category": "edge",
+  "input": [
+   "2000-02-29",
+   "2023-03-01"
+  ],
+  "expect": {
+   "output": [
+    23
+   ]
+  }
+ },
+ {
+  "name": "leap birthday on leap day",
+  "category": "edge",
+  "input": [
+   "2000-02-29",
+   "2024-02-29"
+  ],
+  "expect": {
+   "output": [
+    24
+   ]
+  }
+ },
+ {
+  "name": "leap birthday feb 28 in leap year",
+  "category": "edge",
+  "input": [
+   "2000-02-29",
+   "2024-02-28"
+  ],
+  "expect": {
+   "output": [
+    23
+   ]
+  }
+ },
+ {
+  "name": "born today",
+  "category": "edge",
+  "input": [
+   "2024-05-17",
+   "2024-05-17"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "same year under one",
+  "category": "edge",
+  "input": [
+   "2024-01-01",
+   "2024-12-31"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "min to max",
+  "category": "edge",
+  "input": [
+   "0001-01-01",
+   "9999-12-31"
+  ],
+  "expect": {
+   "output": [
+    9998
+   ]
+  }
+ },
+ {
+  "name": "min same day",
+  "category": "edge",
+  "input": [
+   "0001-01-01",
+   "0001-01-01"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "one day over year end",
+  "category": "edge",
+  "input": [
+   "1999-12-31",
+   "2000-01-01"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "exactly one year",
+  "category": "happy",
+  "input": [
+   "2023-12-31",
+   "2024-12-31"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "long span",
+  "category": "happy",
+  "input": [
+   "1990-01-01",
+   "2024-12-31"
+  ],
+  "expect": {
+   "output": [
+    34
+   ]
+  }
+ },
+ {
+  "name": "one day short of one year at min",
+  "category": "edge",
+  "input": [
+   "0001-12-31",
+   "0002-12-30"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "today one day before birth",
+  "category": "failure",
+  "input": [
+   "2024-06-15",
+   "2024-06-14"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "today a year before birth",
+  "category": "failure",
+  "input": [
+   "2024-06-15",
+   "2023-06-15"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "birth invalid feb 30",
+  "category": "failure",
+  "input": [
+   "2024-02-30",
+   "2025-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "today invalid feb 29",
+  "category": "failure",
+  "input": [
+   "2000-01-01",
+   "2025-02-29"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "today month thirteen",
+  "category": "failure",
+  "input": [
+   "2000-01-01",
+   "2025-13-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "today unpadded month",
+  "category": "failure",
+  "input": [
+   "2000-01-01",
+   "2025-1-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "birth arabic indic digits",
+  "category": "failure",
+  "input": [
+   "٢٠٠٠-01-01",
+   "2025-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "today year zero",
+  "category": "failure",
+  "input": [
+   "2000-01-01",
+   "0000-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "today empty",
+  "category": "failure",
+  "input": [
+   "2000-01-01",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,23 @@
+package main
+
+func Run(in In) (Out, error) {
+	n := in.Value
+	if n < 1 || n > 1000000000000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var total int64 = 1
+	for p := int64(2); p*p <= n; p++ {
+		if n%p == 0 {
+			var exp int64
+			for n%p == 0 {
+				n /= p
+				exp++
+			}
+			total *= exp + 1
+		}
+	}
+	if n > 1 {
+		total *= 1
+	}
+	return Out{R0: total}, nil
+}

@@ -1,0 +1,219 @@
+[
+ {
+  "name": "shift three",
+  "category": "happy",
+  "input": [
+   "Hello, World!",
+   3
+  ],
+  "expect": {
+   "output": [
+    "Khoor, Zruog!"
+   ]
+  }
+ },
+ {
+  "name": "shift zero",
+  "category": "edge",
+  "input": [
+   "abc",
+   0
+  ],
+  "expect": {
+   "output": [
+    "abc"
+   ]
+  }
+ },
+ {
+  "name": "wrap z to c",
+  "category": "edge",
+  "input": [
+   "xyz XYZ",
+   3
+  ],
+  "expect": {
+   "output": [
+    "abc ABC"
+   ]
+  }
+ },
+ {
+  "name": "negative shift",
+  "category": "happy",
+  "input": [
+   "abc ABC",
+   -1
+  ],
+  "expect": {
+   "output": [
+    "zab ZAB"
+   ]
+  }
+ },
+ {
+  "name": "negative wrap a",
+  "category": "edge",
+  "input": [
+   "aA",
+   -1
+  ],
+  "expect": {
+   "output": [
+    "zZ"
+   ]
+  }
+ },
+ {
+  "name": "shift 26 is identity",
+  "category": "edge",
+  "input": [
+   "Hello",
+   26
+  ],
+  "expect": {
+   "output": [
+    "Hello"
+   ]
+  }
+ },
+ {
+  "name": "shift 27",
+  "category": "edge",
+  "input": [
+   "abc",
+   27
+  ],
+  "expect": {
+   "output": [
+    "bcd"
+   ]
+  }
+ },
+ {
+  "name": "negative 26",
+  "category": "edge",
+  "input": [
+   "Hello",
+   -26
+  ],
+  "expect": {
+   "output": [
+    "Hello"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   5
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "digits and punctuation unchanged",
+  "category": "edge",
+  "input": [
+   "a1-b2_c3",
+   1
+  ],
+  "expect": {
+   "output": [
+    "b1-c2_d3"
+   ]
+  }
+ },
+ {
+  "name": "non ascii unchanged",
+  "category": "happy",
+  "input": [
+   "café 日本 😀 z",
+   1
+  ],
+  "expect": {
+   "output": [
+    "dbgé 日本 😀 a"
+   ]
+  }
+ },
+ {
+  "name": "boundary letters a and z",
+  "category": "edge",
+  "input": [
+   "azAZ",
+   1
+  ],
+  "expect": {
+   "output": [
+    "baBA"
+   ]
+  }
+ },
+ {
+  "name": "chars next to letters",
+  "category": "edge",
+  "input": [
+   "@[`{",
+   5
+  ],
+  "expect": {
+   "output": [
+    "@[`{"
+   ]
+  }
+ },
+ {
+  "name": "max shift",
+  "category": "edge",
+  "input": [
+   "abcxyz",
+   1000000
+  ],
+  "expect": {
+   "output": [
+    "opqlmn"
+   ]
+  }
+ },
+ {
+  "name": "min shift",
+  "category": "edge",
+  "input": [
+   "abcxyz",
+   -1000000
+  ],
+  "expect": {
+   "output": [
+    "mnojkl"
+   ]
+  }
+ },
+ {
+  "name": "shift above max fails",
+  "category": "failure",
+  "input": [
+   "abc",
+   1000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "shift below min fails",
+  "category": "failure",
+  "input": [
+   "abc",
+   -1000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

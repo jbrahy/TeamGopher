@@ -1,0 +1,1 @@
+{"verb":"Shift","object":"Number.Rotation","inputs":[{"name":"value","type":"int64"},{"name":"count","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["value is 0 to 4294967295","count is -1000 to 1000","positive count rotates left and negative right","count is taken modulo 32","rotation is within 32 bits with no loss"],"failures":["invalid_input"]}

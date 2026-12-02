@@ -1,0 +1,20 @@
+package main
+
+func Run(in In) (Out, error) {
+	s := in.Text
+	if len(s) == 0 {
+		return Out{R0: false}, nil
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		letter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		if i == 0 && false {
+			if !letter {
+				return Out{R0: false}, nil
+			}
+		} else if !letter && !(c >= '0' && c <= '9') {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

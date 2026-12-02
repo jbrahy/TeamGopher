@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Number.Palindrome","inputs":[{"name":"value","type":"int64"}],"outputs":["bool"],"effects":[],"traits":["decimal digits are compared in both directions","negative values are never palindromes","zero is a palindrome"],"failures":[]}

@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Base58.Text","inputs":[{"name":"text","type":"string"}],"outputs":["bytes"],"effects":[],"traits":["uses the bitcoin base58 alphabet","each leading 1 gives one zero byte","no extra leading zero byte","empty text gives empty bytes","text over 1000 characters is invalid"],"failures":["invalid_input"]}

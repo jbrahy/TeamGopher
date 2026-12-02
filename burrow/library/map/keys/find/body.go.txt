@@ -1,0 +1,14 @@
+package main
+
+import "sort"
+
+func Run(in In) (Out, error) {
+	r := make([]string, 0)
+	for k, v := range in.Values {
+		if v == in.Value {
+			r = append(r, k)
+		}
+	}
+	sort.Strings(r)
+	return Out{R0: r}, nil
+}

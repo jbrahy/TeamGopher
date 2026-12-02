@@ -1,0 +1,22 @@
+package main
+
+import "sort"
+
+func Run(in In) (Out, error) {
+	sorted := make([]int64, len(in.Items))
+	copy(sorted, in.Items)
+	sort.Slice(sorted, func(a, b int) bool { return sorted[a] < sorted[b] })
+	rank := make(map[int64]int64)
+	var next int64
+	for _, v := range sorted {
+		if _, ok := rank[v]; !ok {
+			rank[v] = next
+			next++
+		}
+	}
+	out := make([]int64, len(in.Items))
+	for i, v := range in.Items {
+		out[i] = rank[v]
+	}
+	return Out{R0: out}, nil
+}

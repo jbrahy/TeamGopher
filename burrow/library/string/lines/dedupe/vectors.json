@@ -1,0 +1,146 @@
+[
+ {
+  "name": "repeats removed",
+  "category": "happy",
+  "input": [
+   "a\nb\na\nc\nb"
+  ],
+  "expect": {
+   "output": [
+    "a\nb\nc"
+   ]
+  }
+ },
+ {
+  "name": "no duplicates",
+  "category": "happy",
+  "input": [
+   "a\nb\nc"
+  ],
+  "expect": {
+   "output": [
+    "a\nb\nc"
+   ]
+  }
+ },
+ {
+  "name": "empty text one line",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "all same",
+  "category": "edge",
+  "input": [
+   "x\nx\nx"
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "blank line duplicates",
+  "category": "edge",
+  "input": [
+   "a\n\nb\n\nc"
+  ],
+  "expect": {
+   "output": [
+    "a\n\nb\nc"
+   ]
+  }
+ },
+ {
+  "name": "trailing line feed after repeat",
+  "category": "edge",
+  "input": [
+   "a\nb\na\n"
+  ],
+  "expect": {
+   "output": [
+    "a\nb\n"
+   ]
+  }
+ },
+ {
+  "name": "case differs kept",
+  "category": "edge",
+  "input": [
+   "a\nA\na"
+  ],
+  "expect": {
+   "output": [
+    "a\nA"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii repeats",
+  "category": "edge",
+  "input": [
+   "é\né\nè"
+  ],
+  "expect": {
+   "output": [
+    "é\nè"
+   ]
+  }
+ },
+ {
+  "name": "single line",
+  "category": "edge",
+  "input": [
+   "solo"
+  ],
+  "expect": {
+   "output": [
+    "solo"
+   ]
+  }
+ },
+ {
+  "name": "trailing space differs",
+  "category": "edge",
+  "input": [
+   "a\na \na"
+  ],
+  "expect": {
+   "output": [
+    "a\na "
+   ]
+  }
+ },
+ {
+  "name": "only line feed",
+  "category": "edge",
+  "input": [
+   "\n"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "carriage return differs",
+  "category": "edge",
+  "input": [
+   "a\r\na\na"
+  ],
+  "expect": {
+   "output": [
+    "a\r\na"
+   ]
+  }
+ }
+]

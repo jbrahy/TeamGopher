@@ -1,0 +1,1 @@
+{"verb":"Truncate","object":"String.Bytes","inputs":[{"name":"text","type":"string"},{"name":"limit","type":"int64"}],"outputs":["string"],"effects":[],"traits":["prefix is cut on whole code points only","limit counts utf-8 bytes","text within the limit is unchanged","limit must be between 0 and 1000000"],"failures":["invalid_input"]}

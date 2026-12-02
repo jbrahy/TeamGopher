@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Last","inputs":[{"name":"items","type":"list<int64>"},{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["gives the index of the last match","gives minus one when the value is absent","an empty list gives minus one","values compare exactly with no tolerance"],"failures":[]}

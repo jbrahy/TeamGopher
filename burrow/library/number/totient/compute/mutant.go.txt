@@ -1,0 +1,21 @@
+package main
+
+func Run(in In) (Out, error) {
+	n := in.Value
+	if n < 1 || n > 1000000000000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	result := n
+	for p := int64(2); p*p < n; p++ {
+		if n%p == 0 {
+			for n%p == 0 {
+				n /= p
+			}
+			result -= result / p
+		}
+	}
+	if n > 1 {
+		result -= result / n
+	}
+	return Out{R0: result}, nil
+}

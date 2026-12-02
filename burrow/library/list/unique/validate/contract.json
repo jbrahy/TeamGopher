@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"List.Unique","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["bool"],"effects":[],"traits":["true when every value occurs once","an empty list gives true","equal values need not be adjacent to count"],"failures":[]}

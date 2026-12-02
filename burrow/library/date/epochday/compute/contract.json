@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Date.EpochDay","inputs":[{"name":"date","type":"string"}],"outputs":["int64"],"effects":[],"traits":["unit is whole days from 1970-01-01","earlier dates give negative numbers","date text must be an exact real day"],"failures":["invalid_input"]}

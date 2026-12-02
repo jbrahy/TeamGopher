@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.N < 0 || in.N > 50 || in.K < 0 || in.K > in.N {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	k := in.K
+	if in.N-k < k {
+		k = in.N - k
+	}
+	var r int64 = 1
+	for i := int64(1); i < k; i++ {
+		r = r * (in.N - k + i) / i
+	}
+	return Out{R0: r}, nil
+}

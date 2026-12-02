@@ -1,0 +1,23 @@
+package main
+
+import "unicode/utf8"
+
+func Run(in In) (Out, error) {
+	if in.Limit < 0 || in.Limit > 1000000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	s := in.Text
+	limit := int(in.Limit)
+	if len(s) <= limit {
+		return Out{R0: s}, nil
+	}
+	end := 0
+	for end < len(s) {
+		_, size := utf8.DecodeRuneInString(s[end:])
+		if end+size > limit {
+			break
+		}
+		end += size
+	}
+	return Out{R0: s[:end]}, nil
+}

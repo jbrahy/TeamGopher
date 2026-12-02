@@ -1,0 +1,1 @@
+{"verb":"Count","object":"String.Bytes","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["counts utf-8 bytes not code points","empty text gives zero"],"failures":[]}

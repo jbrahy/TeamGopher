@@ -1,0 +1,21 @@
+package main
+
+func Run(in In) (Out, error) {
+	t := in.Text
+	if len(t) != 12 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	sum := 0
+	for i := 0; i < 12; i++ {
+		if t[i] < '0' || t[i] > '9' {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		d := int(t[i] - '0')
+		if i%2 == 0 {
+			sum += d
+		} else {
+			sum += 3 * d
+		}
+	}
+	return Out{R0: int64(10 - sum%10)}, nil
+}

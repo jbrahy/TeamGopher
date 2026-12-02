@@ -1,0 +1,16 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	seen := make(map[string]bool, len(in.A))
+	for _, s := range in.A {
+		seen[s] = true
+	}
+	for _, s := range in.B {
+		if seen[strings.ToLower(s)] {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

@@ -1,0 +1,286 @@
+[
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single item",
+  "category": "edge",
+  "input": [
+   [
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      4
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "all equal one run",
+  "category": "edge",
+  "input": [
+   [
+    2,
+    2,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      2,
+      2,
+      2
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "all different",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "mixed runs",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    1,
+    2,
+    2,
+    2,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      2,
+      2
+     ],
+     [
+      1
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "equal values apart stay separate",
+  "category": "happy",
+  "input": [
+   [
+    5,
+    6,
+    5
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      5
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negatives",
+  "category": "happy",
+  "input": [
+   [
+    -1,
+    -1,
+    0,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      -1,
+      -1
+     ],
+     [
+      0,
+      0
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two equal items",
+  "category": "edge",
+  "input": [
+   [
+    9,
+    9
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      9,
+      9
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "run at start only",
+  "category": "edge",
+  "input": [
+   [
+    3,
+    3,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      3,
+      3
+     ],
+     [
+      4
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "run at end only",
+  "category": "edge",
+  "input": [
+   [
+    4,
+    3,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      4
+     ],
+     [
+      3,
+      3
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "large values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    9007199254740992,
+    -9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      9007199254740992,
+      9007199254740992
+     ],
+     [
+      -9007199254740992
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "alternating",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ]
+    ]
+   ]
+  }
+ }
+]

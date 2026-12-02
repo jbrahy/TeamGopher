@@ -1,0 +1,14 @@
+package main
+
+func Run(in In) (Out, error) {
+	out := [][]int64{}
+	for i, v := range in.Items {
+		if i > 0 && in.Items[i-1] == v {
+			last := len(out) - 1
+			out[last] = append(out[last], v)
+		} else {
+			out = append(out, []int64{v})
+		}
+	}
+	return Out{R0: out}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Sort","object":"String.Lines","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["lines are split on line feed only","lines ordered by ascending utf-8 byte value","duplicate lines are kept","empty text is one empty line"],"failures":[]}

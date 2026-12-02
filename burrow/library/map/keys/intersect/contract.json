@@ -1,0 +1,1 @@
+{"verb":"Intersect","object":"Map.Keys","inputs":[{"name":"a","type":"map<string,string>"},{"name":"b","type":"map<string,string>"}],"outputs":["map<string,string>"],"effects":[],"traits":["keeps a entries with keys also in b","result values come from a","values of b are ignored","keys compare exactly and case sensitively"],"failures":[]}

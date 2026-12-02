@@ -1,0 +1,20 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Shift < -1000000 || in.Shift > 1000000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	k := byte(((in.Shift % 26) + 26) % 26)
+	out := make([]byte, len(in.Text))
+	for i := 0; i < len(in.Text); i++ {
+		c := in.Text[i]
+		switch {
+		case c >= 'a' && c <= 'z':
+			c = 'a' + (c-'a'+k)%26
+		case c >= 'A' && c <= 'Z':
+			c = 'A' + (c-'A'+k)%26
+		}
+		out[i] = c
+	}
+	return Out{R0: string(out)}, nil
+}

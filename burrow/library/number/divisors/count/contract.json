@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Number.Divisors","inputs":[{"name":"value","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["counts positive divisors including one and itself","one has one divisor","values outside 1 to 1000000000000 fail"],"failures":["invalid_input"]}

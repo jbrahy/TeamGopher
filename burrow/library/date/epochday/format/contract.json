@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Date.EpochDay","inputs":[{"name":"days","type":"int64"}],"outputs":["string"],"effects":[],"traits":["days count from 1970-01-01 and may be negative","result is zero padded year month day","proleptic gregorian calendar years 0001 to 9999"],"failures":["invalid_input"]}

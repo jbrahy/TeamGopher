@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.Items) > 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var n int64
+	for i := 0; i < len(in.Items); i++ {
+		for j := i + 1; j < len(in.Items); j++ {
+			if in.Items[i] >= in.Items[j] {
+				n++
+			}
+		}
+	}
+	return Out{R0: n}, nil
+}

@@ -1,0 +1,296 @@
+[
+ {
+  "name": "day before",
+  "category": "happy",
+  "input": [
+   "2024-03-01",
+   "2024-03-02"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "day after",
+  "category": "happy",
+  "input": [
+   "2024-03-02",
+   "2024-03-01"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "same date",
+  "category": "edge",
+  "input": [
+   "2024-05-17",
+   "2024-05-17"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "year rollover before",
+  "category": "edge",
+  "input": [
+   "2023-12-31",
+   "2024-01-01"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "year rollover after",
+  "category": "edge",
+  "input": [
+   "2024-01-01",
+   "2023-12-31"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "month before day later",
+  "category": "edge",
+  "input": [
+   "2024-01-31",
+   "2024-02-01"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "month after day earlier",
+  "category": "edge",
+  "input": [
+   "2024-02-01",
+   "2024-01-31"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "min against max",
+  "category": "edge",
+  "input": [
+   "0001-01-01",
+   "9999-12-31"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "max against min",
+  "category": "edge",
+  "input": [
+   "9999-12-31",
+   "0001-01-01"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "min same",
+  "category": "edge",
+  "input": [
+   "0001-01-01",
+   "0001-01-01"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "max same",
+  "category": "edge",
+  "input": [
+   "9999-12-31",
+   "9999-12-31"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "leap day before march",
+  "category": "edge",
+  "input": [
+   "2024-02-29",
+   "2024-03-01"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "century boundary",
+  "category": "edge",
+  "input": [
+   "1999-12-31",
+   "2000-01-01"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "year digits pad",
+  "category": "edge",
+  "input": [
+   "0999-06-15",
+   "1000-06-15"
+  ],
+  "expect": {
+   "output": [
+    -1
+   ]
+  }
+ },
+ {
+  "name": "month ten above nine",
+  "category": "edge",
+  "input": [
+   "2024-10-05",
+   "2024-09-30"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "a invalid feb 29 non leap",
+  "category": "failure",
+  "input": [
+   "2023-02-29",
+   "2024-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b invalid century feb 29",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   "2100-02-29"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "a invalid month zero",
+  "category": "failure",
+  "input": [
+   "2024-00-10",
+   "2024-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "a invalid month thirteen",
+  "category": "failure",
+  "input": [
+   "2024-13-10",
+   "2024-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b invalid day zero",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   "2024-01-00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b invalid april 31",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   "2024-04-31"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "a year zero invalid",
+  "category": "failure",
+  "input": [
+   "0000-01-01",
+   "2024-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b non ascii arabic indic digits",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   "٢٠٢٤-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "a fullwidth digits",
+  "category": "failure",
+  "input": [
+   "２０２４-01-01",
+   "2024-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

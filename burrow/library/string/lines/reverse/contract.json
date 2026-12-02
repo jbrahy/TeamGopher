@@ -1,0 +1,1 @@
+{"verb":"Reverse","object":"String.Lines","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["lines are split on line feed only","line order is reversed","trailing line feed makes a final empty line","empty text is one empty line"],"failures":[]}

@@ -1,0 +1,206 @@
+[
+ {
+  "name": "simple two words",
+  "category": "happy",
+  "input": [
+   "hello world"
+  ],
+  "expect": {
+   "output": [
+    "HELLO_WORLD"
+   ]
+  }
+ },
+ {
+  "name": "already mixed case",
+  "category": "happy",
+  "input": [
+   "hELLO wORLD"
+  ],
+  "expect": {
+   "output": [
+    "HELLO_WORLD"
+   ]
+  }
+ },
+ {
+  "name": "underscore and dash separators",
+  "category": "happy",
+  "input": [
+   "foo_bar-baz"
+  ],
+  "expect": {
+   "output": [
+    "FOO_BAR_BAZ"
+   ]
+  }
+ },
+ {
+  "name": "digits form words",
+  "category": "edge",
+  "input": [
+   "route 66 north"
+  ],
+  "expect": {
+   "output": [
+    "ROUTE_66_NORTH"
+   ]
+  }
+ },
+ {
+  "name": "leading digit word",
+  "category": "edge",
+  "input": [
+   "9lives"
+  ],
+  "expect": {
+   "output": [
+    "9LIVES"
+   ]
+  }
+ },
+ {
+  "name": "single letter words",
+  "category": "edge",
+  "input": [
+   "a b c"
+  ],
+  "expect": {
+   "output": [
+    "A_B_C"
+   ]
+  }
+ },
+ {
+  "name": "leading and trailing separators",
+  "category": "edge",
+  "input": [
+   "  --hi there!! "
+  ],
+  "expect": {
+   "output": [
+    "HI_THERE"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "only separators",
+  "category": "edge",
+  "input": [
+   "!@# $%^"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "non-ascii letters are separators",
+  "category": "edge",
+  "input": [
+   "café au lait"
+  ],
+  "expect": {
+   "output": [
+    "CAF_AU_LAIT"
+   ]
+  }
+ },
+ {
+  "name": "non-ascii only",
+  "category": "edge",
+  "input": [
+   "日本語"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "tab and newline separate",
+  "category": "edge",
+  "input": [
+   "one\ttwo\nthree"
+  ],
+  "expect": {
+   "output": [
+    "ONE_TWO_THREE"
+   ]
+  }
+ },
+ {
+  "name": "range ends az and 09",
+  "category": "edge",
+  "input": [
+   "az AZ 09"
+  ],
+  "expect": {
+   "output": [
+    "AZ_AZ_09"
+   ]
+  }
+ },
+ {
+  "name": "chars next to ranges separate",
+  "category": "edge",
+  "input": [
+   "a/b:c@d[e`f{g"
+  ],
+  "expect": {
+   "output": [
+    "A_B_C_D_E_F_G"
+   ]
+  }
+ },
+ {
+  "name": "no camel splitting",
+  "category": "edge",
+  "input": [
+   "camelCaseWord"
+  ],
+  "expect": {
+   "output": [
+    "CAMELCASEWORD"
+   ]
+  }
+ },
+ {
+  "name": "upper acronym lowered",
+  "category": "edge",
+  "input": [
+   "HTTP server"
+  ],
+  "expect": {
+   "output": [
+    "HTTP_SERVER"
+   ]
+  }
+ },
+ {
+  "name": "single word",
+  "category": "happy",
+  "input": [
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "X"
+   ]
+  }
+ }
+]

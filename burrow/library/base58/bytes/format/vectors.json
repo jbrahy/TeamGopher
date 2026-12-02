@@ -1,0 +1,254 @@
+[
+ {
+  "name": "empty data gives empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single zero byte gives one 1",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "two zero bytes give two 1s",
+  "category": "edge",
+  "input": [
+   "AAA="
+  ],
+  "expect": {
+   "output": [
+    "11"
+   ]
+  }
+ },
+ {
+  "name": "single byte a",
+  "category": "happy",
+  "input": [
+   "YQ=="
+  ],
+  "expect": {
+   "output": [
+    "2g"
+   ]
+  }
+ },
+ {
+  "name": "hello world text",
+  "category": "happy",
+  "input": [
+   "SGVsbG8gV29ybGQh"
+  ],
+  "expect": {
+   "output": [
+    "2NEpo7TZRRrLZSi2U"
+   ]
+  }
+ },
+ {
+  "name": "value 57 is last digit z",
+  "category": "edge",
+  "input": [
+   "OQ=="
+  ],
+  "expect": {
+   "output": [
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "value 58 carries to 21",
+  "category": "edge",
+  "input": [
+   "Og=="
+  ],
+  "expect": {
+   "output": [
+    "21"
+   ]
+  }
+ },
+ {
+  "name": "value 0 then 1 keeps one leading 1",
+  "category": "edge",
+  "input": [
+   "AAE="
+  ],
+  "expect": {
+   "output": [
+    "12"
+   ]
+  }
+ },
+ {
+  "name": "byte 255",
+  "category": "happy",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    "5Q"
+   ]
+  }
+ },
+ {
+  "name": "value 256",
+  "category": "edge",
+  "input": [
+   "AQA="
+  ],
+  "expect": {
+   "output": [
+    "5R"
+   ]
+  }
+ },
+ {
+  "name": "leading zeros before data",
+  "category": "happy",
+  "input": [
+   "AAAAYWJj"
+  ],
+  "expect": {
+   "output": [
+    "111ZiCa"
+   ]
+  }
+ },
+ {
+  "name": "all ff four bytes",
+  "category": "edge",
+  "input": [
+   "/////w=="
+  ],
+  "expect": {
+   "output": [
+    "7YXq9G"
+   ]
+  }
+ },
+ {
+  "name": "zero in the middle is not leading",
+  "category": "edge",
+  "input": [
+   "AQAB"
+  ],
+  "expect": {
+   "output": [
+    "LUx"
+   ]
+  }
+ },
+ {
+  "name": "trailing zero byte",
+  "category": "edge",
+  "input": [
+   "AAEA"
+  ],
+  "expect": {
+   "output": [
+    "15R"
+   ]
+  }
+ },
+ {
+  "name": "value 8 is digit 9",
+  "category": "edge",
+  "input": [
+   "CA=="
+  ],
+  "expect": {
+   "output": [
+    "9"
+   ]
+  }
+ },
+ {
+  "name": "value 9 is letter A",
+  "category": "edge",
+  "input": [
+   "CQ=="
+  ],
+  "expect": {
+   "output": [
+    "A"
+   ]
+  }
+ },
+ {
+  "name": "value 32 is letter a",
+  "category": "edge",
+  "input": [
+   "IA=="
+  ],
+  "expect": {
+   "output": [
+    "Z"
+   ]
+  }
+ },
+ {
+  "name": "value 21 is letter L",
+  "category": "edge",
+  "input": [
+   "FQ=="
+  ],
+  "expect": {
+   "output": [
+    "N"
+   ]
+  }
+ },
+ {
+  "name": "sixteen bytes counting",
+  "category": "happy",
+  "input": [
+   "AAECAwQFBgcICQoLDA0ODw=="
+  ],
+  "expect": {
+   "output": [
+    "12drXXUifSrRnXLGbXg8E"
+   ]
+  }
+ },
+ {
+  "name": "five zero bytes",
+  "category": "edge",
+  "input": [
+   "AAAAAAA="
+  ],
+  "expect": {
+   "output": [
+    "11111"
+   ]
+  }
+ },
+ {
+  "name": "leading zero then ff",
+  "category": "edge",
+  "input": [
+   "AP8="
+  ],
+  "expect": {
+   "output": [
+    "15Q"
+   ]
+  }
+ }
+]

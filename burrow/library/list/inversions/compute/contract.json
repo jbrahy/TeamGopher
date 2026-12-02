@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Inversions","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["counts pairs where the earlier item is greater","equal items are not counted as inversions","an empty list gives zero","more than 10000 items is invalid input"],"failures":["invalid_input"]}
