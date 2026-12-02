@@ -203,8 +203,8 @@ func CheckCatalog(cat Catalog) []error {
 			bad("duplicate path")
 		}
 		seen[f.Path] = true
-		if f.Batch < 1 || f.Batch > 32 {
-			bad("batch %d is outside 1 to 32", f.Batch)
+		if f.Batch < 1 || f.Batch > 40 {
+			bad("batch %d is outside 1 to 40", f.Batch)
 		}
 		if f.Tier != "opus" && f.Tier != "sonnet" {
 			bad("tier %q is not opus or sonnet", f.Tier)

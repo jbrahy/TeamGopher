@@ -5226,6 +5226,1294 @@
    "tier": "sonnet",
    "calibration": false,
    "dropped": ""
+  },
+  {
+   "path": "string/levenshtein/compute",
+   "verb": "Compute",
+   "object": "String.Levenshtein",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Levenshtein edit distance between `a` and `b` counted in code points: the fewest single code point insertions, deletions and substitutions that turn one into the other; either text longer than 1000 code points is invalid_input.",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/commonsuffix/compute",
+   "verb": "Compute",
+   "object": "String.CommonSuffix",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The longest text that both `a` and `b` end with, compared by whole code points; none gives empty.",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/anagram/validate",
+   "verb": "Validate",
+   "object": "String.Anagram",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `a` and `b` hold exactly the same code points the same number of times, in any order, with no case folding or normalization; two empty texts give true.",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/between/find",
+   "verb": "Find",
+   "object": "String.Between",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "open",
+     "type": "string"
+    },
+    {
+     "name": "close",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The text between the first occurrence of `open` and the first occurrence of `close` that starts at or after the end of that `open`; it may be empty; an empty `open` or `close`, or either one not found that way, is invalid_input.",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/ellipsis/truncate",
+   "verb": "Truncate",
+   "object": "String.Ellipsis",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Text of at most `width` code points is returned unchanged; longer text becomes its first `width` minus 3 code points followed by three ASCII full stops `...`; a width outside 3 to 10000 is invalid_input (checked even when the text is short).",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/initials/convert",
+   "verb": "Convert",
+   "object": "String.Initials",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "The first code point of each field of `text`, where fields are separated by runs of Unicode white space (`unicode.IsSpace`), each mapped with `unicode.ToUpper` and joined with nothing between; empty or all white space gives empty.",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/frequencies/count",
+   "verb": "Count",
+   "object": "String.Frequencies",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "map<string,int64>"
+   ],
+   "failures": [],
+   "spec": "A map from each distinct code point of `text`, as a one code point string, to the number of times it occurs; empty text gives an empty map.",
+   "batch": 33,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/numeric/validate",
+   "verb": "Validate",
+   "object": "String.Numeric",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is not empty and every character is an ASCII digit `0` to `9`.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/hexdigits/validate",
+   "verb": "Validate",
+   "object": "String.HexDigits",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is not empty and every character is an ASCII hexadecimal digit: `0` to `9`, `a` to `f` or `A` to `F`.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/tabs/convert",
+   "verb": "Convert",
+   "object": "String.Tabs",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Replaces each tab with 1 to `width` ASCII spaces so that the next character lands on a column that is a multiple of `width`; columns start at 0, count one per code point and return to 0 after each line feed; a width outside 1 to 16 is invalid_input.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/indent/pad",
+   "verb": "Pad",
+   "object": "String.Indent",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "prefix",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Puts `prefix` at the start of every line of `text` that is not empty, where lines are the pieces between line feed characters; empty lines and the line feeds are unchanged, and empty text gives empty.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/hamming/compute",
+   "verb": "Compute",
+   "object": "String.Hamming",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of positions at which the code points of `a` and `b` differ; texts with different code point counts are invalid_input.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/longestrun/find",
+   "verb": "Find",
+   "object": "String.LongestRun",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Length in code points of the longest run of one code point repeated consecutively; empty gives 0 and text with no repeats gives 1.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "string/runlength/convert",
+   "verb": "Convert",
+   "object": "String.RunLength",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Run-length encodes `text`: each maximal run of one repeated code point becomes its length in decimal followed by that code point, so `aaab` gives `3a1b`; empty gives empty; text containing an ASCII digit is invalid_input.",
+   "batch": 34,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/smallest/find",
+   "verb": "Find",
+   "object": "List.Smallest",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "count",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The `count` smallest items in ascending order, duplicates counted separately; a count at or above the length gives all items; count 0 gives empty; a count below 0 is invalid_input.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/spread/compute",
+   "verb": "Compute",
+   "object": "List.Spread",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The largest item minus the smallest; one item gives 0; an empty list, or any item of magnitude above 9007199254740991, is invalid_input.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/pairs/join",
+   "verb": "Join",
+   "object": "List.Pairs",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<list<int64>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "A list of two-item lists, the i-th holding item i of `a` then item i of `b`; two empty lists give an empty list; lists of different lengths are invalid_input.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/position/split",
+   "verb": "Split",
+   "object": "List.Position",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "index",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<list<int64>>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exactly two lists: the items before zero-based `index`, then the items from `index` on; either may be empty; an index below 0 or above the length is invalid_input.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/duplicates/find",
+   "verb": "Find",
+   "object": "List.Duplicates",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "spec": "The values that occur more than once in `items`, each listed once, in the order of their first occurrence; none gives an empty list.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/distinct/count",
+   "verb": "Count",
+   "object": "List.Distinct",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of different values in `items`; an empty list gives 0.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/missing/find",
+   "verb": "Find",
+   "object": "List.Missing",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The integers strictly between the smallest and largest item that do not occur in `items`, in ascending order; an empty list gives an empty list; any item of magnitude above 9007199254740991, or more than 10000 missing integers, is invalid_input.",
+   "batch": 35,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/dotproduct/compute",
+   "verb": "Compute",
+   "object": "List.DotProduct",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Exact sum of the products of items at the same index, 0 for two empty lists, with no intermediate overflow; lists of different lengths, or a final result of magnitude above 9007199254740991, are invalid_input.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/permutation/validate",
+   "verb": "Validate",
+   "object": "List.Permutation",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<int64>"
+    },
+    {
+     "name": "b",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `a` and `b` hold the same values the same number of times, in any order; two empty lists give true.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/alternating/join",
+   "verb": "Join",
+   "object": "List.Alternating",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "Takes items in turn, first from `a` then from `b`, starting with `a`; when one list runs out the rest of the other follows in order.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/increasing/compute",
+   "verb": "Compute",
+   "object": "List.Increasing",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Length of the longest strictly increasing subsequence of `items` (items kept in order, not necessarily adjacent); an empty list gives 0; more than 5000 items is invalid_input.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/subarray/compute",
+   "verb": "Compute",
+   "object": "List.Subarray",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The largest sum of any run of one or more adjacent items; an empty list, more than 10000 items, or any item of magnitude above 1000000000000, is invalid_input.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/shortest/find",
+   "verb": "Find",
+   "object": "List.Shortest",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The item with the fewest code points, the earliest one winning ties; an empty list, or one with more than 10000 items, is invalid_input.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "list/lengths/sort",
+   "verb": "Sort",
+   "object": "List.Lengths",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "spec": "The items ordered by ascending code point count, items of equal count ordered by their UTF-8 bytes; duplicates are kept.",
+   "batch": 36,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/weekday/compute",
+   "verb": "Compute",
+   "object": "Date.Weekday",
+   "inputs": [
+    {
+     "name": "year",
+     "type": "int64"
+    },
+    {
+     "name": "month",
+     "type": "int64"
+    },
+    {
+     "name": "day",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Day of the week as 0 for Sunday through 6 for Saturday, in the proleptic Gregorian calendar; a year outside 1 to 9999, or a month and day that are not a real date in it, is invalid_input.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/dayofyear/compute",
+   "verb": "Compute",
+   "object": "Date.DayOfYear",
+   "inputs": [
+    {
+     "name": "year",
+     "type": "int64"
+    },
+    {
+     "name": "month",
+     "type": "int64"
+    },
+    {
+     "name": "day",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Day number within the year, 1 for 1 January through 365 or 366 for 31 December, in the proleptic Gregorian calendar; a year outside 1 to 9999, or a month and day that are not a real date in it, is invalid_input.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/daysbetween/compute",
+   "verb": "Compute",
+   "object": "Date.DaysBetween",
+   "inputs": [
+    {
+     "name": "start",
+     "type": "string"
+    },
+    {
+     "name": "end",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Number of days from `start` to `end`, negative when `end` is earlier and 0 when equal; a date text is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999, and must be a real day of the proleptic Gregorian calendar, else invalid_input.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/calendar/validate",
+   "verb": "Validate",
+   "object": "Date.Calendar",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999 and is a real day of the proleptic Gregorian calendar; anything else gives false.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/days/shift",
+   "verb": "Shift",
+   "object": "Date.Days",
+   "inputs": [
+    {
+     "name": "date",
+     "type": "string"
+    },
+    {
+     "name": "days",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The date `days` days after `date` (before it when negative), written `YYYY-MM-DD`; a date text is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999, and must be a real day of the proleptic Gregorian calendar; a malformed date, days outside -4000000 to 4000000, or a result outside years 0001 to 9999, is invalid_input.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "date/isoweek/compute",
+   "verb": "Compute",
+   "object": "Date.ISOWeek",
+   "inputs": [
+    {
+     "name": "date",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The ISO 8601 week of `date` written `YYYY-Www` with the ISO week-numbering year and a two-digit week 01 to 53 (weeks start on Monday and week 01 holds the first Thursday); a date text is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999, and must be a real day of the proleptic Gregorian calendar, else invalid_input; a date whose ISO year would be 0000 or 10000 is also invalid_input.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "duration/clock/format",
+   "verb": "Format",
+   "object": "Duration.Clock",
+   "inputs": [
+    {
+     "name": "seconds",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Writes a whole number of seconds as `H:MM:SS`: hours with no leading zeros and no upper limit, then two-digit minutes and seconds; 0 gives `0:00:00`; a value below 0 or above 9007199254740991 is invalid_input.",
+   "batch": 37,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "base32/bytes/format",
+   "verb": "Format",
+   "object": "Base32.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "RFC 4648 base32 of `data` with the standard upper-case alphabet `A` to `Z` then `2` to `7`, padded with `=` to a multiple of 8 characters; empty data gives empty text.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "base32/text/parse",
+   "verb": "Parse",
+   "object": "Base32.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Decodes RFC 4648 base32 with the standard upper-case alphabet and required `=` padding; empty text gives empty bytes; unused trailing bits of the last data character are ignored; a length that is not a multiple of 8, a character outside the alphabet (lower case included), padding anywhere but the end, or a padding count other than 0, 1, 3, 4 or 6, is invalid_input.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/binary/format",
+   "verb": "Format",
+   "object": "Bytes.Binary",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Each byte written as 8 binary digits `0` or `1`, most significant bit first, joined with nothing between; empty data gives empty text.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "bytes/binary/parse",
+   "verb": "Parse",
+   "object": "Bytes.Binary",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The bytes written as groups of 8 binary digits, most significant bit first; empty text gives empty bytes; a character other than `0` or `1`, or a length that is not a multiple of 8, is invalid_input.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "url/component/escape",
+   "verb": "Escape",
+   "object": "URL.Component",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "spec": "Percent-encodes every byte of the UTF-8 form of `text` except the RFC 3986 unreserved characters (ASCII letters, digits, `-`, `.`, `_`, `~`), as `%` and two upper-case hexadecimal digits; a space becomes `%20`.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "url/component/parse",
+   "verb": "Parse",
+   "object": "URL.Component",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Replaces each `%` and the two hexadecimal digits after it (either case) with that byte and leaves every other character, including `+`, unchanged; a `%` not followed by two hexadecimal digits, or a result that is not valid UTF-8, is invalid_input.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "adler32/bytes/hash",
+   "verb": "Hash",
+   "object": "Adler32.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "The Adler-32 checksum of `data` (RFC 1950) as an unsigned 32-bit value; empty data gives 1.",
+   "batch": 38,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "crc16/bytes/hash",
+   "verb": "Hash",
+   "object": "CRC16.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "The CRC-16/XMODEM checksum of `data`: polynomial 0x1021, initial value 0, bits processed most significant first, no reflection and no final XOR; empty data gives 0 and the ASCII bytes `123456789` give 12739.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/roman/format",
+   "verb": "Format",
+   "object": "Number.Roman",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`value` as an upper-case Roman numeral in standard subtractive form (`IV`, `IX`, `XL`, `XC`, `CD`, `CM`); a value outside 1 to 3999 is invalid_input.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/roman/parse",
+   "verb": "Parse",
+   "object": "Number.Roman",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The value 1 to 3999 of an upper-case Roman numeral; only the standard subtractive form is accepted, that is the one spelling a formatter would produce for the value, so `IIII`, `VX`, `IC`, lower case and empty text are invalid_input.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/radix/format",
+   "verb": "Format",
+   "object": "Number.Radix",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "base",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`value` written in `base` with digits `0` to `9` then lower-case `a` to `z`, a leading `-` for negative values, no prefix and no leading zeros, as Go `strconv.FormatInt`; every int64 is accepted; a base outside 2 to 36 is invalid_input.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "number/padded/format",
+   "verb": "Format",
+   "object": "Number.Padded",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "width",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`value` in decimal, padded with zeros after any `-` sign until the whole text including the sign is at least `width` characters, as Go `fmt` with `%0*d`; longer values are unchanged; a width outside 0 to 100 is invalid_input.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ipv4/address/validate",
+   "verb": "Validate",
+   "object": "IPv4.Address",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is a dotted IPv4 address: a dotted IPv4 address is exactly four decimal numbers 0 to 255 separated by single full stops, ASCII digits only, with no leading zeros (a lone `0` is allowed), no sign and no white space.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ipv4/address/parse",
+   "verb": "Parse",
+   "object": "IPv4.Address",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "The 32-bit value of a dotted IPv4 address, first number most significant, so `1.2.3.4` gives 16909060; a dotted IPv4 address is exactly four decimal numbers 0 to 255 separated by single full stops, ASCII digits only, with no leading zeros (a lone `0` is allowed), no sign and no white space, else invalid_input.",
+   "batch": 39,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ipv4/address/format",
+   "verb": "Format",
+   "object": "IPv4.Address",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Writes a 32-bit value as a dotted IPv4 address, most significant byte first, each byte in decimal with no leading zeros, so 16909060 gives `1.2.3.4`; a value outside 0 to 4294967295 is invalid_input.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "ipv4/member/validate",
+   "verb": "Validate",
+   "object": "IPv4.Member",
+   "inputs": [
+    {
+     "name": "address",
+     "type": "string"
+    },
+    {
+     "name": "block",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `address` is a dotted IPv4 address, `block` is a dotted IPv4 address then `/` then a prefix length 0 to 32 in ASCII digits with no leading zeros (a lone `0` is allowed), and the first prefix-length bits of the two addresses are equal; bits of the block address past the prefix are ignored and prefix 0 matches every address; a dotted IPv4 address is exactly four decimal numbers 0 to 255 separated by single full stops, ASCII digits only, with no leading zeros (a lone `0` is allowed), no sign and no white space; anything malformed gives false.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "mac/address/validate",
+   "verb": "Validate",
+   "object": "MAC.Address",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is exactly six groups of two ASCII hexadecimal digits (either case, may be mixed) separated by single colons, 17 characters in all.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "color/hex/parse",
+   "verb": "Parse",
+   "object": "Color.Hex",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "Red, green and blue as three integers 0 to 255 from `#RRGGBB`, or from the short form `#RGB` in which each digit is doubled (`#fa0` is `#ffaa00`); hexadecimal digits of either case; anything else, including a missing `#`, is invalid_input.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "color/hex/format",
+   "verb": "Format",
+   "object": "Color.Hex",
+   "inputs": [
+    {
+     "name": "red",
+     "type": "int64"
+    },
+    {
+     "name": "green",
+     "type": "int64"
+    },
+    {
+     "name": "blue",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "spec": "`#` followed by the three values as two lower-case hexadecimal digits each, red first; any value outside 0 to 255 is invalid_input.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "iban/code/validate",
+   "verb": "Validate",
+   "object": "IBAN.Code",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "spec": "True when `text` is 15 to 34 characters, all ASCII digits or upper-case letters, starting with two letters then two digits, and passes the ISO 13616 mod-97 check: move the first four characters to the end, replace each letter with 10 for `A` through 35 for `Z`, and the resulting decimal number leaves remainder 1 when divided by 97; no country-specific length is checked and spaces or lower case give false.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
+  },
+  {
+   "path": "text/lines/count",
+   "verb": "Count",
+   "object": "Text.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "spec": "Number of lines in `text`, where each line feed ends a line and any characters after the last line feed form one more line; empty text gives 0, and `a` and `a` followed by a line feed both give 1.",
+   "batch": 40,
+   "tier": "sonnet",
+   "calibration": false,
+   "dropped": ""
   }
  ]
 }
