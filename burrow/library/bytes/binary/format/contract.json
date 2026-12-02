@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Bytes.Binary","inputs":[{"name":"data","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["each byte is 8 digits most significant first","no separator between bytes","empty data gives empty text"],"failures":[]}

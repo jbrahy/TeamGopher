@@ -1,0 +1,278 @@
+[
+ {
+  "name": "basic three item dot product",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   [
+    4,
+    5,
+    6
+   ]
+  ],
+  "expect": {
+   "output": [
+    32
+   ]
+  }
+ },
+ {
+  "name": "negative items give negative sum",
+  "category": "happy",
+  "input": [
+   [
+    -1,
+    2
+   ],
+   [
+    3,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "two empty lists give zero",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single pair",
+  "category": "edge",
+  "input": [
+   [
+    7
+   ],
+   [
+    6
+   ]
+  ],
+  "expect": {
+   "output": [
+    42
+   ]
+  }
+ },
+ {
+  "name": "orthogonal vectors sum to zero",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    0
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "intermediate products overflow int64 but cancel",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740991,
+    9007199254740991
+   ],
+   [
+    9007199254740991,
+    -9007199254740991
+   ]
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "result exactly at the positive limit",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740991
+   ],
+   [
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "result exactly at the negative limit",
+  "category": "edge",
+  "input": [
+   [
+    -9007199254740991
+   ],
+   [
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    -9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "result one below the positive limit",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740990,
+    1
+   ],
+   [
+    1,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    9007199254740990
+   ]
+  }
+ },
+ {
+  "name": "two terms sum exactly to the positive limit",
+  "category": "edge",
+  "input": [
+   [
+    4503599627370495,
+    4503599627370496
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "result one above the positive limit",
+  "category": "failure",
+  "input": [
+   [
+    4503599627370496,
+    4503599627370496
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "result one below the negative limit",
+  "category": "failure",
+  "input": [
+   [
+    -4503599627370496,
+    -4503599627370496
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first list longer",
+  "category": "failure",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second list longer",
+  "category": "failure",
+  "input": [
+   [
+    1
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty first list against non empty",
+  "category": "failure",
+  "input": [
+   [],
+   [
+    1
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "large products exceed the limit",
+  "category": "failure",
+  "input": [
+   [
+    9007199254740991
+   ],
+   [
+    9007199254740991
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

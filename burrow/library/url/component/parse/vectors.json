@@ -1,0 +1,334 @@
+[
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "no escapes unchanged",
+  "category": "happy",
+  "input": [
+   "abc-._~"
+  ],
+  "expect": {
+   "output": [
+    "abc-._~"
+   ]
+  }
+ },
+ {
+  "name": "percent 41 becomes a",
+  "category": "happy",
+  "input": [
+   "%41"
+  ],
+  "expect": {
+   "output": [
+    "A"
+   ]
+  }
+ },
+ {
+  "name": "space escape",
+  "category": "happy",
+  "input": [
+   "a%20b"
+  ],
+  "expect": {
+   "output": [
+    "a b"
+   ]
+  }
+ },
+ {
+  "name": "plus stays plus",
+  "category": "happy",
+  "input": [
+   "a+b"
+  ],
+  "expect": {
+   "output": [
+    "a+b"
+   ]
+  }
+ },
+ {
+  "name": "escaped plus",
+  "category": "happy",
+  "input": [
+   "a%2Bb"
+  ],
+  "expect": {
+   "output": [
+    "a+b"
+   ]
+  }
+ },
+ {
+  "name": "lower case hex",
+  "category": "happy",
+  "input": [
+   "%c3%a9"
+  ],
+  "expect": {
+   "output": [
+    "é"
+   ]
+  }
+ },
+ {
+  "name": "upper case hex",
+  "category": "happy",
+  "input": [
+   "%C3%A9"
+  ],
+  "expect": {
+   "output": [
+    "é"
+   ]
+  }
+ },
+ {
+  "name": "mixed case hex",
+  "category": "happy",
+  "input": [
+   "%C3%a9"
+  ],
+  "expect": {
+   "output": [
+    "é"
+   ]
+  }
+ },
+ {
+  "name": "escaped percent",
+  "category": "happy",
+  "input": [
+   "100%25"
+  ],
+  "expect": {
+   "output": [
+    "100%"
+   ]
+  }
+ },
+ {
+  "name": "double escaped decodes one level",
+  "category": "happy",
+  "input": [
+   "%2541"
+  ],
+  "expect": {
+   "output": [
+    "%41"
+   ]
+  }
+ },
+ {
+  "name": "four byte utf8",
+  "category": "happy",
+  "input": [
+   "%F0%9F%98%80"
+  ],
+  "expect": {
+   "output": [
+    "😀"
+   ]
+  }
+ },
+ {
+  "name": "non ascii passes through",
+  "category": "happy",
+  "input": [
+   "é%41"
+  ],
+  "expect": {
+   "output": [
+    "éA"
+   ]
+  }
+ },
+ {
+  "name": "highest ascii escape",
+  "category": "edge",
+  "input": [
+   "%7F"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "lower case escape at end",
+  "category": "edge",
+  "input": [
+   "x%7e"
+  ],
+  "expect": {
+   "output": [
+    "x~"
+   ]
+  }
+ },
+ {
+  "name": "lone percent is invalid",
+  "category": "failure",
+  "input": [
+   "%"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "percent with one digit is invalid",
+  "category": "failure",
+  "input": [
+   "%4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing percent is invalid",
+  "category": "failure",
+  "input": [
+   "abc%"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non hex digits are invalid",
+  "category": "failure",
+  "input": [
+   "%zz"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second digit not hex is invalid",
+  "category": "failure",
+  "input": [
+   "%4g"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "first digit not hex is invalid",
+  "category": "failure",
+  "input": [
+   "%g4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "percent then percent is invalid",
+  "category": "failure",
+  "input": [
+   "%%41"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "space after percent is invalid",
+  "category": "failure",
+  "input": [
+   "% 41"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lone continuation byte is invalid utf8",
+  "category": "failure",
+  "input": [
+   "%80"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "truncated sequence is invalid utf8",
+  "category": "failure",
+  "input": [
+   "%c3"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "byte ff is invalid utf8",
+  "category": "failure",
+  "input": [
+   "%ff"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "overlong encoding is invalid utf8",
+  "category": "failure",
+  "input": [
+   "%c0%af"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "surrogate encoding is invalid utf8",
+  "category": "failure",
+  "input": [
+   "%ed%a0%80"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "above max code point is invalid utf8",
+  "category": "failure",
+  "input": [
+   "%f4%90%80%80"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "lower case f digits",
+  "category": "happy",
+  "input": [
+   "%c3%af%6f"
+  ],
+  "expect": {
+   "output": [
+    "ïo"
+   ]
+  }
+ }
+]

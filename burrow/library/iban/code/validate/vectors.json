@@ -1,0 +1,278 @@
+[
+ {
+  "name": "gb example",
+  "category": "happy",
+  "input": [
+   "GB82WEST12345698765432"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "de example",
+  "category": "happy",
+  "input": [
+   "DE89370400440532013000"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "fr example with letters",
+  "category": "happy",
+  "input": [
+   "FR1420041010050500013M02606"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "nl example",
+  "category": "happy",
+  "input": [
+   "NL91ABNA0417164300"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "shortest length 15",
+  "category": "edge",
+  "input": [
+   "NO9386011117947"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "length 14 with valid checksum",
+  "category": "edge",
+  "input": [
+   "XX361234567890"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "length 16 valid checksum",
+  "category": "edge",
+  "input": [
+   "XX0812345678901"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "length 34 valid checksum",
+  "category": "edge",
+  "input": [
+   "XX32111111111111111111111111111111"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "length 35 with valid checksum",
+  "category": "edge",
+  "input": [
+   "XX651111111111111111111111111111111"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one digit changed",
+  "category": "edge",
+  "input": [
+   "GB82WEST12345698765433"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two digits swapped",
+  "category": "edge",
+  "input": [
+   "GB82WEST12345698765423"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "lower case input",
+  "category": "edge",
+  "input": [
+   "gb82west12345698765432"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "mixed case letters",
+  "category": "edge",
+  "input": [
+   "GB82West12345698765432"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "spaces between groups",
+  "category": "edge",
+  "input": [
+   "GB82 WEST 1234 5698 7654 32"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "edge",
+  "input": [
+   " GB82WEST12345698765432"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "GB82WEST12345698765432\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "check digits 00",
+  "category": "edge",
+  "input": [
+   "GB00WEST12345698765432"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non ascii letter",
+  "category": "edge",
+  "input": [
+   "GB82WEST1234569876543É"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "hyphen inside",
+  "category": "edge",
+  "input": [
+   "GB82-WEST12345698765432"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "starts with digit but checksum holds",
+  "category": "edge",
+  "input": [
+   "1B82WEST0000000000000072"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "letter in check digit place but checksum holds",
+  "category": "edge",
+  "input": [
+   "GBA2WEST0000000000000065"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "second character a digit but checksum holds",
+  "category": "edge",
+  "input": [
+   "G182WEST0000000000000038"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

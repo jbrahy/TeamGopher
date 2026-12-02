@@ -1,0 +1,171 @@
+[
+ {
+  "name": "two lines",
+  "category": "happy",
+  "input": [
+   "a\nb",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    "  a\n  b"
+   ]
+  }
+ },
+ {
+  "name": "single line",
+  "category": "happy",
+  "input": [
+   "hello",
+   "> "
+  ],
+  "expect": {
+   "output": [
+    "> hello"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "empty line in middle",
+  "category": "edge",
+  "input": [
+   "a\n\nb",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    "  a\n\n  b"
+   ]
+  }
+ },
+ {
+  "name": "trailing line feed",
+  "category": "edge",
+  "input": [
+   "a\n",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    "  a\n"
+   ]
+  }
+ },
+ {
+  "name": "leading line feed",
+  "category": "edge",
+  "input": [
+   "\na",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    "\n  a"
+   ]
+  }
+ },
+ {
+  "name": "only line feeds",
+  "category": "edge",
+  "input": [
+   "\n\n",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    "\n\n"
+   ]
+  }
+ },
+ {
+  "name": "empty prefix",
+  "category": "edge",
+  "input": [
+   "a\nb",
+   ""
+  ],
+  "expect": {
+   "output": [
+    "a\nb"
+   ]
+  }
+ },
+ {
+  "name": "carriage return line is not empty",
+  "category": "edge",
+  "input": [
+   "a\r\n\r\nb",
+   "- "
+  ],
+  "expect": {
+   "output": [
+    "- a\r\n- \r\n- b"
+   ]
+  }
+ },
+ {
+  "name": "whitespace only line is prefixed",
+  "category": "edge",
+  "input": [
+   " \nx",
+   "#"
+  ],
+  "expect": {
+   "output": [
+    "# \n#x"
+   ]
+  }
+ },
+ {
+  "name": "non ascii text and prefix",
+  "category": "edge",
+  "input": [
+   "é\n日本",
+   "→ "
+  ],
+  "expect": {
+   "output": [
+    "→ é\n→ 日本"
+   ]
+  }
+ },
+ {
+  "name": "multi char prefix",
+  "category": "edge",
+  "input": [
+   "x\ny",
+   "//"
+  ],
+  "expect": {
+   "output": [
+    "//x\n//y"
+   ]
+  }
+ },
+ {
+  "name": "single line feed",
+  "category": "edge",
+  "input": [
+   "\n",
+   "  "
+  ],
+  "expect": {
+   "output": [
+    "\n"
+   ]
+  }
+ }
+]

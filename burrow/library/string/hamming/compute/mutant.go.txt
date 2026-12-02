@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	a := []rune(in.A)
+	b := []rune(in.B)
+	if len(a) != len(b) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var n int64
+	for i := 1; i < len(a); i++ {
+		if a[i] != b[i] {
+			n++
+		}
+	}
+	return Out{R0: n}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Base32.Text","inputs":[{"name":"text","type":"string"}],"outputs":["bytes"],"effects":[],"traits":["standard upper case alphabet only","padding of 0 1 3 4 or 6","unused trailing bits of last character ignored","empty text gives empty bytes"],"failures":["invalid_input"]}

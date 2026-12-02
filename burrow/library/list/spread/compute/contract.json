@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Spread","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["spread is largest item minus smallest item","one item gives zero","empty list is invalid input","item magnitude above 9007199254740991 is invalid input"],"failures":["invalid_input"]}

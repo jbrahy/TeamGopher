@@ -1,0 +1,15 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.Text) == 0 {
+		return Out{R0: false}, nil
+	}
+	for i := 0; i < len(in.Text); i++ {
+		c := in.Text[i]
+		ok := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !ok {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

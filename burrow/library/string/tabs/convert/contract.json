@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.Tabs","inputs":[{"name":"text","type":"string"},{"name":"width","type":"int64"}],"outputs":["string"],"effects":[],"traits":["tab stops fall on multiples of width","each tab becomes one to width spaces","columns count code points resetting after line feed","width outside 1 to 16 is invalid input"],"failures":["invalid_input"]}

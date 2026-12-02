@@ -1,0 +1,241 @@
+[
+ {
+  "name": "tab at start width 4",
+  "category": "happy",
+  "input": [
+   "\tx",
+   4
+  ],
+  "expect": {
+   "output": [
+    "    x"
+   ]
+  }
+ },
+ {
+  "name": "tab after two chars width 4",
+  "category": "happy",
+  "input": [
+   "ab\tc",
+   4
+  ],
+  "expect": {
+   "output": [
+    "ab  c"
+   ]
+  }
+ },
+ {
+  "name": "tab after three chars width 4",
+  "category": "happy",
+  "input": [
+   "abc\td",
+   4
+  ],
+  "expect": {
+   "output": [
+    "abc d"
+   ]
+  }
+ },
+ {
+  "name": "tab after four chars width 4",
+  "category": "edge",
+  "input": [
+   "abcd\te",
+   4
+  ],
+  "expect": {
+   "output": [
+    "abcd    e"
+   ]
+  }
+ },
+ {
+  "name": "two tabs width 4",
+  "category": "edge",
+  "input": [
+   "\t\t",
+   4
+  ],
+  "expect": {
+   "output": [
+    "        "
+   ]
+  }
+ },
+ {
+  "name": "width 1 gives one space",
+  "category": "edge",
+  "input": [
+   "a\tb",
+   1
+  ],
+  "expect": {
+   "output": [
+    "a b"
+   ]
+  }
+ },
+ {
+  "name": "width 16 at start",
+  "category": "edge",
+  "input": [
+   "\tz",
+   16
+  ],
+  "expect": {
+   "output": [
+    "                z"
+   ]
+  }
+ },
+ {
+  "name": "width 16 after five",
+  "category": "edge",
+  "input": [
+   "hello\tz",
+   16
+  ],
+  "expect": {
+   "output": [
+    "hello           z"
+   ]
+  }
+ },
+ {
+  "name": "column resets after line feed",
+  "category": "edge",
+  "input": [
+   "abc\n\td",
+   4
+  ],
+  "expect": {
+   "output": [
+    "abc\n    d"
+   ]
+  }
+ },
+ {
+  "name": "tab after line feed with prefix",
+  "category": "edge",
+  "input": [
+   "ab\ncd\te",
+   4
+  ],
+  "expect": {
+   "output": [
+    "ab\ncd  e"
+   ]
+  }
+ },
+ {
+  "name": "no tabs unchanged",
+  "category": "edge",
+  "input": [
+   "plain text",
+   8
+  ],
+  "expect": {
+   "output": [
+    "plain text"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   "",
+   8
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "code points count one each",
+  "category": "edge",
+  "input": [
+   "éé\tx",
+   4
+  ],
+  "expect": {
+   "output": [
+    "éé  x"
+   ]
+  }
+ },
+ {
+  "name": "astral code point counts one",
+  "category": "edge",
+  "input": [
+   "😀\tx",
+   4
+  ],
+  "expect": {
+   "output": [
+    "😀   x"
+   ]
+  }
+ },
+ {
+  "name": "carriage return counts one column",
+  "category": "edge",
+  "input": [
+   "a\r\tb",
+   4
+  ],
+  "expect": {
+   "output": [
+    "a\r  b"
+   ]
+  }
+ },
+ {
+  "name": "width 0 invalid",
+  "category": "failure",
+  "input": [
+   "\tx",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "width 17 invalid",
+  "category": "failure",
+  "input": [
+   "\tx",
+   17
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative width invalid",
+  "category": "failure",
+  "input": [
+   "a",
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid width with empty text",
+  "category": "failure",
+  "input": [
+   "",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

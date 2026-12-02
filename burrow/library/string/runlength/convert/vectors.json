@@ -1,0 +1,186 @@
+[
+ {
+  "name": "spec example",
+  "category": "happy",
+  "input": [
+   "aaab"
+  ],
+  "expect": {
+   "output": [
+    "3a1b"
+   ]
+  }
+ },
+ {
+  "name": "no repeats",
+  "category": "happy",
+  "input": [
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    "1a1b1c"
+   ]
+  }
+ },
+ {
+  "name": "single run",
+  "category": "happy",
+  "input": [
+   "zzzz"
+  ],
+  "expect": {
+   "output": [
+    "4z"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single char",
+  "category": "edge",
+  "input": [
+   "x"
+  ],
+  "expect": {
+   "output": [
+    "1x"
+   ]
+  }
+ },
+ {
+  "name": "long run ten",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaa"
+  ],
+  "expect": {
+   "output": [
+    "10a"
+   ]
+  }
+ },
+ {
+  "name": "long run twelve then b",
+  "category": "edge",
+  "input": [
+   "aaaaaaaaaaaab"
+  ],
+  "expect": {
+   "output": [
+    "12a1b"
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "aAa"
+  ],
+  "expect": {
+   "output": [
+    "1a1A1a"
+   ]
+  }
+ },
+ {
+  "name": "non ascii run",
+  "category": "edge",
+  "input": [
+   "ééé日日"
+  ],
+  "expect": {
+   "output": [
+    "3é2日"
+   ]
+  }
+ },
+ {
+  "name": "astral run",
+  "category": "edge",
+  "input": [
+   "😀😀a"
+  ],
+  "expect": {
+   "output": [
+    "2😀1a"
+   ]
+  }
+ },
+ {
+  "name": "spaces run",
+  "category": "edge",
+  "input": [
+   "  a"
+  ],
+  "expect": {
+   "output": [
+    "2 1a"
+   ]
+  }
+ },
+ {
+  "name": "newline run",
+  "category": "edge",
+  "input": [
+   "\n\nx"
+  ],
+  "expect": {
+   "output": [
+    "2\n1x"
+   ]
+  }
+ },
+ {
+  "name": "digit alone invalid",
+  "category": "failure",
+  "input": [
+   "5"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit inside invalid",
+  "category": "failure",
+  "input": [
+   "aa1b"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit zero invalid",
+  "category": "failure",
+  "input": [
+   "0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non ascii with digit invalid",
+  "category": "failure",
+  "input": [
+   "é9"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

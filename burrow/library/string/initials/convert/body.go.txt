@@ -1,0 +1,16 @@
+package main
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	var sb strings.Builder
+	for _, f := range strings.FieldsFunc(in.Text, unicode.IsSpace) {
+		r, _ := utf8.DecodeRuneInString(f)
+		sb.WriteRune(unicode.ToUpper(r))
+	}
+	return Out{R0: sb.String()}, nil
+}

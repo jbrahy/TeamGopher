@@ -1,0 +1,23 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	if in.Value < 1 || in.Value > 4000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: romanText(in.Value)}, nil
+}
+
+func romanText(n int64) string {
+	values := []int64{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+	symbols := []string{"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"}
+	var sb strings.Builder
+	for i, v := range values {
+		for n >= v {
+			sb.WriteString(symbols[i])
+			n -= v
+		}
+	}
+	return sb.String()
+}

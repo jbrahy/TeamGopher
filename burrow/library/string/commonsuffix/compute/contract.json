@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"String.CommonSuffix","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["string"],"effects":[],"traits":["comparison is by whole code points not bytes","comparison is case sensitive","no common ending gives empty text"],"failures":[]}

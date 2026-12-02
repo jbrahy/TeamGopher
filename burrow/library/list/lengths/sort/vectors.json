@@ -1,0 +1,232 @@
+[
+ {
+  "name": "orders by length",
+  "category": "happy",
+  "input": [
+   [
+    "ccc",
+    "a",
+    "bb"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "bb",
+     "ccc"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "equal lengths ordered by bytes",
+  "category": "happy",
+  "input": [
+   [
+    "b",
+    "c",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty list",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single item",
+  "category": "edge",
+  "input": [
+   [
+    "x"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "x"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty string first",
+  "category": "edge",
+  "input": [
+   [
+    "a",
+    "",
+    "b"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     "a",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "duplicates are kept",
+  "category": "edge",
+  "input": [
+   [
+    "bb",
+    "a",
+    "bb",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "a",
+     "bb",
+     "bb"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "uppercase sorts before lowercase by bytes",
+  "category": "edge",
+  "input": [
+   [
+    "b",
+    "B",
+    "a",
+    "A"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "A",
+     "B",
+     "a",
+     "b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "code points not bytes decide length",
+  "category": "edge",
+  "input": [
+   [
+    "abc",
+    "éé",
+    "z"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "z",
+     "éé",
+     "abc"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "multibyte after ascii at equal count",
+  "category": "edge",
+  "input": [
+   [
+    "é",
+    "z",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "z",
+     "é"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "emoji counts as one code point",
+  "category": "edge",
+  "input": [
+   [
+    "xy",
+    "😀",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "😀",
+     "xy"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "combining sequence is longer than precomposed",
+  "category": "edge",
+  "input": [
+   [
+    "é",
+    "é",
+    "f"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "f",
+     "é",
+     "é"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "byte order differs from code unit order",
+  "category": "edge",
+  "input": [
+   [
+    "￮",
+    "😀"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "￮",
+     "😀"
+    ]
+   ]
+  }
+ }
+]

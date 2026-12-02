@@ -1,0 +1,280 @@
+[
+ {
+  "name": "same items in another order",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   [
+    3,
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "identical lists",
+  "category": "happy",
+  "input": [
+   [
+    4,
+    5
+   ],
+   [
+    4,
+    5
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "two empty lists",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single equal item",
+  "category": "edge",
+  "input": [
+   [
+    9
+   ],
+   [
+    9
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "single different item",
+  "category": "edge",
+  "input": [
+   [
+    9
+   ],
+   [
+    8
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "duplicates with equal counts",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    1,
+    2
+   ],
+   [
+    2,
+    1,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "same set but different counts",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    1,
+    2
+   ],
+   [
+    1,
+    2,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "a is a prefix of b",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2
+   ],
+   [
+    1,
+    2,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "different lengths with a longer than b",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    2
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty against non empty",
+  "category": "edge",
+  "input": [
+   [],
+   [
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non empty against empty",
+  "category": "edge",
+  "input": [
+   [
+    1
+   ],
+   []
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative values in another order",
+  "category": "edge",
+  "input": [
+   [
+    -1,
+    0,
+    -5
+   ],
+   [
+    -5,
+    -1,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "sign differs",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    -1
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "extreme values reordered",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740991,
+    -9007199254740991
+   ],
+   [
+    -9007199254740991,
+    9007199254740991
+   ]
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "zero repeated different counts",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

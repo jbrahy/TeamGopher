@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.RunLength","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["each run becomes decimal length then code point","runs are counted in code points","empty text gives empty text","ascii digits in text are invalid input"],"failures":["invalid_input"]}

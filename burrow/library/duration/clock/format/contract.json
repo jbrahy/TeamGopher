@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Duration.Clock","inputs":[{"name":"seconds","type":"int64"}],"outputs":["string"],"effects":[],"traits":["written as h:mm:ss","hours have no leading zeros","hours have no upper limit","minutes and seconds are two digits","negative values are rejected"],"failures":["invalid_input"]}

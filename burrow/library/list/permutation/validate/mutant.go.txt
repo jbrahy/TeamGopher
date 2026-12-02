@@ -1,0 +1,11 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	x := slices.Clone(in.A)
+	y := slices.Clone(in.B)
+	slices.Sort(x)
+	slices.Sort(y)
+	return Out{R0: slices.Equal(slices.Compact(x), slices.Compact(y))}, nil
+}

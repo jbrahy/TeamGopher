@@ -1,0 +1,1 @@
+{"verb":"Format","object":"IPv4.Address","inputs":[{"name":"value","type":"int64"}],"outputs":["string"],"effects":[],"traits":["most significant byte first","each byte in decimal without leading zeros","values outside 0 to 4294967295 are invalid"],"failures":["invalid_input"]}

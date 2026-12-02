@@ -1,0 +1,19 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	if in.Open == "" || in.Close == "" {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	i := strings.Index(in.Text, in.Open)
+	if i < 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	start := i + len(in.Open)
+	j := strings.Index(in.Text[start:], in.Close)
+	if j < 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: in.Text[start : start+j]}, nil
+}

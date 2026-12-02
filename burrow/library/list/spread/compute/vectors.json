@@ -1,0 +1,234 @@
+[
+ {
+  "name": "mixed list",
+  "category": "happy",
+  "input": [
+   [
+    3,
+    9,
+    1,
+    7
+   ]
+  ],
+  "expect": {
+   "output": [
+    8
+   ]
+  }
+ },
+ {
+  "name": "two items",
+  "category": "happy",
+  "input": [
+   [
+    10,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "negative and positive",
+  "category": "happy",
+  "input": [
+   [
+    -5,
+    5,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    10
+   ]
+  }
+ },
+ {
+  "name": "all negative",
+  "category": "happy",
+  "input": [
+   [
+    -8,
+    -3,
+    -20
+   ]
+  ],
+  "expect": {
+   "output": [
+    17
+   ]
+  }
+ },
+ {
+  "name": "one item gives zero",
+  "category": "edge",
+  "input": [
+   [
+    42
+   ]
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "equal items give zero",
+  "category": "edge",
+  "input": [
+   [
+    6,
+    6,
+    6
+   ]
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "zero and max safe",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    9007199254740991
+   ]
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "zero and min safe",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    -9007199254740991
+   ]
+  ],
+  "expect": {
+   "output": [
+    9007199254740991
+   ]
+  }
+ },
+ {
+  "name": "max safe single item",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740991
+   ]
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "min safe single item",
+  "category": "edge",
+  "input": [
+   [
+    -9007199254740991
+   ]
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "unsorted with duplicates",
+  "category": "happy",
+  "input": [
+   [
+    7,
+    1,
+    7,
+    1,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    6
+   ]
+  }
+ },
+ {
+  "name": "empty list invalid",
+  "category": "failure",
+  "input": [
+   []
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "item just above limit invalid",
+  "category": "failure",
+  "input": [
+   [
+    0,
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "item just below negative limit invalid",
+  "category": "failure",
+  "input": [
+   [
+    -9007199254740992,
+    0
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "single item above limit invalid",
+  "category": "failure",
+  "input": [
+   [
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "oversized item hidden in the middle invalid",
+  "category": "failure",
+  "input": [
+   [
+    1,
+    -9007199254740992,
+    2
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

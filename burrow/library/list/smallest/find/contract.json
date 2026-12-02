@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Smallest","inputs":[{"name":"items","type":"list<int64>"},{"name":"count","type":"int64"}],"outputs":["list<int64>"],"effects":[],"traits":["result is in ascending order","duplicates are counted separately","count at or above length gives all items","count zero gives an empty list","negative count is invalid input"],"failures":["invalid_input"]}

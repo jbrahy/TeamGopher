@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Number.Roman","inputs":[{"name":"value","type":"int64"}],"outputs":["string"],"effects":[],"traits":["upper case letters","standard subtractive form","valid range is 1 to 3999"],"failures":["invalid_input"]}

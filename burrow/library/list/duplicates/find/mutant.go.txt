@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	counts := map[int64]int{}
+	for _, v := range in.Items {
+		counts[v]++
+	}
+	r := []int64{}
+	for _, v := range in.Items {
+		if counts[v] > 2 {
+			r = append(r, v)
+			counts[v] = 0
+		}
+	}
+	return Out{R0: r}, nil
+}

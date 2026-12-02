@@ -1,0 +1,146 @@
+[
+ {
+  "name": "empty data gives empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "rfc4648 f",
+  "category": "happy",
+  "input": [
+   "Zg=="
+  ],
+  "expect": {
+   "output": [
+    "MY======"
+   ]
+  }
+ },
+ {
+  "name": "rfc4648 fo",
+  "category": "happy",
+  "input": [
+   "Zm8="
+  ],
+  "expect": {
+   "output": [
+    "MZXQ===="
+   ]
+  }
+ },
+ {
+  "name": "rfc4648 foo",
+  "category": "happy",
+  "input": [
+   "Zm9v"
+  ],
+  "expect": {
+   "output": [
+    "MZXW6==="
+   ]
+  }
+ },
+ {
+  "name": "rfc4648 foob",
+  "category": "happy",
+  "input": [
+   "Zm9vYg=="
+  ],
+  "expect": {
+   "output": [
+    "MZXW6YQ="
+   ]
+  }
+ },
+ {
+  "name": "rfc4648 fooba",
+  "category": "happy",
+  "input": [
+   "Zm9vYmE="
+  ],
+  "expect": {
+   "output": [
+    "MZXW6YTB"
+   ]
+  }
+ },
+ {
+  "name": "rfc4648 foobar",
+  "category": "happy",
+  "input": [
+   "Zm9vYmFy"
+  ],
+  "expect": {
+   "output": [
+    "MZXW6YTBOI======"
+   ]
+  }
+ },
+ {
+  "name": "single zero byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    "AA======"
+   ]
+  }
+ },
+ {
+  "name": "single 0xff byte",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    "74======"
+   ]
+  }
+ },
+ {
+  "name": "ten bytes two full groups",
+  "category": "happy",
+  "input": [
+   "AAECAwQFBgcICQ=="
+  ],
+  "expect": {
+   "output": [
+    "AAAQEAYEAUDAOCAJ"
+   ]
+  }
+ },
+ {
+  "name": "five 0xff bytes give digit 7",
+  "category": "edge",
+  "input": [
+   "//////8="
+  ],
+  "expect": {
+   "output": [
+    "77777777"
+   ]
+  }
+ },
+ {
+  "name": "utf8 bytes of non ascii text",
+  "category": "happy",
+  "input": [
+   "aMOpbGxv"
+  ],
+  "expect": {
+   "output": [
+    "NDB2S3DMN4======"
+   ]
+  }
+ }
+]

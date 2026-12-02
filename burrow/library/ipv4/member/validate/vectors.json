@@ -1,0 +1,366 @@
+[
+ {
+  "name": "address inside slash 24",
+  "category": "happy",
+  "input": [
+   "192.168.1.77",
+   "192.168.1.0/24"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "address outside slash 24",
+  "category": "happy",
+  "input": [
+   "192.168.2.77",
+   "192.168.1.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "slash 32 same address",
+  "category": "edge",
+  "input": [
+   "10.1.2.3",
+   "10.1.2.3/32"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "slash 32 differs in last bit",
+  "category": "edge",
+  "input": [
+   "10.1.2.3",
+   "10.1.2.2/32"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "slash 0 matches everything",
+  "category": "edge",
+  "input": [
+   "255.255.255.255",
+   "1.2.3.4/0"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "slash 8 last matching bit",
+  "category": "edge",
+  "input": [
+   "10.255.255.255",
+   "10.0.0.0/8"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "slash 8 first differing bit",
+  "category": "edge",
+  "input": [
+   "11.0.0.0",
+   "10.0.0.0/8"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "slash 9 splits second byte",
+  "category": "edge",
+  "input": [
+   "10.128.0.1",
+   "10.0.0.0/9"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "block host bits past prefix ignored",
+  "category": "edge",
+  "input": [
+   "172.16.5.9",
+   "172.16.200.7/16"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "slash 31 pair matches",
+  "category": "edge",
+  "input": [
+   "1.2.3.5",
+   "1.2.3.4/31"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "slash 31 outside pair",
+  "category": "edge",
+  "input": [
+   "1.2.3.6",
+   "1.2.3.4/31"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "prefix 33 is out of range",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.4/33"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "prefix with leading zero",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.0/08"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "prefix 00 is leading zero",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.4/00"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty prefix",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.4/"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "negative prefix",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.4/-1"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "missing slash",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "two slashes",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.4/8/8"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "octet 256 in address",
+  "category": "edge",
+  "input": [
+   "1.2.3.256",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "octet 256 in block",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.256/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "leading zero octet in address",
+  "category": "edge",
+  "input": [
+   "01.2.3.4",
+   "1.2.3.4/32"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "three octets only",
+  "category": "edge",
+  "input": [
+   "1.2.3",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "five octets",
+  "category": "edge",
+  "input": [
+   "1.2.3.4.5",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "space around address",
+  "category": "edge",
+  "input": [
+   " 1.2.3.4",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "plus sign in octet",
+  "category": "edge",
+  "input": [
+   "1.2.3.+4",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fullwidth digits in address",
+  "category": "edge",
+  "input": [
+   "１.2.3.4",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "arabic indic digits in prefix",
+  "category": "edge",
+  "input": [
+   "1.2.3.4",
+   "1.2.3.0/٢٤"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "double full stop",
+  "category": "edge",
+  "input": [
+   "1..2.3",
+   "1.2.3.0/24"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

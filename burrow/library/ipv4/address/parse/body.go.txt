@@ -1,0 +1,31 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	parts := strings.Split(in.Text, ".")
+	if len(parts) != 4 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	var total int64
+	for _, p := range parts {
+		if p == "" || len(p) > 3 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if len(p) > 1 && p[0] == '0' {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		var n int64
+		for i := 0; i < len(p); i++ {
+			if p[i] < '0' || p[i] > '9' {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			n = n*10 + int64(p[i]-'0')
+		}
+		if n > 255 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		total = total*256 + n
+	}
+	return Out{R0: total}, nil
+}

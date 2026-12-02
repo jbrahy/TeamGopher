@@ -1,0 +1,1 @@
+{"verb":"Count","object":"Text.Lines","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["only line feed ends a line","text after the last feed is a line","carriage return is an ordinary character","empty text gives zero"],"failures":[]}

@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Color.Hex","inputs":[{"name":"red","type":"int64"},{"name":"green","type":"int64"},{"name":"blue","type":"int64"}],"outputs":["string"],"effects":[],"traits":["hash prefix then red green blue","two lower case hexadecimal digits per value","single digit values are zero padded","values outside 0 to 255 are invalid"],"failures":["invalid_input"]}

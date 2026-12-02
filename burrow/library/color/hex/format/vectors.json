@@ -1,0 +1,226 @@
+[
+ {
+  "name": "spec style orange",
+  "category": "happy",
+  "input": [
+   255,
+   128,
+   0
+  ],
+  "expect": {
+   "output": [
+    "#ff8000"
+   ]
+  }
+ },
+ {
+  "name": "black",
+  "category": "edge",
+  "input": [
+   0,
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    "#000000"
+   ]
+  }
+ },
+ {
+  "name": "white",
+  "category": "edge",
+  "input": [
+   255,
+   255,
+   255
+  ],
+  "expect": {
+   "output": [
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "name": "red first order",
+  "category": "happy",
+  "input": [
+   1,
+   2,
+   3
+  ],
+  "expect": {
+   "output": [
+    "#010203"
+   ]
+  }
+ },
+ {
+  "name": "single digit values are padded",
+  "category": "edge",
+  "input": [
+   0,
+   9,
+   10
+  ],
+  "expect": {
+   "output": [
+    "#00090a"
+   ]
+  }
+ },
+ {
+  "name": "lower case hex digits",
+  "category": "happy",
+  "input": [
+   171,
+   205,
+   239
+  ],
+  "expect": {
+   "output": [
+    "#abcdef"
+   ]
+  }
+ },
+ {
+  "name": "green only",
+  "category": "happy",
+  "input": [
+   0,
+   255,
+   0
+  ],
+  "expect": {
+   "output": [
+    "#00ff00"
+   ]
+  }
+ },
+ {
+  "name": "blue only",
+  "category": "happy",
+  "input": [
+   0,
+   0,
+   255
+  ],
+  "expect": {
+   "output": [
+    "#0000ff"
+   ]
+  }
+ },
+ {
+  "name": "red only",
+  "category": "happy",
+  "input": [
+   255,
+   0,
+   0
+  ],
+  "expect": {
+   "output": [
+    "#ff0000"
+   ]
+  }
+ },
+ {
+  "name": "sixteen boundary",
+  "category": "edge",
+  "input": [
+   15,
+   16,
+   17
+  ],
+  "expect": {
+   "output": [
+    "#0f1011"
+   ]
+  }
+ },
+ {
+  "name": "red below zero",
+  "category": "failure",
+  "input": [
+   -1,
+   0,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "green below zero",
+  "category": "failure",
+  "input": [
+   0,
+   -1,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "blue below zero",
+  "category": "failure",
+  "input": [
+   0,
+   0,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "red above 255",
+  "category": "failure",
+  "input": [
+   256,
+   0,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "green above 255",
+  "category": "failure",
+  "input": [
+   0,
+   256,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "blue above 255",
+  "category": "failure",
+  "input": [
+   0,
+   0,
+   256
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "all far out of range",
+  "category": "failure",
+  "input": [
+   9007199254740992,
+   -9007199254740992,
+   1000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

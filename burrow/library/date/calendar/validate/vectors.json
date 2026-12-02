@@ -1,0 +1,290 @@
+[
+ {
+  "name": "valid leap day",
+  "category": "edge",
+  "input": [
+   "2024-02-29"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid first valid day",
+  "category": "edge",
+  "input": [
+   "0001-01-01"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid last valid day",
+  "category": "edge",
+  "input": [
+   "9999-12-31"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid century leap day",
+  "category": "edge",
+  "input": [
+   "2000-02-29"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid common year end",
+  "category": "happy",
+  "input": [
+   "2023-12-31"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid unix epoch",
+  "category": "happy",
+  "input": [
+   "1970-01-01"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid thirty day month end",
+  "category": "happy",
+  "input": [
+   "2024-04-30"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "invalid february 29 common year",
+  "category": "edge",
+  "input": [
+   "2023-02-29"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid february 29 in 1900",
+  "category": "edge",
+  "input": [
+   "1900-02-29"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid year zero",
+  "category": "edge",
+  "input": [
+   "0000-01-01"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid month zero",
+  "category": "edge",
+  "input": [
+   "2024-00-10"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid month thirteen",
+  "category": "edge",
+  "input": [
+   "2024-13-01"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid day zero",
+  "category": "edge",
+  "input": [
+   "2024-01-00"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid day thirty two",
+  "category": "edge",
+  "input": [
+   "2024-01-32"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid april thirty one",
+  "category": "edge",
+  "input": [
+   "2024-04-31"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid unpadded parts",
+  "category": "edge",
+  "input": [
+   "2024-1-1"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid slash separators",
+  "category": "edge",
+  "input": [
+   "2024/01/01"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid trailing space",
+  "category": "edge",
+  "input": [
+   "2024-01-01 "
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid fullwidth digits",
+  "category": "edge",
+  "input": [
+   "２０２４-01-01"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid arabic indic digits",
+  "category": "edge",
+  "input": [
+   "٢٠٢٤-٠١-٠١"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid five digit year",
+  "category": "edge",
+  "input": [
+   "10000-01-01"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid plus sign in year",
+  "category": "edge",
+  "input": [
+   "+024-01-01"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid date with time",
+  "category": "edge",
+  "input": [
+   "2024-01-01T00:00"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

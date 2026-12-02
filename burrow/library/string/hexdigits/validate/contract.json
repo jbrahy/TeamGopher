@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.HexDigits","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["accepts ascii hex digits in either case","empty text is not valid","no 0x prefix or separators are accepted","non ascii characters are not accepted"],"failures":[]}

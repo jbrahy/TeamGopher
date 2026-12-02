@@ -1,0 +1,43 @@
+package main
+
+func hexValue(c byte) (int64, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return int64(c - '0'), true
+	case c >= 'a' && c <= 'f':
+		return int64(c-'a') + 10, true
+	case c >= 'A' && c <= 'F':
+		return int64(c-'A') + 10, true
+	}
+	return 0, false
+}
+
+func Run(in In) (Out, error) {
+	s := in.Text
+	if len(s) == 0 || s[0] != '#' {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	digits := s[1:]
+	if len(digits) != 3 && len(digits) != 6 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	vals := make([]int64, len(digits))
+	for i := 0; i < len(digits); i++ {
+		v, ok := hexValue(digits[i])
+		if !ok {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		vals[i] = v
+	}
+	out := make([]int64, 3)
+	if len(vals) == 3 {
+		for i := 0; i < 3; i++ {
+			out[i] = vals[i] * 17
+		}
+	} else {
+		for i := 0; i < 3; i++ {
+			out[i] = vals[2*i]*16 + vals[2*i+1]
+		}
+	}
+	return Out{R0: out}, nil
+}

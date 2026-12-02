@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Color.Hex","inputs":[{"name":"text","type":"string"}],"outputs":["list<int64>"],"effects":[],"traits":["output is red then green then blue","short form doubles each digit","hexadecimal digits of either case","a leading hash is required","only 3 or 6 digits are accepted"],"failures":["invalid_input"]}

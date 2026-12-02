@@ -1,0 +1,327 @@
+[
+ {
+  "name": "split in the middle",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3,
+    4
+   ],
+   2
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1,
+      2
+     ],
+     [
+      3,
+      4
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "split after first item",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3,
+    4
+   ],
+   1
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1
+     ],
+     [
+      2,
+      3,
+      4
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "split before last item",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3,
+    4
+   ],
+   3
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1,
+      2,
+      3
+     ],
+     [
+      4
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "index zero gives empty first part",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   0
+  ],
+  "expect": {
+   "output": [
+    [
+     [],
+     [
+      1,
+      2,
+      3
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "index equals length gives empty second part",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   3
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1,
+      2,
+      3
+     ],
+     []
+    ]
+   ]
+  }
+ },
+ {
+  "name": "empty list index zero",
+  "category": "edge",
+  "input": [
+   [],
+   0
+  ],
+  "expect": {
+   "output": [
+    [
+     [],
+     []
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single item index zero",
+  "category": "edge",
+  "input": [
+   [
+    8
+   ],
+   0
+  ],
+  "expect": {
+   "output": [
+    [
+     [],
+     [
+      8
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single item index one",
+  "category": "edge",
+  "input": [
+   [
+    8
+   ],
+   1
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      8
+     ],
+     []
+    ]
+   ]
+  }
+ },
+ {
+  "name": "duplicates stay in place",
+  "category": "happy",
+  "input": [
+   [
+    2,
+    2,
+    2,
+    2
+   ],
+   2
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      2,
+      2
+     ],
+     [
+      2,
+      2
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negative values",
+  "category": "happy",
+  "input": [
+   [
+    -3,
+    -2,
+    -1
+   ],
+   1
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      -3
+     ],
+     [
+      -2,
+      -1
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "extreme values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992
+   ],
+   1
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      9007199254740992
+     ],
+     [
+      -9007199254740992
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "index minus one invalid",
+  "category": "failure",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "index one above length invalid",
+  "category": "failure",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   4
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative index on empty list invalid",
+  "category": "failure",
+  "input": [
+   [],
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty list index one invalid",
+  "category": "failure",
+  "input": [
+   [],
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "huge index invalid",
+  "category": "failure",
+  "input": [
+   [
+    1
+   ],
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

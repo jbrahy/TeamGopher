@@ -1,0 +1,1 @@
+{"verb":"Escape","object":"URL.Component","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["every byte of utf-8 form is considered","only rfc 3986 unreserved characters stay literal","escapes use upper case hexadecimal digits","space becomes percent 20 not plus"],"failures":[]}

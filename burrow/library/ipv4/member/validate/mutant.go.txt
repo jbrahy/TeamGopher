@@ -1,0 +1,74 @@
+package main
+
+func parseNumber(s string, limit int) (int, bool) {
+	if len(s) == 0 || len(s) > 3 {
+		return 0, false
+	}
+	if len(s) > 1 && s[0] == '0' {
+		return 0, false
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	if n > limit {
+		return 0, false
+	}
+	return n, true
+}
+
+func parseAddress(s string) (uint32, bool) {
+	var v uint32
+	start := 0
+	count := 0
+	for i := 0; i <= len(s); i++ {
+		if i == len(s) || s[i] == '.' {
+			n, ok := parseNumber(s[start:i], 255)
+			if !ok {
+				return 0, false
+			}
+			v = v<<8 | uint32(n)
+			count++
+			start = i + 1
+		}
+	}
+	if count != 4 {
+		return 0, false
+	}
+	return v, true
+}
+
+func Run(in In) (Out, error) {
+	slash := -1
+	for i := 0; i < len(in.Block); i++ {
+		if in.Block[i] == '/' {
+			if slash >= 0 {
+				return Out{R0: false}, nil
+			}
+			slash = i
+		}
+	}
+	if slash < 0 {
+		return Out{R0: false}, nil
+	}
+	prefix, ok := parseNumber(in.Block[slash+1:], 32)
+	if !ok {
+		return Out{R0: false}, nil
+	}
+	block, ok := parseAddress(in.Block[:slash])
+	if !ok {
+		return Out{R0: false}, nil
+	}
+	addr, ok := parseAddress(in.Address)
+	if !ok {
+		return Out{R0: false}, nil
+	}
+	if prefix == 0 {
+		return Out{R0: true}, nil
+	}
+	shift := uint(31 - prefix)
+	return Out{R0: addr>>shift == block>>shift}, nil
+}

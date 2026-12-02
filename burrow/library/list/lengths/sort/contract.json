@@ -1,0 +1,1 @@
+{"verb":"Sort","object":"List.Lengths","inputs":[{"name":"items","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["ascending order by code point count","equal counts ordered by utf-8 bytes","duplicates are kept"],"failures":[]}

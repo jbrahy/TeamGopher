@@ -1,0 +1,20 @@
+package main
+
+import "strings"
+
+const hexDigits = "0123456789ABCDEF"
+
+func Run(in In) (Out, error) {
+	var sb strings.Builder
+	for i := 0; i < len(in.Text); i++ {
+		c := in.Text[i]
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' {
+			sb.WriteByte(c)
+		} else {
+			sb.WriteByte('%')
+			sb.WriteByte(hexDigits[c>>4])
+			sb.WriteByte(hexDigits[c&15])
+		}
+	}
+	return Out{R0: sb.String()}, nil
+}

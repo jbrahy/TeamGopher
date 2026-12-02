@@ -1,0 +1,162 @@
+[
+ {
+  "name": "spec example 1.2.3.4",
+  "category": "happy",
+  "input": [
+   16909060
+  ],
+  "expect": {
+   "output": [
+    "1.2.3.4"
+   ]
+  }
+ },
+ {
+  "name": "private 192.168.1.1",
+  "category": "happy",
+  "input": [
+   3232235777
+  ],
+  "expect": {
+   "output": [
+    "192.168.1.1"
+   ]
+  }
+ },
+ {
+  "name": "ten network 10.0.0.1",
+  "category": "happy",
+  "input": [
+   167772161
+  ],
+  "expect": {
+   "output": [
+    "10.0.0.1"
+   ]
+  }
+ },
+ {
+  "name": "zero is 0.0.0.0",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "0.0.0.0"
+   ]
+  }
+ },
+ {
+  "name": "maximum is 255.255.255.255",
+  "category": "edge",
+  "input": [
+   4294967295
+  ],
+  "expect": {
+   "output": [
+    "255.255.255.255"
+   ]
+  }
+ },
+ {
+  "name": "lowest bit only",
+  "category": "edge",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "0.0.0.1"
+   ]
+  }
+ },
+ {
+  "name": "lowest byte full",
+  "category": "edge",
+  "input": [
+   255
+  ],
+  "expect": {
+   "output": [
+    "0.0.0.255"
+   ]
+  }
+ },
+ {
+  "name": "carry into second byte",
+  "category": "edge",
+  "input": [
+   256
+  ],
+  "expect": {
+   "output": [
+    "0.0.1.0"
+   ]
+  }
+ },
+ {
+  "name": "only top byte set",
+  "category": "edge",
+  "input": [
+   16777216
+  ],
+  "expect": {
+   "output": [
+    "1.0.0.0"
+   ]
+  }
+ },
+ {
+  "name": "mixed bytes without padding",
+  "category": "happy",
+  "input": [
+   134744072
+  ],
+  "expect": {
+   "output": [
+    "8.8.8.8"
+   ]
+  }
+ },
+ {
+  "name": "minus one is invalid",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one past maximum is invalid",
+  "category": "failure",
+  "input": [
+   4294967296
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far above range is invalid",
+  "category": "failure",
+  "input": [
+   9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "far below range is invalid",
+  "category": "failure",
+  "input": [
+   -9007199254740992
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

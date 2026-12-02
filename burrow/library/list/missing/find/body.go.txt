@@ -1,0 +1,41 @@
+package main
+
+func Run(in In) (Out, error) {
+	r := []int64{}
+	if len(in.Items) == 0 {
+		return Out{R0: r}, nil
+	}
+	const limit = 9007199254740991
+	lo, hi := in.Items[0], in.Items[0]
+	seen := map[int64]bool{}
+	for _, v := range in.Items {
+		if v > limit || v < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if v < lo {
+			lo = v
+		}
+		if v > hi {
+			hi = v
+		}
+		seen[v] = true
+	}
+	if hi-lo < 2 {
+		return Out{R0: r}, nil
+	}
+	between := int64(0)
+	for v := range seen {
+		if v > lo && v < hi {
+			between++
+		}
+	}
+	if hi-lo-1-between > 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for v := lo + 1; v < hi; v++ {
+		if !seen[v] {
+			r = append(r, v)
+		}
+	}
+	return Out{R0: r}, nil
+}

@@ -1,0 +1,27 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	if in.Width < 1 || in.Width > 16 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	w := int(in.Width)
+	var b strings.Builder
+	col := 0
+	for _, r := range in.Text {
+		switch r {
+		case '\t':
+			n := w - col%w
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+		case '\n':
+			b.WriteRune(r)
+			col = 0
+		default:
+			b.WriteRune(r)
+			col++
+		}
+	}
+	return Out{R0: b.String()}, nil
+}

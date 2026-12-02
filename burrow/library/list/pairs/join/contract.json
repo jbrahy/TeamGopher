@@ -1,0 +1,1 @@
+{"verb":"Join","object":"List.Pairs","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["list<list<int64>>"],"effects":[],"traits":["each pair holds item of a then b","pairs keep the original order","two empty lists give an empty list","lists of different lengths are invalid input"],"failures":["invalid_input"]}

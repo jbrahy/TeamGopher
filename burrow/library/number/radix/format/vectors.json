@@ -1,0 +1,252 @@
+[
+ {
+  "name": "value 255 base 16",
+  "category": "happy",
+  "input": [
+   255,
+   16
+  ],
+  "expect": {
+   "output": [
+    "ff"
+   ]
+  }
+ },
+ {
+  "name": "value 255 base 2",
+  "category": "happy",
+  "input": [
+   255,
+   2
+  ],
+  "expect": {
+   "output": [
+    "11111111"
+   ]
+  }
+ },
+ {
+  "name": "value 255 base 8",
+  "category": "happy",
+  "input": [
+   255,
+   8
+  ],
+  "expect": {
+   "output": [
+    "377"
+   ]
+  }
+ },
+ {
+  "name": "value 35 base 36",
+  "category": "edge",
+  "input": [
+   35,
+   36
+  ],
+  "expect": {
+   "output": [
+    "z"
+   ]
+  }
+ },
+ {
+  "name": "value 36 base 36",
+  "category": "edge",
+  "input": [
+   36,
+   36
+  ],
+  "expect": {
+   "output": [
+    "10"
+   ]
+  }
+ },
+ {
+  "name": "value 0 base 2",
+  "category": "edge",
+  "input": [
+   0,
+   2
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "value 0 base 36",
+  "category": "edge",
+  "input": [
+   0,
+   36
+  ],
+  "expect": {
+   "output": [
+    "0"
+   ]
+  }
+ },
+ {
+  "name": "value -255 base 16",
+  "category": "happy",
+  "input": [
+   -255,
+   16
+  ],
+  "expect": {
+   "output": [
+    "-ff"
+   ]
+  }
+ },
+ {
+  "name": "value -1 base 2",
+  "category": "edge",
+  "input": [
+   -1,
+   2
+  ],
+  "expect": {
+   "output": [
+    "-1"
+   ]
+  }
+ },
+ {
+  "name": "value 12345 base 10",
+  "category": "happy",
+  "input": [
+   12345,
+   10
+  ],
+  "expect": {
+   "output": [
+    "12345"
+   ]
+  }
+ },
+ {
+  "name": "value 1295 base 36",
+  "category": "happy",
+  "input": [
+   1295,
+   36
+  ],
+  "expect": {
+   "output": [
+    "zz"
+   ]
+  }
+ },
+ {
+  "name": "value 9007199254740991 base 2",
+  "category": "edge",
+  "input": [
+   9007199254740991,
+   2
+  ],
+  "expect": {
+   "output": [
+    "11111111111111111111111111111111111111111111111111111"
+   ]
+  }
+ },
+ {
+  "name": "value -9007199254740991 base 36",
+  "category": "edge",
+  "input": [
+   -9007199254740991,
+   36
+  ],
+  "expect": {
+   "output": [
+    "-2gosa7pa2gv"
+   ]
+  }
+ },
+ {
+  "name": "value 10 base 11",
+  "category": "happy",
+  "input": [
+   10,
+   11
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "value 1 base 2",
+  "category": "edge",
+  "input": [
+   1,
+   2
+  ],
+  "expect": {
+   "output": [
+    "1"
+   ]
+  }
+ },
+ {
+  "name": "base one is below range",
+  "category": "failure",
+  "input": [
+   5,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base zero",
+  "category": "failure",
+  "input": [
+   5,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "base 37 above range",
+  "category": "failure",
+  "input": [
+   5,
+   37
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative base",
+  "category": "failure",
+  "input": [
+   5,
+   -10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid base with zero value",
+  "category": "failure",
+  "input": [
+   0,
+   37
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

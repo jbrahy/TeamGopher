@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	out := make([]string, 0, len(in.A)+len(in.B))
+	i := 0
+	for i < len(in.A) || i < len(in.B) {
+		if i < len(in.A) {
+			out = append(out, in.A[i])
+		}
+		if i < len(in.B) {
+			out = append(out, in.B[i])
+		}
+		i++
+	}
+	return Out{R0: out}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Convert","object":"String.Initials","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["fields are split on unicode white space","keeps first code point of each field","initials are uppercased","empty or all white space gives empty"],"failures":[]}

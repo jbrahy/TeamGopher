@@ -1,0 +1,21 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+func Run(in In) (Out, error) {
+	out := make([]string, len(in.Items))
+	copy(out, in.Items)
+	slices.SortStableFunc(out, func(a, b string) int {
+		ca := utf8.RuneCountInString(a)
+		cb := utf8.RuneCountInString(b)
+		if ca != cb {
+			return ca - cb
+		}
+		return strings.Compare(b, a)
+	})
+	return Out{R0: out}, nil
+}

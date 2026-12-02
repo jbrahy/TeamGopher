@@ -1,0 +1,1 @@
+{"verb":"Pad","object":"String.Indent","inputs":[{"name":"text","type":"string"},{"name":"prefix","type":"string"}],"outputs":["string"],"effects":[],"traits":["prefix goes only on non empty lines","empty lines and line feeds stay unchanged","lines are split on line feed only","empty text gives empty text"],"failures":[]}

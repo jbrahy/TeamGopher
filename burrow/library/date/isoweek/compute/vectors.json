@@ -1,0 +1,226 @@
+[
+ {
+  "name": "monday of week one",
+  "category": "happy",
+  "input": [
+   "2024-01-01"
+  ],
+  "expect": {
+   "output": [
+    "2024-W01"
+   ]
+  }
+ },
+ {
+  "name": "new year belongs to prior year",
+  "category": "edge",
+  "input": [
+   "2021-01-01"
+  ],
+  "expect": {
+   "output": [
+    "2020-W53"
+   ]
+  }
+ },
+ {
+  "name": "december belongs to next year",
+  "category": "edge",
+  "input": [
+   "2024-12-30"
+  ],
+  "expect": {
+   "output": [
+    "2025-W01"
+   ]
+  }
+ },
+ {
+  "name": "week 53 year end",
+  "category": "edge",
+  "input": [
+   "2020-12-31"
+  ],
+  "expect": {
+   "output": [
+    "2020-W53"
+   ]
+  }
+ },
+ {
+  "name": "week 53 start",
+  "category": "edge",
+  "input": [
+   "2020-12-28"
+  ],
+  "expect": {
+   "output": [
+    "2020-W53"
+   ]
+  }
+ },
+ {
+  "name": "first day of calendar",
+  "category": "edge",
+  "input": [
+   "0001-01-01"
+  ],
+  "expect": {
+   "output": [
+    "0001-W01"
+   ]
+  }
+ },
+ {
+  "name": "last day of calendar",
+  "category": "edge",
+  "input": [
+   "9999-12-31"
+  ],
+  "expect": {
+   "output": [
+    "9999-W52"
+   ]
+  }
+ },
+ {
+  "name": "sunday ends week",
+  "category": "happy",
+  "input": [
+   "2024-06-09"
+  ],
+  "expect": {
+   "output": [
+    "2024-W23"
+   ]
+  }
+ },
+ {
+  "name": "leap day",
+  "category": "happy",
+  "input": [
+   "2024-02-29"
+  ],
+  "expect": {
+   "output": [
+    "2024-W09"
+   ]
+  }
+ },
+ {
+  "name": "january fourth is week one",
+  "category": "edge",
+  "input": [
+   "2026-01-04"
+  ],
+  "expect": {
+   "output": [
+    "2026-W01"
+   ]
+  }
+ },
+ {
+  "name": "january third prior week 53",
+  "category": "edge",
+  "input": [
+   "2027-01-03"
+  ],
+  "expect": {
+   "output": [
+    "2026-W53"
+   ]
+  }
+ },
+ {
+  "name": "mid year",
+  "category": "happy",
+  "input": [
+   "2026-07-04"
+  ],
+  "expect": {
+   "output": [
+    "2026-W27"
+   ]
+  }
+ },
+ {
+  "name": "invalid month",
+  "category": "failure",
+  "input": [
+   "2024-13-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "not a leap year",
+  "category": "failure",
+  "input": [
+   "2023-02-29"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "year zero",
+  "category": "failure",
+  "input": [
+   "0000-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "slash separators",
+  "category": "failure",
+  "input": [
+   "2024/01/01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "failure",
+  "input": [
+   "２０２４-01-01"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "week text not a date",
+  "category": "failure",
+  "input": [
+   "2024-W01-1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "failure",
+  "input": [
+   "2024-01-01 "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

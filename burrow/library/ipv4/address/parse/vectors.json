@@ -1,0 +1,320 @@
+[
+ {
+  "name": "parse typical",
+  "category": "happy",
+  "input": [
+   "192.168.1.1"
+  ],
+  "expect": {
+   "output": [
+    3232235777
+   ]
+  }
+ },
+ {
+  "name": "parse loopback",
+  "category": "happy",
+  "input": [
+   "127.0.0.1"
+  ],
+  "expect": {
+   "output": [
+    2130706433
+   ]
+  }
+ },
+ {
+  "name": "parse all zeros",
+  "category": "edge",
+  "input": [
+   "0.0.0.0"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "parse all max",
+  "category": "edge",
+  "input": [
+   "255.255.255.255"
+  ],
+  "expect": {
+   "output": [
+    4294967295
+   ]
+  }
+ },
+ {
+  "name": "parse one two three four",
+  "category": "happy",
+  "input": [
+   "1.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    16909060
+   ]
+  }
+ },
+ {
+  "name": "parse octet 255 and 256 boundary low",
+  "category": "happy",
+  "input": [
+   "10.0.0.255"
+  ],
+  "expect": {
+   "output": [
+    167772415
+   ]
+  }
+ },
+ {
+  "name": "parse lone zero octets",
+  "category": "edge",
+  "input": [
+   "10.0.0.0"
+  ],
+  "expect": {
+   "output": [
+    167772160
+   ]
+  }
+ },
+ {
+  "name": "parse octet 100",
+  "category": "happy",
+  "input": [
+   "100.200.99.9"
+  ],
+  "expect": {
+   "output": [
+    1690854153
+   ]
+  }
+ },
+ {
+  "name": "parse unique value check",
+  "category": "happy",
+  "input": [
+   "0.0.1.0"
+  ],
+  "expect": {
+   "output": [
+    256
+   ]
+  }
+ },
+ {
+  "name": "invalid octet 256",
+  "category": "failure",
+  "input": [
+   "1.2.3.256"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid octet 999",
+  "category": "failure",
+  "input": [
+   "999.1.1.1"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid leading zero",
+  "category": "failure",
+  "input": [
+   "01.2.3.4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid leading zero last",
+  "category": "failure",
+  "input": [
+   "1.2.3.04"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid double zero",
+  "category": "failure",
+  "input": [
+   "1.2.3.00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid three parts",
+  "category": "failure",
+  "input": [
+   "1.2.3"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid five parts",
+  "category": "failure",
+  "input": [
+   "1.2.3.4.5"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid empty octet",
+  "category": "failure",
+  "input": [
+   "1..3.4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid trailing dot",
+  "category": "failure",
+  "input": [
+   "1.2.3.4."
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid leading dot",
+  "category": "failure",
+  "input": [
+   ".1.2.3"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid plus sign",
+  "category": "failure",
+  "input": [
+   "+1.2.3.4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid minus sign",
+  "category": "failure",
+  "input": [
+   "1.2.3.-4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid leading space",
+  "category": "failure",
+  "input": [
+   " 1.2.3.4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid trailing space",
+  "category": "failure",
+  "input": [
+   "1.2.3.4 "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid trailing newline",
+  "category": "failure",
+  "input": [
+   "1.2.3.4\n"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid inner space",
+  "category": "failure",
+  "input": [
+   "1.2.3 .4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid hex octet",
+  "category": "failure",
+  "input": [
+   "0x1.2.3.4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid letters",
+  "category": "failure",
+  "input": [
+   "a.b.c.d"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid comma separator",
+  "category": "failure",
+  "input": [
+   "1,2,3,4"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid arabic indic digits",
+  "category": "failure",
+  "input": [
+   "١.٢.٣.٤"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

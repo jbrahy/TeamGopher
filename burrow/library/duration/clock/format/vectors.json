@@ -1,0 +1,166 @@
+[
+ {
+  "name": "zero",
+  "category": "edge",
+  "input": [
+   0
+  ],
+  "expect": {
+   "output": [
+    "0:00:00"
+   ]
+  }
+ },
+ {
+  "name": "one second",
+  "category": "happy",
+  "input": [
+   1
+  ],
+  "expect": {
+   "output": [
+    "0:00:01"
+   ]
+  }
+ },
+ {
+  "name": "fifty nine seconds",
+  "category": "edge",
+  "input": [
+   59
+  ],
+  "expect": {
+   "output": [
+    "0:00:59"
+   ]
+  }
+ },
+ {
+  "name": "one minute",
+  "category": "edge",
+  "input": [
+   60
+  ],
+  "expect": {
+   "output": [
+    "0:01:00"
+   ]
+  }
+ },
+ {
+  "name": "one minute one second",
+  "category": "happy",
+  "input": [
+   61
+  ],
+  "expect": {
+   "output": [
+    "0:01:01"
+   ]
+  }
+ },
+ {
+  "name": "fifty nine minutes fifty nine seconds",
+  "category": "edge",
+  "input": [
+   3599
+  ],
+  "expect": {
+   "output": [
+    "0:59:59"
+   ]
+  }
+ },
+ {
+  "name": "one hour",
+  "category": "edge",
+  "input": [
+   3600
+  ],
+  "expect": {
+   "output": [
+    "1:00:00"
+   ]
+  }
+ },
+ {
+  "name": "one hour one minute one second",
+  "category": "happy",
+  "input": [
+   3661
+  ],
+  "expect": {
+   "output": [
+    "1:01:01"
+   ]
+  }
+ },
+ {
+  "name": "one day",
+  "category": "happy",
+  "input": [
+   86400
+  ],
+  "expect": {
+   "output": [
+    "24:00:00"
+   ]
+  }
+ },
+ {
+  "name": "hundred hours",
+  "category": "happy",
+  "input": [
+   360000
+  ],
+  "expect": {
+   "output": [
+    "100:00:00"
+   ]
+  }
+ },
+ {
+  "name": "ten hours exactly",
+  "category": "happy",
+  "input": [
+   36000
+  ],
+  "expect": {
+   "output": [
+    "10:00:00"
+   ]
+  }
+ },
+ {
+  "name": "max safe integer",
+  "category": "edge",
+  "input": [
+   9007199254740991
+  ],
+  "expect": {
+   "output": [
+    "2501999792983:36:31"
+   ]
+  }
+ },
+ {
+  "name": "negative one",
+  "category": "failure",
+  "input": [
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "large negative",
+  "category": "failure",
+  "input": [
+   -9007199254740991
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

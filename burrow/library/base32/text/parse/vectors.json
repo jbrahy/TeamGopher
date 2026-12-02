@@ -1,0 +1,282 @@
+[
+ {
+  "name": "empty text gives empty bytes",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "no padding full group",
+  "category": "happy",
+  "input": [
+   "MZXW6YTB"
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYmE="
+   ]
+  }
+ },
+ {
+  "name": "six pads one byte",
+  "category": "happy",
+  "input": [
+   "MY======"
+  ],
+  "expect": {
+   "output": [
+    "Zg=="
+   ]
+  }
+ },
+ {
+  "name": "four pads two bytes",
+  "category": "happy",
+  "input": [
+   "MZXQ===="
+  ],
+  "expect": {
+   "output": [
+    "Zm8="
+   ]
+  }
+ },
+ {
+  "name": "three pads three bytes",
+  "category": "happy",
+  "input": [
+   "MZXW6==="
+  ],
+  "expect": {
+   "output": [
+    "Zm9v"
+   ]
+  }
+ },
+ {
+  "name": "one pad four bytes",
+  "category": "happy",
+  "input": [
+   "MZXW6YQ="
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYg=="
+   ]
+  }
+ },
+ {
+  "name": "two groups foobar",
+  "category": "happy",
+  "input": [
+   "MZXW6YTBOI======"
+  ],
+  "expect": {
+   "output": [
+    "Zm9vYmFy"
+   ]
+  }
+ },
+ {
+  "name": "unused trailing bits ignored one byte",
+  "category": "edge",
+  "input": [
+   "MZ======"
+  ],
+  "expect": {
+   "output": [
+    "Zg=="
+   ]
+  }
+ },
+ {
+  "name": "unused trailing bits ignored three bytes",
+  "category": "edge",
+  "input": [
+   "MZXW3==="
+  ],
+  "expect": {
+   "output": [
+    "Zm9t"
+   ]
+  }
+ },
+ {
+  "name": "whole alphabet in four groups",
+  "category": "happy",
+  "input": [
+   "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+  ],
+  "expect": {
+   "output": [
+    "AEQyFMdCVLY1z4RlOlbXxnW+d98="
+   ]
+  }
+ },
+ {
+  "name": "lower case is invalid",
+  "category": "failure",
+  "input": [
+   "mzxw6ytb"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one lower case letter is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6YTb"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "length five is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "length nine is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6YTBO"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "missing padding is invalid",
+  "category": "failure",
+  "input": [
+   "MY"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two pads is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6Y=="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "five pads is invalid",
+  "category": "failure",
+  "input": [
+   "MZX====="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "seven pads is invalid",
+  "category": "failure",
+  "input": [
+   "M======="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "eight pads is invalid",
+  "category": "failure",
+  "input": [
+   "========"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "padding in the middle is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW=YTB"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "padding before next group is invalid",
+  "category": "failure",
+  "input": [
+   "MY======MZXW6YTB"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit one is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6Y1B"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit zero is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6Y0B"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non ascii character is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6Yé="
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "space is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6YT "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "minus is invalid",
+  "category": "failure",
+  "input": [
+   "MZXW6Y-B"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

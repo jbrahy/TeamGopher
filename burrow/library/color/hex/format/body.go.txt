@@ -1,0 +1,10 @@
+package main
+
+import "fmt"
+
+func Run(in In) (Out, error) {
+	if in.Red < 0 || in.Red > 255 || in.Green < 0 || in.Green > 255 || in.Blue < 0 || in.Blue > 255 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: fmt.Sprintf("#%02x%02x%02x", in.Red, in.Green, in.Blue)}, nil
+}

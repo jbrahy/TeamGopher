@@ -1,0 +1,170 @@
+[
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single char",
+  "category": "edge",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "no repeats",
+  "category": "happy",
+  "input": [
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "run at start",
+  "category": "happy",
+  "input": [
+   "aaabc"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "run in middle",
+  "category": "happy",
+  "input": [
+   "abbbbc"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "run at end",
+  "category": "happy",
+  "input": [
+   "abccc"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "tie keeps length",
+  "category": "edge",
+  "input": [
+   "aabb"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "longer later run",
+  "category": "edge",
+  "input": [
+   "aabbb"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "aAaA"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "non adjacent repeats",
+  "category": "edge",
+  "input": [
+   "abab"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "accented run",
+  "category": "edge",
+  "input": [
+   "éééx"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "astral run",
+  "category": "edge",
+  "input": [
+   "😀😀😀a"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "whole text one char",
+  "category": "edge",
+  "input": [
+   "zzzzzzzz"
+  ],
+  "expect": {
+   "output": [
+    8
+   ]
+  }
+ },
+ {
+  "name": "spaces run",
+  "category": "edge",
+  "input": [
+   "a    b"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ }
+]

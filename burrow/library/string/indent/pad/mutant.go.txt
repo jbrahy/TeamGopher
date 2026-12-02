@@ -1,0 +1,13 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	lines := strings.Split(in.Text, "\n")
+	for i, l := range lines {
+		if i == 0 || l != "" {
+			lines[i] = in.Prefix + l
+		}
+	}
+	return Out{R0: strings.Join(lines, "\n")}, nil
+}

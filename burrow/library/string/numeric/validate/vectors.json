@@ -1,0 +1,158 @@
+[
+ {
+  "name": "single digit",
+  "category": "happy",
+  "input": [
+   "7"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "several digits",
+  "category": "happy",
+  "input": [
+   "0123456789"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "leading zeros",
+  "category": "edge",
+  "input": [
+   "000"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "letter inside",
+  "category": "edge",
+  "input": [
+   "12a4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "minus sign",
+  "category": "edge",
+  "input": [
+   "-5"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "decimal point",
+  "category": "edge",
+  "input": [
+   "1.5"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "space inside",
+  "category": "edge",
+  "input": [
+   "1 2"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "12\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "arabic indic digits",
+  "category": "edge",
+  "input": [
+   "١٢"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "edge",
+  "input": [
+   "１２"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "digits then accent",
+  "category": "edge",
+  "input": [
+   "123é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "very long digits",
+  "category": "edge",
+  "input": [
+   "9999999999999999999999999999999999999999"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

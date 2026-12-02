@@ -1,0 +1,21 @@
+package main
+
+func Run(in In) (Out, error) {
+	text := in.Text
+	if len(text)%8 != 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	out := make([]byte, 0, len(text)/8)
+	for i := 0; i < len(text); i += 8 {
+		var v byte
+		for j := 0; j < 8; j++ {
+			c := text[i+j]
+			if c != '0' && c != '1' {
+				return Out{}, Fail(FailInvalidInput)
+			}
+			v = v<<1 | (c - '0')
+		}
+		out = append(out, v)
+	}
+	return Out{R0: out}, nil
+}

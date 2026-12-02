@@ -1,0 +1,206 @@
+[
+ {
+  "name": "two words",
+  "category": "happy",
+  "input": [
+   "john smith"
+  ],
+  "expect": {
+   "output": [
+    "JS"
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "all white space",
+  "category": "edge",
+  "input": [
+   " \t\n "
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single word",
+  "category": "happy",
+  "input": [
+   "gopher"
+  ],
+  "expect": {
+   "output": [
+    "G"
+   ]
+  }
+ },
+ {
+  "name": "runs of spaces",
+  "category": "happy",
+  "input": [
+   "  a   b  c "
+  ],
+  "expect": {
+   "output": [
+    "ABC"
+   ]
+  }
+ },
+ {
+  "name": "tabs and newlines separate",
+  "category": "happy",
+  "input": [
+   "one\ttwo\nthree"
+  ],
+  "expect": {
+   "output": [
+    "OTT"
+   ]
+  }
+ },
+ {
+  "name": "already upper stays upper",
+  "category": "happy",
+  "input": [
+   "Alice Bob"
+  ],
+  "expect": {
+   "output": [
+    "AB"
+   ]
+  }
+ },
+ {
+  "name": "mixed case lowers become upper",
+  "category": "happy",
+  "input": [
+   "ada lovelace byron"
+  ],
+  "expect": {
+   "output": [
+    "ALB"
+   ]
+  }
+ },
+ {
+  "name": "accented initial is uppercased",
+  "category": "happy",
+  "input": [
+   "élan été"
+  ],
+  "expect": {
+   "output": [
+    "ÉÉ"
+   ]
+  }
+ },
+ {
+  "name": "non breaking space separates",
+  "category": "happy",
+  "input": [
+   "a b"
+  ],
+  "expect": {
+   "output": [
+    "AB"
+   ]
+  }
+ },
+ {
+  "name": "ideographic space separates",
+  "category": "happy",
+  "input": [
+   "日本　語"
+  ],
+  "expect": {
+   "output": [
+    "日語"
+   ]
+  }
+ },
+ {
+  "name": "cjk has no case",
+  "category": "happy",
+  "input": [
+   "日本 語"
+  ],
+  "expect": {
+   "output": [
+    "日語"
+   ]
+  }
+ },
+ {
+  "name": "emoji initial",
+  "category": "happy",
+  "input": [
+   "😀 smile"
+  ],
+  "expect": {
+   "output": [
+    "😀S"
+   ]
+  }
+ },
+ {
+  "name": "digits and punctuation kept",
+  "category": "happy",
+  "input": [
+   "3rd -dash _under"
+  ],
+  "expect": {
+   "output": [
+    "3-_"
+   ]
+  }
+ },
+ {
+  "name": "greek lowercase mapped",
+  "category": "happy",
+  "input": [
+   "αλφα βήτα"
+  ],
+  "expect": {
+   "output": [
+    "ΑΒ"
+   ]
+  }
+ },
+ {
+  "name": "only first code point of each field",
+  "category": "edge",
+  "input": [
+   "abc def"
+  ],
+  "expect": {
+   "output": [
+    "AD"
+   ]
+  }
+ },
+ {
+  "name": "single character",
+  "category": "edge",
+  "input": [
+   "z"
+  ],
+  "expect": {
+   "output": [
+    "Z"
+   ]
+  }
+ }
+]

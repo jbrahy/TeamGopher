@@ -1,0 +1,322 @@
+[
+ {
+  "name": "long form lower case",
+  "category": "happy",
+  "input": [
+   "#ff8000"
+  ],
+  "expect": {
+   "output": [
+    [
+     255,
+     128,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "long form upper case",
+  "category": "happy",
+  "input": [
+   "#FF8000"
+  ],
+  "expect": {
+   "output": [
+    [
+     255,
+     128,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "long form mixed case",
+  "category": "happy",
+  "input": [
+   "#aBcDeF"
+  ],
+  "expect": {
+   "output": [
+    [
+     171,
+     205,
+     239
+    ]
+   ]
+  }
+ },
+ {
+  "name": "short form spec example",
+  "category": "happy",
+  "input": [
+   "#fa0"
+  ],
+  "expect": {
+   "output": [
+    [
+     255,
+     170,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "short form upper case",
+  "category": "edge",
+  "input": [
+   "#FA0"
+  ],
+  "expect": {
+   "output": [
+    [
+     255,
+     170,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "short form white",
+  "category": "edge",
+  "input": [
+   "#fff"
+  ],
+  "expect": {
+   "output": [
+    [
+     255,
+     255,
+     255
+    ]
+   ]
+  }
+ },
+ {
+  "name": "short form black",
+  "category": "edge",
+  "input": [
+   "#000"
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     0,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "long form black",
+  "category": "edge",
+  "input": [
+   "#000000"
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     0,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "long form white",
+  "category": "edge",
+  "input": [
+   "#ffffff"
+  ],
+  "expect": {
+   "output": [
+    [
+     255,
+     255,
+     255
+    ]
+   ]
+  }
+ },
+ {
+  "name": "short form digits double",
+  "category": "edge",
+  "input": [
+   "#123"
+  ],
+  "expect": {
+   "output": [
+    [
+     17,
+     34,
+     51
+    ]
+   ]
+  }
+ },
+ {
+  "name": "missing hash long",
+  "category": "failure",
+  "input": [
+   "ff8000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "missing hash short",
+  "category": "failure",
+  "input": [
+   "fa0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "hash only",
+  "category": "failure",
+  "input": [
+   "#"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "two digits",
+  "category": "failure",
+  "input": [
+   "#fa"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "four digits",
+  "category": "failure",
+  "input": [
+   "#fa00"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "five digits",
+  "category": "failure",
+  "input": [
+   "#fa000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "seven digits",
+  "category": "failure",
+  "input": [
+   "#ff80001"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "eight digit alpha form",
+  "category": "failure",
+  "input": [
+   "#ff8000ff"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non hex letter",
+  "category": "failure",
+  "input": [
+   "#gg0000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "failure",
+  "input": [
+   " #fa0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "trailing space",
+  "category": "failure",
+  "input": [
+   "#fa0 "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "double hash",
+  "category": "failure",
+  "input": [
+   "##fa0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "failure",
+  "input": [
+   "#１２３"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "accented digit",
+  "category": "failure",
+  "input": [
+   "#ff00é0"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "rgb function form",
+  "category": "failure",
+  "input": [
+   "rgb(1,2,3)"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

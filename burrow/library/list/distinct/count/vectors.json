@@ -1,0 +1,147 @@
+[
+ {
+  "name": "all different",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "some repeated",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    1,
+    2,
+    3,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "all the same",
+  "category": "edge",
+  "input": [
+   [
+    4,
+    4,
+    4,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "empty list gives zero",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single item",
+  "category": "edge",
+  "input": [
+   [
+    9
+   ]
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "negative and zero",
+  "category": "happy",
+  "input": [
+   [
+    -1,
+    0,
+    -1,
+    1,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "zero is one value",
+  "category": "edge",
+  "input": [
+   [
+    0,
+    0
+   ]
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "extreme values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992,
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "unordered repeats",
+  "category": "happy",
+  "input": [
+   [
+    5,
+    3,
+    5,
+    2,
+    3,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ }
+]

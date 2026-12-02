@@ -1,0 +1,199 @@
+[
+ {
+  "name": "equal length lists interleave",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "1",
+    "2"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "1",
+     "b",
+     "2"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "a longer than b",
+  "category": "happy",
+  "input": [
+   [
+    "a",
+    "b",
+    "c",
+    "d"
+   ],
+   [
+    "1"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "1",
+     "b",
+     "c",
+     "d"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "b longer than a",
+  "category": "happy",
+  "input": [
+   [
+    "a"
+   ],
+   [
+    "1",
+    "2",
+    "3"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "a",
+     "1",
+     "2",
+     "3"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "a empty",
+  "category": "edge",
+  "input": [
+   [],
+   [
+    "x",
+    "y"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "x",
+     "y"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "b empty",
+  "category": "edge",
+  "input": [
+   [
+    "x",
+    "y"
+   ],
+   []
+  ],
+  "expect": {
+   "output": [
+    [
+     "x",
+     "y"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "single items",
+  "category": "edge",
+  "input": [
+   [
+    "p"
+   ],
+   [
+    "q"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "p",
+     "q"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "duplicates and empty strings kept",
+  "category": "edge",
+  "input": [
+   [
+    "",
+    "a",
+    "a"
+   ],
+   [
+    "",
+    "a"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "",
+     "",
+     "a",
+     "a",
+     "a"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "non ascii items kept as is",
+  "category": "edge",
+  "input": [
+   [
+    "é",
+    "日本"
+   ],
+   [
+    "😀",
+    "é",
+    "z"
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     "é",
+     "😀",
+     "日本",
+     "é",
+     "z"
+    ]
+   ]
+  }
+ }
+]

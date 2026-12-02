@@ -1,0 +1,218 @@
+[
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "unreserved letters digits kept",
+  "category": "happy",
+  "input": [
+   "AZaz09"
+  ],
+  "expect": {
+   "output": [
+    "AZaz09"
+   ]
+  }
+ },
+ {
+  "name": "unreserved punctuation kept",
+  "category": "happy",
+  "input": [
+   "-._~"
+  ],
+  "expect": {
+   "output": [
+    "-._~"
+   ]
+  }
+ },
+ {
+  "name": "space becomes percent 20",
+  "category": "happy",
+  "input": [
+   " "
+  ],
+  "expect": {
+   "output": [
+    "%20"
+   ]
+  }
+ },
+ {
+  "name": "plus is escaped",
+  "category": "happy",
+  "input": [
+   "a+b"
+  ],
+  "expect": {
+   "output": [
+    "a%2Bb"
+   ]
+  }
+ },
+ {
+  "name": "percent is escaped",
+  "category": "happy",
+  "input": [
+   "100%"
+  ],
+  "expect": {
+   "output": [
+    "100%25"
+   ]
+  }
+ },
+ {
+  "name": "slash and colon escaped",
+  "category": "happy",
+  "input": [
+   "a/b:c"
+  ],
+  "expect": {
+   "output": [
+    "a%2Fb%3Ac"
+   ]
+  }
+ },
+ {
+  "name": "query characters escaped",
+  "category": "happy",
+  "input": [
+   "a=1&b=2?x#y"
+  ],
+  "expect": {
+   "output": [
+    "a%3D1%26b%3D2%3Fx%23y"
+   ]
+  }
+ },
+ {
+  "name": "del and unit separator escaped",
+  "category": "edge",
+  "input": [
+   "\u001f"
+  ],
+  "expect": {
+   "output": [
+    "%7F%1F"
+   ]
+  }
+ },
+ {
+  "name": "chars around digits",
+  "category": "edge",
+  "input": [
+   "/09:"
+  ],
+  "expect": {
+   "output": [
+    "%2F09%3A"
+   ]
+  }
+ },
+ {
+  "name": "chars around upper case",
+  "category": "edge",
+  "input": [
+   "@AZ["
+  ],
+  "expect": {
+   "output": [
+    "%40AZ%5B"
+   ]
+  }
+ },
+ {
+  "name": "chars around lower case",
+  "category": "edge",
+  "input": [
+   "`az{"
+  ],
+  "expect": {
+   "output": [
+    "%60az%7B"
+   ]
+  }
+ },
+ {
+  "name": "two byte utf8",
+  "category": "happy",
+  "input": [
+   "é"
+  ],
+  "expect": {
+   "output": [
+    "%C3%A9"
+   ]
+  }
+ },
+ {
+  "name": "three byte utf8",
+  "category": "happy",
+  "input": [
+   "€"
+  ],
+  "expect": {
+   "output": [
+    "%E2%82%AC"
+   ]
+  }
+ },
+ {
+  "name": "four byte utf8 emoji",
+  "category": "happy",
+  "input": [
+   "😀"
+  ],
+  "expect": {
+   "output": [
+    "%F0%9F%98%80"
+   ]
+  }
+ },
+ {
+  "name": "mixed text",
+  "category": "happy",
+  "input": [
+   "héllo wörld ~1"
+  ],
+  "expect": {
+   "output": [
+    "h%C3%A9llo%20w%C3%B6rld%20~1"
+   ]
+  }
+ },
+ {
+  "name": "newline and tab",
+  "category": "edge",
+  "input": [
+   "\n\t"
+  ],
+  "expect": {
+   "output": [
+    "%0A%09"
+   ]
+  }
+ },
+ {
+  "name": "brackets quotes and star",
+  "category": "happy",
+  "input": [
+   "()*'!\"<>"
+  ],
+  "expect": {
+   "output": [
+    "%28%29%2A%27%21%22%3C%3E"
+   ]
+  }
+ }
+]

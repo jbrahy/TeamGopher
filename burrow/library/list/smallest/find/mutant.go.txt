@@ -1,0 +1,18 @@
+package main
+
+import "slices"
+
+func Run(in In) (Out, error) {
+	if in.Count <= 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	s := slices.Clone(in.Items)
+	slices.Sort(s)
+	n := int64(len(s))
+	if in.Count < n {
+		n = in.Count
+	}
+	r := make([]int64, 0, n)
+	r = append(r, s[:n]...)
+	return Out{R0: r}, nil
+}

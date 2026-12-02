@@ -1,0 +1,122 @@
+[
+ {
+  "name": "empty data gives zero",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "ascii check string",
+  "category": "happy",
+  "input": [
+   "MTIzNDU2Nzg5"
+  ],
+  "expect": {
+   "output": [
+    12739
+   ]
+  }
+ },
+ {
+  "name": "single letter a",
+  "category": "happy",
+  "input": [
+   "YQ=="
+  ],
+  "expect": {
+   "output": [
+    31879
+   ]
+  }
+ },
+ {
+  "name": "single zero byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single ff byte",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    7920
+   ]
+  }
+ },
+ {
+  "name": "four zero bytes",
+  "category": "edge",
+  "input": [
+   "AAAAAA=="
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "all ff bytes",
+  "category": "edge",
+  "input": [
+   "//////////8="
+  ],
+  "expect": {
+   "output": [
+    42721
+   ]
+  }
+ },
+ {
+  "name": "hello world text",
+  "category": "happy",
+  "input": [
+   "aGVsbG8gd29ybGQ="
+  ],
+  "expect": {
+   "output": [
+    15332
+   ]
+  }
+ },
+ {
+  "name": "non ascii utf8 bytes",
+  "category": "happy",
+  "input": [
+   "aMOpbGxvIHfDtnJsZCDinJM="
+  ],
+  "expect": {
+   "output": [
+    15895
+   ]
+  }
+ },
+ {
+  "name": "all byte values",
+  "category": "happy",
+  "input": [
+   "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="
+  ],
+  "expect": {
+   "output": [
+    32341
+   ]
+  }
+ }
+]

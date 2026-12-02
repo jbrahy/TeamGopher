@@ -1,0 +1,184 @@
+[
+ {
+  "name": "listen silent",
+  "category": "happy",
+  "input": [
+   "listen",
+   "silent"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "one empty",
+  "category": "edge",
+  "input": [
+   "a",
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "identical texts",
+  "category": "happy",
+  "input": [
+   "abc",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "different counts",
+  "category": "happy",
+  "input": [
+   "aab",
+   "abb"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "different lengths",
+  "category": "happy",
+  "input": [
+   "abc",
+   "abcc"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "case is not folded",
+  "category": "happy",
+  "input": [
+   "Listen",
+   "silent"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "spaces count as code points",
+  "category": "happy",
+  "input": [
+   "a b",
+   "ab "
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "spaces must match in number",
+  "category": "happy",
+  "input": [
+   "a b",
+   "ab"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented letters reorder",
+  "category": "happy",
+  "input": [
+   "éa",
+   "aé"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "precomposed differs from decomposed",
+  "category": "edge",
+  "input": [
+   "é",
+   "é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "emoji reorder",
+  "category": "happy",
+  "input": [
+   "😀a😁",
+   "😁😀a"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "cjk reorder",
+  "category": "happy",
+  "input": [
+   "日本語",
+   "語日本"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "same set different multiplicity",
+  "category": "edge",
+  "input": [
+   "aabb",
+   "abbb"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

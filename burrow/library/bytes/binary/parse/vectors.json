@@ -1,0 +1,198 @@
+[
+ {
+  "name": "empty text gives empty bytes",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single zero byte",
+  "category": "edge",
+  "input": [
+   "00000000"
+  ],
+  "expect": {
+   "output": [
+    "AA=="
+   ]
+  }
+ },
+ {
+  "name": "single 0xff byte",
+  "category": "edge",
+  "input": [
+   "11111111"
+  ],
+  "expect": {
+   "output": [
+    "/w=="
+   ]
+  }
+ },
+ {
+  "name": "leading zeros kept",
+  "category": "happy",
+  "input": [
+   "00000001"
+  ],
+  "expect": {
+   "output": [
+    "AQ=="
+   ]
+  }
+ },
+ {
+  "name": "most significant bit first",
+  "category": "happy",
+  "input": [
+   "10000000"
+  ],
+  "expect": {
+   "output": [
+    "gA=="
+   ]
+  }
+ },
+ {
+  "name": "letter a",
+  "category": "happy",
+  "input": [
+   "01100001"
+  ],
+  "expect": {
+   "output": [
+    "YQ=="
+   ]
+  }
+ },
+ {
+  "name": "two bytes",
+  "category": "happy",
+  "input": [
+   "0000111111110000"
+  ],
+  "expect": {
+   "output": [
+    "D/A="
+   ]
+  }
+ },
+ {
+  "name": "hello ascii",
+  "category": "happy",
+  "input": [
+   "0100100001100101011011000110110001101111"
+  ],
+  "expect": {
+   "output": [
+    "SGVsbG8="
+   ]
+  }
+ },
+ {
+  "name": "seven digits is invalid",
+  "category": "failure",
+  "input": [
+   "0000000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "nine digits is invalid",
+  "category": "failure",
+  "input": [
+   "000000001"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fifteen digits is invalid",
+  "category": "failure",
+  "input": [
+   "000000000000000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "digit two is invalid",
+  "category": "failure",
+  "input": [
+   "00000002"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "letter is invalid",
+  "category": "failure",
+  "input": [
+   "0000000a"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "space is invalid",
+  "category": "failure",
+  "input": [
+   "00000000 00000000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "non ascii digit is invalid",
+  "category": "failure",
+  "input": [
+   "0000000é"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth one is invalid",
+  "category": "failure",
+  "input": [
+   "０００００００１"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "prefix 0b is invalid",
+  "category": "failure",
+  "input": [
+   "0b00000000"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "space inside a group",
+  "category": "failure",
+  "input": [
+   "0000 001"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Date.DaysBetween","inputs":[{"name":"start","type":"string"},{"name":"end","type":"string"}],"outputs":["int64"],"effects":[],"traits":["result is negative when end is earlier","result is 0 when both dates are equal","uses the proleptic gregorian calendar","dates must be exactly yyyy-mm-dd with ascii digits"],"failures":["invalid_input"]}

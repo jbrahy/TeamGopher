@@ -1,0 +1,1 @@
+{"verb":"Truncate","object":"String.Ellipsis","inputs":[{"name":"text","type":"string"},{"name":"width","type":"int64"}],"outputs":["string"],"effects":[],"traits":["width counts code points","cut text ends with three ascii full stops","the dots count toward the width","width outside 3 to 10000 is always invalid"],"failures":["invalid_input"]}

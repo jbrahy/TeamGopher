@@ -1,0 +1,182 @@
+[
+ {
+  "name": "empty text gives zero",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "single a gives one",
+  "category": "happy",
+  "input": [
+   "a"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "a with line feed gives one",
+  "category": "edge",
+  "input": [
+   "a\n"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two lines no final feed",
+  "category": "happy",
+  "input": [
+   "a\nb"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "two lines with final feed",
+  "category": "happy",
+  "input": [
+   "a\nb\n"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "single line feed gives one",
+  "category": "edge",
+  "input": [
+   "\n"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "two line feeds give two",
+  "category": "edge",
+  "input": [
+   "\n\n"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "blank line in middle",
+  "category": "edge",
+  "input": [
+   "a\n\nb"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "carriage return is not a line end",
+  "category": "edge",
+  "input": [
+   "a\rb"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "crlf counts once",
+  "category": "edge",
+  "input": [
+   "a\r\nb\r\n"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "lone carriage return gives one",
+  "category": "edge",
+  "input": [
+   "\r"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "non ascii lines",
+  "category": "happy",
+  "input": [
+   "é\nü\n日本"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "three lines final feed",
+  "category": "happy",
+  "input": [
+   "x\ny\nz\n"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "leading line feed",
+  "category": "edge",
+  "input": [
+   "\nabc"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "only spaces gives one",
+  "category": "edge",
+  "input": [
+   "   "
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ }
+]

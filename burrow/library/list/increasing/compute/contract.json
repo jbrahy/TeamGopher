@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Increasing","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["longest strictly increasing subsequence length","subsequence items need not be adjacent","equal items do not extend a run","empty list gives zero","more than 5000 items is invalid"],"failures":["invalid_input"]}

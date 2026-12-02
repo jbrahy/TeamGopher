@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.A) > len(in.B) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	r := make([][]int64, 0, len(in.A))
+	for i := range in.A {
+		r = append(r, []int64{in.A[i], in.B[i]})
+	}
+	return Out{R0: r}, nil
+}

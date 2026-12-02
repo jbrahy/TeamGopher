@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"Date.Calendar","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["true only for exactly yyyy-mm-dd with ascii digits","years run from 0001 to 9999","uses the proleptic gregorian calendar","anything else gives false"],"failures":[]}

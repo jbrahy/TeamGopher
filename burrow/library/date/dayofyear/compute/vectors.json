@@ -1,0 +1,314 @@
+[
+ {
+  "name": "unix epoch",
+  "category": "happy",
+  "input": [
+   1970,
+   1,
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "leap day 2000",
+  "category": "edge",
+  "input": [
+   2000,
+   2,
+   29
+  ],
+  "expect": {
+   "output": [
+    60
+   ]
+  }
+ },
+ {
+  "name": "first day of calendar",
+  "category": "edge",
+  "input": [
+   1,
+   1,
+   1
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "last day of calendar",
+  "category": "edge",
+  "input": [
+   9999,
+   12,
+   31
+  ],
+  "expect": {
+   "output": [
+    365
+   ]
+  }
+ },
+ {
+  "name": "leap day 2024",
+  "category": "edge",
+  "input": [
+   2024,
+   2,
+   29
+  ],
+  "expect": {
+   "output": [
+    60
+   ]
+  }
+ },
+ {
+  "name": "end of year common",
+  "category": "happy",
+  "input": [
+   2023,
+   12,
+   31
+  ],
+  "expect": {
+   "output": [
+    365
+   ]
+  }
+ },
+ {
+  "name": "end of year leap",
+  "category": "edge",
+  "input": [
+   2024,
+   12,
+   31
+  ],
+  "expect": {
+   "output": [
+    366
+   ]
+  }
+ },
+ {
+  "name": "century leap year 1600",
+  "category": "edge",
+  "input": [
+   1600,
+   3,
+   1
+  ],
+  "expect": {
+   "output": [
+    61
+   ]
+  }
+ },
+ {
+  "name": "century common year 1900 march first",
+  "category": "edge",
+  "input": [
+   1900,
+   3,
+   1
+  ],
+  "expect": {
+   "output": [
+    60
+   ]
+  }
+ },
+ {
+  "name": "mid year date",
+  "category": "happy",
+  "input": [
+   2026,
+   7,
+   4
+  ],
+  "expect": {
+   "output": [
+    185
+   ]
+  }
+ },
+ {
+  "name": "january thirty first",
+  "category": "happy",
+  "input": [
+   2025,
+   1,
+   31
+  ],
+  "expect": {
+   "output": [
+    31
+   ]
+  }
+ },
+ {
+  "name": "february first",
+  "category": "happy",
+  "input": [
+   2025,
+   2,
+   1
+  ],
+  "expect": {
+   "output": [
+    32
+   ]
+  }
+ },
+ {
+  "name": "year zero",
+  "category": "failure",
+  "input": [
+   0,
+   1,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "year 10000",
+  "category": "failure",
+  "input": [
+   10000,
+   1,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative year",
+  "category": "failure",
+  "input": [
+   -5,
+   6,
+   15
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "month zero",
+  "category": "failure",
+  "input": [
+   2024,
+   0,
+   10
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "month thirteen",
+  "category": "failure",
+  "input": [
+   2024,
+   13,
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "day zero",
+  "category": "failure",
+  "input": [
+   2024,
+   1,
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "day thirty two",
+  "category": "failure",
+  "input": [
+   2024,
+   1,
+   32
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "february 29 common year",
+  "category": "failure",
+  "input": [
+   2023,
+   2,
+   29
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "february 29 in 1900",
+  "category": "failure",
+  "input": [
+   1900,
+   2,
+   29
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "february 30 leap year",
+  "category": "failure",
+  "input": [
+   2024,
+   2,
+   30
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "april thirty one",
+  "category": "failure",
+  "input": [
+   2024,
+   4,
+   31
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "negative day",
+  "category": "failure",
+  "input": [
+   2024,
+   5,
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

@@ -1,0 +1,41 @@
+package main
+
+import "unicode/utf8"
+
+func hexVal(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'e':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
+}
+
+func Run(in In) (Out, error) {
+	text := in.Text
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c != '%' {
+			out = append(out, c)
+			continue
+		}
+		if i+2 >= len(text) {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		hi := hexVal(text[i+1])
+		lo := hexVal(text[i+2])
+		if hi < 0 || lo < 0 {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		out = append(out, byte(hi<<4|lo))
+		i += 2
+	}
+	if !utf8.Valid(out) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: string(out)}, nil
+}

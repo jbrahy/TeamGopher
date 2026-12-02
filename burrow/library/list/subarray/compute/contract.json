@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.Subarray","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["largest sum of adjacent items","run must hold at least one item","empty input is invalid","more than 10000 items is invalid","item magnitude above 10^12 is invalid"],"failures":["invalid_input"]}

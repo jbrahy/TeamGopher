@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Date.ISOWeek","inputs":[{"name":"date","type":"string"}],"outputs":["string"],"effects":[],"traits":["result is yyyy-www with the iso week year","weeks start on monday","week 01 holds the first thursday","dates must be exactly yyyy-mm-dd with ascii digits"],"failures":["invalid_input"]}

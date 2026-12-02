@@ -1,0 +1,1 @@
+{"verb":"Find","object":"String.LongestRun","inputs":[{"name":"text","type":"string"}],"outputs":["int64"],"effects":[],"traits":["runs are counted in code points not bytes","comparison is case sensitive","empty text gives zero","text with no repeats gives one"],"failures":[]}

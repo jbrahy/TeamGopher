@@ -1,0 +1,170 @@
+[
+ {
+  "name": "lowercase hex",
+  "category": "happy",
+  "input": [
+   "deadbeef"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "uppercase hex",
+  "category": "happy",
+  "input": [
+   "DEADBEEF"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "mixed case hex",
+  "category": "happy",
+  "input": [
+   "0aF9"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "decimal only",
+  "category": "happy",
+  "input": [
+   "1234567890"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "letter g after f",
+  "category": "edge",
+  "input": [
+   "fg"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "letter G uppercase",
+  "category": "edge",
+  "input": [
+   "G"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "prefix 0x",
+  "category": "edge",
+  "input": [
+   "0x1f"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "space inside",
+  "category": "edge",
+  "input": [
+   "ab cd"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "colon after nine",
+  "category": "edge",
+  "input": [
+   "1:"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "at sign before A",
+  "category": "edge",
+  "input": [
+   "@"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented e",
+  "category": "edge",
+  "input": [
+   "café"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fullwidth a",
+  "category": "edge",
+  "input": [
+   "ａ"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "single f",
+  "category": "edge",
+  "input": [
+   "f"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ }
+]

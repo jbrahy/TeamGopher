@@ -1,0 +1,1 @@
+{"verb":"Join","object":"List.Alternating","inputs":[{"name":"a","type":"list<string>"},{"name":"b","type":"list<string>"}],"outputs":["list<string>"],"effects":[],"traits":["items alternate starting with list a","leftover items of the longer list follow","items keep their order and duplicates"],"failures":[]}

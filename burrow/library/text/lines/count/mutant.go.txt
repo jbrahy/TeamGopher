@@ -1,0 +1,15 @@
+package main
+
+func Run(in In) (Out, error) {
+	s := in.Text
+	var n int64
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			n++
+		}
+	}
+	if len(s) > 0 && s[len(s)-1] == 'x' {
+		n++
+	}
+	return Out{R0: n}, nil
+}

@@ -1,0 +1,40 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	text := in.Text
+	if text == "" {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	values := []int64{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+	symbols := []string{"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"}
+	var total int64
+	rest := text
+	for i, s := range symbols {
+		for strings.HasPrefix(rest, s) {
+			rest = rest[len(s):]
+			total += values[i]
+		}
+	}
+	if rest != "" || total < 1 || total > 4000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	if romanText(total) != text {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: total}, nil
+}
+
+func romanText(n int64) string {
+	values := []int64{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+	symbols := []string{"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"}
+	var sb strings.Builder
+	for i, v := range values {
+		for n >= v {
+			sb.WriteString(symbols[i])
+			n -= v
+		}
+	}
+	return sb.String()
+}

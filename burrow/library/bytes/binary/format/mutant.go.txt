@@ -1,0 +1,11 @@
+package main
+
+func Run(in In) (Out, error) {
+	out := make([]byte, 0, len(in.Data)*8)
+	for _, b := range in.Data {
+		for i := 0; i < 8; i++ {
+			out = append(out, '0'+(b>>uint(i))&1)
+		}
+	}
+	return Out{R0: string(out)}, nil
+}

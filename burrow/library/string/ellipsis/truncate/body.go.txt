@@ -1,0 +1,12 @@
+package main
+
+func Run(in In) (Out, error) {
+	if in.Width < 3 || in.Width > 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	r := []rune(in.Text)
+	if int64(len(r)) <= in.Width {
+		return Out{R0: in.Text}, nil
+	}
+	return Out{R0: string(r[:in.Width-3]) + "..."}, nil
+}

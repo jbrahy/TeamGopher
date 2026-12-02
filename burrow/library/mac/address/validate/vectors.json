@@ -1,0 +1,230 @@
+[
+ {
+  "name": "lower case address",
+  "category": "happy",
+  "input": [
+   "00:1a:2b:3c:4d:5e"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "upper case address",
+  "category": "happy",
+  "input": [
+   "AA:BB:CC:DD:EE:FF"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "mixed case address",
+  "category": "happy",
+  "input": [
+   "aA:bB:cC:dD:eE:fF"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "all zeros",
+  "category": "edge",
+  "input": [
+   "00:00:00:00:00:00"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "hyphen separators",
+  "category": "edge",
+  "input": [
+   "00-1a-2b-3c-4d-5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "no separators",
+  "category": "edge",
+  "input": [
+   "001a2b3c4d5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "five groups",
+  "category": "edge",
+  "input": [
+   "00:1a:2b:3c:4d"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "seven groups",
+  "category": "edge",
+  "input": [
+   "00:1a:2b:3c:4d:5e:6f"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "one digit group",
+  "category": "edge",
+  "input": [
+   "0:1a:2b:3c:4d:5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "three digit group",
+  "category": "edge",
+  "input": [
+   "000:1a:2b:3c:4d:5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "non hex letter g",
+  "category": "edge",
+  "input": [
+   "00:1a:2b:3c:4d:5g"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing colon",
+  "category": "edge",
+  "input": [
+   "00:1a:2b:3c:4d:5e:"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "leading space",
+  "category": "edge",
+  "input": [
+   " 00:1a:2b:3c:4d:5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "trailing newline",
+  "category": "edge",
+  "input": [
+   "00:1a:2b:3c:4d:5e\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "double colon",
+  "category": "edge",
+  "input": [
+   "00::1a:2b:3c:4d:5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "dotted cisco form",
+  "category": "edge",
+  "input": [
+   "001a.2b3c.4d5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "fullwidth digit",
+  "category": "edge",
+  "input": [
+   "００:1a:2b:3c:4d:5e"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "accented letter in group",
+  "category": "edge",
+  "input": [
+   "00:1a:2b:3c:4d:5é"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

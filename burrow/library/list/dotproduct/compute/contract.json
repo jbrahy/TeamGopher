@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"List.DotProduct","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["sums products of items at the same index","empty lists give zero","no intermediate overflow","unequal list lengths are invalid","result magnitude above 2^53 minus 1 is invalid"],"failures":["invalid_input"]}

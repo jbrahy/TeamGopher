@@ -1,0 +1,13 @@
+package main
+
+func Run(in In) (Out, error) {
+	n := int64(len(in.Items))
+	if in.Index < 0 || in.Index >= n {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	head := make([]int64, 0, in.Index)
+	head = append(head, in.Items[:in.Index]...)
+	tail := make([]int64, 0, n-in.Index)
+	tail = append(tail, in.Items[in.Index:]...)
+	return Out{R0: [][]int64{head, tail}}, nil
+}

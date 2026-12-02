@@ -1,0 +1,1 @@
+{"verb":"Split","object":"List.Position","inputs":[{"name":"items","type":"list<int64>"},{"name":"index","type":"int64"}],"outputs":["list<list<int64>>"],"effects":[],"traits":["result is exactly two lists","first list holds items before the index","second list holds items from the index on","index outside zero to length is invalid input"],"failures":["invalid_input"]}

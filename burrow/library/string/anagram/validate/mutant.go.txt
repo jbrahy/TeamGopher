@@ -1,0 +1,19 @@
+package main
+
+import "strings"
+
+func Run(in In) (Out, error) {
+	counts := map[rune]int{}
+	for _, r := range strings.ToLower(in.A) {
+		counts[r]++
+	}
+	for _, r := range in.B {
+		counts[r]--
+	}
+	for _, c := range counts {
+		if c != 0 {
+			return Out{R0: false}, nil
+		}
+	}
+	return Out{R0: true}, nil
+}

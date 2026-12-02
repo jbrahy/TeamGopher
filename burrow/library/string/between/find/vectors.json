@@ -1,0 +1,264 @@
+[
+ {
+  "name": "simple brackets",
+  "category": "happy",
+  "input": [
+   "a[bc]d",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "output": [
+    "bc"
+   ]
+  }
+ },
+ {
+  "name": "empty between",
+  "category": "edge",
+  "input": [
+   "x()y",
+   "(",
+   ")"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "first open wins",
+  "category": "happy",
+  "input": [
+   "[a][b]",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "output": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "close before open ignored",
+  "category": "happy",
+  "input": [
+   "]x[y]",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "output": [
+    "y"
+   ]
+  }
+ },
+ {
+  "name": "same open and close",
+  "category": "happy",
+  "input": [
+   "a|b|c",
+   "|",
+   "|"
+  ],
+  "expect": {
+   "output": [
+    "b"
+   ]
+  }
+ },
+ {
+  "name": "multi char delimiters",
+  "category": "happy",
+  "input": [
+   "<<hello>> world",
+   "<<",
+   ">>"
+  ],
+  "expect": {
+   "output": [
+    "hello"
+   ]
+  }
+ },
+ {
+  "name": "nested open uses first close",
+  "category": "happy",
+  "input": [
+   "(a(b)c)",
+   "(",
+   ")"
+  ],
+  "expect": {
+   "output": [
+    "a(b"
+   ]
+  }
+ },
+ {
+  "name": "close overlapping open end is not allowed",
+  "category": "failure",
+  "input": [
+   "aba",
+   "ab",
+   "ba"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "close starts right at open end",
+  "category": "edge",
+  "input": [
+   "abba",
+   "ab",
+   "ba"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "open at text start close at end",
+  "category": "edge",
+  "input": [
+   "[x]",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "output": [
+    "x"
+   ]
+  }
+ },
+ {
+  "name": "non ascii delimiters and content",
+  "category": "happy",
+  "input": [
+   "前«日本語»後",
+   "«",
+   "»"
+  ],
+  "expect": {
+   "output": [
+    "日本語"
+   ]
+  }
+ },
+ {
+  "name": "emoji delimiters",
+  "category": "happy",
+  "input": [
+   "😀hi😁",
+   "😀",
+   "😁"
+  ],
+  "expect": {
+   "output": [
+    "hi"
+   ]
+  }
+ },
+ {
+  "name": "case sensitive delimiters",
+  "category": "failure",
+  "input": [
+   "aSTARTbend",
+   "start",
+   "end"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "open not found",
+  "category": "failure",
+  "input": [
+   "abc",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "close not found",
+  "category": "failure",
+  "input": [
+   "a[bc",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty open",
+  "category": "failure",
+  "input": [
+   "abc",
+   "",
+   "c"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty close",
+  "category": "failure",
+  "input": [
+   "abc",
+   "a",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "both delimiters empty",
+  "category": "failure",
+  "input": [
+   "abc",
+   "",
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty text",
+  "category": "failure",
+  "input": [
+   "",
+   "a",
+   "b"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "only a later open has a close",
+  "category": "failure",
+  "input": [
+   "x[y",
+   "[",
+   "]"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

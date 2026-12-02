@@ -1,0 +1,362 @@
+[
+ {
+  "name": "valid typical",
+  "category": "happy",
+  "input": [
+   "192.168.1.1"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid loopback",
+  "category": "happy",
+  "input": [
+   "127.0.0.1"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid all zeros",
+  "category": "edge",
+  "input": [
+   "0.0.0.0"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid all max",
+  "category": "edge",
+  "input": [
+   "255.255.255.255"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid one two three four",
+  "category": "happy",
+  "input": [
+   "1.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid octet 255 and 256 boundary low",
+  "category": "happy",
+  "input": [
+   "10.0.0.255"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid lone zero octets",
+  "category": "edge",
+  "input": [
+   "10.0.0.0"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "valid octet 100",
+  "category": "happy",
+  "input": [
+   "100.200.99.9"
+  ],
+  "expect": {
+   "output": [
+    true
+   ]
+  }
+ },
+ {
+  "name": "invalid octet 256",
+  "category": "edge",
+  "input": [
+   "1.2.3.256"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid octet 999",
+  "category": "edge",
+  "input": [
+   "999.1.1.1"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid leading zero",
+  "category": "edge",
+  "input": [
+   "01.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid leading zero last",
+  "category": "edge",
+  "input": [
+   "1.2.3.04"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid double zero",
+  "category": "edge",
+  "input": [
+   "1.2.3.00"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid three parts",
+  "category": "edge",
+  "input": [
+   "1.2.3"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid five parts",
+  "category": "edge",
+  "input": [
+   "1.2.3.4.5"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid empty octet",
+  "category": "edge",
+  "input": [
+   "1..3.4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid trailing dot",
+  "category": "edge",
+  "input": [
+   "1.2.3.4."
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid leading dot",
+  "category": "edge",
+  "input": [
+   ".1.2.3"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid plus sign",
+  "category": "edge",
+  "input": [
+   "+1.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid minus sign",
+  "category": "edge",
+  "input": [
+   "1.2.3.-4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid leading space",
+  "category": "edge",
+  "input": [
+   " 1.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid trailing space",
+  "category": "edge",
+  "input": [
+   "1.2.3.4 "
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid trailing newline",
+  "category": "edge",
+  "input": [
+   "1.2.3.4\n"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid inner space",
+  "category": "edge",
+  "input": [
+   "1.2.3 .4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid hex octet",
+  "category": "edge",
+  "input": [
+   "0x1.2.3.4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid letters",
+  "category": "edge",
+  "input": [
+   "a.b.c.d"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid comma separator",
+  "category": "edge",
+  "input": [
+   "1,2,3,4"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid arabic indic digits",
+  "category": "edge",
+  "input": [
+   "١.٢.٣.٤"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ },
+ {
+  "name": "invalid fullwidth digits",
+  "category": "edge",
+  "input": [
+   "１.２.３.４"
+  ],
+  "expect": {
+   "output": [
+    false
+   ]
+  }
+ }
+]

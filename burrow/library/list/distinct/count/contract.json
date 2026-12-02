@@ -1,0 +1,1 @@
+{"verb":"Count","object":"List.Distinct","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["int64"],"effects":[],"traits":["each different value is counted once","empty list gives zero"],"failures":[]}

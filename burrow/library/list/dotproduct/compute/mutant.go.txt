@@ -1,0 +1,26 @@
+package main
+
+import "math/big"
+
+const dotLimit = 9007199254740992
+
+func Run(in In) (Out, error) {
+	if len(in.A) != len(in.B) {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	sum := new(big.Int)
+	for i := range in.A {
+		p := new(big.Int).Mul(big.NewInt(in.A[i]), big.NewInt(in.B[i]))
+		sum.Add(sum, p)
+	}
+	sum.Abs(sum)
+	if sum.Cmp(big.NewInt(dotLimit)) > 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	r := new(big.Int)
+	for i := range in.A {
+		p := new(big.Int).Mul(big.NewInt(in.A[i]), big.NewInt(in.B[i]))
+		r.Add(r, p)
+	}
+	return Out{R0: r.Int64()}, nil
+}

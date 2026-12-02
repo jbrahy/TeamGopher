@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"IPv4.Member","inputs":[{"name":"address","type":"string"},{"name":"block","type":"string"}],"outputs":["bool"],"effects":[],"traits":["prefix length 0 to 32 no leading zeros","block address bits past the prefix are ignored","prefix 0 matches every valid address","octets 0 to 255 with no leading zeros","any malformed input gives false"],"failures":[]}

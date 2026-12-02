@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Numeric","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["only ascii digits zero to nine are accepted","empty text is not valid","signs and decimal points are not accepted","non ascii digits are not accepted"],"failures":[]}

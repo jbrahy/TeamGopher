@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"Date.DayOfYear","inputs":[{"name":"year","type":"int64"},{"name":"month","type":"int64"},{"name":"day","type":"int64"}],"outputs":["int64"],"effects":[],"traits":["result is 1 for january first","uses the proleptic gregorian calendar","years run from 1 to 9999","invalid dates are rejected"],"failures":["invalid_input"]}

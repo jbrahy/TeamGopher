@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Duplicates","inputs":[{"name":"items","type":"list<int64>"}],"outputs":["list<int64>"],"effects":[],"traits":["only values occurring more than once are listed","each value is listed once","order follows first occurrence","no duplicates gives an empty list"],"failures":[]}

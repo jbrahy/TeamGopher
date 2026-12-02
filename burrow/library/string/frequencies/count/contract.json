@@ -1,0 +1,1 @@
+{"verb":"Count","object":"String.Frequencies","inputs":[{"name":"text","type":"string"}],"outputs":["map<string,int64>"],"effects":[],"traits":["keys are single code points not bytes","case and accents are distinct keys","no unicode normalization is applied","empty text gives an empty map"],"failures":[]}

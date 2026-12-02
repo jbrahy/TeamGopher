@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"Adler32.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["rfc 1950 adler-32 checksum","result is unsigned 32-bit as int64","empty data gives 1"],"failures":[]}

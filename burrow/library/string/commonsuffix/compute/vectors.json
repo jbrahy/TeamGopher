@@ -1,0 +1,184 @@
+[
+ {
+  "name": "shared ing ending",
+  "category": "happy",
+  "input": [
+   "running",
+   "jumping"
+  ],
+  "expect": {
+   "output": [
+    "ing"
+   ]
+  }
+ },
+ {
+  "name": "no common suffix",
+  "category": "happy",
+  "input": [
+   "abc",
+   "abd"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "one empty",
+  "category": "edge",
+  "input": [
+   "abc",
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "identical texts",
+  "category": "edge",
+  "input": [
+   "same",
+   "same"
+  ],
+  "expect": {
+   "output": [
+    "same"
+   ]
+  }
+ },
+ {
+  "name": "one is suffix of other",
+  "category": "happy",
+  "input": [
+   "testing",
+   "ing"
+  ],
+  "expect": {
+   "output": [
+    "ing"
+   ]
+  }
+ },
+ {
+  "name": "case sensitive",
+  "category": "happy",
+  "input": [
+   "ABC",
+   "abc"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "shared accented ending",
+  "category": "happy",
+  "input": [
+   "café",
+   "naïve café"
+  ],
+  "expect": {
+   "output": [
+    "café"
+   ]
+  }
+ },
+ {
+  "name": "shares trailing bytes but not whole code point",
+  "category": "edge",
+  "input": [
+   "é",
+   "è"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "emoji ending",
+  "category": "happy",
+  "input": [
+   "hi😀",
+   "oh😀"
+  ],
+  "expect": {
+   "output": [
+    "😀"
+   ]
+  }
+ },
+ {
+  "name": "different emoji with same trailing bytes",
+  "category": "edge",
+  "input": [
+   "😀",
+   "😁"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "cjk suffix",
+  "category": "happy",
+  "input": [
+   "東京都",
+   "京都"
+  ],
+  "expect": {
+   "output": [
+    "京都"
+   ]
+  }
+ },
+ {
+  "name": "prefix shared but not suffix",
+  "category": "happy",
+  "input": [
+   "abcx",
+   "abcy"
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "combining mark alone differs",
+  "category": "edge",
+  "input": [
+   "é",
+   "á"
+  ],
+  "expect": {
+   "output": [
+    "́"
+   ]
+  }
+ }
+]

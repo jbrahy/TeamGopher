@@ -1,0 +1,16 @@
+package main
+
+func Run(in In) (Out, error) {
+	var crc uint16
+	for _, b := range in.Data {
+		crc ^= uint16(b) << 8
+		for i := 0; i < 8; i++ {
+			if crc&0x8000 != 0 {
+				crc = crc<<1 ^ 0x1021
+			} else {
+				crc <<= 1
+			}
+		}
+	}
+	return Out{R0: int64(crc)}, nil
+}

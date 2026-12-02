@@ -1,0 +1,21 @@
+package main
+
+func Run(in In) (Out, error) {
+	if len(in.Items) == 0 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	const limit = 9007199254740992
+	lo, hi := in.Items[0], in.Items[0]
+	for _, v := range in.Items {
+		if v > limit || v < -limit {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if v < lo {
+			lo = v
+		}
+		if v > hi {
+			hi = v
+		}
+	}
+	return Out{R0: hi - lo}, nil
+}

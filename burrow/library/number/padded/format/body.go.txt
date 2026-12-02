@@ -1,0 +1,10 @@
+package main
+
+import "fmt"
+
+func Run(in In) (Out, error) {
+	if in.Width < 0 || in.Width > 100 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	return Out{R0: fmt.Sprintf("%0*d", int(in.Width), in.Value)}, nil
+}

@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"String.Levenshtein","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["int64"],"effects":[],"traits":["distance counts code points not bytes","insertions deletions and substitutions each cost one","comparison is case sensitive without normalization","text over 1000 code points is invalid"],"failures":["invalid_input"]}

@@ -1,0 +1,27 @@
+package main
+
+const subMax = 1000000000000
+
+func Run(in In) (Out, error) {
+	if len(in.Items) == 0 || len(in.Items) >= 10000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	for _, x := range in.Items {
+		if x > subMax || x < -subMax {
+			return Out{}, Fail(FailInvalidInput)
+		}
+	}
+	cur := in.Items[0]
+	best := cur
+	for _, x := range in.Items[1:] {
+		if cur > 0 {
+			cur += x
+		} else {
+			cur = x
+		}
+		if cur > best {
+			best = cur
+		}
+	}
+	return Out{R0: best}, nil
+}

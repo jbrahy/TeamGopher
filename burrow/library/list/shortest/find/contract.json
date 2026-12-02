@@ -1,0 +1,1 @@
+{"verb":"Find","object":"List.Shortest","inputs":[{"name":"items","type":"list<string>"}],"outputs":["string"],"effects":[],"traits":["length is counted in code points","earliest item wins ties","empty list is invalid","more than 10000 items is invalid"],"failures":["invalid_input"]}

@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"String.Anagram","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["bool"],"effects":[],"traits":["code points are compared by exact count","case is not folded","no unicode normalization is applied","two empty texts are anagrams"],"failures":[]}

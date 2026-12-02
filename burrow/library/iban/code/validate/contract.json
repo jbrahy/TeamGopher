@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"IBAN.Code","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["length is 15 to 34 characters","only digits and upper case letters","two letters then two digits first","mod 97 check must leave remainder 1","no country specific length check"],"failures":[]}

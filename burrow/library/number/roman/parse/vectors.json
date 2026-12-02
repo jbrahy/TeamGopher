@@ -1,0 +1,288 @@
+[
+ {
+  "name": "parse I",
+  "category": "edge",
+  "input": [
+   "I"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "parse III",
+  "category": "happy",
+  "input": [
+   "III"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "parse IV",
+  "category": "happy",
+  "input": [
+   "IV"
+  ],
+  "expect": {
+   "output": [
+    4
+   ]
+  }
+ },
+ {
+  "name": "parse IX",
+  "category": "happy",
+  "input": [
+   "IX"
+  ],
+  "expect": {
+   "output": [
+    9
+   ]
+  }
+ },
+ {
+  "name": "parse XIV",
+  "category": "happy",
+  "input": [
+   "XIV"
+  ],
+  "expect": {
+   "output": [
+    14
+   ]
+  }
+ },
+ {
+  "name": "parse XL",
+  "category": "happy",
+  "input": [
+   "XL"
+  ],
+  "expect": {
+   "output": [
+    40
+   ]
+  }
+ },
+ {
+  "name": "parse XC",
+  "category": "happy",
+  "input": [
+   "XC"
+  ],
+  "expect": {
+   "output": [
+    90
+   ]
+  }
+ },
+ {
+  "name": "parse CD",
+  "category": "happy",
+  "input": [
+   "CD"
+  ],
+  "expect": {
+   "output": [
+    400
+   ]
+  }
+ },
+ {
+  "name": "parse CM",
+  "category": "happy",
+  "input": [
+   "CM"
+  ],
+  "expect": {
+   "output": [
+    900
+   ]
+  }
+ },
+ {
+  "name": "parse MCMXCIV",
+  "category": "happy",
+  "input": [
+   "MCMXCIV"
+  ],
+  "expect": {
+   "output": [
+    1994
+   ]
+  }
+ },
+ {
+  "name": "parse MMXXIV",
+  "category": "happy",
+  "input": [
+   "MMXXIV"
+  ],
+  "expect": {
+   "output": [
+    2024
+   ]
+  }
+ },
+ {
+  "name": "parse MMMDCCCLXXXVIII",
+  "category": "happy",
+  "input": [
+   "MMMDCCCLXXXVIII"
+  ],
+  "expect": {
+   "output": [
+    3888
+   ]
+  }
+ },
+ {
+  "name": "parse MMMCMXCIX",
+  "category": "edge",
+  "input": [
+   "MMMCMXCIX"
+  ],
+  "expect": {
+   "output": [
+    3999
+   ]
+  }
+ },
+ {
+  "name": "invalid iiii",
+  "category": "failure",
+  "input": [
+   "IIII"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid vx",
+  "category": "failure",
+  "input": [
+   "VX"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid ic",
+  "category": "failure",
+  "input": [
+   "IC"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid lower case",
+  "category": "failure",
+  "input": [
+   "mcmxciv"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid mixed case",
+  "category": "failure",
+  "input": [
+   "Mcmxciv"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid empty text",
+  "category": "failure",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid iix",
+  "category": "failure",
+  "input": [
+   "IIX"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid xm",
+  "category": "failure",
+  "input": [
+   "XM"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid mmmm above range",
+  "category": "failure",
+  "input": [
+   "MMMM"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid vv",
+  "category": "failure",
+  "input": [
+   "VV"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid fullwidth roman letters",
+  "category": "failure",
+  "input": [
+   "ⅩⅣ"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid space inside",
+  "category": "failure",
+  "input": [
+   "X I"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid trailing space",
+  "category": "failure",
+  "input": [
+   "XIV "
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

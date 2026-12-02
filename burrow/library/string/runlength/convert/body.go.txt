@@ -1,0 +1,32 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+)
+
+func Run(in In) (Out, error) {
+	var b strings.Builder
+	var prev rune
+	var n int64
+	for _, r := range in.Text {
+		if r >= '0' && r <= '9' {
+			return Out{}, Fail(FailInvalidInput)
+		}
+		if n > 0 && r == prev {
+			n++
+			continue
+		}
+		if n > 0 {
+			b.WriteString(strconv.FormatInt(n, 10))
+			b.WriteRune(prev)
+		}
+		prev = r
+		n = 1
+	}
+	if n > 0 {
+		b.WriteString(strconv.FormatInt(n, 10))
+		b.WriteRune(prev)
+	}
+	return Out{R0: b.String()}, nil
+}

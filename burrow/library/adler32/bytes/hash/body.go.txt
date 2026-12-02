@@ -1,0 +1,12 @@
+package main
+
+const modAdler = 65521
+
+func Run(in In) (Out, error) {
+	a, b := uint32(1), uint32(0)
+	for _, c := range in.Data {
+		a = (a + uint32(c)) % modAdler
+		b = (b + a) % modAdler
+	}
+	return Out{R0: int64(b<<16 | a)}, nil
+}

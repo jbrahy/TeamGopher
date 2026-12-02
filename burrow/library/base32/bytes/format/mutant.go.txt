@@ -1,0 +1,26 @@
+package main
+
+import "strings"
+
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+func Run(in In) (Out, error) {
+	var sb strings.Builder
+	var buf uint64
+	bits := 0
+	for _, b := range in.Data {
+		buf = buf<<8 | uint64(b)
+		bits += 8
+		for bits >= 5 {
+			sb.WriteByte(alphabet[(buf>>uint(bits-5))&31])
+			bits -= 5
+		}
+	}
+	if bits > 0 {
+		sb.WriteByte(alphabet[(buf<<uint(5-bits))&31])
+	}
+	for sb.Len()%4 != 0 {
+		sb.WriteByte('=')
+	}
+	return Out{R0: sb.String()}, nil
+}

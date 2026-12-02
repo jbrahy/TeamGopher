@@ -1,0 +1,176 @@
+[
+ {
+  "name": "identical",
+  "category": "happy",
+  "input": [
+   "karolin",
+   "karolin"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "kathrin vs kerstin",
+  "category": "happy",
+  "input": [
+   "karolin",
+   "kathrin"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "one difference",
+  "category": "happy",
+  "input": [
+   "abc",
+   "abd"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "both empty",
+  "category": "edge",
+  "input": [
+   "",
+   ""
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "all differ",
+  "category": "edge",
+  "input": [
+   "abc",
+   "xyz"
+  ],
+  "expect": {
+   "output": [
+    3
+   ]
+  }
+ },
+ {
+  "name": "case differs",
+  "category": "edge",
+  "input": [
+   "a",
+   "A"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "non ascii one differs",
+  "category": "edge",
+  "input": [
+   "héllo",
+   "hello"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "non ascii same",
+  "category": "edge",
+  "input": [
+   "日本語",
+   "日本語"
+  ],
+  "expect": {
+   "output": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "astral code point counts one",
+  "category": "edge",
+  "input": [
+   "😀a",
+   "😁a"
+  ],
+  "expect": {
+   "output": [
+    1
+   ]
+  }
+ },
+ {
+  "name": "combining mark is its own code point",
+  "category": "edge",
+  "input": [
+   "é",
+   "éx"
+  ],
+  "expect": {
+   "output": [
+    2
+   ]
+  }
+ },
+ {
+  "name": "first longer",
+  "category": "failure",
+  "input": [
+   "abc",
+   "ab"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "second longer",
+  "category": "failure",
+  "input": [
+   "ab",
+   "abc"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty vs one",
+  "category": "failure",
+  "input": [
+   "",
+   "a"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "byte count equal but code points differ",
+  "category": "failure",
+  "input": [
+   "é",
+   "ab"
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

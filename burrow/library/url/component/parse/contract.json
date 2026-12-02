@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"URL.Component","inputs":[{"name":"text","type":"string"}],"outputs":["string"],"effects":[],"traits":["each percent triplet becomes one byte","hex digits accepted in either case","plus is not treated as space","decoded bytes must be valid utf-8"],"failures":["invalid_input"]}

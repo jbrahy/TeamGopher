@@ -1,0 +1,19 @@
+package main
+
+import "sort"
+
+func Run(in In) (Out, error) {
+	if len(in.Items) > 5000 {
+		return Out{}, Fail(FailInvalidInput)
+	}
+	tails := make([]int64, 0, len(in.Items))
+	for _, x := range in.Items {
+		k := sort.Search(len(tails), func(j int) bool { return tails[j] > x })
+		if k == len(tails) {
+			tails = append(tails, x)
+		} else {
+			tails[k] = x
+		}
+	}
+	return Out{R0: int64(len(tails))}, nil
+}

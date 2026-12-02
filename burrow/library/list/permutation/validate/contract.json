@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"List.Permutation","inputs":[{"name":"a","type":"list<int64>"},{"name":"b","type":"list<int64>"}],"outputs":["bool"],"effects":[],"traits":["equal multisets of values are true","order of items does not matter","repeat counts must match","two empty lists are true"],"failures":[]}

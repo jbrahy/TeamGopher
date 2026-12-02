@@ -1,0 +1,1 @@
+{"verb":"Format","object":"Base32.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["string"],"effects":[],"traits":["upper case alphabet then digits 2 to 7","output padded with equals to multiple of 8","empty data gives empty text"],"failures":[]}

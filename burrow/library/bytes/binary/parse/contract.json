@@ -1,0 +1,1 @@
+{"verb":"Parse","object":"Bytes.Binary","inputs":[{"name":"text","type":"string"}],"outputs":["bytes"],"effects":[],"traits":["groups of 8 binary digits most significant first","only 0 and 1 are accepted","empty text gives empty bytes"],"failures":["invalid_input"]}

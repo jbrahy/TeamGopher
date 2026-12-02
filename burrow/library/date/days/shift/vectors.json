@@ -1,0 +1,303 @@
+[
+ {
+  "name": "add one day",
+  "category": "happy",
+  "input": [
+   "2024-02-28",
+   1
+  ],
+  "expect": {
+   "output": [
+    "2024-02-29"
+   ]
+  }
+ },
+ {
+  "name": "add one day over leap day",
+  "category": "happy",
+  "input": [
+   "2024-02-29",
+   1
+  ],
+  "expect": {
+   "output": [
+    "2024-03-01"
+   ]
+  }
+ },
+ {
+  "name": "subtract one day",
+  "category": "happy",
+  "input": [
+   "2024-03-01",
+   -1
+  ],
+  "expect": {
+   "output": [
+    "2024-02-29"
+   ]
+  }
+ },
+ {
+  "name": "zero days",
+  "category": "edge",
+  "input": [
+   "2024-05-05",
+   0
+  ],
+  "expect": {
+   "output": [
+    "2024-05-05"
+   ]
+  }
+ },
+ {
+  "name": "add one year of days common",
+  "category": "happy",
+  "input": [
+   "2023-01-01",
+   365
+  ],
+  "expect": {
+   "output": [
+    "2024-01-01"
+   ]
+  }
+ },
+ {
+  "name": "add one year of days leap",
+  "category": "happy",
+  "input": [
+   "2024-01-01",
+   366
+  ],
+  "expect": {
+   "output": [
+    "2025-01-01"
+   ]
+  }
+ },
+ {
+  "name": "subtract across year start",
+  "category": "happy",
+  "input": [
+   "2024-01-01",
+   -1
+  ],
+  "expect": {
+   "output": [
+    "2023-12-31"
+   ]
+  }
+ },
+ {
+  "name": "reach last day",
+  "category": "edge",
+  "input": [
+   "9999-12-31",
+   0
+  ],
+  "expect": {
+   "output": [
+    "9999-12-31"
+   ]
+  }
+ },
+ {
+  "name": "reach last day from first",
+  "category": "edge",
+  "input": [
+   "0001-01-01",
+   3652058
+  ],
+  "expect": {
+   "output": [
+    "9999-12-31"
+   ]
+  }
+ },
+ {
+  "name": "reach first day",
+  "category": "edge",
+  "input": [
+   "9999-12-31",
+   -3652058
+  ],
+  "expect": {
+   "output": [
+    "0001-01-01"
+   ]
+  }
+ },
+ {
+  "name": "century 1900 not leap",
+  "category": "edge",
+  "input": [
+   "1900-02-28",
+   1
+  ],
+  "expect": {
+   "output": [
+    "1900-03-01"
+   ]
+  }
+ },
+ {
+  "name": "century 2000 leap",
+  "category": "edge",
+  "input": [
+   "2000-02-28",
+   1
+  ],
+  "expect": {
+   "output": [
+    "2000-02-29"
+   ]
+  }
+ },
+ {
+  "name": "large step",
+  "category": "happy",
+  "input": [
+   "1970-01-01",
+   20000
+  ],
+  "expect": {
+   "output": [
+    "2024-10-04"
+   ]
+  }
+ },
+ {
+  "name": "one past last day",
+  "category": "failure",
+  "input": [
+   "9999-12-31",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "one before first day",
+  "category": "failure",
+  "input": [
+   "0001-01-01",
+   -1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "days above limit",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   4000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "days below limit",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   -4000001
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "days at limit overflows year",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   4000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "days at negative limit underflows",
+  "category": "failure",
+  "input": [
+   "2024-01-01",
+   -4000000
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "invalid month",
+  "category": "failure",
+  "input": [
+   "2024-13-01",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "not a leap year",
+  "category": "failure",
+  "input": [
+   "2023-02-29",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "slash separators",
+  "category": "failure",
+  "input": [
+   "2024/01/01",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "fullwidth digits",
+  "category": "failure",
+  "input": [
+   "２０２４-01-01",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "year zero",
+  "category": "failure",
+  "input": [
+   "0000-12-31",
+   1
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "empty date",
+  "category": "failure",
+  "input": [
+   "",
+   0
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

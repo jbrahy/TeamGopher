@@ -1,0 +1,1 @@
+{"verb":"Compute","object":"String.Hamming","inputs":[{"name":"a","type":"string"},{"name":"b","type":"string"}],"outputs":["int64"],"effects":[],"traits":["distance counts differing code point positions","comparison is case sensitive","lengths are counted in code points","different code point counts are invalid input"],"failures":["invalid_input"]}

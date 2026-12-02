@@ -1,0 +1,1 @@
+{"verb":"Validate","object":"MAC.Address","inputs":[{"name":"text","type":"string"}],"outputs":["bool"],"effects":[],"traits":["six groups of two hexadecimal digits","groups separated by single colons","either case and mixed case accepted","any other separator or length gives false"],"failures":[]}

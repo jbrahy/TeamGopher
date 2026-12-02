@@ -1,0 +1,122 @@
+[
+ {
+  "name": "empty data gives empty text",
+  "category": "edge",
+  "input": [
+   ""
+  ],
+  "expect": {
+   "output": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "single zero byte",
+  "category": "edge",
+  "input": [
+   "AA=="
+  ],
+  "expect": {
+   "output": [
+    "00000000"
+   ]
+  }
+ },
+ {
+  "name": "single 0xff byte",
+  "category": "edge",
+  "input": [
+   "/w=="
+  ],
+  "expect": {
+   "output": [
+    "11111111"
+   ]
+  }
+ },
+ {
+  "name": "byte 0x01 keeps leading zeros",
+  "category": "happy",
+  "input": [
+   "AQ=="
+  ],
+  "expect": {
+   "output": [
+    "00000001"
+   ]
+  }
+ },
+ {
+  "name": "byte 0x80 most significant first",
+  "category": "happy",
+  "input": [
+   "gA=="
+  ],
+  "expect": {
+   "output": [
+    "10000000"
+   ]
+  }
+ },
+ {
+  "name": "letter a",
+  "category": "happy",
+  "input": [
+   "YQ=="
+  ],
+  "expect": {
+   "output": [
+    "01100001"
+   ]
+  }
+ },
+ {
+  "name": "two bytes",
+  "category": "happy",
+  "input": [
+   "D/A="
+  ],
+  "expect": {
+   "output": [
+    "0000111111110000"
+   ]
+  }
+ },
+ {
+  "name": "hello ascii",
+  "category": "happy",
+  "input": [
+   "SGVsbG8="
+  ],
+  "expect": {
+   "output": [
+    "0100100001100101011011000110110001101111"
+   ]
+  }
+ },
+ {
+  "name": "utf8 bytes",
+  "category": "happy",
+  "input": [
+   "w6k="
+  ],
+  "expect": {
+   "output": [
+    "1100001110101001"
+   ]
+  }
+ },
+ {
+  "name": "alternating bits",
+  "category": "edge",
+  "input": [
+   "qlU="
+  ],
+  "expect": {
+   "output": [
+    "1010101001010101"
+   ]
+  }
+ }
+]

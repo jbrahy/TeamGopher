@@ -1,0 +1,249 @@
+[
+ {
+  "name": "three pairs",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   [
+    4,
+    5,
+    6
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1,
+      4
+     ],
+     [
+      2,
+      5
+     ],
+     [
+      3,
+      6
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "one pair",
+  "category": "happy",
+  "input": [
+   [
+    1
+   ],
+   [
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      1,
+      2
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "order of a then b",
+  "category": "happy",
+  "input": [
+   [
+    9,
+    8
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      9,
+      1
+     ],
+     [
+      8,
+      2
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "negative values",
+  "category": "happy",
+  "input": [
+   [
+    -1,
+    0
+   ],
+   [
+    0,
+    -1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      -1,
+      0
+     ],
+     [
+      0,
+      -1
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "repeated values",
+  "category": "edge",
+  "input": [
+   [
+    5,
+    5,
+    5
+   ],
+   [
+    5,
+    5,
+    5
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      5,
+      5
+     ],
+     [
+      5,
+      5
+     ],
+     [
+      5,
+      5
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "both empty give empty",
+  "category": "edge",
+  "input": [
+   [],
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "extreme values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992
+   ],
+   [
+    -9007199254740992,
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     [
+      9007199254740992,
+      -9007199254740992
+     ],
+     [
+      -9007199254740992,
+      9007199254740992
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "name": "a longer than b invalid",
+  "category": "failure",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b longer than a invalid",
+  "category": "failure",
+  "input": [
+   [
+    1
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "a empty b not empty invalid",
+  "category": "failure",
+  "input": [
+   [],
+   [
+    1
+   ]
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ },
+ {
+  "name": "b empty a not empty invalid",
+  "category": "failure",
+  "input": [
+   [
+    1
+   ],
+   []
+  ],
+  "expect": {
+   "failure": "invalid_input"
+  }
+ }
+]

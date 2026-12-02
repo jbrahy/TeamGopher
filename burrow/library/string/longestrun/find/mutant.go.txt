@@ -1,0 +1,18 @@
+package main
+
+func Run(in In) (Out, error) {
+	var best, cur int64
+	var prev rune
+	for i, r := range in.Text {
+		if i > 0 && r == prev && cur < 3 {
+			cur++
+		} else {
+			cur = 1
+		}
+		if cur > best {
+			best = cur
+		}
+		prev = r
+	}
+	return Out{R0: best}, nil
+}

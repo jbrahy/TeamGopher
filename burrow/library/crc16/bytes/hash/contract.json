@@ -1,0 +1,1 @@
+{"verb":"Hash","object":"CRC16.Bytes","inputs":[{"name":"data","type":"bytes"}],"outputs":["int64"],"effects":[],"traits":["crc16 xmodem polynomial 0x1021","initial value zero","most significant bit first","no reflection and no final xor","empty data gives zero"],"failures":[]}

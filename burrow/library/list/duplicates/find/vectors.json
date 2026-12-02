@@ -1,0 +1,183 @@
+[
+ {
+  "name": "one repeated value",
+  "category": "happy",
+  "input": [
+   [
+    1,
+    2,
+    2,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "order of first occurrence",
+  "category": "happy",
+  "input": [
+   [
+    3,
+    1,
+    3,
+    2,
+    1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     3,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "value listed once despite many repeats",
+  "category": "happy",
+  "input": [
+   [
+    4,
+    4,
+    4,
+    4
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "name": "no duplicates gives empty",
+  "category": "edge",
+  "input": [
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "empty list gives empty",
+  "category": "edge",
+  "input": [
+   []
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "single item gives empty",
+  "category": "edge",
+  "input": [
+   [
+    5
+   ]
+  ],
+  "expect": {
+   "output": [
+    []
+   ]
+  }
+ },
+ {
+  "name": "negative and zero values",
+  "category": "happy",
+  "input": [
+   [
+    0,
+    -1,
+    0,
+    -1,
+    -1
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     0,
+     -1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "first occurrence order differs from second",
+  "category": "edge",
+  "input": [
+   [
+    2,
+    1,
+    1,
+    2
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     2,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "extreme values",
+  "category": "edge",
+  "input": [
+   [
+    9007199254740992,
+    -9007199254740992,
+    9007199254740992
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     9007199254740992
+    ]
+   ]
+  }
+ },
+ {
+  "name": "two values twice each",
+  "category": "happy",
+  "input": [
+   [
+    7,
+    8,
+    9,
+    8,
+    7
+   ]
+  ],
+  "expect": {
+   "output": [
+    [
+     7,
+     8
+    ]
+   ]
+  }
+ }
+]
