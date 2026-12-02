@@ -7,11 +7,11 @@ var Verbs = []string{"Allocate", "Chunk", "Compare", "Compute", "Convert", "Coun
 	"Round", "Shift", "Sign", "Sort", "Split", "Trim", "Truncate", "Union", "Validate", "Window", "Wrap"}
 
 // Domains is the controlled list of first object segments.
-var Domains = []string{"Adler32", "Backoff", "Base32", "Base64", "Base64URL", "Bytes", "CRC16", "CRC32", "CSV",
-	"Color", "Date", "Duration", "Email", "FNV", "HMAC", "HTML", "Hex", "IBAN", "IPv4", "ISBN", "JSON", "KeyValue",
-	"List", "Luhn", "MAC", "MD5", "Map", "Markdown", "Money", "Number", "Page", "Query", "RateLimit", "Regex",
-	"SHA1", "SHA224", "SHA256", "SHA384", "SHA512", "Semver", "Set", "ShortCode", "String", "Text", "ULID", "URL",
-	"UTF16", "UUID"}
+var Domains = []string{"Adler32", "Backoff", "Base32", "Base58", "Base64", "Base64URL", "Bytes", "CRC16", "CRC32",
+	"CSV", "Color", "DJB2", "Date", "Duration", "EAN", "Email", "FNV", "HMAC", "HTML", "Hex", "IBAN", "IPv4",
+	"ISBN", "JSON", "KeyValue", "List", "Luhn", "MAC", "MD5", "Map", "Markdown", "Money", "Number", "Page",
+	"Query", "RateLimit", "Regex", "SHA1", "SHA224", "SHA256", "SHA384", "SHA512", "Semver", "Set", "ShortCode",
+	"String", "Text", "Time", "ULID", "URL", "UTF16", "UUID"}
 
 // Events are the ledger events.
 var Events = []string{"authored", "implemented", "local_pass", "local_fail", "adjudicated", "mutant_killed",

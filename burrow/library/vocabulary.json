@@ -38,6 +38,7 @@
   "Adler32",
   "Backoff",
   "Base32",
+  "Base58",
   "Base64",
   "Base64URL",
   "Bytes",
@@ -45,8 +46,10 @@
   "CRC32",
   "CSV",
   "Color",
+  "DJB2",
   "Date",
   "Duration",
+  "EAN",
   "Email",
   "FNV",
   "HMAC",
@@ -79,6 +82,7 @@
   "ShortCode",
   "String",
   "Text",
+  "Time",
   "ULID",
   "URL",
   "UTF16",
@@ -6082,6 +6086,1144 @@
    "batch": 40,
    "calibration": false,
    "spec": "Number of lines in `text`, where each line feed ends a line and any characters after the last line feed form one more line; empty text gives 0, and `a` and `a` followed by a line feed both give 1."
+  },
+  {
+   "path": "number/collatz/compute",
+   "verb": "Compute",
+   "object": "Number.Collatz",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 41,
+   "calibration": false,
+   "spec": "Number of Collatz steps to reach 1 from `value`, halving an even number and replacing an odd number n with 3n+1; 1 gives 0; a value outside 1 to 1000000 is invalid_input."
+  },
+  {
+   "path": "number/palindrome/validate",
+   "verb": "Validate",
+   "object": "Number.Palindrome",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 41,
+   "calibration": false,
+   "spec": "True when the decimal digits of `value` read the same in both directions; negative values give false and 0 gives true."
+  },
+  {
+   "path": "number/digits/reverse",
+   "verb": "Reverse",
+   "object": "Number.Digits",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 41,
+   "calibration": false,
+   "spec": "The decimal digits of the magnitude of `value` in reverse order as a number, keeping the sign, so 120 gives 21 and -45 gives -54; a magnitude above 999999999999999 is invalid_input."
+  },
+  {
+   "path": "number/triangular/compute",
+   "verb": "Compute",
+   "object": "Number.Triangular",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 41,
+   "calibration": false,
+   "spec": "The sum of the integers 1 to `value`, 0 for 0; a value outside 0 to 100000000 is invalid_input."
+  },
+  {
+   "path": "number/coprime/validate",
+   "verb": "Validate",
+   "object": "Number.Coprime",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "int64"
+    },
+    {
+     "name": "b",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 41,
+   "calibration": false,
+   "spec": "True when the greatest common divisor of the magnitudes of `a` and `b` is 1, taking gcd(0, n) as the magnitude of n; so 0 with 1 or -1 is true and 0 with 0 is false; exact for every int64."
+  },
+  {
+   "path": "number/totient/compute",
+   "verb": "Compute",
+   "object": "Number.Totient",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 41,
+   "calibration": false,
+   "spec": "Euler totient: how many integers from 1 to `value` are coprime to it; 1 gives 1; a value outside 1 to 1000000000000 is invalid_input."
+  },
+  {
+   "path": "number/divisors/count",
+   "verb": "Count",
+   "object": "Number.Divisors",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 41,
+   "calibration": false,
+   "spec": "Number of positive divisors of `value`, counting 1 and itself; a value outside 1 to 1000000000000 is invalid_input."
+  },
+  {
+   "path": "number/binomial/compute",
+   "verb": "Compute",
+   "object": "Number.Binomial",
+   "inputs": [
+    {
+     "name": "n",
+     "type": "int64"
+    },
+    {
+     "name": "k",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "The binomial coefficient: the number of ways to choose `k` items from `n`; `n` outside 0 to 50, or `k` outside 0 to `n`, is invalid_input."
+  },
+  {
+   "path": "number/gray/convert",
+   "verb": "Convert",
+   "object": "Number.Gray",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "The reflected binary Gray code of `value`: the value XOR the value shifted right one bit; a value outside 0 to 9007199254740991 is invalid_input."
+  },
+  {
+   "path": "number/bits/reverse",
+   "verb": "Reverse",
+   "object": "Number.Bits",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "Reverses the order of the 32 bits of `value`, so 1 gives 2147483648; a value outside 0 to 4294967295 is invalid_input."
+  },
+  {
+   "path": "number/rotation/shift",
+   "verb": "Shift",
+   "object": "Number.Rotation",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    },
+    {
+     "name": "count",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "Rotates the 32 bits of `value` left by `count` places, a negative count rotating right, the count taken modulo 32, as Go `bits.RotateLeft32`; a value outside 0 to 4294967295, or a count outside -1000 to 1000, is invalid_input."
+  },
+  {
+   "path": "number/digitalroot/compute",
+   "verb": "Compute",
+   "object": "Number.DigitalRoot",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "The single digit left after repeatedly replacing `value` with the sum of its decimal digits; 0 gives 0; a value outside 0 to 9007199254740991 is invalid_input."
+  },
+  {
+   "path": "number/catalan/compute",
+   "verb": "Compute",
+   "object": "Number.Catalan",
+   "inputs": [
+    {
+     "name": "index",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "The Catalan number at `index`, with index 0 giving 1 and index 5 giving 42; an index outside 0 to 30 is invalid_input."
+  },
+  {
+   "path": "number/aliquot/compute",
+   "verb": "Compute",
+   "object": "Number.Aliquot",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 42,
+   "calibration": false,
+   "spec": "Sum of the positive divisors of `value` other than itself; 1 gives 0; a value outside 1 to 1000000000000 is invalid_input."
+  },
+  {
+   "path": "string/pascalcase/convert",
+   "verb": "Convert",
+   "object": "String.PascalCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "batch": 43,
+   "calibration": false,
+   "spec": "Joins the words of `text` with nothing between, each with its first character in ASCII upper case and the rest in ASCII lower case; words are the maximal runs of ASCII letters and digits in `text`, every other character being a separator; no words gives empty."
+  },
+  {
+   "path": "string/constantcase/convert",
+   "verb": "Convert",
+   "object": "String.ConstantCase",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "batch": 43,
+   "calibration": false,
+   "spec": "Joins the words of `text` with single underscores, all in ASCII upper case; words are the maximal runs of ASCII letters and digits in `text`, every other character being a separator; no words gives empty."
+  },
+  {
+   "path": "string/identifier/validate",
+   "verb": "Validate",
+   "object": "String.Identifier",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 43,
+   "calibration": false,
+   "spec": "True when `text` starts with an ASCII letter or underscore and continues with only ASCII letters, digits and underscores; empty gives false."
+  },
+  {
+   "path": "string/lines/reverse",
+   "verb": "Reverse",
+   "object": "String.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "batch": 43,
+   "calibration": false,
+   "spec": "The lines of `text` in reverse order, joined with line feeds; lines are the pieces of `text` between line feed characters, so text ending in a line feed has a final empty line, and empty text is one empty line."
+  },
+  {
+   "path": "string/lines/sort",
+   "verb": "Sort",
+   "object": "String.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "batch": 43,
+   "calibration": false,
+   "spec": "The lines of `text` in ascending order of their UTF-8 bytes, duplicates kept, joined with line feeds; lines are the pieces of `text` between line feed characters, so text ending in a line feed has a final empty line, and empty text is one empty line."
+  },
+  {
+   "path": "string/lines/dedupe",
+   "verb": "Dedupe",
+   "object": "String.Lines",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "batch": 43,
+   "calibration": false,
+   "spec": "Keeps only the first occurrence of each line of `text`, in order, joined with line feeds; lines are the pieces of `text` between line feed characters, so text ending in a line feed has a final empty line, and empty text is one empty line."
+  },
+  {
+   "path": "string/bytes/truncate",
+   "verb": "Truncate",
+   "object": "String.Bytes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "limit",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 43,
+   "calibration": false,
+   "spec": "The longest prefix of `text` made of whole code points whose UTF-8 form is at most `limit` bytes; shorter text is unchanged; a limit outside 0 to 1000000 is invalid_input."
+  },
+  {
+   "path": "string/mask/convert",
+   "verb": "Convert",
+   "object": "String.Mask",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "visible",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 44,
+   "calibration": false,
+   "spec": "Replaces every code point of `text` except the last `visible` with an ASCII `*`; text of `visible` code points or fewer is unchanged; a visible count outside 0 to 10000 is invalid_input (checked even for short text)."
+  },
+  {
+   "path": "string/bytes/count",
+   "verb": "Count",
+   "object": "String.Bytes",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "batch": 44,
+   "calibration": false,
+   "spec": "Number of bytes in the UTF-8 form of `text`; empty gives 0."
+  },
+  {
+   "path": "string/commonsubstring/compute",
+   "verb": "Compute",
+   "object": "String.CommonSubstring",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 44,
+   "calibration": false,
+   "spec": "The longest run of consecutive code points that occurs in both `a` and `b`; among equally long runs the one starting earliest in `a` wins; none gives empty; either text longer than 1000 code points is invalid_input."
+  },
+  {
+   "path": "string/subsequence/compute",
+   "verb": "Compute",
+   "object": "String.Subsequence",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 44,
+   "calibration": false,
+   "spec": "Length in code points of the longest common subsequence of `a` and `b` (code points kept in order, not necessarily adjacent); either text longer than 1000 code points is invalid_input."
+  },
+  {
+   "path": "string/balanced/validate",
+   "verb": "Validate",
+   "object": "String.Balanced",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 44,
+   "calibration": false,
+   "spec": "True when the brackets `(`, `)`, `[`, `]`, `{` and `}` in `text` are balanced and properly nested, every other character being ignored; text with no brackets, including empty, gives true."
+  },
+  {
+   "path": "string/unique/validate",
+   "verb": "Validate",
+   "object": "String.Unique",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 44,
+   "calibration": false,
+   "spec": "True when no code point occurs more than once in `text`, with no case folding; empty gives true."
+  },
+  {
+   "path": "string/caesar/convert",
+   "verb": "Convert",
+   "object": "String.Caesar",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    },
+    {
+     "name": "shift",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 44,
+   "calibration": false,
+   "spec": "Rotates each ASCII letter `shift` places forward in the alphabet, wrapping around and keeping its case, a negative shift going backward; every other character is unchanged; a shift outside -1000000 to 1000000 is invalid_input."
+  },
+  {
+   "path": "list/last/find",
+   "verb": "Find",
+   "object": "List.Last",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "batch": 45,
+   "calibration": false,
+   "spec": "Zero-based index of the last occurrence of `value` in `items`, or -1 when it does not occur."
+  },
+  {
+   "path": "list/occurrences/count",
+   "verb": "Count",
+   "object": "List.Occurrences",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "batch": 45,
+   "calibration": false,
+   "spec": "Number of items equal to `value`; an empty list gives 0."
+  },
+  {
+   "path": "list/ranks/convert",
+   "verb": "Convert",
+   "object": "List.Ranks",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "batch": 45,
+   "calibration": false,
+   "spec": "Replaces each item with its dense rank: 1 for the smallest value, 2 for the next larger distinct value and so on, equal items sharing a rank; an empty list gives an empty list."
+  },
+  {
+   "path": "list/pair/find",
+   "verb": "Find",
+   "object": "List.Pair",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    },
+    {
+     "name": "target",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 45,
+   "calibration": false,
+   "spec": "The zero-based indexes i and j, i below j, of two items that add up to `target`, choosing the smallest possible i and then the smallest j; no such pair gives an empty list; any item or the target of magnitude above 9007199254740991, or more than 10000 items, is invalid_input."
+  },
+  {
+   "path": "list/unique/validate",
+   "verb": "Validate",
+   "object": "List.Unique",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 45,
+   "calibration": false,
+   "spec": "True when no value occurs more than once in `items`; an empty list gives true."
+  },
+  {
+   "path": "list/runs/split",
+   "verb": "Split",
+   "object": "List.Runs",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<list<int64>>"
+   ],
+   "failures": [],
+   "batch": 45,
+   "calibration": false,
+   "spec": "Splits `items` into its maximal runs of equal adjacent values, in order; an empty list gives an empty list."
+  },
+  {
+   "path": "list/inversions/compute",
+   "verb": "Compute",
+   "object": "List.Inversions",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 45,
+   "calibration": false,
+   "spec": "Number of pairs of positions i below j whose items are out of order, that is item i is greater than item j; an empty list gives 0; more than 10000 items is invalid_input."
+  },
+  {
+   "path": "list/runningmaximum/compute",
+   "verb": "Compute",
+   "object": "List.RunningMaximum",
+   "inputs": [
+    {
+     "name": "items",
+     "type": "list<int64>"
+    }
+   ],
+   "outputs": [
+    "list<int64>"
+   ],
+   "failures": [],
+   "batch": 46,
+   "calibration": false,
+   "spec": "A list of the same length in which entry i is the largest of items 0 through i; an empty list gives an empty list."
+  },
+  {
+   "path": "map/keys/find",
+   "verb": "Find",
+   "object": "Map.Keys",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,string>"
+    },
+    {
+     "name": "value",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "list<string>"
+   ],
+   "failures": [],
+   "batch": 46,
+   "calibration": false,
+   "spec": "The keys of `values` whose value equals `value` exactly, in ascending order of their UTF-8 bytes; none gives an empty list."
+  },
+  {
+   "path": "map/keys/difference",
+   "verb": "Difference",
+   "object": "Map.Keys",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "map<string,string>"
+    },
+    {
+     "name": "b",
+     "type": "map<string,string>"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "failures": [],
+   "batch": 46,
+   "calibration": false,
+   "spec": "The entries of `a` whose key is not a key of `b`; the values of `b` are ignored."
+  },
+  {
+   "path": "map/keys/intersect",
+   "verb": "Intersect",
+   "object": "Map.Keys",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "map<string,string>"
+    },
+    {
+     "name": "b",
+     "type": "map<string,string>"
+    }
+   ],
+   "outputs": [
+    "map<string,string>"
+   ],
+   "failures": [],
+   "batch": 46,
+   "calibration": false,
+   "spec": "The entries of `a` whose key is also a key of `b`, with the values from `a`; the values of `b` are ignored."
+  },
+  {
+   "path": "map/values/count",
+   "verb": "Count",
+   "object": "Map.Values",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,string>"
+    }
+   ],
+   "outputs": [
+    "map<string,int64>"
+   ],
+   "failures": [],
+   "batch": 46,
+   "calibration": false,
+   "spec": "A map from each distinct value of `values` to the number of keys that hold it; an empty map gives an empty map."
+  },
+  {
+   "path": "map/smallest/find",
+   "verb": "Find",
+   "object": "Map.Smallest",
+   "inputs": [
+    {
+     "name": "values",
+     "type": "map<string,int64>"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 46,
+   "calibration": false,
+   "spec": "The key with the numerically smallest value, ties going to the key that sorts first by UTF-8 bytes; an empty map, or any value of magnitude above 9007199254740991, is invalid_input."
+  },
+  {
+   "path": "set/disjoint/validate",
+   "verb": "Validate",
+   "object": "Set.Disjoint",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "list<string>"
+    },
+    {
+     "name": "b",
+     "type": "list<string>"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 46,
+   "calibration": false,
+   "spec": "True when no value occurs in both `a` and `b`; true when either list is empty."
+  },
+  {
+   "path": "date/easter/compute",
+   "verb": "Compute",
+   "object": "Date.Easter",
+   "inputs": [
+    {
+     "name": "year",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "The date of Easter Sunday in the Gregorian calendar for `year`, written `YYYY-MM-DD`, so 2024 gives `2024-03-31` and 2025 gives `2025-04-20`; a year outside 1583 to 9999 is invalid_input."
+  },
+  {
+   "path": "date/calendar/compare",
+   "verb": "Compare",
+   "object": "Date.Calendar",
+   "inputs": [
+    {
+     "name": "a",
+     "type": "string"
+    },
+    {
+     "name": "b",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "-1, 0 or 1 as date `a` is before, the same as or after date `b`; a date text is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999, and must be a real day of the proleptic Gregorian calendar, else invalid_input."
+  },
+  {
+   "path": "date/age/compute",
+   "verb": "Compute",
+   "object": "Date.Age",
+   "inputs": [
+    {
+     "name": "birth",
+     "type": "string"
+    },
+    {
+     "name": "today",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "Whole years from `birth` to `today`: the difference of the years, less one when the month and day of `today` come before the month and day of `birth` (so a 29 February birthday counts from 1 March in other years); a date text is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999, and must be a real day of the proleptic Gregorian calendar; a malformed date, or `today` before `birth`, is invalid_input."
+  },
+  {
+   "path": "date/epochday/compute",
+   "verb": "Compute",
+   "object": "Date.EpochDay",
+   "inputs": [
+    {
+     "name": "date",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "Number of days from 1970-01-01 to `date`, negative for earlier dates, so `1970-01-02` gives 1; a date text is exactly `YYYY-MM-DD` with ASCII digits, year 0001 to 9999, and must be a real day of the proleptic Gregorian calendar, else invalid_input."
+  },
+  {
+   "path": "date/epochday/format",
+   "verb": "Format",
+   "object": "Date.EpochDay",
+   "inputs": [
+    {
+     "name": "days",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "The date `days` days after 1970-01-01 (before it when negative) in the proleptic Gregorian calendar, written `YYYY-MM-DD`; a result outside years 0001 to 9999 is invalid_input."
+  },
+  {
+   "path": "duration/clock/parse",
+   "verb": "Parse",
+   "object": "Duration.Clock",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "The number of seconds written as `H:MM:SS`: hours of 1 to 9 ASCII digits with no leading zero unless the hours are exactly `0`, then two-digit minutes and two-digit seconds each 00 to 59, separated by colons; anything else is invalid_input."
+  },
+  {
+   "path": "time/clock/parse",
+   "verb": "Parse",
+   "object": "Time.Clock",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 47,
+   "calibration": false,
+   "spec": "Seconds after midnight for a 24-hour time written `HH:MM` or `HH:MM:SS` with two ASCII digits in every field, hours 00 to 23, minutes and seconds 00 to 59; anything else, including `24:00`, is invalid_input."
+  },
+  {
+   "path": "base58/bytes/format",
+   "verb": "Format",
+   "object": "Base58.Bytes",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "string"
+   ],
+   "failures": [],
+   "batch": 48,
+   "calibration": false,
+   "spec": "Base58 of `data` with the Bitcoin alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`: the bytes read as one big-endian number written in base 58, with one `1` in front for each leading zero byte; empty data gives empty text."
+  },
+  {
+   "path": "base58/text/parse",
+   "verb": "Parse",
+   "object": "Base58.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 48,
+   "calibration": false,
+   "spec": "Decodes base58 with the Bitcoin alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`: each leading `1` gives one zero byte and the rest is a base 58 number written as big-endian bytes with no extra leading zero byte; empty text gives empty bytes; a character outside the alphabet, or text longer than 1000 characters, is invalid_input."
+  },
+  {
+   "path": "djb2/text/hash",
+   "verb": "Hash",
+   "object": "DJB2.Text",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [],
+   "batch": 48,
+   "calibration": false,
+   "spec": "The djb2 hash of the UTF-8 bytes of `text` as an unsigned 32-bit value: start at 5381 and for each byte multiply by 33 and add the byte, keeping the low 32 bits; empty text gives 5381."
+  },
+  {
+   "path": "ean/code/validate",
+   "verb": "Validate",
+   "object": "EAN.Code",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "failures": [],
+   "batch": 48,
+   "calibration": false,
+   "spec": "True when `text` is exactly 13 ASCII digits and the last is the EAN-13 check digit of the first 12: weight the first 12 digits 1, 3, 1, 3 and so on from the left, add them up, and the check digit is the amount needed to reach the next multiple of 10 (0 when already a multiple)."
+  },
+  {
+   "path": "ean/checkdigit/compute",
+   "verb": "Compute",
+   "object": "EAN.CheckDigit",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "string"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 48,
+   "calibration": false,
+   "spec": "The EAN-13 check digit for the 12 digits in `text`: weight the digits 1, 3, 1, 3 and so on from the left, add them up, and the result is the amount needed to reach the next multiple of 10 (0 when already a multiple); anything but exactly 12 ASCII digits is invalid_input."
+  },
+  {
+   "path": "bytes/uint16/format",
+   "verb": "Format",
+   "object": "Bytes.Uint16",
+   "inputs": [
+    {
+     "name": "value",
+     "type": "int64"
+    }
+   ],
+   "outputs": [
+    "bytes"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 48,
+   "calibration": false,
+   "spec": "The 2-byte big-endian unsigned form of `value`; a value outside 0 to 65535 is invalid_input."
+  },
+  {
+   "path": "bytes/uint16/parse",
+   "verb": "Parse",
+   "object": "Bytes.Uint16",
+   "inputs": [
+    {
+     "name": "data",
+     "type": "bytes"
+    }
+   ],
+   "outputs": [
+    "int64"
+   ],
+   "failures": [
+    "invalid_input"
+   ],
+   "batch": 48,
+   "calibration": false,
+   "spec": "The unsigned integer in exactly 2 big-endian bytes; any other length is invalid_input."
   }
  ]
 }
