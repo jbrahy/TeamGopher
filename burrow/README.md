@@ -35,7 +35,7 @@ Run `go run ./cmd/burrow` with no arguments for every command. Tests: `go test .
 
 ## Sandbox
 
-Burrow builds and verifies bodies in Podman containers. Go, Python, PHP, Perl, Rust and TypeScript are supported. On
+Burrow builds and verifies bodies in Podman containers. Go, Python, PHP, Perl, Rust, TypeScript and JavaScript are supported. On
 macOS:
 
 ```

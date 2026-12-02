@@ -1,0 +1,18 @@
+# Base pinned to the multi-arch OCI image INDEX (lists linux/arm64 v8, amd64) of denoland/deno:debian-2.9.8
+# (Deno 2.9.8 with TypeScript 6.0.3 and V8 15.0), the same pinned base as sandbox/typescript/Containerfile; see that
+# file for the provenance of the digest. Deno runs plain JavaScript, and its bundled TypeScript compiler checks
+# JavaScript too (checkJs), so nothing is installed. The debian variant is used because the sandbox runs `sh -c` and
+# the plug-in script needs grep and sed.
+FROM docker.io/denoland/deno:debian-2.9.8@sha256:a0d88a7fcbd44f062cba2748e19df67d30290ad12aa203c7c1e0b12462c483f0
+# Hardening: no setuid/setgid files (nothing is installed at run time; no network). The smoke check runs the stages of
+# the plug-in spec (lint, JavaScript type check, run with code generation from strings disabled) on a tiny program
+# offline.
+RUN mkdir -p /work /tmp/smoke \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && command -v grep >/dev/null && command -v sed >/dev/null \
+ && printf 'export function run(x) {\n  return x.length;\n}\nconsole.log(run("abc"));\n' > /tmp/smoke/smoke.js \
+ && printf '{"lock": false, "compilerOptions": {"checkJs": true, "strict": true, "noImplicitAny": false}}\n' > /tmp/smoke/deno.json \
+ && DENO_DIR=/tmp/smoke-deno-dir deno lint /tmp/smoke/smoke.js \
+ && DENO_DIR=/tmp/smoke-deno-dir deno check --config /tmp/smoke/deno.json --no-remote --no-npm /tmp/smoke/smoke.js \
+ && DENO_DIR=/tmp/smoke-deno-dir deno run --no-prompt --no-config --no-remote --no-npm --v8-flags=--disallow-code-generation-from-strings /tmp/smoke/smoke.js \
+ && rm -rf /tmp/smoke-deno-dir /tmp/smoke

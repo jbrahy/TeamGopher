@@ -125,6 +125,23 @@ func TestRegistryHasTypeScript(t *testing.T) {
 	}
 }
 
+func TestRegistryHasJavaScript(t *testing.T) {
+	l, err := Get("javascript")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "javascript" || l.BodyFile() != "body.js" || l.Spec().Image != "localhost/burrow-javascript:1" {
+		t.Fatalf("got %q %q %q", l.Name(), l.BodyFile(), l.Spec().Image)
+	}
+	found := false
+	for _, n := range Names() {
+		found = found || n == "javascript"
+	}
+	if !found {
+		t.Fatalf("Names() = %v", Names())
+	}
+}
+
 func TestRegistryHasRust(t *testing.T) {
 	l, err := Get("rust")
 	if err != nil {

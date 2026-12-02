@@ -1,0 +1,5 @@
+// Wrong on purpose: JavaScript's \s and trim() do not treat U+0085 (next line) as white space.
+export function run(text) {
+  const t = text.trim();
+  return t === "" ? 0 : t.split(/\s+/).length;
+}

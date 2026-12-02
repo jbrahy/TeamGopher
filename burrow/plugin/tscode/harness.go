@@ -22,7 +22,27 @@ var templates = template.Must(template.ParseFS(templateFS, "templates/*.tmpl"))
 
 type failConst struct{ Const, Value string }
 
+// Dialect is the source language of a body the Deno harness runs. The two
+// dialects share the harness, the lint plug-in, the predefined globals and the
+// value mapping; they differ in the body file name and in the static check.
+type Dialect struct {
+	bodyFile string
+	typed    bool // the body has type annotations and is type-checked strictly
+}
+
+var (
+	// TypeScript bodies are type-checked in strict mode against the contract signature.
+	TypeScript = Dialect{bodyFile: "body.ts", typed: true}
+	// JavaScript bodies are plain JavaScript: TypeScript syntax does not parse, and
+	// the type check is the compiler's JavaScript check (checkJs) with inferred types.
+	JavaScript = Dialect{bodyFile: "body.js"}
+)
+
+// BodyFile returns the file name the body is stored under.
+func (d Dialect) BodyFile() string { return d.bodyFile }
+
 type templateData struct {
+	BodyFile   string
 	Params     []string // camel-case input names, in order
 	ParamTypes []string // TypeScript types of the inputs
 	Outputs    []string // TypeScript types of the outputs
@@ -35,7 +55,7 @@ type templateData struct {
 	NamesJSON  string
 	AttrsJSON  string
 	SigParams  string // "a: string, b: number"
-	SigReturn  string
+	SigReturn  string // return type sig.ts checks run against
 }
 
 // forbiddenNames are globals and names a body may not mention: the host, the
@@ -77,24 +97,36 @@ var forbiddenSet = func() map[string]bool {
 // list, map or bytes is expected encodes as [], {} and an empty string at any
 // depth; optional outputs stay null.
 func Generate(c contract.Contract, body []byte) (plugin.Project, error) {
+	return TypeScript.Generate(c, body)
+}
+
+// Generate returns the project that runs a body of this dialect against the
+// contract. The files are those of the package-level Generate, with the body
+// under BodyFile; a JavaScript project has compiler settings for checking
+// JavaScript in deno.json.
+func (d Dialect) Generate(c contract.Contract, body []byte) (plugin.Project, error) {
 	if len(c.Effects) > 0 {
 		return plugin.Project{}, plugin.InputError(errors.New("effects not supported"), true)
 	}
-	data, err := buildData(c)
+	data, err := d.buildData(c)
 	if err != nil {
 		return plugin.Project{}, plugin.InputError(err, true)
 	}
-	if err := lint(body); err != nil {
+	if err := d.Lint(body); err != nil {
 		return plugin.Project{}, plugin.InputError(err, false)
 	}
 	if err := checkRun(body, data.Params); err != nil {
 		return plugin.Project{}, plugin.InputError(err, false)
 	}
-	files := map[string][]byte{"body.ts": append([]byte(nil), body...)}
+	config := "deno.json.tmpl"
+	if !d.typed {
+		config = "deno.javascript.json.tmpl"
+	}
+	files := map[string][]byte{d.bodyFile: append([]byte(nil), body...)}
 	for out, tmpl := range map[string]string{
 		"harness.js":  "harness.js.tmpl",
 		"lint.js":     "lint.js.tmpl",
-		"deno.json":   "deno.json.tmpl",
+		"deno.json":   config,
 		"burrow.d.ts": "burrow.d.ts.tmpl",
 		"sig.ts":      "sig.ts.tmpl",
 	} {
@@ -107,8 +139,8 @@ func Generate(c contract.Contract, body []byte) (plugin.Project, error) {
 	return plugin.Project{Files: files}, nil
 }
 
-func buildData(c contract.Contract) (templateData, error) {
-	var d templateData
+func (dialect Dialect) buildData(c contract.Contract) (templateData, error) {
+	d := templateData{BodyFile: dialect.bodyFile}
 	seen := map[string]bool{}
 	var ins, outs []any
 	for i, in := range c.Inputs {
@@ -172,6 +204,10 @@ func buildData(c contract.Contract) (templateData, error) {
 	}
 	d.SigParams = strings.Join(params, ", ")
 	d.SigReturn = returnType(d.Outputs)
+	if !dialect.typed && len(d.Outputs) > 1 {
+		// An array literal in JavaScript is inferred as an array, never as a tuple.
+		d.SigReturn = "Array<" + strings.Join(d.Outputs, " | ") + ">"
+	}
 	for _, v := range []struct {
 		dst *string
 		val any
@@ -281,16 +317,17 @@ var (
 	paramRe    = regexp.MustCompile(`^\s*(\.\.\.)?\s*([A-Za-z_$][\w$]*)\s*(\?)?`)
 )
 
-// lint is the line-based defense-in-depth check. The deno lint plug-in in the
-// sandbox (lint.js), which walks the syntax tree, and the strict type check are
-// authoritative.
-func lint(body []byte) error {
+// Lint is the line-based defense-in-depth check. The deno lint plug-in in the
+// sandbox (lint.js), which walks the syntax tree, and the type check are
+// authoritative. The rules about type syntax (any, declare, namespace) apply to
+// TypeScript only: in JavaScript that syntax does not parse.
+func (d Dialect) Lint(body []byte) error {
 	if !utf8.Valid(body) {
 		return errors.New("body must be valid UTF-8")
 	}
 	raw := strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
 	for i, line := range raw {
-		prefix := fmt.Sprintf("body.ts:%d: ", i+1)
+		prefix := fmt.Sprintf("%s:%d: ", d.bodyFile, i+1)
 		if m := directiveRe.FindString(line); m != "" {
 			return fmt.Errorf("%sdirective not allowed: %s", prefix, m)
 		}
@@ -299,17 +336,17 @@ func lint(body []byte) error {
 		}
 	}
 	for i, line := range codeLines(body) {
-		prefix := fmt.Sprintf("body.ts:%d: ", i+1)
+		prefix := fmt.Sprintf("%s:%d: ", d.bodyFile, i+1)
 		if importRe.MatchString(line) {
 			return fmt.Errorf("%simport not allowed", prefix)
 		}
 		if exportRe.MatchString(line) && !runExportRe.MatchString(line) {
 			return fmt.Errorf("%sexport not allowed: only export function run", prefix)
 		}
-		if declareRe.MatchString(line) {
+		if d.typed && declareRe.MatchString(line) {
 			return fmt.Errorf("%sdeclare not allowed", prefix)
 		}
-		if namespaceRe.MatchString(line) {
+		if d.typed && namespaceRe.MatchString(line) {
 			return fmt.Errorf("%snamespace not allowed", prefix)
 		}
 		if asyncRe.MatchString(line) {
@@ -318,7 +355,7 @@ func lint(body []byte) error {
 		if awaitRe.MatchString(line) {
 			return fmt.Errorf("%sawait not allowed", prefix)
 		}
-		if anyRe.MatchString(line) {
+		if d.typed && anyRe.MatchString(line) {
 			return fmt.Errorf("%stype any not allowed", prefix)
 		}
 		bare := attrAccessRe.ReplaceAllString(line, ".")

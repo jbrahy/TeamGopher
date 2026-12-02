@@ -129,7 +129,7 @@ and every language rendering is checked against the same test vectors.
 | Look up by behavior: also tries similar functions against your test vectors | `POST /v1/lookup` with vectors | Embedder and sandbox |
 | Store a Go body with its vectors; only a passing body is served | `POST /v1/store`, `burrow store` | Sandbox and embedder |
 | Generate a missing Go function from a contract | `POST /v1/generate` | Model and sandbox |
-| Translate a verified function to Python, PHP, Perl, Rust or TypeScript | `POST /v1/build` | Model and sandbox |
+| Translate a verified function to Python, PHP, Perl, Rust, TypeScript or JavaScript | `POST /v1/build` | Model and sandbox |
 | Reuse functions inside other functions, pinned by version | Bundles | Sandbox |
 | Read a stored body or its vectors | `GET /v1/functions/{key}/...` | Database |
 | Browse the catalog | Web interface | Database |

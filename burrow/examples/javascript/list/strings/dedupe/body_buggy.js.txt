@@ -1,0 +1,14 @@
+// Wrong on purpose: folds case, so "a" and "A" count as one item.
+export function run(items) {
+  const seen = new Set();
+  const out = [];
+  for (const s of items) {
+    const key = s.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
